@@ -48,11 +48,11 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         public bool Fresh { get; init; }
 
         [CommandOption("--explain")]
-        [Description("Show full selection details, dependency paths and unselected rules")]
+        [Description("Show full selection details, dependency paths, per-example reuse/invalidation reasons and unselected rules")]
         public bool Explain { get; init; }
 
         [CommandOption("-v|--verbose")]
-        [Description("Show every passing and reused example along with selection details")]
+        [Description("Show every passing and reused example along with selection and invalidation details")]
         public bool Verbose { get; init; }
     }
 
@@ -139,7 +139,8 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             LineFilter: lineFilter,
             ErrorsOnly: settings.ErrorsOnly,
             SelectAll: settings.All,
-            ForceFresh: settings.Fresh);
+            ForceFresh: settings.Fresh,
+            CollectExplanations: settings.Explain || settings.Verbose);
 
         var result = FocusedCheck.RunProjectOnDisk(
             system, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw);
@@ -213,7 +214,8 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 ErrorsOnly: settings.ErrorsOnly,
                 SelectAll: settings.All,
                 ForceFresh: settings.Fresh,
-                AdditionalCallerRoots: callerRoots);
+                AdditionalCallerRoots: callerRoots,
+                CollectExplanations: settings.Explain || settings.Verbose);
 
             var result = FocusedCheck.RunProjectOnDisk(
                 member, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw);
@@ -749,6 +751,30 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 AnsiConsole.MarkupLine($"  [dim]... and {explainedRules.Count - limit} more rule(s) (pass --explain to list all)[/]");
         }
 
+        if (explainAll && result.ExampleExplanations.Count > 0)
+        {
+            var recomputed = result.ExampleExplanations.Where(e => e.Kind != Trulic.Verification.CheckInvalidationKind.Reused).ToList();
+            var reused = result.ExampleExplanations.Where(e => e.Kind == Trulic.Verification.CheckInvalidationKind.Reused).ToList();
+            if (recomputed.Count > 0)
+            {
+                AnsiConsole.MarkupLine($"  [dim]Recomputed ({recomputed.Count}):[/]");
+                foreach (var ex in recomputed)
+                {
+                    var loc = DiagnosticOutput.Position(ResultOutput.Relative(displayRoot, ex.SourceFile), ex.Line, ex.Column);
+                    AnsiConsole.MarkupLine($"    [dim]{Markup.Escape(loc)} {Markup.Escape(ex.DisplayLabel)} — {Markup.Escape(ex.Reason)}[/]");
+                }
+            }
+            if (reused.Count > 0)
+            {
+                AnsiConsole.MarkupLine($"  [dim]Reused ({reused.Count}):[/]");
+                foreach (var ex in reused)
+                {
+                    var loc = DiagnosticOutput.Position(ResultOutput.Relative(displayRoot, ex.SourceFile), ex.Line, ex.Column);
+                    AnsiConsole.MarkupLine($"    [dim]{Markup.Escape(loc)} {Markup.Escape(ex.DisplayLabel)} — {Markup.Escape(ex.Reason)}[/]");
+                }
+            }
+        }
+
         if (explainAll && result.UnselectedRules.Count > 0)
         {
             AnsiConsole.MarkupLine($"  [dim]Outside selection: {Markup.Escape(string.Join(", ", result.UnselectedRules))}[/]");
@@ -756,19 +782,29 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
 
         // Render fresh results (failures first, then any other non-passing or verbose passing results).
         var disclosure = new Lazy<DocDiagnosticRedaction>(() => new DocDiagnosticRedaction(result.Modules));
-        foreach (var failure in result.FreshFailures.Values)
-            ResultOutput.RenderResult(failure.Display, displayRoot, failure.Title);
+        foreach (var (freshResult, failure) in result.FreshFailures)
+        {
+            var key = VerifyRun.ClaimKey(freshResult.TargetFunction, freshResult.EntryName);
+            var title = result.ProtectedFreshKeys.Contains(key)
+                ? $"{freshResult.TargetFunction} ({freshResult.Line},{freshResult.Column})"
+                : failure.Title;
+            ResultOutput.RenderResult(failure.Display, displayRoot, title);
+        }
 
         foreach (var r in result.FreshResults)
         {
             if (result.FreshFailures.ContainsKey(r) || (!settings.Verbose && !ResultOutput.PrintsByDefault(r)))
                 continue;
-            if (disclosure.Value.ProtectsImplementation(r.TargetFunction))
+            var key = VerifyRun.ClaimKey(r.TargetFunction, r.EntryName);
+            if (disclosure.Value.ProtectsImplementation(r.TargetFunction) || result.ProtectedFreshKeys.Contains(key))
             {
+                var title = disclosure.Value.ProtectsImplementation(r.TargetFunction)
+                    ? r.TargetFunction
+                    : $"{r.TargetFunction} ({r.Line},{r.Column})";
                 ResultOutput.RenderResult(r with
                 {
                     Message = null, Help = null, Actual = null, Expected = null, Trace = null, CrossCheck = null,
-                }, displayRoot, r.TargetFunction);
+                }, displayRoot, title);
                 continue;
             }
             ResultOutput.RenderResult(result.WithheldFresh.GetValueOrDefault(r, r), displayRoot);
@@ -862,8 +898,11 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         };
 
         var loc = DiagnosticOutput.Position(ResultOutput.Relative(rootDirectory, entry.SourceFile), entry.Line, entry.Column);
+        var title = entry.IsProtected
+            ? $"{entry.TargetFunction} ({entry.Line},{entry.Column})"
+            : entry.DisplayTitle ?? entry.EntryName;
         AnsiConsole.MarkupLine(
-            $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(entry.DisplayTitle ?? entry.EntryName)}");
+            $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(title)}");
         if (entry.State == VerificationState.Failed && (entry.Actual is not null || entry.Expected is not null))
         {
             AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(entry.Expected ?? "?")}[/]");

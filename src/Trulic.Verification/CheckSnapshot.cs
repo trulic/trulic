@@ -10,6 +10,7 @@ using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Internal;
@@ -56,9 +57,37 @@ internal enum SnapshotTrustKind
     StructureUncertain,
 }
 
+internal enum CheckInvalidationKind
+{
+    Reused,
+    ChangedLogicHash,
+    EditedExample,
+    ChangedSettings,
+    NewToolchain,
+    MissingResult,
+    ForcedFresh,
+    Unknown,
+}
+
 internal sealed record CheckTrustPolicy(
     Func<SnapshotTrustKind, bool> MustWiden,
-    Func<SnapshotTrustKind, string> WideningReason);
+    Func<SnapshotTrustKind, string> WideningReason,
+    Func<SnapshotTrustKind, bool, CheckInvalidationKind>? ClassifyGlobalInvalidation = null,
+    Func<bool, bool, bool, bool, bool, bool, bool, CheckInvalidationKind>? ClassifyEntryInvalidation = null,
+    Func<CheckInvalidationKind, string>? InvalidationReasonText = null);
+
+internal sealed record CheckExampleExplanation(
+    string EntryKey,
+    string DisplayLabel,
+    string OwnerDecl,
+    string SourceFile,
+    int Line,
+    int Column,
+    VerificationState State,
+    CheckInvalidationKind Kind,
+    string Reason,
+    IReadOnlyList<string> DependencyPath,
+    bool IsProtected = false);
 
 internal sealed record CachedCheckEntry(
     [property: JsonRequired] string EntryName,
@@ -76,11 +105,12 @@ internal sealed record CachedCheckEntry(
     string? Actual = null,
     string? Expected = null,
     string? Help = null,
-    [property: JsonRequired] bool HasLandingDiagnostic = false);
+    [property: JsonRequired] bool HasLandingDiagnostic = false,
+    bool IsProtected = false);
 
 internal sealed class CheckSnapshot
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     [JsonRequired]
     public int Version { get; init; } = CurrentVersion;
@@ -413,7 +443,7 @@ internal static class CheckSnapshotStore
             if (result.Reason == VerificationFailureReason.OperationalResourceFailure)
                 continue;
             entries[item.EntryKey] = BuildCachedEntry(
-                item, result, failures, withheld, redaction,
+                item, result, failures, withheld, redaction, boundModules,
                 landingFailedKeys is not null && landingFailedKeys.Contains(item.EntryKey));
         }
 
@@ -516,9 +546,16 @@ internal static class CheckSnapshotStore
         IReadOnlyDictionary<VerificationResult, FailedExample> failures,
         IReadOnlyDictionary<VerificationResult, VerificationResult> withheld,
         DocDiagnosticRedaction redaction,
+        IReadOnlyList<BoundModule> boundModules,
         bool hasLandingDiagnostic = false)
     {
         var protectsImpl = redaction.ProtectsImplementation(result.TargetFunction);
+        var isProtected = protectsImpl
+            || redaction.ProtectsResult(
+                descriptor.ModuleName,
+                new SourceLocation(descriptor.Line, descriptor.Column),
+                result.Message, result.Actual, result.Expected,
+                rejected: DocClaimStatusMap.SubjectRejected(result, boundModules));
         if (result.State == VerificationState.Verified)
         {
             return new CachedCheckEntry(
@@ -533,7 +570,8 @@ internal static class CheckSnapshotStore
                 descriptor.RowOwnHash,
                 result.State,
                 DisplayTitle: protectsImpl ? result.TargetFunction : null,
-                HasLandingDiagnostic: hasLandingDiagnostic);
+                HasLandingDiagnostic: hasLandingDiagnostic,
+                IsProtected: isProtected);
         }
 
         if (failures.TryGetValue(result, out var failed))
@@ -554,10 +592,11 @@ internal static class CheckSnapshotStore
                 Actual: failed.Display.Actual,
                 Expected: failed.Display.Expected,
                 Help: failed.Display.Help,
-                HasLandingDiagnostic: hasLandingDiagnostic);
+                HasLandingDiagnostic: hasLandingDiagnostic,
+                IsProtected: isProtected);
         }
 
-        if (protectsImpl)
+        if (isProtected)
         {
             return new CachedCheckEntry(
                 descriptor.EntryName,
@@ -570,8 +609,9 @@ internal static class CheckSnapshotStore
                 descriptor.RowHash,
                 descriptor.RowOwnHash,
                 result.State,
-                DisplayTitle: result.TargetFunction,
-                HasLandingDiagnostic: hasLandingDiagnostic);
+                DisplayTitle: protectsImpl ? result.TargetFunction : $"{descriptor.TargetFunction} ({descriptor.Line},{descriptor.Column})",
+                HasLandingDiagnostic: hasLandingDiagnostic,
+                IsProtected: true);
         }
 
         var safe = withheld.GetValueOrDefault(result, result);
@@ -590,6 +630,7 @@ internal static class CheckSnapshotStore
             Actual: safe.Actual,
             Expected: safe.Expected,
             Help: safe.Help,
-            HasLandingDiagnostic: hasLandingDiagnostic);
+            HasLandingDiagnostic: hasLandingDiagnostic,
+            IsProtected: false);
     }
 }

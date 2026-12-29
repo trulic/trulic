@@ -1426,4 +1426,224 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Equal(1, callers.Exit);
         Assert.Contains("Ambiguous declaration 'Demo.Core.Limit'", callers.Output, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Explain_DistinguishesEveryInvalidationReason()
+    {
+        var dir = CreateMultiModuleShippingProject();
+
+        // 1. Cold run: missing result
+        var cold = RunIn(dir, "check", "--explain");
+        Assert.True(cold.Exit == 0, cold.Output);
+        Assert.Contains("missing result", cold.Output, StringComparison.Ordinal);
+        Assert.Contains("Fresh: 13 ran (13 passed)", cold.Output, StringComparison.Ordinal);
+
+        // 2. Unchanged repeat: all reused
+        var repeat = RunIn(dir, "check", "--explain");
+        Assert.True(repeat.Exit == 0, repeat.Output);
+        Assert.Contains("Reused (13):", repeat.Output, StringComparison.Ordinal);
+        Assert.Contains("— reused", repeat.Output, StringComparison.Ordinal);
+        Assert.Contains("Fresh: 0 ran (0 passed)", repeat.Output, StringComparison.Ordinal);
+
+        // 3. Example-only edit: 1 recomputed ("edited example"), 3 sibling examples in ShippingFee reused
+        var shippingPath = Path.Combine(dir, "Shipping.trulic");
+        var originalShipping = File.ReadAllText(shippingPath);
+        File.WriteAllText(shippingPath, originalShipping.Replace("(subtotalCents: 4999, discountCents: 0) == 490", "(subtotalCents: 4999, discountCents: 0) == 491", StringComparison.Ordinal));
+        var exampleEdit = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, exampleEdit.Exit);
+        Assert.Contains("Recomputed (1):", exampleEdit.Output, StringComparison.Ordinal);
+        Assert.Contains("— edited example", exampleEdit.Output, StringComparison.Ordinal);
+        Assert.Contains("Reused (3):", exampleEdit.Output, StringComparison.Ordinal);
+        Assert.Contains("— reused", exampleEdit.Output, StringComparison.Ordinal);
+
+        var forcedFresh = RunIn(dir, "check", "--fresh", "--explain");
+        Assert.Equal(1, forcedFresh.Exit);
+        Assert.Contains("— forced fresh", forcedFresh.Output, StringComparison.Ordinal);
+
+        // Restore and re-warm
+        File.WriteAllText(shippingPath, originalShipping);
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        // 4. Dependency edit: changed Logic Hash with transitive dependency path
+        var sharedPath = Path.Combine(dir, "Shared.trulic");
+        var originalShared = File.ReadAllText(sharedPath);
+        File.WriteAllText(sharedPath, originalShared.Replace("return 1000", "return 500", StringComparison.Ordinal));
+        var depEdit = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, depEdit.Exit);
+        Assert.Contains("changed Logic Hash (via Commerce.Shared.CapDiscount -> Commerce.Shipping.ShippingFee)", depEdit.Output, StringComparison.Ordinal);
+
+        // Restore and re-warm
+        File.WriteAllText(sharedPath, originalShared);
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        // 5. Configuration change: changed settings
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), """{"verify":{"failOn":["failed","unverified","refused"]}}""");
+        var cfgEdit = RunIn(dir, "check", "--explain");
+        Assert.Equal(0, cfgEdit.Exit);
+        Assert.Contains("changed settings (project configuration)", cfgEdit.Output, StringComparison.Ordinal);
+
+        // 6. Toolchain version bump: new toolchain
+        var snapPath = CheckSnapshotStore.SnapshotPath(dir);
+        var doc = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(snapPath))!;
+        doc["ToolchainKey"] = JsonSerializer.SerializeToElement("0.4.0+0000000000000000");
+        File.WriteAllText(snapPath, JsonSerializer.Serialize(doc));
+        var upgrade = RunIn(dir, "check", "--explain");
+        Assert.Equal(0, upgrade.Exit);
+        Assert.Contains("— new toolchain", upgrade.Output, StringComparison.Ordinal);
+
+        // 7. Corrupt snapshot: unknown reason
+        File.WriteAllText(snapPath, "{not-valid-json");
+        var unknown = RunIn(dir, "check", "--explain");
+        Assert.Equal(0, unknown.Exit);
+        Assert.Contains("unknown reason", unknown.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CallersExplain_AttributesInvalidationToEditedDeclaration_NotUnchangedCallerRoot()
+    {
+        var dir = Path.Combine(_root, "callers-explain-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+        File.WriteAllText(Path.Combine(dir, "Helpers.trulic"), """
+            module Commerce.Helpers
+
+            pure Cap(amount: Integer): Integer {
+              return amount > 1000 ? 1000 : amount
+              verify "cap" { (100) == 100 }
+            }
+            """);
+        var shippingPath = Path.Combine(dir, "Shipping.trulic");
+        File.WriteAllText(shippingPath, """
+            module Commerce.Shipping
+            import Commerce.Helpers
+
+            const FreeFrom: Integer = 5000
+
+            pure Fee(subtotal: Integer, discount: Integer): Integer {
+              let due = subtotal - Cap(discount)
+              return due >= FreeFrom ? 0 : 490
+              verify "fee" {
+                (subtotal: 5000, discount: 0) == 0
+              }
+            }
+            """);
+
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        // Edit only FreeFrom (Cap itself is unchanged).
+        File.WriteAllText(shippingPath, File.ReadAllText(shippingPath).Replace("= 5000", "= 5001", StringComparison.Ordinal));
+        var res = RunIn(dir, "check", "Commerce.Helpers.Cap", "--callers", "--explain");
+        Assert.Equal(1, res.Exit);
+        Assert.Contains("changed Logic Hash (via Commerce.Shipping.FreeFrom -> Commerce.Shipping.Fee)", res.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("changed Logic Hash (via Commerce.Helpers.Cap -> Commerce.Shipping.Fee)", res.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Explain_SiblingRowsWithDistinctConstantDependencies_ReportPerRowPaths()
+    {
+        var dir = Path.Combine(_root, "row-deps-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+        var file = Path.Combine(dir, "Deps.trulic");
+        File.WriteAllText(file, """
+            module Demo.Deps
+
+            const Alpha: Integer = 1
+            const Beta: Integer = 2
+
+            pure Echo(x: Integer): Integer {
+              return x
+
+              verify "rows" {
+                (Alpha) == 1
+                (Beta) == 2
+              }
+            }
+            """);
+
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        File.WriteAllText(file, File.ReadAllText(file)
+            .Replace("const Alpha: Integer = 1", "const Alpha: Integer = 10", StringComparison.Ordinal)
+            .Replace("const Beta: Integer = 2", "const Beta: Integer = 20", StringComparison.Ordinal));
+
+        var res = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, res.Exit);
+        var recomputedLines = res.Output.Split('\n')
+            .Where(l => l.Contains("— changed Logic Hash", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(2, recomputedLines.Length);
+        Assert.Contains("via Demo.Deps.Alpha -> Demo.Deps.Echo", recomputedLines[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Demo.Deps.Beta", recomputedLines[0], StringComparison.Ordinal);
+        Assert.Contains("via Demo.Deps.Beta -> Demo.Deps.Echo", recomputedLines[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("Demo.Deps.Alpha", recomputedLines[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProtectedRuleAndTaggedParameter_RedactLabelsAndValuesAcrossFreshReusedAndExplain()
+    {
+        var dir = Path.Combine(_root, "secret-unified-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+        var file = Path.Combine(dir, "PinCheck.trulic");
+        File.WriteAllText(file, """
+            module Demo.Security
+
+            tag Secret propagates redacts
+
+            shape PinReq {
+              @Secret
+              Pin: Integer
+            }
+
+            pure CheckPin(req: PinReq): Boolean {
+              return req.Pin == 987654
+
+              verify "secret param block label" {
+                (PinReq { Pin: 987654 }) == true
+                (PinReq { Pin: 123456 }) == true
+              }
+            }
+
+            @Secret
+            pure CheckImpl(x: Integer): Boolean {
+              return x == 654321
+
+              verify "secret impl block label" {
+                (654321) == true
+                (111222) == true
+              }
+            }
+            """);
+
+        // Fresh failure run with --explain
+        var fresh = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, fresh.Exit);
+        Assert.Contains("Fresh: 4 ran (2 passed, 2 failed)", fresh.Output, StringComparison.Ordinal);
+        AssertRedacted(fresh.Output);
+
+        // Reused failure run with --explain must match fresh redaction (no verify block label or value leak)
+        var reused = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, reused.Exit);
+        Assert.Contains("Reused (4):", reused.Output, StringComparison.Ordinal);
+        Assert.Contains("Reused: 4 current (2 passed, 2 failed)", reused.Output, StringComparison.Ordinal);
+        AssertRedacted(reused.Output);
+
+        // Snapshot JSON must not leak protected values either
+        var snapshotJson = File.ReadAllText(CheckSnapshotStore.SnapshotPath(dir));
+        Assert.DoesNotContain("987654", snapshotJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("123456", snapshotJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("654321", snapshotJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("111222", snapshotJson, StringComparison.Ordinal);
+
+        static void AssertRedacted(string text)
+        {
+            Assert.DoesNotContain("987654", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("123456", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("654321", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("111222", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret param block label", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("secret impl block label", text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }

@@ -386,9 +386,769 @@
         }
       ]
     },
+    "Trulic.Cli.CheckPolicy.CheckInvalidationKind": {
+      "Logic": "734cd0f7848997af",
+      "Rows": "70fdfc38f2d9f8a5",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Cli.CheckPolicy.CheckOptionsIssue": {
       "Logic": "5b96a820874929fe",
       "Rows": "dfda6f37bbcddc5a",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation": {
+      "Logic": "e137e1cfb9a69379",
+      "Rows": "3c9eddbd014a6daa",
+      "Verdicts": {
+        "Variants": 23,
+        "ByRow": 22,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 1,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(hasPriorEntry: Boolean, hasPriorTargetHash: Boolean) -> (hasPriorTargetHash: Boolean, hasPriorEntry: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(hasPriorTargetHash: Boolean, targetHashChanged: Boolean) -> (targetHashChanged: Boolean, hasPriorTargetHash: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(targetHashChanged: Boolean, rowOwnHashChanged: Boolean) -> (rowOwnHashChanged: Boolean, targetHashChanged: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(rowOwnHashChanged: Boolean, blockRenamed: Boolean) -> (blockRenamed: Boolean, rowOwnHashChanged: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentProved",
+          "Equivalence": "Proved",
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": {
+            "Seed": 1285,
+            "Requested": 1000,
+            "Attempted": 1000,
+            "Compared": 1000,
+            "Excluded": 0,
+            "Lost": 0,
+            "RequiredBoundaryCases": 15,
+            "BoundariesComplete": true,
+            "BoundaryInputs": [
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = true, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = true, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = true, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = true, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = true, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = true, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = false",
+              "hasPriorEntry = false, hasPriorTargetHash = false, targetHashChanged = false, rowOwnHashChanged = false, blockRenamed = false, rowHashChanged = false, priorDetailMissing = true"
+            ],
+            "InputDigest": "eeb6f4b94ca8a0a96a2d1f1929596a2eb5b961b3e41ad82c4f63b7a95b7804a4",
+            "ParameterDomains": [
+              "hasPriorEntry: Boolean",
+              "hasPriorTargetHash: Boolean",
+              "targetHashChanged: Boolean",
+              "rowOwnHashChanged: Boolean",
+              "blockRenamed: Boolean",
+              "rowHashChanged: Boolean",
+              "priorDetailMissing: Boolean"
+            ],
+            "Limitation": null,
+            "ProverDiagnosticCode": null,
+            "ProverCause": null
+          },
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(blockRenamed: Boolean, rowHashChanged: Boolean) -> (rowHashChanged: Boolean, blockRenamed: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(rowHashChanged: Boolean, priorDetailMissing: Boolean) -> (priorDetailMissing: Boolean, rowHashChanged: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!hasPriorEntry) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!hasPriorEntry -> hasPriorEntry",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "CheckInvalidationKind.MissingResult -> CheckInvalidationKind.ForcedFresh",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (hasPriorTargetHash && targetHashChanged) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 11,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 11,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "CheckInvalidationKind.ChangedLogicHash -> CheckInvalidationKind.EditedExample",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (rowOwnHashChanged || blockRenamed) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "CheckInvalidationKind.EditedExample -> CheckInvalidationKind.ChangedSettings",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!hasPriorTargetHash) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!hasPriorTargetHash -> hasPriorTargetHash",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "CheckInvalidationKind.Unknown -> CheckInvalidationKind.Reused",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (rowHashChanged) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "CheckInvalidationKind.ChangedLogicHash -> CheckInvalidationKind.EditedExample",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (priorDetailMissing) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "CheckInvalidationKind.MissingResult -> CheckInvalidationKind.ForcedFresh",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "CheckInvalidationKind.Unknown -> CheckInvalidationKind.Reused",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation": {
+      "Logic": "b3d03db599e9406e",
+      "Rows": "b6ecbd5b503e3dba",
+      "Verdicts": {
+        "Variants": 8,
+        "ByRow": 8,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (forceFresh) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 11,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 11,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "CheckInvalidationKind.ForcedFresh -> CheckInvalidationKind.Unknown",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 11,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "CheckInvalidationKind.NewToolchain -> CheckInvalidationKind.MissingResult",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 11,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "CheckInvalidationKind.ChangedSettings -> CheckInvalidationKind.NewToolchain",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 11,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "CheckInvalidationKind.ChangedSettings -> CheckInvalidationKind.NewToolchain",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 11,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "CheckInvalidationKind.ChangedSettings -> CheckInvalidationKind.NewToolchain",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 11,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "CheckInvalidationKind.MissingResult -> CheckInvalidationKind.ForcedFresh",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 11,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation",
+          "Owners": [
+            "Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "CheckInvalidationKind.Unknown -> CheckInvalidationKind.Reused",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 11,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Cli.CheckPolicy.InvalidationReasonText": {
+      "Logic": "65514a9e83b2d074",
+      "Rows": "11cbb0b2cae80bb7",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -465,7 +1225,7 @@
     },
     "Trulic.Cli.CheckPolicy.SnapshotTrust": {
       "Logic": "9e438bd953655290",
-      "Rows": "23ede6bcaf16ccf1",
+      "Rows": "2b8969d515b00c18",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

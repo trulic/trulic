@@ -1,5 +1,6 @@
 using Trulic.Cli.ProofChecking;
 using Trulic.Verification;
+using PolicyInvalidationKind = Trulic.Cli.CheckPolicy.CheckInvalidationKind;
 using PolicyProofArtifactStatus = Trulic.Cli.CliPolicy.ProofArtifactStatus;
 using PolicySnapshotTrust = Trulic.Cli.CheckPolicy.SnapshotTrust;
 
@@ -33,11 +34,59 @@ internal static class CliPolicyAdapter
         _ => throw new ArgumentOutOfRangeException(nameof(trust), trust, null),
     };
 
+    public static CheckInvalidationKind FromPolicyInvalidation(PolicyInvalidationKind kind) => kind switch
+    {
+        PolicyInvalidationKind.Variants.Reused => CheckInvalidationKind.Reused,
+        PolicyInvalidationKind.Variants.ChangedLogicHash => CheckInvalidationKind.ChangedLogicHash,
+        PolicyInvalidationKind.Variants.EditedExample => CheckInvalidationKind.EditedExample,
+        PolicyInvalidationKind.Variants.ChangedSettings => CheckInvalidationKind.ChangedSettings,
+        PolicyInvalidationKind.Variants.NewToolchain => CheckInvalidationKind.NewToolchain,
+        PolicyInvalidationKind.Variants.MissingResult => CheckInvalidationKind.MissingResult,
+        PolicyInvalidationKind.Variants.ForcedFresh => CheckInvalidationKind.ForcedFresh,
+        PolicyInvalidationKind.Variants.Unknown => CheckInvalidationKind.Unknown,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    public static PolicyInvalidationKind ToPolicyInvalidation(CheckInvalidationKind kind) => kind switch
+    {
+        CheckInvalidationKind.Reused => PolicyInvalidationKind.Reused,
+        CheckInvalidationKind.ChangedLogicHash => PolicyInvalidationKind.ChangedLogicHash,
+        CheckInvalidationKind.EditedExample => PolicyInvalidationKind.EditedExample,
+        CheckInvalidationKind.ChangedSettings => PolicyInvalidationKind.ChangedSettings,
+        CheckInvalidationKind.NewToolchain => PolicyInvalidationKind.NewToolchain,
+        CheckInvalidationKind.MissingResult => PolicyInvalidationKind.MissingResult,
+        CheckInvalidationKind.ForcedFresh => PolicyInvalidationKind.ForcedFresh,
+        CheckInvalidationKind.Unknown => PolicyInvalidationKind.Unknown,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
     public static bool MustWiden(SnapshotTrustKind trust) =>
         CheckPolicy.CheckPolicyFunctions.MustWiden(ToPolicyTrust(trust));
 
     public static string WideningReason(SnapshotTrustKind trust) =>
         CheckPolicy.CheckPolicyFunctions.WideningReason(ToPolicyTrust(trust));
 
-    public static CheckTrustPolicy TrustPolicy { get; } = new(MustWiden, WideningReason);
+    public static CheckInvalidationKind ClassifyGlobalInvalidation(SnapshotTrustKind trust, bool forceFresh) =>
+        FromPolicyInvalidation(CheckPolicy.CheckPolicyFunctions.ClassifyGlobalInvalidation(ToPolicyTrust(trust), forceFresh));
+
+    public static CheckInvalidationKind ClassifyEntryInvalidation(
+        bool hasPriorEntry,
+        bool hasPriorTargetHash,
+        bool targetHashChanged,
+        bool rowOwnHashChanged,
+        bool blockRenamed,
+        bool rowHashChanged,
+        bool priorDetailMissing) =>
+        FromPolicyInvalidation(CheckPolicy.CheckPolicyFunctions.ClassifyEntryInvalidation(
+            hasPriorEntry, hasPriorTargetHash, targetHashChanged, rowOwnHashChanged, blockRenamed, rowHashChanged, priorDetailMissing));
+
+    public static string InvalidationReasonText(CheckInvalidationKind kind) =>
+        CheckPolicy.CheckPolicyFunctions.InvalidationReasonText(ToPolicyInvalidation(kind));
+
+    public static CheckTrustPolicy TrustPolicy { get; } = new(
+        MustWiden,
+        WideningReason,
+        ClassifyGlobalInvalidation,
+        ClassifyEntryInvalidation,
+        InvalidationReasonText);
 }

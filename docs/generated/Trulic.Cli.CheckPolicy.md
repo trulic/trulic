@@ -16,14 +16,17 @@ _Project: `src/Trulic.Cli`_
 - trust widening · `MustWiden` · verified
 - every widening reason · `WideningReason` · verified
 - exit codes · `CheckExitCode` · verified
+- every invalidation phrase · `InvalidationReasonText` · verified
+- global invalidation reasons · `ClassifyGlobalInvalidation` · verified
+- per-entry invalidation reasons · `ClassifyEntryInvalidation` · verified
 
-**Evidence in this build** · source `b1f1679c0827`
+**Evidence in this build** · source `0e30147a5223`
 
 - **Build:** passed
-- **Examples:** 41 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8)
+- **Examples:** 72 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8, [InvalidationReasonText](Trulic.Cli.CheckPolicy.md#/declarations/function/496e76616c69646174696f6e526561736f6e54657874) 8, [ClassifyGlobalInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679476c6f62616c496e76616c69646174696f6e) 11, [ClassifyEntryInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679456e747279496e76616c69646174696f6e) 12)
 - **Claims about all inputs:** none
-- **Outcomes:** 65 of 65 with passing evidence (65 by examples: [ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 38, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 2, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 16)
-- **Would we notice a change?** [47 changes](Trulic.Cli.CheckPolicy.md#/evidence) · 45 detected · 2 equivalent
+- **Outcomes:** 101 of 101 with passing evidence (101 by examples: [ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 38, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 2, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 16, [InvalidationReasonText](Trulic.Cli.CheckPolicy.md#/declarations/function/496e76616c69646174696f6e526561736f6e54657874) 8, [ClassifyGlobalInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679476c6f62616c496e76616c69646174696f6e) 8, [ClassifyEntryInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679456e747279496e76616c69646174696f6e) 20)
+- **Would we notice a change?** [78 changes](Trulic.Cli.CheckPolicy.md#/evidence) · 75 detected · 3 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -243,6 +246,173 @@ Failed and unverified concrete examples always fail the check (ADR-0067); only r
 - `&& -> ||` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 2](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/2), `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 8](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/8)
 - `> -> >=` (occurrence 3) caught by `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 2](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/2)
 
+<a id="/declarations/function/496e76616c69646174696f6e526561736f6e54657874"></a>
+
+### `pure InvalidationReasonText`(kind: [CheckInvalidationKind](Trulic.Cli.CheckPolicy.md#/declarations/union/436865636b496e76616c69646174696f6e4b696e64)): `String`
+
+Canonical author-facing phrase for a per-example reuse or invalidation reason.
+
+**Rule:** cases of `kind`
+
+| case | result | shown by |
+|---|---|---|
+| `Reused` | `"reused"` | ["every invalidation phrase", row 1](Trulic.Cli.CheckPolicy.md#/functions/InvalidationReasonText/verify/1/row/1) |
+| `ChangedLogicHash` | `"changed Logic Hash"` | ["every invalidation phrase", row 2](Trulic.Cli.CheckPolicy.md#/functions/InvalidationReasonText/verify/1/row/2) |
+| `EditedExample` | `"edited example"` | ["every invalidation phrase", row 3](Trulic.Cli.CheckPolicy.md#/functions/InvalidationReasonText/verify/1/row/3) |
+| `ChangedSettings` | `"changed settings"` | ["every invalidation phrase", row 4](Trulic.Cli.CheckPolicy.md#/functions/InvalidationReasonText/verify/1/row/4) |
+| `NewToolchain` | `"new toolchain"` | ["every invalidation phrase", row 5](Trulic.Cli.CheckPolicy.md#/functions/InvalidationReasonText/verify/1/row/5) |
+| `MissingResult` | `"missing result"` | ["every invalidation phrase", row 6](Trulic.Cli.CheckPolicy.md#/functions/InvalidationReasonText/verify/1/row/6) |
+| `ForcedFresh` | `"forced fresh"` | ["every invalidation phrase", row 7](Trulic.Cli.CheckPolicy.md#/functions/InvalidationReasonText/verify/1/row/7) |
+| `Unknown` | `"unknown reason"` | ["every invalidation phrase", row 8](Trulic.Cli.CheckPolicy.md#/functions/InvalidationReasonText/verify/1/row/8) |
+
+**Verified behaviors:**
+
+- **every invalidation phrase** _[verified]_ — listed examples checked
+  - <a id="/functions/InvalidationReasonText/verify/1/row/1"></a>`CheckInvalidationKind.Reused` == "reused" _[verified]_ — returned `"reused"`
+  - <a id="/functions/InvalidationReasonText/verify/1/row/2"></a>`CheckInvalidationKind.ChangedLogicHash` == "changed Logic Hash" _[verified]_ — returned `"changed Logic Hash"`
+  - <a id="/functions/InvalidationReasonText/verify/1/row/3"></a>`CheckInvalidationKind.EditedExample` == "edited example" _[verified]_ — returned `"edited example"`
+  - <a id="/functions/InvalidationReasonText/verify/1/row/4"></a>`CheckInvalidationKind.ChangedSettings` == "changed settings" _[verified]_ — returned `"changed settings"`
+  - <a id="/functions/InvalidationReasonText/verify/1/row/5"></a>`CheckInvalidationKind.NewToolchain` == "new toolchain" _[verified]_ — returned `"new toolchain"`
+  - <a id="/functions/InvalidationReasonText/verify/1/row/6"></a>`CheckInvalidationKind.MissingResult` == "missing result" _[verified]_ — returned `"missing result"`
+  - <a id="/functions/InvalidationReasonText/verify/1/row/7"></a>`CheckInvalidationKind.ForcedFresh` == "forced fresh" _[verified]_ — returned `"forced fresh"`
+  - <a id="/functions/InvalidationReasonText/verify/1/row/8"></a>`CheckInvalidationKind.Unknown` == "unknown reason" _[verified]_ — returned `"unknown reason"`
+
+**Evidence:** 8 outcomes · 8 by rows · CC 8
+
+**Mutation:** No changes tested
+
+<a id="/declarations/function/436c617373696679476c6f62616c496e76616c69646174696f6e"></a>
+
+### `pure ClassifyGlobalInvalidation`(trust: [SnapshotTrust](Trulic.Cli.CheckPolicy.md#/declarations/union/536e617073686f745472757374), forceFresh: `Boolean`): [CheckInvalidationKind](Trulic.Cli.CheckPolicy.md#/declarations/union/436865636b496e76616c69646174696f6e4b696e64)
+
+Classifies why an example recomputed when a run cannot reuse the prior session snapshot as a whole.
+
+**Rule:** conditional
+
+forceFresh is true (`forceFresh`) — shown by ["global invalidation reasons", row 1](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/1), ["global invalidation reasons", row 2](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/2):
+
+`CheckInvalidationKind.ForcedFresh`
+
+forceFresh is false — shown by ["global invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/10), ["global invalidation reasons", row 11](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/11), ["global invalidation reasons", row 3](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/3), ["global invalidation reasons", row 4](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/4), ["global invalidation reasons", row 5](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/5), ["global invalidation reasons", row 6](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/6), ["global invalidation reasons", row 7](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/7), ["global invalidation reasons", row 8](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/8), ["global invalidation reasons", row 9](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/9):
+
+```trulic
+match trust {
+    ToolchainChanged => CheckInvalidationKind.NewToolchain
+    ConfigChanged => CheckInvalidationKind.ChangedSettings
+    GlobalizationChanged => CheckInvalidationKind.ChangedSettings
+    ExternImplChanged => CheckInvalidationKind.ChangedSettings
+    Missing => CheckInvalidationKind.MissingResult
+    _ => CheckInvalidationKind.Unknown
+}
+```
+
+**Verified behaviors:**
+
+- **global invalidation reasons** _[verified]_ — listed examples checked
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/1"></a>`(trust: SnapshotTrust.Trusted, forceFresh: true)` == CheckInvalidationKind.ForcedFresh _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/2"></a>`(trust: SnapshotTrust.Missing, forceFresh: true)` == CheckInvalidationKind.ForcedFresh _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/3"></a>`(trust: SnapshotTrust.ToolchainChanged, forceFresh: false)` == CheckInvalidationKind.NewToolchain _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/4"></a>`(trust: SnapshotTrust.ConfigChanged, forceFresh: false)` == CheckInvalidationKind.ChangedSettings _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/5"></a>`(trust: SnapshotTrust.GlobalizationChanged, forceFresh: false)` == CheckInvalidationKind.ChangedSettings _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/6"></a>`(trust: SnapshotTrust.ExternImplChanged, forceFresh: false)` == CheckInvalidationKind.ChangedSettings _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/7"></a>`(trust: SnapshotTrust.Missing, forceFresh: false)` == CheckInvalidationKind.MissingResult _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/8"></a>`(trust: SnapshotTrust.Corrupt, forceFresh: false)` == CheckInvalidationKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/9"></a>`(trust: SnapshotTrust.PartialCoverage, forceFresh: false)` == CheckInvalidationKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/10"></a>`(trust: SnapshotTrust.StructureUncertain, forceFresh: false)` == CheckInvalidationKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ClassifyGlobalInvalidation/verify/1/row/11"></a>`(trust: SnapshotTrust.Trusted, forceFresh: false)` == CheckInvalidationKind.Unknown _[verified]_ — returned a value
+
+**Evidence:** 8 outcomes · 8 by rows · CC 7
+
+**Mutation:** 8 changes · 8 caught by examples
+
+- `if (forceFresh) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 1](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/1), `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 2](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/2)
+- `CheckInvalidationKind.ForcedFresh -> CheckInvalidationKind.Unknown` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 1](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/1), `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 2](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/2)
+- `CheckInvalidationKind.NewToolchain -> CheckInvalidationKind.MissingResult` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 3](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/3)
+- `CheckInvalidationKind.ChangedSettings -> CheckInvalidationKind.NewToolchain` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 4](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/4)
+- `CheckInvalidationKind.ChangedSettings -> CheckInvalidationKind.NewToolchain` (occurrence 2) caught by `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 5](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/5)
+- `CheckInvalidationKind.ChangedSettings -> CheckInvalidationKind.NewToolchain` (occurrence 3) caught by `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 6](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/6)
+- `CheckInvalidationKind.MissingResult -> CheckInvalidationKind.ForcedFresh` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 7](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/7)
+- `CheckInvalidationKind.Unknown -> CheckInvalidationKind.Reused` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/10), `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 11](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/11), `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 8](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/8), `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` ["global invalidation reasons", row 9](Trulic.Cli.CheckPolicy.md#/functions/ClassifyGlobalInvalidation/verify/1/row/9)
+
+<a id="/declarations/function/436c617373696679456e747279496e76616c69646174696f6e"></a>
+
+### `pure ClassifyEntryInvalidation`(hasPriorEntry: `Boolean`, hasPriorTargetHash: `Boolean`, targetHashChanged: `Boolean`, rowOwnHashChanged: `Boolean`, blockRenamed: `Boolean`, rowHashChanged: `Boolean`, priorDetailMissing: `Boolean`): [CheckInvalidationKind](Trulic.Cli.CheckPolicy.md#/declarations/union/436865636b496e76616c69646174696f6e4b696e64)
+
+Classifies why a single example recomputed when comparing against a trusted prior session snapshot.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (!hasPriorEntry) {
+        return CheckInvalidationKind.MissingResult
+    }
+    if (hasPriorTargetHash && targetHashChanged) {
+        return CheckInvalidationKind.ChangedLogicHash
+    }
+    if (rowOwnHashChanged || blockRenamed) {
+        return CheckInvalidationKind.EditedExample
+    }
+    if (!hasPriorTargetHash) {
+        return CheckInvalidationKind.Unknown
+    }
+    if (rowHashChanged) {
+        return CheckInvalidationKind.ChangedLogicHash
+    }
+    if (priorDetailMissing) {
+        return CheckInvalidationKind.MissingResult
+    }
+    return CheckInvalidationKind.Unknown
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **per-entry invalidation reasons** _[verified]_ — listed examples checked
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/1"></a>`(hasPriorEntry: false, hasPriorTargetHash: true, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false)` == CheckInvalidationKind.MissingResult _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/2"></a>`(hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false)` == CheckInvalidationKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/3"></a>`(hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false)` == CheckInvalidationKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/4"></a>`(hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: true, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false)` == CheckInvalidationKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/5"></a>`(hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, rowOwnHashChanged: true, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false)` == CheckInvalidationKind.EditedExample _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/6"></a>`(hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: true, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false)` == CheckInvalidationKind.ChangedLogicHash _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/7"></a>`(hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: true, rowOwnHashChanged: true, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false)` == CheckInvalidationKind.ChangedLogicHash _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/8"></a>`(hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, rowOwnHashChanged: true, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false)` == CheckInvalidationKind.EditedExample _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/9"></a>`(hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: true, rowHashChanged: false, priorDetailMissing: false)` == CheckInvalidationKind.EditedExample _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/10"></a>`(hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false)` == CheckInvalidationKind.ChangedLogicHash _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/11"></a>`(hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: false, priorDetailMissing: true)` == CheckInvalidationKind.MissingResult _[verified]_ — returned a value
+  - <a id="/functions/ClassifyEntryInvalidation/verify/1/row/12"></a>`(hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false)` == CheckInvalidationKind.Unknown _[verified]_ — returned a value
+
+**Evidence:** 20 outcomes · 20 by rows · CC 9
+
+**Mutation:** 23 changes · 22 caught by examples · 1 proved equivalent
+
+- `(hasPriorEntry: Boolean, hasPriorTargetHash: Boolean) -> (hasPriorTargetHash: Boolean, hasPriorEntry: Boolean)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 1](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/1), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 2](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/2), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 3](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/3), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 4](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/4), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 5](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/5)
+- `(hasPriorTargetHash: Boolean, targetHashChanged: Boolean) -> (targetHashChanged: Boolean, hasPriorTargetHash: Boolean)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/10), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 11](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/11)
+- `(targetHashChanged: Boolean, rowOwnHashChanged: Boolean) -> (rowOwnHashChanged: Boolean, targetHashChanged: Boolean)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 4](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/4), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 5](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/5), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 6](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/6), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 8](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/8)
+- `(blockRenamed: Boolean, rowHashChanged: Boolean) -> (rowHashChanged: Boolean, blockRenamed: Boolean)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/10), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 3](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/3), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 9](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/9)
+- `(rowHashChanged: Boolean, priorDetailMissing: Boolean) -> (priorDetailMissing: Boolean, rowHashChanged: Boolean)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/10), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 11](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/11)
+- `if (!hasPriorEntry) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 1](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/1)
+- `!hasPriorEntry -> hasPriorEntry` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 1](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/1), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/10), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 12](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/12), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 2](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/2), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 3](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/3), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 4](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/4), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 5](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/5), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 6](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/6), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 7](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/7), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 8](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/8), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 9](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/9)
+- `CheckInvalidationKind.MissingResult -> CheckInvalidationKind.ForcedFresh` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 1](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/1)
+- `if (hasPriorTargetHash && targetHashChanged) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 7](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/7)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 11](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/11), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 12](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/12), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 4](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/4), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 8](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/8), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 9](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/9)
+- `CheckInvalidationKind.ChangedLogicHash -> CheckInvalidationKind.EditedExample` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 6](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/6), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 7](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/7)
+- `if (rowOwnHashChanged || blockRenamed) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 5](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/5), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 8](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/8), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 9](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/9)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 5](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/5), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 8](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/8), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 9](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/9)
+- `CheckInvalidationKind.EditedExample -> CheckInvalidationKind.ChangedSettings` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 5](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/5), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 8](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/8), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 9](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/9)
+- `if (!hasPriorTargetHash) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 3](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/3)
+- `!hasPriorTargetHash -> hasPriorTargetHash` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/10), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 11](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/11), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 3](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/3)
+- `CheckInvalidationKind.Unknown -> CheckInvalidationKind.Reused` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 2](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/2), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 3](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/3), `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 4](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/4)
+- `if (rowHashChanged) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/10)
+- `CheckInvalidationKind.ChangedLogicHash -> CheckInvalidationKind.EditedExample` (occurrence 2) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 10](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/10)
+- `if (priorDetailMissing) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 11](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/11)
+- `CheckInvalidationKind.MissingResult -> CheckInvalidationKind.ForcedFresh` (occurrence 2) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 11](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/11)
+- `CheckInvalidationKind.Unknown -> CheckInvalidationKind.Reused` (occurrence 2) caught by `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` ["per-entry invalidation reasons", row 12](Trulic.Cli.CheckPolicy.md#/functions/ClassifyEntryInvalidation/verify/1/row/12)
+
 ## Unions
 
 <a id="/declarations/union/436865636b4f7074696f6e734973737565"></a>
@@ -275,14 +445,32 @@ Trust state of the warm check snapshot on disk.
 - **`ExternImplChanged`**
 - **`StructureUncertain`**
 
+<a id="/declarations/union/436865636b496e76616c69646174696f6e4b696e64"></a>
+
+### `CheckInvalidationKind`
+
+Reason a verification example was reused or recomputed in a CLI check session.
+
+- **`Reused`**
+- **`ChangedLogicHash`**
+- **`EditedExample`**
+- **`ChangedSettings`**
+- **`NewToolchain`**
+- **`MissingResult`**
+- **`ForcedFresh`**
+- **`Unknown`**
+
 ## Verification work
 
-- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 79 of 79, checked 79, excluded 0, lost 0. Evaluator calls 79. Evaluator only. Sources Example 15, Boundary 11, Draw 54. Independent draws 7. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 79 of 79, checked 79, excluded 0, lost 0. Evaluator calls 79. Evaluator only. Sources Example 8, Boundary 28, Draw 43. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 66 of 66, checked 66, excluded 0, lost 0. Evaluator calls 66. Evaluator only. Sources Example 15, Boundary 11, Draw 40. Independent draws 6. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 66 of 66, checked 66, excluded 0, lost 0. Evaluator calls 66. Evaluator only. Sources Example 8, Boundary 28, Draw 30. Independent draws 6. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` arguments · changed rule · reached the input budget. Population 128 before admission. Distinct inputs 127 of 127, checked 127, excluded 0, lost 0. Evaluator calls 127. Evaluator only. Sources Example 12, Enumeration 26, Boundary 8, Draw 126. Independent draws 12. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.MustWiden` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.WideningReason` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 2.
-- Inputs from the budget 176. Evaluator calls 176, emitted calls 0, reused observations 0.
+- `Trulic.Cli.CheckPolicy.InvalidationReasonText` arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` arguments · changed rule · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 11, Enumeration 17, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 7, failures 0, unresolved 3.
+- Inputs from the budget 303. Evaluator calls 303, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -291,9 +479,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 65 outcomes · 65 by rows · CC 34
+**Evidence:** 101 outcomes · 101 by rows · CC 58
 
-**Mutation:** 47 changes · 45 caught by examples · 2 proved equivalent
+**Mutation:** 78 changes · 75 caught by examples · 3 proved equivalent
 
 ## Trust
 
