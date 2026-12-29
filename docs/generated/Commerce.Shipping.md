@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - the fee follows the amount due · `ShippingFee` · verified
 
-**Evidence in this build** · source `ee373490272a`
+**Evidence in this build** · source `b1f1679c0827`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 4)

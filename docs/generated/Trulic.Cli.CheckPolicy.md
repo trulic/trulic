@@ -17,7 +17,7 @@ _Project: `src/Trulic.Cli`_
 - every widening reason · `WideningReason` · verified
 - exit codes · `CheckExitCode` · verified
 
-**Evidence in this build** · source `ee373490272a`
+**Evidence in this build** · source `b1f1679c0827`
 
 - **Build:** passed
 - **Examples:** 41 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8)
@@ -277,12 +277,12 @@ Trust state of the warm check snapshot on disk.
 
 ## Verification work
 
-- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 15, Boundary 11, Draw 61. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 8, Boundary 28, Draw 50. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 79 of 79, checked 79, excluded 0, lost 0. Evaluator calls 79. Evaluator only. Sources Example 15, Boundary 11, Draw 54. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 79 of 79, checked 79, excluded 0, lost 0. Evaluator calls 79. Evaluator only. Sources Example 8, Boundary 28, Draw 43. Independent draws 7. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.MustWiden` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.WideningReason` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 2.
-- Inputs from the budget 190. Evaluator calls 190, emitted calls 0, reused observations 0.
+- Inputs from the budget 176. Evaluator calls 176, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

@@ -12,7 +12,7 @@ The guide shows formulas and examples by default. [Choose source access and prot
 See [trulic.io](https://trulic.io) for a guided example and the living documentation that Trulic generates.
 
 > [!IMPORTANT]
-> Trulic 0.x is an early preview. The generated C# ABI, the `Trulic.Runtime` ABI, the `trulic.json` schema, and `.trulic` source compatibility may change between 0.x releases without a migration path.
+> Trulic 0.x is an early preview. The generated C# ABI, the `Trulic.Runtime` ABI, the `trulic.json` schema, and `.trulic` source compatibility may change between 0.x releases without a migration path. [Preview an upgrade from 0.4 to 0.5](docs/usage-guide.md#upgrade-from-04-to-05) before you change the application.
 
 ## Example
 

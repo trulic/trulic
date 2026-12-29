@@ -16,6 +16,7 @@ public sealed partial class GuideStatementTests
 
             type Money: Decimal
             «union Stock { InStock(Count: Integer), SoldOut }»
+            «union Contact(String, Integer)»
             «enum Size { Small as "S", Large as "L" }»
             «shape Address { Street: String, City: String }»
             «entity Order { Id: Uuid, Total: Money }»

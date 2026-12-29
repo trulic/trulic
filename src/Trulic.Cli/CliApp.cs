@@ -99,6 +99,10 @@ public static class CliApp
             .WithExample("check")
             .WithExample("check", "Commerce.Shipping.ShippingFee");
 
+        AddRoot<MigrateCommand>("migrate")
+            .WithDescription("Preview an upgrade offline and apply the edits you reviewed")
+            .WithExample("migrate", "--from", "0.4", "--to", "0.5");
+
         AddRoot<CompareCommand>("compare")
             .WithDescription("Report the evidence that a new build lost against an old one, from the docs.json of each")
             .WithExample("compare", "accepted/docs.json", "docs/generated/docs.json");
