@@ -131,6 +131,9 @@ internal static class VerificationPipeline
     private static readonly Lazy<MetadataReference[]> CachedReferences =
         new(ReadReferences, LazyThreadSafetyMode.ExecutionAndPublication);
 
+    private static readonly Lazy<MetadataReference[]> PureCachedReferences =
+        new(ReadPureReferences, LazyThreadSafetyMode.ExecutionAndPublication);
+
     private static readonly Lazy<CSharpCompilation> ReferenceCompilation = new(() =>
         CSharpCompilation.Create(
             assemblyName: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
@@ -138,19 +141,113 @@ internal static class VerificationPipeline
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)),
         LazyThreadSafetyMode.ExecutionAndPublication);
 
+    private static readonly Lazy<CSharpCompilation> PureReferenceCompilation = new(() =>
+        CSharpCompilation.Create(
+            assemblyName: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
+            references: PureCachedReferences.Value,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static readonly HashSet<string> PureAssemblyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "System.Private.CoreLib.dll",
+        "System.Runtime.dll",
+        "System.Runtime.Extensions.dll",
+        "System.Runtime.Numerics.dll",
+        "netstandard.dll",
+        "mscorlib.dll",
+        "System.Collections.dll",
+        "System.Collections.Immutable.dll",
+        "System.Linq.dll",
+        "System.Memory.dll",
+        "System.Text.RegularExpressions.dll",
+        "System.Text.Json.dll",
+        "System.Text.Encodings.Web.dll",
+        "System.Text.Encoding.dll",
+        "System.Text.Encoding.Extensions.dll",
+        "System.Globalization.dll",
+        "System.Console.dll",
+        "System.Security.Cryptography.dll",
+        "System.ComponentModel.dll",
+        "System.ComponentModel.Primitives.dll",
+        "System.ObjectModel.dll",
+        "System.Threading.dll",
+        "System.Private.Uri.dll",
+        "Trulic.Runtime.dll",
+        "Trulic.Verification.Execution.dll",
+    };
+
+    private static bool IsExcludedHostAssembly(string fileName) =>
+        fileName.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase)
+        || fileName.StartsWith("Spectre.", StringComparison.OrdinalIgnoreCase)
+        || fileName.StartsWith("Mono.Cecil", StringComparison.OrdinalIgnoreCase)
+        || fileName.StartsWith("Microsoft.Z3", StringComparison.OrdinalIgnoreCase)
+        || fileName.StartsWith("BenchmarkDotNet", StringComparison.OrdinalIgnoreCase)
+        || fileName.StartsWith("xunit", StringComparison.OrdinalIgnoreCase)
+        || fileName.StartsWith("Microsoft.TestPlatform", StringComparison.OrdinalIgnoreCase)
+        || fileName.StartsWith("Microsoft.VisualStudio.", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("Trulic.Compiler.dll", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("Trulic.Lsp.dll", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("Trulic.Verification.dll", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("Trulic.SourceGenerator.dll", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("Trulic.Analyzers.dll", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("trulic.dll", StringComparison.OrdinalIgnoreCase);
+
     public static MetadataReference[] BuildReferences() =>
         (MetadataReference[])CachedReferences.Value.Clone();
+
+    internal static MetadataReference[] BuildReferences(bool includeAllBcl) =>
+        includeAllBcl
+            ? (MetadataReference[])CachedReferences.Value.Clone()
+            : (MetadataReference[])PureCachedReferences.Value.Clone();
+
+    private static MetadataReference[] ReadPureReferences()
+    {
+        var list = new List<MetadataReference>(PureAssemblyNames.Count + 2);
+        var trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
+        var verifyExecPath = typeof(VerifyEntry).Assembly.Location;
+        var hasVerifyExec = false;
+        if (!string.IsNullOrEmpty(trusted))
+        {
+            foreach (var p in trusted!.Split(Path.PathSeparator))
+            {
+                if (!p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var fileName = Path.GetFileName(p);
+                if (PureAssemblyNames.Contains(fileName))
+                {
+                    list.Add(MetadataReference.CreateFromFile(p));
+                    if (string.Equals(p, verifyExecPath, StringComparison.OrdinalIgnoreCase))
+                        hasVerifyExec = true;
+                }
+            }
+        }
+        else
+        {
+            return ReadReferences();
+        }
+        if (!hasVerifyExec && !string.IsNullOrEmpty(verifyExecPath))
+            list.Add(MetadataReference.CreateFromFile(verifyExecPath));
+        return list.ToArray();
+    }
 
     private static MetadataReference[] ReadReferences()
     {
         var list = new List<MetadataReference>();
         var trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
+        var verifyExecPath = typeof(VerifyEntry).Assembly.Location;
+        var hasVerifyExec = false;
         if (!string.IsNullOrEmpty(trusted))
         {
             foreach (var p in trusted!.Split(Path.PathSeparator))
             {
-                if (p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                    list.Add(MetadataReference.CreateFromFile(p));
+                if (!p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (IsExcludedHostAssembly(Path.GetFileName(p)))
+                    continue;
+                list.Add(MetadataReference.CreateFromFile(p));
+                if (string.Equals(p, verifyExecPath, StringComparison.OrdinalIgnoreCase))
+                    hasVerifyExec = true;
             }
         }
         else
@@ -160,7 +257,7 @@ internal static class VerificationPipeline
             {
                 typeof(object).Assembly.Location,
                 Path.Combine(runtimeDir, "System.Runtime.dll"),
-            typeof(System.Numerics.BigInteger).Assembly.Location,
+                typeof(System.Numerics.BigInteger).Assembly.Location,
                 Path.Combine(runtimeDir, "netstandard.dll"),
                 Path.Combine(runtimeDir, "System.Linq.dll"),
                 Path.Combine(runtimeDir, "System.Collections.dll"),
@@ -177,7 +274,8 @@ internal static class VerificationPipeline
                     list.Add(MetadataReference.CreateFromFile(p));
             }
         }
-        list.Add(MetadataReference.CreateFromFile(typeof(VerifyEntry).Assembly.Location));
+        if (!hasVerifyExec && !string.IsNullOrEmpty(verifyExecPath))
+            list.Add(MetadataReference.CreateFromFile(verifyExecPath));
         return list.ToArray();
     }
 
@@ -262,7 +360,7 @@ internal static class VerificationPipeline
         if (syntaxTrees.Length == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
 
-        var compilation = CreateCompilation(syntaxTrees, references);
+        var compilation = CreateCompilation(syntaxTrees, references, pureOnly: purityScopeHintNames is null or { Count: 0 });
         if (!concurrentBuild || syntaxTrees.Length < 16)
             compilation = compilation.WithOptions(compilation.Options.WithConcurrentBuild(false));
         return EmitAndLoad(compilation, syntaxTrees, cancellationToken, purityScopeHintNames, implTargets);
@@ -344,32 +442,28 @@ internal static class VerificationPipeline
     }
 
     internal static CSharpCompilation CreateCompilation(
-        IEnumerable<SyntaxTree> syntaxTrees, MetadataReference[] references)
+        IEnumerable<SyntaxTree> syntaxTrees, MetadataReference[] references, bool pureOnly = false)
     {
-        if (CachedReferences.IsValueCreated)
-        {
-            var shared = CachedReferences.Value;
-            if (references.Length == shared.Length)
-            {
-                var matches = true;
-                for (var index = 0; index < shared.Length; index++)
-                {
-                    if (!ReferenceEquals(references[index], shared[index]))
-                    {
-                        matches = false;
-                        break;
-                    }
-                }
-                if (matches)
-                    return ReferenceCompilation.Value.AddSyntaxTrees(syntaxTrees);
-            }
-        }
+        if (PureCachedReferences.IsValueCreated && SameReferences(references, PureCachedReferences.Value))
+            return PureReferenceCompilation.Value.AddSyntaxTrees(syntaxTrees);
+
+        if (CachedReferences.IsValueCreated && SameReferences(references, CachedReferences.Value))
+            return (pureOnly ? PureReferenceCompilation.Value : ReferenceCompilation.Value).AddSyntaxTrees(syntaxTrees);
 
         return CSharpCompilation.Create(
             assemblyName: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
             syntaxTrees: syntaxTrees,
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    }
+
+    private static bool SameReferences(MetadataReference[] left, MetadataReference[] right)
+    {
+        if (left.Length != right.Length) return false;
+        for (var index = 0; index < right.Length; index++)
+            if (!ReferenceEquals(left[index], right[index]))
+                return false;
+        return true;
     }
 
     public static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>

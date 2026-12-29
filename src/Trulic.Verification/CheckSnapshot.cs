@@ -289,6 +289,9 @@ internal static class CheckSnapshotStore
         }
     }
 
+    private static readonly byte[] IntegrityPrefixBytes =
+        Encoding.UTF8.GetBytes($"{{\"Version\":{CheckSnapshot.CurrentVersion},\"IntegrityDigest\":\"");
+
     public static SnapshotLoadResult Load(string rootDir)
     {
         var path = SnapshotPath(rootDir);
@@ -301,8 +304,7 @@ internal static class CheckSnapshotStore
             if (snapshot is null)
                 return SnapshotLoadResult.Corrupt;
             // EvaluateTrust refuses a snapshot of another toolchain, whose digest this one cannot repeat.
-            if (IsOfThisToolchain(snapshot)
-                && !string.Equals(snapshot.IntegrityDigest, ComputeIntegrityDigest(snapshot), StringComparison.Ordinal))
+            if (IsOfThisToolchain(snapshot) && !VerifyIntegrityDigest(bytes, snapshot))
                 return SnapshotLoadResult.Corrupt;
             return SnapshotLoadResult.Loaded(snapshot);
         }
@@ -315,6 +317,39 @@ internal static class CheckSnapshotStore
     internal static bool IsOfThisToolchain(CheckSnapshot snapshot) =>
         snapshot.Version == CheckSnapshot.CurrentVersion
         && string.Equals(snapshot.ToolchainKey, TrulicVersion.ProofCacheKey, StringComparison.Ordinal);
+
+    private static bool VerifyIntegrityDigest(byte[] rawBytes, CheckSnapshot snapshot)
+    {
+        var expected = snapshot.IntegrityDigest;
+        if (expected is { Length: 64 }
+            && rawBytes.Length > IntegrityPrefixBytes.Length + 64
+            && rawBytes.AsSpan(0, IntegrityPrefixBytes.Length).SequenceEqual(IntegrityPrefixBytes)
+            && rawBytes[IntegrityPrefixBytes.Length + 64] == (byte)'"')
+        {
+            var digestStart = IntegrityPrefixBytes.Length;
+            var digestEnd = digestStart + 64;
+            var prefixMatches = true;
+            for (var i = 0; i < 64; i++)
+            {
+                if (rawBytes[digestStart + i] != expected[i])
+                {
+                    prefixMatches = false;
+                    break;
+                }
+            }
+            if (prefixMatches)
+            {
+                Span<byte> hash = stackalloc byte[32];
+                using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                hasher.AppendData(rawBytes.AsSpan(0, digestStart));
+                hasher.AppendData(rawBytes.AsSpan(digestEnd));
+                hasher.GetHashAndReset(hash);
+                if (string.Equals(expected, Convert.ToHexStringLower(hash), StringComparison.Ordinal))
+                    return true;
+            }
+        }
+        return string.Equals(expected, ComputeIntegrityDigest(snapshot), StringComparison.Ordinal);
+    }
 
     // The digest covers every field, so a loaded snapshot is one that Save wrote.
     private static string ComputeIntegrityDigest(CheckSnapshot snapshot)
@@ -335,15 +370,34 @@ internal static class CheckSnapshotStore
     {
         ArgumentNullException.ThrowIfNull(rootDir);
         ArgumentNullException.ThrowIfNull(snapshot);
-        snapshot.IntegrityDigest = ComputeIntegrityDigest(snapshot);
+        snapshot.IntegrityDigest = "";
+        var canonicalBytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions);
+        var digest = Convert.ToHexStringLower(SHA256.HashData(canonicalBytes));
+        snapshot.IntegrityDigest = digest;
+
+        byte[] outputBytes;
+        if (canonicalBytes.Length > IntegrityPrefixBytes.Length
+            && canonicalBytes.AsSpan(0, IntegrityPrefixBytes.Length).SequenceEqual(IntegrityPrefixBytes)
+            && canonicalBytes[IntegrityPrefixBytes.Length] == (byte)'"')
+        {
+            var insertAt = IntegrityPrefixBytes.Length;
+            outputBytes = new byte[canonicalBytes.Length + digest.Length];
+            Buffer.BlockCopy(canonicalBytes, 0, outputBytes, 0, insertAt);
+            Encoding.ASCII.GetBytes(digest, outputBytes.AsSpan(insertAt, digest.Length));
+            Buffer.BlockCopy(canonicalBytes, insertAt, outputBytes, insertAt + digest.Length, canonicalBytes.Length - insertAt);
+        }
+        else
+        {
+            outputBytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions);
+        }
+
         var path = SnapshotPath(rootDir);
         var dir = Path.GetDirectoryName(path)!;
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(dir);
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions);
-            File.WriteAllBytes(temp, bytes);
+            File.WriteAllBytes(temp, outputBytes);
             File.Move(temp, path, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

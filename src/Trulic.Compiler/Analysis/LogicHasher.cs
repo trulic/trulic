@@ -422,18 +422,44 @@ public static partial class LogicHasher
         ComputeTargetHashes(modules, precomputedAnalyses: null);
 
     internal static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
-        IReadOnlyList<ParsedModule> modules, ModuleAnalysisSet? precomputedAnalyses) =>
-        GetOrComputeCached(TargetHashCache, modules, ms =>
+        IReadOnlyList<ParsedModule> modules, ModuleAnalysisSet? precomputedAnalyses)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        if (precomputedAnalyses is not null && precomputedAnalyses.CoversExactModuleSet(modules))
+        {
+            if (precomputedAnalyses.CachedTargetHashes is { } cachedBySet)
+                return cachedBySet;
+            if (precomputedAnalyses.CachedDeclarationGraph is { } graph)
+            {
+                precomputedAnalyses.CacheTargetHashes(graph.TargetHashes);
+                return graph.TargetHashes;
+            }
+        }
+        Dictionary<string, ulong>? computedOwn = null;
+        Dictionary<string, HashSet<string>>? computedRefs = null;
+        var computed = GetOrComputeCached(TargetHashCache, modules, ms =>
         {
             var written = Written(ms);
             if (precomputedAnalyses is null && HirBinder.TryGetCachedBound(ms) is { } cachedBound)
             {
                 var (boundOwn, boundRefs) = BuildBoundReferenceGraphCore(cachedBound, specified: false);
+                computedOwn = boundOwn;
+                computedRefs = boundRefs;
                 return new SourceHashes(TransitiveHashes(boundOwn, boundRefs), written);
             }
             var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false, precomputedAnalyses);
+            computedOwn = ownHash;
+            computedRefs = refs;
             return new SourceHashes(TransitiveHashes(ownHash, refs), written);
         });
+        if (precomputedAnalyses is not null && precomputedAnalyses.CoversExactModuleSet(modules))
+        {
+            precomputedAnalyses.CacheTargetHashes(computed);
+            if (computedOwn is not null && computedRefs is not null)
+                precomputedAnalyses.CacheDeclarationGraph(new DeclarationGraph(computedOwn, computed, computedRefs));
+        }
+        return computed;
+    }
 
     public static IReadOnlyDictionary<string, ulong> ComputeSpecifiedHashes(
         IReadOnlyList<ParsedModule> modules) =>
@@ -451,8 +477,19 @@ public static partial class LogicHasher
         IReadOnlyList<BoundModule> modules)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
-        var (ownHash, refs) = BuildBoundReferenceGraphCore(modules, specified: false);
-        return new SourceHashes(TransitiveHashes(ownHash, refs), modules);
+        var ownerSet = TrySharedOwnerSet(modules);
+        if (ownerSet is not null)
+        {
+            if (ownerSet.CachedTargetHashes is { } cached)
+                return cached;
+            if (ownerSet.CachedDeclarationGraph is { } cachedGraph)
+            {
+                ownerSet.CacheTargetHashes(cachedGraph.TargetHashes);
+                return cachedGraph.TargetHashes;
+            }
+        }
+        var graph = BuildBoundDeclarationGraph(modules);
+        return graph.TargetHashes;
     }
 
     internal static IReadOnlyDictionary<string, ulong> ComputeBoundSpecifiedHashes(
@@ -466,8 +503,12 @@ public static partial class LogicHasher
     internal static IReadOnlyDictionary<string, ulong> ComputeBoundRowHashes(IReadOnlyList<BoundModule> modules)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
-        var (ownHash, refs) = BuildBoundReferenceGraphCore(modules, specified: false);
-        var targetHashes = TransitiveHashes(ownHash, refs);
+        var ownerSet = TrySharedOwnerSet(modules);
+        if (ownerSet?.CachedRowHashes is { } cachedRows)
+            return cachedRows;
+        var graph = BuildBoundDeclarationGraph(modules);
+        var targetHashes = graph.TargetHashes;
+        var refs = graph.References;
 
         var specification = new Dictionary<string, ulong>(StringComparer.Ordinal);
         var examples = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
@@ -477,7 +518,24 @@ public static partial class LogicHasher
             foreach (var (bound, name) in NamedDeclarations(module))
                 RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification, examples);
         }
-        return AssembleRowHashes(targetHashes, refs, specification, examples);
+        var computed = AssembleRowHashes(targetHashes, refs, specification, examples);
+        ownerSet?.CacheRowHashes(computed);
+        return computed;
+    }
+
+    private static ModuleAnalysisSet? TrySharedOwnerSet(IReadOnlyList<BoundModule> modules)
+    {
+        if (modules.Count == 0) return null;
+        var set = modules[0].Analysis.OwnerSet;
+        if (set is null || set.Modules.Count != modules.Count) return null;
+        for (var i = 0; i < modules.Count; i++)
+        {
+            if (!ReferenceEquals(modules[i].Analysis.OwnerSet, set) || modules[i].Analysis.ReadsShadowedSubjectsByName)
+                return null;
+            if (set.TryGetBound(modules[i].Syntax) is not { } registered || !ReferenceEquals(registered, modules[i]))
+                return null;
+        }
+        return set;
     }
 
     internal static (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
@@ -501,9 +559,18 @@ public static partial class LogicHasher
     internal static DeclarationGraph BuildBoundDeclarationGraph(IReadOnlyList<BoundModule> modules)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
+        var ownerSet = TrySharedOwnerSet(modules);
+        if (ownerSet?.CachedDeclarationGraph is { } cached)
+            return cached;
         var (ownHash, refs) = BuildBoundReferenceGraphCore(modules, specified: false);
         var transitive = TransitiveHashes(ownHash, refs);
-        return new DeclarationGraph(ownHash, new SourceHashes(transitive, modules), refs);
+        var graph = new DeclarationGraph(ownHash, new SourceHashes(transitive, modules), refs);
+        if (ownerSet is not null)
+        {
+            ownerSet.CacheDeclarationGraph(graph);
+            ownerSet.CacheTargetHashes(graph.TargetHashes);
+        }
+        return graph;
     }
 
     internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
@@ -554,7 +621,7 @@ public static partial class LogicHasher
         string name,
         BoundDecl bound,
         ModuleAnalysis analysis,
-        Dictionary<string, ulong> targetHashes,
+        IReadOnlyDictionary<string, ulong> targetHashes,
         Dictionary<string, ulong> specification,
         Dictionary<string, HashSet<string>> examples)
     {
@@ -578,11 +645,11 @@ public static partial class LogicHasher
 
     private static Dictionary<string, ulong> AssembleRowHashes(
         IReadOnlyDictionary<string, ulong> targetHashes,
-        Dictionary<string, HashSet<string>> refs,
+        IReadOnlyDictionary<string, HashSet<string>> refs,
         Dictionary<string, ulong> specification,
         Dictionary<string, HashSet<string>> examples)
     {
-        static HashSet<string> Reachable(string start, Dictionary<string, HashSet<string>> graph)
+        static HashSet<string> Reachable(string start, IReadOnlyDictionary<string, HashSet<string>> graph)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal) { start };
             var pending = new Stack<string>();

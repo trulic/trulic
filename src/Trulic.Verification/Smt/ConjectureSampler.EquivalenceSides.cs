@@ -79,15 +79,17 @@ public sealed partial class ConjectureSampler
 
         public EquivalenceSide(
             BoundFunctionDecl function, BoundModule hir, string? aliasOwner, CancellationToken cancellationToken,
-            bool reuse = false, CoreProgram? prebuiltProgram = null, bool needBranchSites = true)
+            bool reuse = false, CoreProgram? prebuiltProgram = null, bool needBranchSites = true,
+            SampleProgram? prebuiltSampleProgram = null)
         {
             _function = function;
             _hir = hir;
             _aliasOwner = aliasOwner;
             _cancellationToken = cancellationToken;
-            _program = prebuiltProgram is not null
-                ? SampleProgram.FromCoreProgram(prebuiltProgram, needBranchSites ? null : CoreBranchSites.None())
-                : SampleProgram.For(hir, function);
+            _program = prebuiltSampleProgram
+                ?? (prebuiltProgram is not null
+                    ? SampleProgram.FromCoreProgram(prebuiltProgram, needBranchSites ? null : CoreBranchSites.None())
+                    : SampleProgram.For(hir, function));
             _core = _program.Program.Function(hir.Name, function.Name)
                 ?? throw new InvalidOperationException($"`{function.Name}` has no core IR to run");
             if (reuse) _observations = SampleRun.Observations.For(_core);

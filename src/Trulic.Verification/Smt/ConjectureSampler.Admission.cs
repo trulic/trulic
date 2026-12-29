@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr;
@@ -106,13 +108,20 @@ public sealed partial class ConjectureSampler
     // An axis can outlive its search and serve another thread. The evaluator runs one value at a time.
     private sealed class Admission(SampleRun run, BoundType type, CoreProgramModule module, CoreNode at)
     {
+        private static readonly ConditionalWeakTable<BoundModule, ConcurrentDictionary<string, Admission?>> Cache = new();
         private readonly Lock _gate = new();
 
         internal static Admission? Of(BoundType type, BoundModule hir)
         {
+            var perModule = Cache.GetOrCreateValue(hir);
+            var key = TypeIdentityKey(type);
+            if (perModule.TryGetValue(key, out var cached))
+                return cached;
             var program = SampleProgram.For(hir);
-            return program.Program.Module(hir.Name) is { } module && module.Core.Declarations.FirstOrDefault() is { } at
+            var built = program.Program.Module(hir.Name) is { } module && module.Core.Declarations.FirstOrDefault() is { } at
                 ? new Admission(new SampleRun(program, ""), type, module, at) : null;
+            perModule.TryAdd(key, built);
+            return built;
         }
 
         /// <summary>Whether the checks accept the value. A check that fails to run accepts it, so the search reports the

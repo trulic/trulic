@@ -80,8 +80,46 @@ internal sealed class SampleProgram
         return OfExtra(hir, function);
     }
 
+    private static readonly AsyncLocal<SampleProgram?> ActiveShared = new();
+
+    internal static IDisposable UseShared(SampleProgram? shared)
+    {
+        if (shared is null) return NoOpScope.Instance;
+        var previous = ActiveShared.Value;
+        ActiveShared.Value = shared;
+        return new RestoreScope(previous);
+    }
+
+    private sealed class NoOpScope : IDisposable
+    {
+        public static readonly NoOpScope Instance = new();
+        public void Dispose() { }
+    }
+
+    private sealed class RestoreScope(SampleProgram? previous) : IDisposable
+    {
+        public void Dispose() => ActiveShared.Value = previous;
+    }
+
+    private static SampleProgram? TryUseActiveShared(BoundModule hir)
+    {
+        if (ActiveShared.Value is not { } shared)
+            return null;
+        if (shared.Program.Module(hir.Name) is not { } mod)
+            return null;
+        if (ReferenceEquals(mod.Analysis, hir.Analysis))
+            return shared;
+        if (hir.Analysis.ReadsShadowedSubjectsByName
+            && hir.Analysis.OwnerSet is { } ownerSet
+            && ReferenceEquals(mod.Analysis.OwnerSet, ownerSet))
+            return shared;
+        return null;
+    }
+
     private static SampleProgram OfBound(BoundModule hir)
     {
+        if (TryUseActiveShared(hir) is { } active)
+            return active;
         if (hir.Analysis.ReadsShadowedSubjectsByName)
             return Of(ModulesFor(hir));
         if (BoundProgramCache.TryGetValue(hir, out var fast))

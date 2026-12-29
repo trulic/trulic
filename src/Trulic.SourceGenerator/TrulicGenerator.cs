@@ -193,11 +193,15 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         var collected = parsed.Collect().Combine(projectDirectory).Select(static (pair, _) =>
         {
             var spelling = new FolderSpelling(pair.Right);
+            if (spelling.IsIdentity || pair.Left.IsDefaultOrEmpty)
+                return pair.Left;
             return pair.Left.Select(entry => entry with { Path = spelling.Of(entry.Path) }).ToImmutableArray();
         });
         var configs = parsedConfigs.Collect().Combine(projectDirectory).Select(static (pair, _) =>
         {
             var spelling = new FolderSpelling(pair.Right);
+            if (spelling.IsIdentity || pair.Left.IsDefaultOrEmpty)
+                return pair.Left;
             return pair.Left.Select(entry => entry with { Path = spelling.Of(entry.Path) }).ToImmutableArray();
         });
 
