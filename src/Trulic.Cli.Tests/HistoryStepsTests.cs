@@ -490,16 +490,17 @@ public sealed class HistoryStepsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Number: 41", "Number")]
-    [InlineData("Place: { Number: 41 }", "Place.Number")]
-    [InlineData("Number: > 41", "Number > 41")]
-    public void AQueryComparesTheReturnedFieldAndKeepsTheReceiver(string check, string path)
+    [InlineData("Number: 41", "Number", 40)]
+    [InlineData("Place: { Number: 41 }", "Place.Number", 40)]
+    [InlineData("Number: > 41", "Number > 41", 40)]
+    [InlineData("Label.Length: > 1", "Label.Length > 1", 1)]
+    public void AQueryComparesTheReturnedFieldAndKeepsTheReceiver(string check, string path, int observed)
     {
         var (exit, output) = Compile($$"""
             module Test
             union Status { Open, Shut }
             shape Place { Number: Integer }
-            shape Quote { Number: Integer, Place: Place }
+            shape Quote { Number: Integer, Place: Place, Label: String }
             shape Door {
               Status: Status
               Number: Integer
@@ -513,14 +514,14 @@ public sealed class HistoryStepsTests : IDisposable
               }
             }
             pure Priced(d: Door): Quote {
-              return Quote { Number: d.Number * 2, Place: Place { Number: d.Number * 2 } }
+              return Quote { Number: d.Number * 2, Place: Place { Number: d.Number * 2 }, Label: "👍" }
               verify "zero" { (Door { Status: Status.Open, Number: 0 }) is { Number: 0 } }
             }
             [#Lock]: "When does the door lock?"
             """);
         Assert.True(exit == 1 && output.Contains("mismatch at " + path, StringComparison.Ordinal), output);
         var expected = check.Contains('>') ? path : path + " · expected 41";
-        var mismatch = $"First mismatch · {expected} · observed 40 · Before Shut · After Shut";
+        var mismatch = $"First mismatch · {expected} · observed {observed} · Before Shut · After Shut";
         Assert.Contains(mismatch, Page("Test.md"));
         var html = Page("index.html");
         Assert.Contains(mismatch.Replace(">", "&gt;", StringComparison.Ordinal), html);

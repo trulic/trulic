@@ -97,6 +97,7 @@ internal static class HistoryObservations
     private static object? Field(object? value, string name) => value switch
     {
         null => null,
+        string text when name == "Length" => TrulicString.Length(text),
         EvaluatedRecord r => r.IndexOf(name) is >= 0 and var i ? r.Values[i] : null,
         _ => value.GetType().GetProperty(name)?.GetValue(value),
     };
