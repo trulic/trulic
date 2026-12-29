@@ -126,6 +126,12 @@ public sealed class ExplorationHistoryTests
             """);
         var check = Explore(run, "Order");
         Assert.Equal(Finding.Defect, check.Finding);
+        var original = Assert.Single(DocWorkEntries.Searches([check], new(Engines: "both"), 42)).OriginalHistory;
+        Assert.Equal(["Draft", "Paid"], original.Select(step => step.Observation.Before));
+        Assert.Equal(["Paid", null], original.Select(step => step.Observation.After));
+        Assert.Null(original[0].Observation.Mismatch);
+        Assert.NotNull(original[1].Observation.Mismatch);
+        Assert.Equal(["Test.Shop.Order.Pay", "Test.Shop.Order.Ship"], original.Select(step => step.Site?.Target));
         var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
         var longer = ReplayValue.Unpack(saved.Input);
         longer["steps"] = new object[]

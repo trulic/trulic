@@ -2,6 +2,8 @@ using System.Reflection;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Docs;
+using Trulic.Compiler.Lowering;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.ExplorationPolicy;
@@ -54,6 +56,21 @@ internal sealed partial class EngineBatch
             return true;
         }
 
+        internal RouteSite? Site { get; private set; }
+        internal object? Refusal { get; private set; }
+        internal IEnumerable<IDomainEvent> Events { get; private set; } = [];
+
+        private RouteSite? Selected(Move move, CapturingRunContext evidence)
+        {
+            var from = move.Creation ? DocTransitionGraph.Entry : HistoryObservations.State(machine.Block, _left);
+            if (from is null || !evaluator.BranchTables.TryGetValue(move.Target, out var sites)) return null;
+            foreach (var branch in evidence.Branches)
+            foreach (var site in sites)
+                if (branch.BranchId == site.BranchId && site.Kind == BranchSiteKind.Arrow)
+                    return new(move.Target, site.Location.Line, site.Location.Column, from);
+            return null;
+        }
+
         internal bool Advance(Move move, IReadOnlyList<object> values, Trial trial)
         {
             if (values.Count != move.Types.Length || move.Creation != (_left is null)) throw Unsupported();
@@ -81,8 +98,16 @@ internal sealed partial class EngineBatch
                         args[i + offset] = EngineValues.Argument(parameters[i + offset].ParameterType, values[i]);
                 });
             }
+            if (trial.Routes is not null) Site = Selected(move, left.Evidence);
             if (!Agree(trial, move.Target, left, right, entry: false)) return false;
             Rejected = left.Value is Result<object?, object?> { IsOk: false };
+            if (trial.Routes is { } routes)
+            {
+                if (Site is { } site) routes.Add((site, Rejected));
+                Refusal = Rejected ? ((Result<object?, object?>)left.Value!).Error : null;
+                Events = left.Value is Result<object?, object?> { IsOk: true, Value: DomainOutcome<object?> outcome }
+                    ? outcome.Events : [];
+            }
             if (!Rejected)
             {
                 _left = Next(left.Value);

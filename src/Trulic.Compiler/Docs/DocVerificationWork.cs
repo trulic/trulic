@@ -29,6 +29,11 @@ public sealed record DocSearch(string Target, int Line, int Column,
     [property: DocOptional] string? Failure,
     [property: DocOptional] string? Input)
 {
+    [DocOptional, Description("The original exploration history up to its failure. Absent for a protected search.")]
+    public IReadOnlyList<DocExplorationStep> OriginalHistory { get; init; } = [];
+
+    internal IReadOnlyCollection<(RouteSite Site, bool Rejected)> Routes { get; init; } = [];
+
     internal bool Unchecked => !Failed && Checked == 0;
 
     /// <summary>A search of histories checks the claims of a machine itself. One entry for each assertion.</summary>

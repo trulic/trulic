@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - a capture pays only its order and starts one shipment · `Payment` · verified
 
-**Evidence in this build** · source `4a67082dbcd0`
+**Evidence in this build** · source `df3ad2b630d3`
 
 - **Build:** passed
 - **Examples:** 1 passed ([Payment](Commerce.Fulfilment.md#/declarations/entity/5061796d656e74) 1)
@@ -126,6 +126,8 @@ flowchart LR
     Authorized -->|"Capture, emits PaymentEvent.Captured"| Captured
 ```
 
+- `Capture · Authorized → Captured` · ✓ Verified transition · ◇ Explored transition
+
 **Starts as:** `Authorized`
 
 **Final states:** `Captured`
@@ -197,8 +199,10 @@ flowchart LR
     Paid
     __start((" "))
     __start --> Draft
-    Draft -->|"Captured"| Paid
+    Draft -->|"Captured, emits OrderEvent.Paid"| Paid
 ```
+
+- `Captured · Draft → Paid` · ✓ Verified transition · ◇ Explored transition
 
 **Starts as:** `Draft`
 
@@ -271,6 +275,8 @@ flowchart LR
     __start --> Pending
     __start -->|"Paid"| Pending
 ```
+
+- `Paid · init → Pending` · ✓ Verified transition
 
 **Starts as:** `Pending`
 

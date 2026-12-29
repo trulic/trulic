@@ -89,6 +89,8 @@ public static class DocumentationHtmlEmitter
         Line(failed is not null ? "<title>Build failed — Documentation</title>" : "<title>Documentation</title>");
         Line("<style>");
         sb.Append(Styles);
+        var histories = pages.Any(page => page.Reader?.HasHistories == true);
+        if (histories) sb.Append(ReaderPage.HistoryStyles);
         Line("</style>");
         Line("</head>");
         Line("<body>");
@@ -191,6 +193,7 @@ public static class DocumentationHtmlEmitter
         sb.Append(mermaidScript.Replace("</script", "<\\/script"));
         if (!mermaidScript.EndsWith("\n", StringComparison.Ordinal)) sb.Append('\n');
         sb.Append(Script);
+        if (histories) sb.Append(ReaderPage.HistoryScript);
         Line("</script>");
         Line("</body>");
         Line("</html>");

@@ -1,10 +1,10 @@
 {
-  "version": "0.78",
+  "version": "0.79",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 1100,
+    "cc": 1079,
     "coverage": {
-      "byExample": 1209,
+      "byExample": 1175,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1400,
-      "byRow": 1292,
+      "variants": 1372,
+      "byRow": 1266,
       "byDefect": 12,
       "byAnalysis": 52,
       "byProof": 0,
@@ -14259,6 +14259,122 @@
           {
             "target": "Trulic.Verification.VerificationPolicy.BuildOutcome",
             "entry": "BuildOutcome_Each_build_result_has_the_same_effect_in_both_reports_Case1",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "line": 752,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case6",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "line": 752,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case1",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "line": 752,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "line": 752,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case11",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case12",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case9",
             "kind": "row"
           }
         ],
@@ -48867,6 +48983,158 @@
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
+      },
+      {
+        "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+        "owners": [
+          "Trulic.Verification.VerificationPolicy.RouteEvidence"
+        ],
+        "op": "TableCellFlip",
+        "edit": "RouteResult.Failed -> RouteResult.Unverified",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 12,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+        "owners": [
+          "Trulic.Verification.VerificationPolicy.RouteEvidence"
+        ],
+        "op": "TableCellFlip",
+        "edit": "RouteResult.Verified -> RouteResult.VerifiedRejection",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 12,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+        "owners": [
+          "Trulic.Verification.VerificationPolicy.RouteEvidence"
+        ],
+        "op": "TableCellFlip",
+        "edit": "RouteResult.VerifiedRejection -> RouteResult.Failed",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 12,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+        "owners": [
+          "Trulic.Verification.VerificationPolicy.RouteEvidence"
+        ],
+        "op": "TableCellFlip",
+        "edit": "RouteResult.Unverified -> RouteResult.Verified",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 12,
+        "disqualifiedRows": 0,
+        "executedRows": 7,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case11",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case12",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case9",
+            "kind": "row"
+          }
+        ]
       },
       {
         "subject": "Trulic.Verification.VerificationPolicy.SampledForallState",
@@ -215639,9 +215907,9 @@
       "name": "Trulic.Verification.VerificationPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 93,
+        "cc": 97,
         "coverage": {
-          "byExample": 98,
+          "byExample": 102,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -215649,8 +215917,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 103,
-          "byRow": 98,
+          "variants": 107,
+          "byRow": 102,
           "byDefect": 0,
           "byAnalysis": 2,
           "byProof": 0,
@@ -218208,6 +218476,122 @@
               {
                 "target": "Trulic.Verification.VerificationPolicy.BuildOutcome",
                 "entry": "BuildOutcome_Each_build_result_has_the_same_effect_in_both_reports_Case1",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "line": 752,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case6",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "line": 752,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case1",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "line": 752,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "line": 752,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case11",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case12",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case9",
                 "kind": "row"
               }
             ],
@@ -221022,6 +221406,158 @@
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
+          },
+          {
+            "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "owners": [
+              "Trulic.Verification.VerificationPolicy.RouteEvidence"
+            ],
+            "op": "TableCellFlip",
+            "edit": "RouteResult.Failed -> RouteResult.Unverified",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 12,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case6",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "owners": [
+              "Trulic.Verification.VerificationPolicy.RouteEvidence"
+            ],
+            "op": "TableCellFlip",
+            "edit": "RouteResult.Verified -> RouteResult.VerifiedRejection",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 12,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "owners": [
+              "Trulic.Verification.VerificationPolicy.RouteEvidence"
+            ],
+            "op": "TableCellFlip",
+            "edit": "RouteResult.VerifiedRejection -> RouteResult.Failed",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 12,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "owners": [
+              "Trulic.Verification.VerificationPolicy.RouteEvidence"
+            ],
+            "op": "TableCellFlip",
+            "edit": "RouteResult.Unverified -> RouteResult.Verified",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 12,
+            "disqualifiedRows": 0,
+            "executedRows": 7,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case11",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case12",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case9",
+                "kind": "row"
+              }
+            ]
           },
           {
             "subject": "Trulic.Verification.VerificationPolicy.SampledForallState",
@@ -228780,6 +229316,309 @@
           },
           "lines": 5,
           "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "cc": 4,
+          "evidence": {
+            "cc": 4,
+            "coverage": {
+              "byExample": 4,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 4,
+              "byRow": 4,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                  "line": 752,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case6",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                  "line": 752,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case1",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                  "line": 752,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                  "line": 752,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case11",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case12",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case8",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case9",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "owners": [
+                  "Trulic.Verification.VerificationPolicy.RouteEvidence"
+                ],
+                "op": "TableCellFlip",
+                "edit": "RouteResult.Failed -> RouteResult.Unverified",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 12,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case6",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "owners": [
+                  "Trulic.Verification.VerificationPolicy.RouteEvidence"
+                ],
+                "op": "TableCellFlip",
+                "edit": "RouteResult.Verified -> RouteResult.VerifiedRejection",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 12,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "owners": [
+                  "Trulic.Verification.VerificationPolicy.RouteEvidence"
+                ],
+                "op": "TableCellFlip",
+                "edit": "RouteResult.VerifiedRejection -> RouteResult.Failed",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 12,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                "owners": [
+                  "Trulic.Verification.VerificationPolicy.RouteEvidence"
+                ],
+                "op": "TableCellFlip",
+                "edit": "RouteResult.Unverified -> RouteResult.Verified",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 12,
+                "disqualifiedRows": 0,
+                "executedRows": 7,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case11",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case12",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case8",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                    "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case9",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 5,
+          "outcomes": 4
         }
       ],
       "rationale": "Single source of truth for how the four-state verification outcome model\n(ADR-0002) is folded, exported, and rendered by the toolchain: TRX and\nJUnit export outcomes, documentation badges, worst-outcome precedence,\nproof-engine outcome classification, diagnostic selection, proof-cache\neligibility, and the CLI exit-code decision. The exporters, converters,\nand commands call the functions generated from this module instead of\nre-implementing the policy — the toolchain is its own first adopter.",
@@ -229565,6 +230404,71 @@
             },
             {
               "name": "Aborted",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "RouteResult",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Verified"
+            },
+            {
+              "name": "VerifiedRejection"
+            },
+            {
+              "name": "Failed"
+            },
+            {
+              "name": "Unverified"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Verified",
+              "kind": "inline"
+            },
+            {
+              "name": "VerifiedRejection",
+              "kind": "inline"
+            },
+            {
+              "name": "Failed",
+              "kind": "inline"
+            },
+            {
+              "name": "Unverified",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "RouteExit",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Returned"
+            },
+            {
+              "name": "Rejected"
+            },
+            {
+              "name": "Unknown"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Returned",
+              "kind": "inline"
+            },
+            {
+              "name": "Rejected",
+              "kind": "inline"
+            },
+            {
+              "name": "Unknown",
               "kind": "inline"
             }
           ]
@@ -244514,6 +245418,938 @@
               ]
             }
           ]
+        },
+        {
+          "name": "RouteEvidence",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "RouteResult",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "state",
+              "type": "VerificationState"
+            },
+            {
+              "name": "exit",
+              "type": "RouteExit"
+            }
+          ],
+          "rule": {
+            "kind": "table",
+            "columns": [
+              {
+                "kind": "shown",
+                "text": "state"
+              },
+              {
+                "kind": "shown",
+                "text": "exit"
+              }
+            ],
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "Failed"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "RouteResult.Failed"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                  "line": 752,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "Verified"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "Returned"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "RouteResult.Verified"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                  "line": 752,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "Verified"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "Rejected"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "RouteResult.VerifiedRejection"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                  "line": 752,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "RouteResult.Unverified"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                  "line": 752,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 3
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "a refusal can satisfy an example without a move",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Verified",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Returned",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Verified",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case1",
+                      "kind": "row"
+                    },
+                    "line": 760,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Verified",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Rejected",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.VerifiedRejection",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 2
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case2",
+                      "kind": "row"
+                    },
+                    "line": 761,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Verified",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Unknown",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Unverified",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case3",
+                      "kind": "row"
+                    },
+                    "line": 762,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Failed",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Returned",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Failed",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case4",
+                      "kind": "row"
+                    },
+                    "line": 763,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Failed",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Rejected",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Failed",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case5",
+                      "kind": "row"
+                    },
+                    "line": 764,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Failed",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Unknown",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Failed",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case6",
+                      "kind": "row"
+                    },
+                    "line": 765,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Unverified",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Returned",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Unverified",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case7",
+                      "kind": "row"
+                    },
+                    "line": 766,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Unverified",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Rejected",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Unverified",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case8",
+                      "kind": "row"
+                    },
+                    "line": 767,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Unverified",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Unknown",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Unverified",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case9",
+                      "kind": "row"
+                    },
+                    "line": 768,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Refused",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Returned",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Unverified",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case10",
+                      "kind": "row"
+                    },
+                    "line": 769,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Refused",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Rejected",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Unverified",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case11",
+                      "kind": "row"
+                    },
+                    "line": 770,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Refused",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RouteExit.Unknown",
+                        "type": "RouteExit"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "RouteExit"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RouteResult.Unverified",
+                      "type": "RouteResult"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "line": 752,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+                      "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case12",
+                      "kind": "row"
+                    },
+                    "line": 771,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteExit",
+                    "Trulic.Verification.VerificationPolicy.VerificationState"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.VerificationPolicy.RouteResult"
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "constants": [],
@@ -247045,6 +248881,222 @@
           {
             "declaration": {
               "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 5,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case5",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 6,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case6",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 7,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case7",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 8,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case8",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 9,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case9",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 10,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case10",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 11,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case11",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
+              "kind": "function",
+              "name": "RouteEvidence",
+              "anchor": "/declarations/function/526f75746545766964656e6365"
+            },
+            "label": "a refusal can satisfy an example without a move",
+            "row": 12,
+            "reference": {
+              "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+              "entry": "RouteEvidence_a_refusal_can_satisfy_an_example_without_a_move_Case12",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.VerificationPolicy",
               "kind": "alias",
               "name": "ResultCount",
               "anchor": "/declarations/alias/526573756c74436f756e74"
@@ -247680,15 +249732,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 1536,
-            "budget": 292,
-            "spent": 292,
-            "independent": 29,
-            "inputs": 292,
-            "checked": 292,
+            "budget": 288,
+            "spent": 288,
+            "independent": 28,
+            "inputs": 288,
+            "checked": 288,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 292,
+            "evaluations": 288,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -247697,7 +249749,7 @@
             "sources": {
               "Example": 25,
               "Boundary": 14,
-              "Draw": 260
+              "Draw": 255
             },
             "generator": 4,
             "seed": 42,
@@ -247780,15 +249832,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 291,
-            "spent": 291,
-            "independent": 29,
-            "inputs": 291,
-            "checked": 291,
+            "budget": 287,
+            "spent": 287,
+            "independent": 28,
+            "inputs": 287,
+            "checked": 287,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 291,
+            "evaluations": 287,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -247798,7 +249850,7 @@
               "Example": 9,
               "Trace": 8,
               "Boundary": 17,
-              "Draw": 257
+              "Draw": 253
             },
             "generator": 4,
             "seed": 42,
@@ -247814,15 +249866,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 291,
-            "spent": 291,
-            "independent": 29,
-            "inputs": 291,
-            "checked": 291,
+            "budget": 287,
+            "spent": 287,
+            "independent": 28,
+            "inputs": 287,
+            "checked": 287,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 291,
+            "evaluations": 287,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -247831,7 +249883,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 21,
-              "Draw": 262
+              "Draw": 258
             },
             "generator": 4,
             "seed": 42,
@@ -247871,6 +249923,39 @@
             "withheld": false,
             "failed": false,
             "unresolved": false
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+            "line": 751,
+            "column": 1,
+            "proofControl": false,
+            "engines": "evaluator",
+            "focus": "Routine",
+            "stop": "Exhausted",
+            "population": 12,
+            "budget": 12,
+            "spent": 12,
+            "independent": 1,
+            "inputs": 12,
+            "checked": 12,
+            "excluded": 0,
+            "lost": 0,
+            "filterDefects": 0,
+            "evaluations": 12,
+            "emitted": 0,
+            "reused": 0,
+            "agreements": 0,
+            "sharedDefects": 0,
+            "disagreements": 0,
+            "sources": {
+              "Example": 12,
+              "Draw": 1
+            },
+            "generator": 4,
+            "seed": 42,
+            "withheld": false,
+            "failed": false,
+            "unresolved": false
           }
         ],
         "hiddenSearches": 0,
@@ -247885,7 +249970,7 @@
           "samples": 0,
           "sampleExecutions": 0,
           "sampleReuses": 0,
-          "searches": 22,
+          "searches": 23,
           "hiddenSearches": 0,
           "failures": 0,
           "unresolved": 3,
@@ -248605,6 +250690,62 @@
           "target": {
             "module": "Trulic.Verification.VerificationPolicy",
             "kind": "function",
+            "name": "RouteEvidence",
+            "anchor": "/declarations/function/526f75746545766964656e6365"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "RouteExit",
+              "parts": [
+                {
+                  "text": "RouteExit",
+                  "target": {
+                    "module": "Trulic.Verification.VerificationPolicy",
+                    "kind": "union",
+                    "name": "RouteExit",
+                    "anchor": "/declarations/union/526f75746545786974"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "RouteResult",
+              "parts": [
+                {
+                  "text": "RouteResult",
+                  "target": {
+                    "module": "Trulic.Verification.VerificationPolicy",
+                    "kind": "union",
+                    "name": "RouteResult",
+                    "anchor": "/declarations/union/526f757465526573756c74"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "VerificationState",
+              "parts": [
+                {
+                  "text": "VerificationState",
+                  "target": {
+                    "module": "Trulic.Verification.VerificationPolicy",
+                    "kind": "union",
+                    "name": "VerificationState",
+                    "anchor": "/declarations/union/566572696669636174696f6e5374617465"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.VerificationPolicy",
+            "kind": "function",
             "name": "SampledForallState",
             "anchor": "/declarations/function/53616d706c6564466f72616c6c5374617465"
           },
@@ -249062,6 +251203,32 @@
             "kind": "union",
             "name": "RejectionDischarge",
             "anchor": "/declarations/union/52656a656374696f6e446973636861726765"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.VerificationPolicy",
+            "kind": "union",
+            "name": "RouteExit",
+            "anchor": "/declarations/union/526f75746545786974"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.VerificationPolicy",
+            "kind": "union",
+            "name": "RouteResult",
+            "anchor": "/declarations/union/526f757465526573756c74"
           },
           "usedBy": [],
           "calls": [],
@@ -415507,29 +417674,90 @@
               {
                 "from": "NotAttempted",
                 "to": "DeletionCandidate",
-                "name": "MarkForReview"
+                "name": "MarkForReview",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.DeletionStatus",
+                      "entry": "DeletionStatus_review_Case1",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ],
+                "explored": true
               },
               {
                 "from": "DeletionCandidate",
                 "to": "Deleted",
-                "name": "Succeed"
+                "name": "Succeed",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.DeletionStatus",
+                      "entry": "DeletionStatus_review_Case2",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ],
+                "explored": true
               },
               {
                 "from": "DeletionCandidate",
                 "to": "NeedsManualDeletion",
                 "name": "Fail",
-                "when": "reason == Permanent || attempts >= 3"
+                "when": "reason == Permanent || attempts >= 3",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.DeletionStatus",
+                      "entry": "DeletionStatus_failures_Case1",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  },
+                  {
+                    "reference": {
+                      "target": "Examples.Core.DeletionStatus",
+                      "entry": "DeletionStatus_failures_Case2",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ],
+                "explored": true
               },
               {
                 "from": "DeletionCandidate",
                 "to": "Failed",
-                "name": "Fail"
+                "name": "Fail",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.DeletionStatus",
+                      "entry": "DeletionStatus_failures_Case3",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ]
               },
               {
                 "from": "Failed",
                 "to": "DeletionCandidate",
                 "name": "Retry",
-                "when": "attempts < 3"
+                "when": "attempts < 3",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.DeletionStatus",
+                      "entry": "DeletionStatus_retries_Case1",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ]
               }
             ],
             "otherwise": [
@@ -417181,13 +419409,41 @@
                       "Examples.Core.LineItem"
                     ]
                   }
+                ],
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.Order",
+                      "entry": "Order_lifecycle_transitions_Case1",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  },
+                  {
+                    "reference": {
+                      "target": "Examples.Core.Order",
+                      "entry": "Order_lifecycle_transitions_Case2",
+                      "kind": "row"
+                    },
+                    "kind": "verifiedRejection"
+                  }
                 ]
               },
               {
                 "from": "Draft",
                 "to": "Draft",
                 "unchanged": true,
-                "name": "MarkPriority"
+                "name": "MarkPriority",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.Order",
+                      "entry": "Order_lifecycle_transitions_Case3",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ]
               },
               {
                 "from": "Confirmed",
@@ -417198,7 +419454,17 @@
               {
                 "from": "Draft",
                 "to": "Confirmed",
-                "name": "Confirm"
+                "name": "Confirm",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.Order",
+                      "entry": "Order_lifecycle_transitions_Case4",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ]
               },
               {
                 "from": "Confirmed",
@@ -417214,17 +419480,55 @@
                       "Examples.Shared.Money"
                     ]
                   }
+                ],
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.Order",
+                      "entry": "Order_lifecycle_transitions_Case5",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  },
+                  {
+                    "reference": {
+                      "target": "Examples.Core.Order",
+                      "entry": "Order_lifecycle_transitions_Case6",
+                      "kind": "row"
+                    },
+                    "kind": "verifiedRejection"
+                  }
                 ]
               },
               {
                 "from": "Paid",
                 "to": "Shipped",
-                "name": "Ship"
+                "name": "Ship",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.Order",
+                      "entry": "Order_lifecycle_transitions_Case7",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ]
               },
               {
                 "from": "Draft",
                 "to": "Cancelled",
-                "name": "Cancel"
+                "name": "Cancel",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Examples.Core.Order",
+                      "entry": "Order_lifecycle_transitions_Case9",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ]
               },
               {
                 "from": "Confirmed",
@@ -431442,7 +433746,18 @@
                     "name": "PaymentEvent.Captured",
                     "expression": "PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id }"
                   }
-                ]
+                ],
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Commerce.Fulfilment.Payment",
+                      "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ],
+                "explored": true
               }
             ],
             "never": [],
@@ -431780,7 +434095,24 @@
               {
                 "from": "Draft",
                 "to": "Paid",
-                "name": "Captured"
+                "name": "Captured",
+                "emits": [
+                  {
+                    "name": "OrderEvent.Paid",
+                    "expression": "OrderEvent.Paid(Id)"
+                  }
+                ],
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Commerce.Fulfilment.Payment",
+                      "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ],
+                "explored": true
               }
             ],
             "never": [],
@@ -431960,7 +434292,17 @@
               {
                 "from": "init",
                 "to": "Pending",
-                "name": "Paid"
+                "name": "Paid",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Commerce.Fulfilment.Payment",
+                      "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ]
               }
             ],
             "never": [],
@@ -441444,22 +443786,73 @@
                       "Commerce.Orders.Money"
                     ]
                   }
-                ]
+                ],
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Commerce.Orders.Order",
+                      "entry": "Order_lifecycle_Case1",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  },
+                  {
+                    "reference": {
+                      "target": "Commerce.Orders.Order",
+                      "entry": "Order_lifecycle_Case2",
+                      "kind": "row"
+                    },
+                    "kind": "verifiedRejection"
+                  },
+                  {
+                    "reference": {
+                      "target": "Commerce.Orders.Order",
+                      "entry": "Order_lifecycle_Case3",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ],
+                "explored": true,
+                "exploredRejection": true
               },
               {
                 "from": "Paid",
                 "to": "Shipped",
-                "name": "Ship"
+                "name": "Ship",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Commerce.Orders.Order",
+                      "entry": "Order_lifecycle_Case6",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ],
+                "explored": true
               },
               {
                 "from": "Draft",
                 "to": "Cancelled",
-                "name": "Cancel"
+                "name": "Cancel",
+                "examples": [
+                  {
+                    "reference": {
+                      "target": "Commerce.Orders.Order",
+                      "entry": "Order_lifecycle_Case8",
+                      "kind": "row"
+                    },
+                    "kind": "verified"
+                  }
+                ],
+                "explored": true
               },
               {
                 "from": "Paid",
                 "to": "Cancelled",
-                "name": "Cancel"
+                "name": "Cancel",
+                "explored": true
               }
             ],
             "never": [
@@ -441605,7 +443998,12 @@
                       "firstRow": 2,
                       "step": 1,
                       "kind": "command",
-                      "name": "Pay"
+                      "name": "Pay",
+                      "observation": {
+                        "before": "Draft",
+                        "after": "Draft",
+                        "outcome": "InvalidPayment { Expected: 20, Received: 1999/100 }"
+                      }
                     },
                     "startKind": "initial",
                     "example": {
@@ -441690,7 +444088,17 @@
                       "firstRow": 2,
                       "step": 2,
                       "kind": "command",
-                      "name": "Pay"
+                      "name": "Pay",
+                      "observation": {
+                        "before": "Draft",
+                        "after": "Paid",
+                        "changes": [
+                          {
+                            "path": "Status",
+                            "value": "Paid"
+                          }
+                        ]
+                      }
                     },
                     "startKind": "demonstrated",
                     "example": {
@@ -441749,7 +444157,12 @@
                       "firstRow": 2,
                       "step": 3,
                       "kind": "query",
-                      "name": "IsOverdue"
+                      "name": "IsOverdue",
+                      "observation": {
+                        "before": "Paid",
+                        "after": "Paid",
+                        "outcome": "false"
+                      }
                     },
                     "example": {
                       "reference": {
@@ -441812,7 +444225,12 @@
                       "firstRow": 2,
                       "step": 4,
                       "kind": "query",
-                      "name": "AmountDue"
+                      "name": "AmountDue",
+                      "observation": {
+                        "before": "Paid",
+                        "after": "Paid",
+                        "outcome": "18"
+                      }
                     },
                     "example": {
                       "reference": {
@@ -441886,7 +444304,17 @@
                       "firstRow": 2,
                       "step": 5,
                       "kind": "command",
-                      "name": "Ship"
+                      "name": "Ship",
+                      "observation": {
+                        "before": "Paid",
+                        "after": "Shipped",
+                        "changes": [
+                          {
+                            "path": "Status",
+                            "value": "Shipped"
+                          }
+                        ]
+                      }
                     },
                     "startKind": "demonstrated",
                     "example": {
@@ -462465,7 +464893,7 @@
     "samples": 11,
     "sampleExecutions": 2126,
     "sampleReuses": 0,
-    "searches": 256,
+    "searches": 254,
     "hiddenSearches": 0,
     "failures": 0,
     "unresolved": 151,
@@ -463416,21 +465844,21 @@
         "module": "Trulic.Verification.VerificationPolicy",
         "rule": "Trulic.Verification.VerificationPolicy.FailingCount",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 291 inputs",
+        "detail": "No proof. The search checked 287 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Verification.VerificationPolicy",
         "rule": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 291 inputs",
+        "detail": "No proof. The search checked 287 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Verification.VerificationPolicy",
         "rule": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 292 inputs",
+        "detail": "No proof. The search checked 288 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
@@ -463632,10 +466060,10 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "4a67082dbcd01318ef0f687b61ee4afa8eb87d8931bf64517165bb1a3e84cfef",
-    "logicDigest": "b10371f5b06de04d8f9dc2d0cd0ad1485ecd8f8c72893e702960f4ff5b61bb1a",
-    "toolchain": "0.5.0-alpha.0.86",
-    "evidenceRevision": "4a67082dbcd01318ef0f687b61ee4afa8eb87d8931bf64517165bb1a3e84cfef",
+    "sourceDigest": "df3ad2b630d3775c65bddfc9eb8a1c586fe76224d784c03c4bfe2c435e9c59f5",
+    "logicDigest": "805012e159cec08d866e82490684e5635ab162b302a839ffd5aca972bd3cf94e",
+    "toolchain": "0.5.0-alpha.0.85",
+    "evidenceRevision": "df3ad2b630d3775c65bddfc9eb8a1c586fe76224d784c03c4bfe2c435e9c59f5",
     "settings": [
       {
         "project": "src/Trulic.Compiler",
@@ -463710,19 +466138,19 @@
       },
       {
         "project": "src/Trulic.Verification.Execution",
-        "sourceDigest": "f3bffd88ff01656a0124c982b83590df485784714c31d27e3cd2e93ef537589d"
+        "sourceDigest": "856eaeca8b362dde25401288e771be769d87ef590ac8103f9a647c1c4ea50525"
       },
       {
         "project": "src/Trulic.Verification",
-        "sourceDigest": "d4db7744b5d7ef8d239c47f74033592dae463e95c0d93da8dcf7709b4adc979a"
+        "sourceDigest": "6c7fac31bda48bc1e3a80fc6cba2e21fe2cc9eaa309f9165c5ec7b05594523fb"
       },
       {
         "project": "src/Trulic.Lsp",
-        "sourceDigest": "a9d16c23126a3cf12dcda49221b9e23530dfa6e4356a4f360ac954beae1db8a2"
+        "sourceDigest": "744ef2663e77a1589ca84ff01d8cb725ebec4aae14bb9b9566e07a4a98f3b9c2"
       },
       {
         "project": "src/Trulic.Cli",
-        "sourceDigest": "4f2fd1edb5c5b1ad59a8947919f1d2c33f0794b96bd9605b0c2a34eeb8828e37"
+        "sourceDigest": "859e5074583b071aee1a508d196a021b18c9ae739fc6aa5f402e237eed3e61f8"
       },
       {
         "project": "stdlib",
@@ -467714,6 +470142,31 @@
       "digest": "f04fbc83e6dd125e3e813f7843bb87671138587ca8d23dedc6420f2a292551d2"
     },
     {
+      "name": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+      "kind": "function",
+      "digest": "38bca10f4227c2ef013ea23eee1695bbff343fa39f04fe096ec3ffe9310df69c",
+      "uses": [
+        "Trulic.Verification.VerificationPolicy.RouteExit",
+        "Trulic.Verification.VerificationPolicy.RouteResult",
+        "Trulic.Verification.VerificationPolicy.VerificationState"
+      ],
+      "signature": [
+        "Trulic.Verification.VerificationPolicy.RouteExit",
+        "Trulic.Verification.VerificationPolicy.RouteResult",
+        "Trulic.Verification.VerificationPolicy.VerificationState"
+      ]
+    },
+    {
+      "name": "Trulic.Verification.VerificationPolicy.RouteExit",
+      "kind": "union",
+      "digest": "b36eea565df4e07927e6aad921f420c33def4ca9f525fadc2ffded5f15b77c4f"
+    },
+    {
+      "name": "Trulic.Verification.VerificationPolicy.RouteResult",
+      "kind": "union",
+      "digest": "1580a197c03b4b906093f89dea718fac323dc08aa9c49fb0e4340989484e47ec"
+    },
+    {
       "name": "Trulic.Verification.VerificationPolicy.SampledForallState",
       "kind": "function",
       "digest": "33b61eec5554192c0af1f7e50212433480aa1d5da0a7d59ba8d181bac468dd16",
@@ -467801,15 +470254,15 @@
   "files": [
     {
       "name": "Commerce.Fulfilment.md",
-      "sha256": "4b5c8dc8e22eceeb291d0237081c454dba5a40872a8e4d1d7716435e7c629ec5"
+      "sha256": "3ffe184a285c67386483566383f4a19e813b6f908e7eb7630b76c0e0a9d9a7e7"
     },
     {
       "name": "Commerce.Orders.md",
-      "sha256": "54923e99df01280e3da63bf4b84c573d6167e3be4d9bb1793be7b4f19f1dc635"
+      "sha256": "a0d89837a430684b3c49f644d0c09803620407182628132e4cace6e8e465a53e"
     },
     {
       "name": "Commerce.Shipping.md",
-      "sha256": "e504973b9f036b524dc0125842dfe6fab787dbde68d591da17799246f5dbfeeb"
+      "sha256": "a12ab9cd728f81b2f36731d02224888f40a6c9d3c5572ecc9350b0010af3bd22"
     },
     {
       "name": "EVENT-FLOW.md",
@@ -467817,63 +470270,63 @@
     },
     {
       "name": "Examples.AdvancedPatterns.md",
-      "sha256": "e82b50634ba5a817236ac01fb70cb7491d6c16e4bcd38c76f11386f03cb4663a"
+      "sha256": "52c332cf372985927619b04bf3ff3c7b9082d5dc152e6d51f6e9e04c109791c1"
     },
     {
       "name": "Examples.AliasVerification.md",
-      "sha256": "77f979889473b189db58fec9b9eeb58f7f1cf1b1478c726ec9fbe8a0d5e32850"
+      "sha256": "b01c57f9ba0185d841a6d448d71c4478a37b01cab7da2ed42c0d61b5398304f1"
     },
     {
       "name": "Examples.CodedDispatch.md",
-      "sha256": "1ae08abf6b5c77e9fc71ea55bea860d3fbb853d891117a25b69f2ef9067c0a4a"
+      "sha256": "1e2af809962bf7b1b68f977059aad3a887448934a240b2651d6b2baec91a89d3"
     },
     {
       "name": "Examples.Collation.md",
-      "sha256": "70817218009035d6c3b6172976fb9c5c37bf7c1fec6d72c9df0de38b6933cdfd"
+      "sha256": "d650e8fcea0a5e8bf781af6563a176fcc90fee04e3d60b4ada671c068253dbd8"
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "5f8ecca3cd4d6374b2b7e03c9f7fd993408fdebf6319d2a512b6fc2145979dd6"
+      "sha256": "c3f6d5e18ca95109bbfc0c8bb3dd751dc2f9eb2257f4e7d0d8574918a80b61e3"
     },
     {
       "name": "Examples.CourierDispatch.md",
-      "sha256": "b684732077e1c53f6dee1cc7137c91167823a584d7c59efafe53a20d328ceecd"
+      "sha256": "3b622001a94fb128b072df387432cc988f64877bb1b772c9844659702932e1af"
     },
     {
       "name": "Examples.EventsAndProjections.md",
-      "sha256": "48d60ef5bcf51e6e1d7c00f36c4b70ea7cdc8b4a42fa1ac6f1f2756e182be39e"
+      "sha256": "4ba8c33f6cfeea2a26dc8c11f43d98a3c9c68acbcdef9436ae575348d44f702d"
     },
     {
       "name": "Examples.FunctionImports.md",
-      "sha256": "36f88327f04a745ef1e70fb74259a1a90a82fdea6c266e96c4e190047310dc9b"
+      "sha256": "a75836275e8514a3e98141cd378a14c1aa8f2dab1cfe159ca914e5b9b5ad041d"
     },
     {
       "name": "Examples.Governance.md",
-      "sha256": "31233512d444712a29c7569ee70f82dd9a3d83e81a9e275791ed453c888dc02b"
+      "sha256": "004641c1a004f508253335d2b5a318d41f50b45b2521cad28754279e0644b8ed"
     },
     {
       "name": "Examples.GroupAndRank.md",
-      "sha256": "45160831c12ba9797d69e98f958a5f8fdd1801ff0418f2d388e235e360fdefc1"
+      "sha256": "94fbbcc1393c6a9bd3bfb581054111b44d9de2ab0830f46e3beaa672ba705395"
     },
     {
       "name": "Examples.MutationStrengthened.md",
-      "sha256": "70d98d3a36207352ff1b722cc5ee4052ec8cc6efce0be3efc31b3aedccd10b5f"
+      "sha256": "19db34c0e5ee137c29528b77d5aed5e01cc46a5b6ed6dfd68129dd16da3cc48c"
     },
     {
       "name": "Examples.PropertyVerification.md",
-      "sha256": "6d13a6091ece39bfcca37a555a5e1f81052e8b319f18cdae10d053a2d5601887"
+      "sha256": "7d9a7d6774a04f2f4bb093c92c824c85b5136a553e6f0368722ea73b0e017384"
     },
     {
       "name": "Examples.Shared.md",
-      "sha256": "9bb14010d92b43620f72be6c4a6fb0f91e0bf67673bf0b88652e03b96ce8e1e3"
+      "sha256": "5a2ba378488d67c4f02fa6fdbfb822562fea925907e9d10c65f44abcf3736c69"
     },
     {
       "name": "Examples.TrustEntries.md",
-      "sha256": "1f33ca557ca7121a2c79165705723259a68c3dc4db697505668d081f416fed1d"
+      "sha256": "6b195fba607711653bef4250b83fe1b393e46a3ce927d781b39c21a6178305ad"
     },
     {
       "name": "Examples.WeightedSettlement.md",
-      "sha256": "49a75fa8a966ccd8a75a55b28ad973fb432eeea14011d59ba2b18ca9c0b35ed6"
+      "sha256": "85360e2bbcf52affbb4cdfe7e8ca34db01a53cc74e0cc1582ccdd001a02e36e9"
     },
     {
       "name": "FLOWS.md",
@@ -467881,7 +470334,7 @@
     },
     {
       "name": "GLOSSARY.md",
-      "sha256": "2c80096f3734c0dc093985e0fc92384ddd483c7f4c21b7c343cd90ba00cf4e3d"
+      "sha256": "289c818d6e542104fe686b8d35b53ab47f8e5a4e535f9656ee17f2c8c08b6515"
     },
     {
       "name": "GOVERNANCE.md",
@@ -467889,11 +470342,11 @@
     },
     {
       "name": "Patterns.Money.md",
-      "sha256": "1162b6e61b4b73fe4f9799ff2cc0bc003d70eb9669e9e4f33867ef84d2b19179"
+      "sha256": "d81985ec9aef09f8ae58eb5cd901637ba0959997c7ade4a87616eb6fc470da1f"
     },
     {
       "name": "README.md",
-      "sha256": "db394ec57d6ea3d5c6e695ad7d3a3b79b6c19d96f9c57576751103d959f57d6c"
+      "sha256": "f2dfe3a6d209a66ad49b9a7ebd824544bf82cc71fb4bdbd3d1b2f27e85fc3916"
     },
     {
       "name": "REQUIREMENTS.md",
@@ -467901,147 +470354,147 @@
     },
     {
       "name": "Standard.Digests.md",
-      "sha256": "69ad53b936737f4f2ebe198958a0c38ed20d784c9f5ae25d2aeb79fbcaaefccc"
+      "sha256": "d80d157ae33aa5233fe2e91be36488fe15a28a820b2cd05b3d8a842e771865f7"
     },
     {
       "name": "Standard.Encoding.md",
-      "sha256": "7984bb9f288464e909fb0671859388f46300bd6952d3f5d20063fb0aa5e211dc"
+      "sha256": "490ced830db61da1890c310ae988da70d5f7dca0a38cef5650213cb0d5e086ee"
     },
     {
       "name": "Standard.Security.md",
-      "sha256": "0c9d0f9335efa473031a23bfccf1bdedb3750aa0b6a3ca39ab595d3a26752b36"
+      "sha256": "e5e9ac54be99bcdacfa1df9a5f46874bee6505f8457b2e61affe8d88aca5a32d"
     },
     {
       "name": "Trulic.Cli.CheckPolicy.md",
-      "sha256": "6ed509ecca6b4fe62b11d712c977f24f1e2b4d219c065ff043da9fa9ee175d1f"
+      "sha256": "0a0e34eedd026b7da9ce344e1abbe55c1ad9acb8b65b53dd2c54951f3a2dee54"
     },
     {
       "name": "Trulic.Cli.CliPolicy.md",
-      "sha256": "a5f9a0e4ec74463212fd8340bf00bb3ae5b1329bd8efd37f3a6dc40499fd2cf1"
+      "sha256": "94ccfe93a711b2c125c8391c2a46030ce68e643a68edd94cbe20d0bad3ecd1ef"
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "9ce44a8dac6bc6eabedca2241eb25a2de34178791adcd9ddbabcb5c4b22486a4"
+      "sha256": "30fb828b1cb40dc6823d1547fa622de1539b9a1b067a7213bac7ff928ac85867"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
-      "sha256": "f4b758f7bd825ffa7f750056ec43af5419efa7ef6439c28fa4b0455e05df1503"
+      "sha256": "eebee2ebe46717819c886a033f88e667dfc5d325d4f33ba849cbec4bab9311d5"
     },
     {
       "name": "Trulic.Cli.ReleasePolicy.md",
-      "sha256": "b474d3cb4d7931b3a28da9b26ec55bedc927a01084387d12582d509e76175a96"
+      "sha256": "b2e7d4b9843c14e02f2bad0f40b2d3d4665dd9d01d51d86566ab2c632382cb88"
     },
     {
       "name": "Trulic.Compiler.Analysis.AliasHelpPolicy.md",
-      "sha256": "b350adeec3b38696381c85baacbf94844cbe4d026ebd4ac9dc0dd08bd0ba9aa3"
+      "sha256": "30a07db5bd2baf3027cf17847d6ab944a10e7661ce2bb72c658e36ef628c9157"
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy.md",
-      "sha256": "b116bc26f62f0470eb27be9b2d3dcef32f01fd79ef14e41e529baaea7552f9d6"
+      "sha256": "953cbe5ed7f2b64cb2788aa318bffceab57dc99b1c6b47ab68ff7c31e9302850"
     },
     {
       "name": "Trulic.Compiler.Analysis.ComplexityPolicy.md",
-      "sha256": "a0acdecdb239074178b1b07ea8deed80c46298eadb5701528e27b05b343f5c84"
+      "sha256": "4caae488880ee80363facb76ac8ffa225e2961b380f21c294ebdb9b745e4f2a3"
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
-      "sha256": "a5556310c296941e98b1469563c92a86ab1970b79597678ee1a7f2c951e06225"
+      "sha256": "cfac30e995d92cf9f472cd36f5cccaf368811035507537b7e7fabe4813bce752"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy.md",
-      "sha256": "59a54f00d075d9cbd8aa7e0148ea35c862e95c042e957530b03445c03cbed7ce"
+      "sha256": "884896e08863068b651843c2226f645d3b72bcf0c888e4bfead5bab84bc52cf9"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.md",
-      "sha256": "50749d797898c662fadddba7ef571c9a70b1c13ab065c13759a43844c815ebca"
+      "sha256": "335143df28cf052ad5553082f2e2d32f585902ec722954aa1e1086c6b814c6df"
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy.md",
-      "sha256": "03dba9e61508a6d4e995a33120cdaa1e7a467fbfe429afba4199697969bde193"
+      "sha256": "13f813d5ce39a3b2d371b35eae78d8f00cf508a4e1b52aae139c2108e317abb7"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy.md",
-      "sha256": "1c71afb39b1722eba51f067341857629315622c999911df4a4a8c0346fdf6cd4"
+      "sha256": "9ba5da8565b6bbc3fc35e3c88afaa03285576fa9a1af3c613eb164aaf1f92868"
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
-      "sha256": "85336e2de1fd69685261aad3e31a82c697aedd86d6fcd5f06d65ffe63fc05755"
+      "sha256": "d1cb4cd5167f11816171ad52fcdf4c8b12265a4b1982bfbf5527b85dfa509546"
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy.md",
-      "sha256": "c7918380a12b9c36275c102ee29a8b475cc9a49494df60c5426fcdb80fb459d3"
+      "sha256": "a5d83ae7b4325c400ce9e7f7306e5612d7e39da989429d86fed88763d6e349cf"
     },
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy.md",
-      "sha256": "6144e14e283f07af2d00c09a5f2ced34f1d8020fb614c3dbc6725f33423a46a4"
+      "sha256": "d398cfdc1a1956213dc8a2937e2ce225f294f744b067d3fa17ad501223b45881"
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy.md",
-      "sha256": "caf048ead608cc985fb6783f32076eff1d6ef35c9f5a6d74a7c2e0c7f66ec8e4"
+      "sha256": "4dcd07cea7802c359209a061dc7ace209b8f9c697297e6ca896bcca6c64ec3b9"
     },
     {
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy.md",
-      "sha256": "9f027822e705399bb8f8fbf3efe5b41e4252d9ceecc938ba8358ad8c783e3aa2"
+      "sha256": "de10c307a95afc289ca3497b5d6b39b8a9a19471d7420f8c7f1146a0ddb8c661"
     },
     {
       "name": "Trulic.Compiler.Docs.WeakEvidencePolicy.md",
-      "sha256": "d2839b28acf94d7346ea2ab9322cde62988f3e16f7aae2c5103a718540fb5de6"
+      "sha256": "fe5dc3b0f0bc8cce485e5c6246559c4cd207a8dddcc9a4c332598eaaefc4a421"
     },
     {
       "name": "Trulic.Compiler.Naming.TypeMappingPolicy.md",
-      "sha256": "aaef3759d4013c93d08ddfdad89ce296fab0949bda125df6a0686dbe859b8174"
+      "sha256": "d7609f8d9846e6d92413ca584a025495376edf0d4f0ed0d636beb777f8ad3e1d"
     },
     {
       "name": "Trulic.Compiler.TemporalRejectionPolicy.md",
-      "sha256": "fa707cb024beedfbb1103fb2a5e2e26f6ae365848f85afa223a2999b43eb5887"
+      "sha256": "86c75383c5c88a6a29e6b549e8e04753dc0d7f5ec2c728cd3e8fbd05e8372473"
     },
     {
       "name": "Trulic.Lsp.LspPolicy.md",
-      "sha256": "f042a620b231d39f168ee0048c1c3ee2e3596b3be2d8bea6715f33d70d269056"
+      "sha256": "a63ccf8627fd3d15f46bb2db9df2937ea22e3cd9e11876b912b9266a1dfcb9fb"
     },
     {
       "name": "Trulic.Lsp.MutationFeedbackPolicy.md",
-      "sha256": "97214d8410eca60dbb3674f6f6e436e1def8bab337b650cafcb3f66248321cbc"
+      "sha256": "f3a5a951afad935170e21e6f16770e2491fd1c86e993798e606a4de1cc6567fd"
     },
     {
       "name": "Trulic.Lsp.ProgressPolicy.md",
-      "sha256": "e353a50fca4a26474e2a20d9a542d752b820ce238f2d9956c13dc144a30a7aba"
+      "sha256": "4a2be65ddbf5073b250d1e7c3a7dd33d77c90bf54b1b412115fd4b03bc145860"
     },
     {
       "name": "Trulic.Verification.CoveragePolicy.md",
-      "sha256": "0ecb58a2c4bfbdadf4d72a29610cd4dcb09b5265e707c59ee74430badbe50c9d"
+      "sha256": "3540bcd3d894d10209489cdf74b57a375e006648101c0ede09ddf77a951eff73"
     },
     {
       "name": "Trulic.Verification.DecisionPolicy.md",
-      "sha256": "18885930caedc14e0eb9239055dc65329ee0411b38ebfc60e12fe43edf5b949f"
+      "sha256": "95c619065d296e4e091a83bcd24c2071dd1433266004833045b38b8b987bef64"
     },
     {
       "name": "Trulic.Verification.ExplorationPolicy.md",
-      "sha256": "eb48febbc0e7e465fd7c7964f6fa8009a6e42d865b67e01c7b342cccaf58e61f"
+      "sha256": "c15349a73f45b7095323eb94b04a2ebc1a44bf8296ae4706aae0e183a393680f"
     },
     {
       "name": "Trulic.Verification.MutationDisclosurePolicy.md",
-      "sha256": "111b025bd9d0a0a95578e534ec950fb55fa99f41ce2772f956ad3dafb8467f32"
+      "sha256": "c3b12499e13516ab2c38884dce9fee384414438c778c81bb9617219e42ae39f2"
     },
     {
       "name": "Trulic.Verification.MutationPolicy.md",
-      "sha256": "0c4674457f9ad0f927d08e08a0c8581c0cd7917a9240c47ea01d8dc117d742e4"
+      "sha256": "9d8e28f90aa86c4ca74b7010f9bf4ac42b3b122087cae519a2134a27e6688fe8"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy.md",
-      "sha256": "6b552ab92d5e3ae263da133ccad3deca9d8c9c1e114a2fea787646baf8d5b958"
+      "sha256": "85b75f1c4482db9d4ae736481054a735daea275f7e7cf623c996ba899681271b"
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy.md",
-      "sha256": "ff831d3b81df9dab734857cf2bbcaba3b2aa2b1a7f557049fdad3d54d661c581"
+      "sha256": "2c1627cb3f1132b0b14251ef0d073a8be6b69c6c18a6050e06df65812225c0f4"
     },
     {
       "name": "Trulic.Verification.VerificationPolicy.md",
-      "sha256": "8fe2b103a7cca51875cb13d185a906ac1523fa2b9a383305937b07aae5430923"
+      "sha256": "4de1abb8700c9f63ac64a173339a36cdafa274fae0b5f58e4a010eddcb99b79f"
     },
     {
       "name": "index.html",
-      "sha256": "ad8614f67afdce2b71875e9ae75e269ce62d6a38c378731dfb2dd69dd8bad27c"
+      "sha256": "8494f51458e58f8f765c9308549ce8f3fabf39dd1d647fd327eb1dcd7eaf948e"
     }
   ]
 }

@@ -364,6 +364,9 @@ public class DocPagePresentationTests
                 Draft -->|"Pay()"| Paid
             ```
 
+            - `Pay() · Draft → Paid` · ○ Declared · no recorded evidence
+            - `Pay(String) · Paid → Paid` · ○ Declared · no recorded evidence
+
             **Final states:** `Paid`
 
             **Verified transitions:**

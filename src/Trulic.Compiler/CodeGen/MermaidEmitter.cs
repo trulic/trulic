@@ -7,7 +7,9 @@ public static class MermaidEmitter
 {
     internal const string StartNode = "__start";
 
-    public static string Emit(DocTransitionGraph graph)
+    public static string Emit(DocTransitionGraph graph) => Emit(graph, interactive: false);
+
+    internal static string Emit(DocTransitionGraph graph, bool interactive)
     {
         if (graph is null) throw new ArgumentNullException(nameof(graph));
         if (graph.WholeRecord || (graph.Transitions.Count == 0 && graph.Never.Count == 0 && graph.Handles.Count == 0))
@@ -32,13 +34,17 @@ public static class MermaidEmitter
         }
 
         var drawn = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var transition in graph.Transitions.Where(edge => !edge.Unchanged || edge.Emits.Count > 0))
+        for (var i = 0; i < graph.Transitions.Count; i++)
         {
+            var transition = graph.Transitions[i];
+            if (!interactive && transition.Unchanged && transition.Emits.Count == 0) continue;
             var source = transition.From == DocTransitionGraph.Entry ? StartNode : transition.From;
             // A source pattern (#744 with #1241, D16) names what the guard reads.
             var name = transition.Pattern is { } pattern ? $"{transition.Name} from {pattern}" : transition.Name;
             name += string.Concat(transition.Emits.Select(e => $", emits {e.Name}"));
-            var edge = $"    {source} -->|{EdgeLabel(name, transition.When)}| {transition.To}";
+            var key = interactive ? $"route{i}@" : "";
+            if (interactive) name = RouteText.Symbols(transition) + " " + name;
+            var edge = $"    {source} {key}-->|{EdgeLabel(name, transition.When)}| {transition.To}";
             if (!drawn.Add(edge))
                 continue;
             sb.Append(edge).Append('\n');

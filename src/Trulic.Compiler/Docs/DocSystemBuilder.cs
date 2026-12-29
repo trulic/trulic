@@ -59,6 +59,7 @@ public sealed record DocClaimRun(
 
 public sealed record DocRowRun(ClaimResult Result, DocExecution Execution, string? Returned)
 {
+    internal DocStepObservation? Observation { get; init; }
     public IReadOnlyList<DocDelivery> Deliveries { get; init; } = [];
     public string? FlowTrace { get; init; }
 }

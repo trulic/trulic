@@ -618,6 +618,9 @@ shape Order {
 ```
 
 The [Orders example](../examples/Orders.trulic) checks a failed payment, a second payment and shipment in one history.
+In a copy, change the expectation on `then Ship()` from `OrderStatus.Shipped` to `OrderStatus.Paid`.
+Run `trulic compile`. The build fails and still writes the [offline guide](language-reference.md#read-a-recorded-history).
+Select **Ship** to see the failed `Status` check at step 5. The order reached Shipped. Step back to see why the first payment left it in Draft.
 Use `trulic compile --explore-rule Commerce.Orders.Order` to [try other histories](language-reference.md#6105-explore-transition-histories).
 Check the draft against the rule before you supply the expected results.
 Use `then` to act on the state that the previous step returned. Use `and` to observe it.

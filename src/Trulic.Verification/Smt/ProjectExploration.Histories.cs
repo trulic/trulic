@@ -268,7 +268,9 @@ internal static partial class ProjectExploration
 
         private Trial Execute(SearchInput input, out EngineBatch.Route? route)
         {
-            var trial = new Trial(input) { Rejections = [] };
+            var trial = new Trial(input) { Rejections = [], Routes = _hidden ? null : [] };
+            List<(VariantValue Call, object? Before, object? After, object? Error, IEnumerable<IDomainEvent> Events, RouteSite? Site, bool Rejected)>? recorded =
+                _hidden ? null : [];
             route = null;
             try
             {
@@ -286,7 +288,10 @@ internal static partial class ProjectExploration
                         || move.Types.Length != args.Count || !move.Types.Select((type, i) => FitsHistory(machine.Module, type, args[i])).All(valid => valid))
                         throw new CoreEvaluationRefusal("invalid history step");
                     var state = route.PriorState;
-                    if (!route.Advance(move, args, trial)) break;
+                    var completed = route.Advance(move, args, trial);
+                    recorded?.Add((call, state, completed ? route.PriorState : null, completed ? route.Refusal : null,
+                        completed ? route.Events : [], route.Site, completed && route.Rejected));
+                    if (!completed) break;
                     trial.Rejections.Add(route.Rejected);
                     if (route.Rejected) _rejected++;
                     if (!CheckClaims(move, args, state, trial)) break;
@@ -304,6 +309,12 @@ internal static partial class ProjectExploration
                     ? "argument construction failed" : "unsupported operation");
                 trial.Lost = true;
             }
+            if (recorded is { Count: > 0 } && Failure(trial) is { } failure)
+                trial.FailureHistory = [.. recorded.Select((step, index) =>
+                    new DocExplorationStep(ReplayValue.Text(step.Call), HistoryObservations.Document(
+                        HistoryObservations.Capture(machine.Owner, machine.Block, step.Before, step.After,
+                            step.Error is null ? null : HistoryObservations.Show(step.Error), step.Events,
+                            index + 1 == recorded.Count ? failure : null)), step.Rejected) { Site = step.Site })];
             return trial;
         }
     }

@@ -227,6 +227,20 @@ public sealed record DocTransitionEdge(
     [Description("The events on success, in order, including duplicates. Omitted when the arrow emits none.")]
     public IReadOnlyList<DocArrowEvent> Emits { get; init; } = [];
 
+    [DocOptional, Description("The examples that exercised this arrow from this source, with their own results.")]
+    public IReadOnlyList<DocRouteExample> Examples { get; init; } = [];
+
+    [DocOptional, Description("Exploration observed a completed move on this arrow.")]
+    public bool Explored { get; init; }
+
+    [DocOptional, Description("Exploration observed a rejection on this arrow.")]
+    public bool ExploredRejection { get; init; }
+
+    [DocOptional, Description("The original exploration failure occurred on this arrow.")]
+    public bool ExplorationFailed { get; init; }
+
+    [DocOptional, Description("Steps on this arrow in the original exploration failure, from one.")]
+    public IReadOnlyList<int> FailureSteps { get; init; } = [];
 }
 
 public sealed record DocOtherwise(

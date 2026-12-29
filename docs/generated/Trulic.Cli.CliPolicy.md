@@ -20,7 +20,7 @@ _Project: `src/Trulic.Cli`_
 - each source mode and member limit · `MemberSource` · verified
 - a forward step between release lines · `SupportsMigration` · verified
 
-**Evidence in this build** · source `4a67082dbcd0`
+**Evidence in this build** · source `df3ad2b630d3`
 
 - **Build:** passed
 - **Examples:** 34 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 7, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9, [SupportsMigration](Trulic.Cli.CliPolicy.md#/declarations/function/537570706f7274734d6967726174696f6e) 4)

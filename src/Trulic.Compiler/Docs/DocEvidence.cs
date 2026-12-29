@@ -85,6 +85,9 @@ public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvide
     [JsonIgnore]
     public IReadOnlyDictionary<(string Target, int Line, int Column, string SourceState), IReadOnlyList<DocEvidenceReference>>? TransitionSources { get; init; }
 
+    internal IReadOnlyDictionary<RouteSite, List<DocRouteExample>> Routes { get; init; } =
+        new Dictionary<RouteSite, List<DocRouteExample>>();
+
     public DocOwnerEvidence Total()
     {
         var outcomes = Modules.Values.SelectMany(module => module.Outcomes).ToArray();

@@ -61,7 +61,7 @@ internal sealed record ReplayValue(string Kind, string? Value = null, string? Ow
     internal static string Display(IReadOnlyDictionary<string, object> values) =>
         string.Join(", ", values.Select(p => p.Key + " = " + Text(p.Value)));
 
-    private static string Text(object value) => value switch
+    internal static string Text(object value) => value switch
     {
         string s => ShownText.Quoted(s),
         RecordValue record => record.TypeName + " { " + string.Join(", ", record.Fields.Select(f => f.Key + ": " + Text(f.Value))) + " }",

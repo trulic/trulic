@@ -37,7 +37,7 @@ _Project: `examples`_
 - retries · `DeletionStatus` · verified
 - lifecycle transitions · `Order` · verified
 
-**Evidence in this build** · source `4a67082dbcd0`
+**Evidence in this build** · source `df3ad2b630d3`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
@@ -316,6 +316,12 @@ flowchart LR
     linkStyle 6 stroke:red,stroke-dasharray:5 5
 ```
 
+- `MarkForReview · NotAttempted → DeletionCandidate` · ✓ Verified transition · ◇ Explored transition
+- `Succeed · DeletionCandidate → Deleted` · ✓ Verified transition · ◇ Explored transition
+- `Fail · DeletionCandidate → NeedsManualDeletion` · ✓ Verified transition · ◇ Explored transition
+- `Fail · DeletionCandidate → Failed` · ✓ Verified transition
+- `Retry · Failed → DeletionCandidate` · ✓ Verified transition
+
 **Starts as:** `NotAttempted`
 
 **Final states:** `Deleted`, `NeedsManualDeletion`
@@ -588,6 +594,16 @@ flowchart LR
     Cancelled -.->|"never: Payment cannot process on cancelled orders"| Paid
     linkStyle 7,8 stroke:red,stroke-dasharray:5 5
 ```
+
+- `AddItem · Draft → Draft` · ✓ Verified transition · ↩ Verified rejection
+- `MarkPriority · Draft → Draft` · ✓ Verified transition
+- `MarkPriority · Confirmed → Confirmed` · ○ Declared · no recorded evidence
+- `Confirm · Draft → Confirmed` · ✓ Verified transition
+- `Pay · Confirmed → Paid` · ✓ Verified transition · ↩ Verified rejection
+- `Ship · Paid → Shipped` · ✓ Verified transition
+- `Cancel · Draft → Cancelled` · ✓ Verified transition
+- `Cancel · Confirmed → Cancelled` · ○ Declared · no recorded evidence
+- `Cancel · Paid → Cancelled` · ○ Declared · no recorded evidence
 
 **Starts as:** `Draft`
 

@@ -326,6 +326,8 @@ public sealed class HistoryStepsTests : IDisposable
         """;
         var (exit, output) = Compile(passes ? source : source.Replace("and Read() == 987654321", "and Read() == 123876549", StringComparison.Ordinal));
         Assert.Equal(passes ? 0 : 1, exit);
+        Assert.DoesNotContain("data-history=", Page("index.html"));
+        Assert.DoesNotContain("\"observation\"", Page("docs.json"));
         foreach (var text in new[] { output, Page("Secrets.md"), Page("docs.json"), Page("index.html") })
         {
             Assert.DoesNotContain("987654321", text);
@@ -350,6 +352,8 @@ public sealed class HistoryStepsTests : IDisposable
         Assert.Equal(facts ? ["verified", "failed", "unverified", "unverified", "unverified"]
             : new[] { "failed", "unverified", "unverified", "unverified", "unverified" }, results);
         Assert.Contains("expected a rejection", output);
+        Assert.Contains($"data-step=\"{(facts ? 2 : 1)}\"", Page("index.html"));
+        Assert.DoesNotContain("data-step=\"3\"", Page("index.html"));
     }
 
     [Fact]

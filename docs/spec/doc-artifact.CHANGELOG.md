@@ -16,6 +16,16 @@ When the shape changes:
    committed schema differs from the generated one.
 4. Add an entry below describing what changed and why.
 5. Regenerate `docs/generated/` so the committed samples round-trip under
+
+## 0.79 — Route evidence and recorded histories (#2136, #2110)
+
+Each transition can list the `examples` that reached it from its source state.
+A result distinguishes a verified transition, a verified rejection, a failed check and an unverified example.
+The flags `explored` and `exploredRejection` describe observations from successful trials.
+The search can include its `originalHistory`. Each arrow lists its `failureSteps` in that history and marks the last one with `explorationFailed`.
+
+An authored history step can carry an `observation` with the states before and after the call, field changes, ordered events, outcome and mismatch.
+Absent values give no evidence. See [ADR-0121](../adr/0121-route-evidence.md).
    the new schema.
 
 ## 0.78 — Approval of a linked example (#1756, #2135)

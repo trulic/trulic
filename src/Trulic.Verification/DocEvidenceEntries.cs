@@ -1,4 +1,8 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Runtime.Internal.Verification;
+using Trulic.Verification.VerificationPolicy;
+using VerificationState = Trulic.Verification.VerificationState;
+using RouteVerdict = Trulic.Verification.VerificationPolicy.RouteResult.Variants;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax.Views;
@@ -69,17 +73,20 @@ internal static class DocEvidenceEntries
                 PartialMutation = !complete && variants is { Length: > 0 } ? DocMutationCounts.Of(variants) : null,
             };
         }
-        var transitionSources = BuildTransitionSources(run, coverage);
+        var routes = new Dictionary<RouteSite, List<DocRouteExample>>();
+        var transitionSources = BuildTransitionSources(run, coverage, routes);
         return new DocEvidenceReport(owners, modules)
         {
             Rows = Rows(run),
             TransitionSources = transitionSources,
+            Routes = routes,
         };
     }
 
     private static Dictionary<(string Target, int Line, int Column, string SourceState), IReadOnlyList<DocEvidenceReference>> BuildTransitionSources(
         VerifyRun run,
-        IReadOnlyDictionary<string, FunctionCoverage> coverage)
+        IReadOnlyDictionary<string, FunctionCoverage> coverage,
+        Dictionary<RouteSite, List<DocRouteExample>> routes)
     {
         // Map each transition host declaration ("Module.Decl") to its governed target field (null for unions).
         var targetFields = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -124,7 +131,7 @@ internal static class DocEvidenceEntries
                 foreach (var (call, took) in calls)
                 {
                     string? sourceState;
-                    if (isCreation)
+                    if (isCreation || call.AbsentReceiver && target.Contains(".handles:", StringComparison.Ordinal))
                     {
                         sourceState = DocTransitionGraph.Entry;
                     }
@@ -150,6 +157,24 @@ internal static class DocEvidenceEntries
                         if (!map.TryGetValue(slot, out var set))
                             map[slot] = set = [];
                         set.Add(reference);
+                        var site = new RouteSite(target, key.Line, key.Column, sourceState);
+                        if (!routes.TryGetValue(site, out var examples)) routes[site] = examples = [];
+                        var exit = call.Exit switch
+                        {
+                            CallExit.Returned => RouteExit.Returned,
+                            CallExit.Rejected => RouteExit.Rejected,
+                            _ => RouteExit.Unknown,
+                        };
+                        var kind = row.State.ToPolicy().RouteEvidence(exit) switch
+                        {
+                            RouteVerdict.Verified => DocRouteResult.Verified,
+                            RouteVerdict.VerifiedRejection => DocRouteResult.VerifiedRejection,
+                            RouteVerdict.Failed => DocRouteResult.Failed,
+                            RouteVerdict.Unverified => DocRouteResult.Unverified,
+                            _ => throw new InvalidOperationException(),
+                        };
+                        var example = new DocRouteExample(reference, kind);
+                        if (!examples.Contains(example)) examples.Add(example);
                     }
                 }
             }

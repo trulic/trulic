@@ -66,6 +66,8 @@ flowchart LR
     Open -->|"Take"| Shut
 ```
 
+- `Take · Open → Shut` · ○ Declared · no recorded evidence
+
 **Starts as:** `Open`
 
 **Final states:** `Shut`

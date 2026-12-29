@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.78",
+      "const": "0.79",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2083,6 +2083,26 @@
         }
       }
     },
+    "explorationStep": {
+      "type": "object",
+      "required": [
+        "input",
+        "observation",
+        "rejected"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/stepObservation"
+        },
+        "rejected": {
+          "type": "boolean"
+        }
+      }
+    },
     "fact": {
       "type": "object",
       "required": [
@@ -2692,6 +2712,10 @@
         "name": {
           "type": "string",
           "description": "The command or query name. A fact sequence has no call name."
+        },
+        "observation": {
+          "$ref": "#/$defs/stepObservation",
+          "description": "The recorded step. Absent for a withheld history or a step without a run."
         }
       }
     },
@@ -4044,6 +4068,27 @@
         }
       }
     },
+    "routeExample": {
+      "type": "object",
+      "required": [
+        "reference",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "$ref": "#/$defs/evidenceReference"
+        },
+        "kind": {
+          "enum": [
+            "verified",
+            "verifiedRejection",
+            "failed",
+            "unverified"
+          ]
+        }
+      }
+    },
     "rowCheck": {
       "type": "object",
       "required": [
@@ -4645,6 +4690,13 @@
         "input": {
           "type": "string"
         },
+        "originalHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/explorationStep"
+          },
+          "description": "The original exploration history up to its failure. Absent for a protected search."
+        },
         "unresolved": {
           "type": "boolean"
         }
@@ -4773,6 +4825,42 @@
           }
         }
       ]
+    },
+    "stepObservation": {
+      "type": "object",
+      "description": "The state on each side of one recorded step. Missing values are unknown.",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "before": {
+          "type": "string"
+        },
+        "after": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string",
+          "description": "The recorded rejection or query result."
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pathValue"
+          },
+          "description": "Fields with a different value after the step."
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Events in the order the call returned them."
+        },
+        "mismatch": {
+          "type": "string",
+          "description": "The comparison that failed."
+        }
+      }
     },
     "summaryClaim": {
       "type": "object",
@@ -5111,6 +5199,32 @@
             "$ref": "#/$defs/arrowEvent"
           },
           "description": "The events on success, in order, including duplicates. Omitted when the arrow emits none."
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/routeExample"
+          },
+          "description": "The examples that exercised this arrow from this source, with their own results."
+        },
+        "explored": {
+          "type": "boolean",
+          "description": "Exploration observed a completed move on this arrow."
+        },
+        "exploredRejection": {
+          "type": "boolean",
+          "description": "Exploration observed a rejection on this arrow."
+        },
+        "explorationFailed": {
+          "type": "boolean",
+          "description": "The original exploration failure occurred on this arrow."
+        },
+        "failureSteps": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Steps on this arrow in the original exploration failure, from one."
         }
       }
     },

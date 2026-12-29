@@ -834,6 +834,20 @@ Each module page, `docs.json` and the single HTML page show what the build deriv
 - **Find a case.** Search by module, declaration, command, example input, result or requirement ID. You can also search by the words of a rule: a description, a rationale, an author’s reason, the rule itself, a check, an arrow, a `never` claim or the title of a verify block. Each result shows the declaration name above its module, the kind of passage and the words that matched. A verify block, a row and a claim show their own result. Select a result or press Enter for the first match. A link opens that passage and the details that contain it, including after a reload. Two owners with the same title give two results. The search reads only the text that the page shows, so a redacted value cannot match. These links identify positions in this build. A later build can reorder examples. See [ADR-0075](adr/0075-search-the-text-the-guide-shows.md).
 - **Filter the page.** Open **System evidence** for example totals and counts of declarations with failures, coverage gaps, unproven claims, missed changes or trust entries. A declaration can appear in several counts. Select a count to see the declarations. Use **Expand all evidence** to inspect the results together. Use `@Tag` for a tagged declaration, `trust:` or `trust:sampled` for trust entries and `missing:` or `missing:Variant` for unmet obligations. The page ends with the trust report, unresolved mutation comparisons, extern justifications and the obligation map. Each system uses the same script for navigation and diagrams.
 
+#### Read a recorded history
+
+Open `index.html` from disk. Select an arrow or the same route in **Routes and evidence**.
+Use Tab and Enter or Space with the keyboard. A failed arrow opens the first mismatch in the first available failed history.
+Use **Previous**, **Next** and **First failure** to inspect the recorded steps. Choose another example under **History**.
+
+A verified rejection keeps the previous state. A verified transition completed and met the example’s expectation.
+Exploration can observe either result without an example. A route without evidence can still be possible.
+A dashed `never` arrow states a prohibition. A rejected command records an attempt.
+
+The page shows the original exploration failure. A [replay](#6102-replay-a-failure) can find a shorter input separately.
+Trulic omits the walkthrough if the module or its imports use a redacting tag.
+The [disclosure rules](#96-generated-documentation-governance-406) still apply to the examples. See [ADR-0121](adr/0121-route-evidence.md).
+
 ### 2.2.6 Business decisions
 
 Use a [business decision](../CONTEXT.md#verification) to record a question about a rule, even when every example passes.
