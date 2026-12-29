@@ -361,6 +361,17 @@ if your domain splits an amount more than a hundred ways.
 - **off-grid total rejects** _[verified]_ — listed examples checked
   - <a id="/functions/AllocateEvenly/verify/4/row/1"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal _[verified]_ — rejected
 
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/416c6c6f636174654576656e6c79/questions/68A6E6E405A7D22E44D084C0C7EDF3B2CBBBFFB6735C0A717F99E1EF8172CD03"></a>**Should AllocateEvenly return a value when parts is -1?**
+  `AllocateEvenly(MoneyValue.TenUsd, -1)` rejected with `AllocationError.InvalidWeights`. Based on ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1).
+- <a id="/declarations/function/416c6c6f636174654576656e6c79/questions/D4442BF819049EBF36248AB6C8C1D085C59F15876752FAE862F0301A644BC579"></a>**What should AllocateEvenly do when parts is 0?**
+  `AllocateEvenly(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 0)` rejected with `AllocationError.InvalidWeights`. Based on ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/4/row/1).
+- <a id="/declarations/function/416c6c6f636174654576656e6c79/questions/315288CD9F67D662F04C260E17803B8BFE3C391C1DD98CDDA89D1454308E3774"></a>**Should AllocateEvenly return a value when parts is -1?**
+  `AllocateEvenly(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, -1)` rejected with `AllocationError.InvalidWeights`. Based on ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/4/row/1).
+
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
 **Mutation:** 4 changes · 4 caught by examples

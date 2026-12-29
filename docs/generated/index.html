@@ -21098,6 +21098,16 @@ DECISION (minor unit): cents — <code>unitsPerMajor</code> 100.0 and <code>mino
 </li>
 </ul>
 </details>
+<p><strong>Generated questions</strong></p>
+<p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
+<ul>
+<li><a id="m-Patterns.Money/declarations/function/416c6c6f636174654576656e6c79/questions/68A6E6E405A7D22E44D084C0C7EDF3B2CBBBFFB6735C0A717F99E1EF8172CD03" data-passage="Generated question"></a><strong>Should AllocateEvenly return a value when parts is -1?</strong>
+<code>AllocateEvenly(MoneyValue.TenUsd, -1)</code> rejected with <code>AllocationError.InvalidWeights</code>. Based on <a href="#m-Patterns.Money/functions/AllocateEvenly/verify/1/row/1">"three-way split distributes the extra cent first", row 1</a>.</li>
+<li><a id="m-Patterns.Money/declarations/function/416c6c6f636174654576656e6c79/questions/D4442BF819049EBF36248AB6C8C1D085C59F15876752FAE862F0301A644BC579" data-passage="Generated question"></a><strong>What should AllocateEvenly do when parts is 0?</strong>
+<code>AllocateEvenly(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 0)</code> rejected with <code>AllocationError.InvalidWeights</code>. Based on <a href="#m-Patterns.Money/functions/AllocateEvenly/verify/4/row/1">"off-grid total rejects", row 1</a>.</li>
+<li><a id="m-Patterns.Money/declarations/function/416c6c6f636174654576656e6c79/questions/315288CD9F67D662F04C260E17803B8BFE3C391C1DD98CDDA89D1454308E3774" data-passage="Generated question"></a><strong>Should AllocateEvenly return a value when parts is -1?</strong>
+<code>AllocateEvenly(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, -1)</code> rejected with <code>AllocationError.InvalidWeights</code>. Based on <a href="#m-Patterns.Money/functions/AllocateEvenly/verify/4/row/1">"off-grid total rejects", row 1</a>.</li>
+</ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 3</p>
 <p><strong>Mutation:</strong> 4 changes · 4 caught by examples</p>

@@ -408792,6 +408792,83 @@
       "constants": [],
       "trust": [],
       "badge": "verified",
+      "policyQuestions": [
+        {
+          "id": "68A6E6E405A7D22E44D084C0C7EDF3B2CBBBFFB6735C0A717F99E1EF8172CD03",
+          "rule": {
+            "module": "Patterns.Money",
+            "kind": "function",
+            "name": "AllocateEvenly",
+            "anchor": "/declarations/function/416c6c6f636174654576656e6c79"
+          },
+          "comparison": {
+            "module": "Patterns.Money",
+            "line": 255,
+            "column": 9
+          },
+          "example": {
+            "target": "Patterns.Money.AllocateEvenly",
+            "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
+            "kind": "row"
+          },
+          "sourceDigest": "32a3c076a7c4823f933883e8aadecf8c83b41b38c0ad0fafb7062dc1c5c02cca",
+          "question": "Should AllocateEvenly return a value when parts is -1?",
+          "input": "AllocateEvenly(MoneyValue.TenUsd, -1)",
+          "execution": "rejected",
+          "observed": "AllocationError.InvalidWeights",
+          "anchor": "/declarations/function/416c6c6f636174654576656e6c79/questions/68A6E6E405A7D22E44D084C0C7EDF3B2CBBBFFB6735C0A717F99E1EF8172CD03"
+        },
+        {
+          "id": "D4442BF819049EBF36248AB6C8C1D085C59F15876752FAE862F0301A644BC579",
+          "rule": {
+            "module": "Patterns.Money",
+            "kind": "function",
+            "name": "AllocateEvenly",
+            "anchor": "/declarations/function/416c6c6f636174654576656e6c79"
+          },
+          "comparison": {
+            "module": "Patterns.Money",
+            "line": 255,
+            "column": 9
+          },
+          "example": {
+            "target": "Patterns.Money.AllocateEvenly",
+            "entry": "AllocateEvenly_offgrid_total_rejects",
+            "kind": "row"
+          },
+          "sourceDigest": "32a3c076a7c4823f933883e8aadecf8c83b41b38c0ad0fafb7062dc1c5c02cca",
+          "question": "What should AllocateEvenly do when parts is 0?",
+          "input": "AllocateEvenly(MoneyValue { Amount: 1.0 / 3.0, Currency: \"USD\" }, 0)",
+          "execution": "rejected",
+          "observed": "AllocationError.InvalidWeights",
+          "anchor": "/declarations/function/416c6c6f636174654576656e6c79/questions/D4442BF819049EBF36248AB6C8C1D085C59F15876752FAE862F0301A644BC579"
+        },
+        {
+          "id": "315288CD9F67D662F04C260E17803B8BFE3C391C1DD98CDDA89D1454308E3774",
+          "rule": {
+            "module": "Patterns.Money",
+            "kind": "function",
+            "name": "AllocateEvenly",
+            "anchor": "/declarations/function/416c6c6f636174654576656e6c79"
+          },
+          "comparison": {
+            "module": "Patterns.Money",
+            "line": 255,
+            "column": 9
+          },
+          "example": {
+            "target": "Patterns.Money.AllocateEvenly",
+            "entry": "AllocateEvenly_offgrid_total_rejects",
+            "kind": "row"
+          },
+          "sourceDigest": "32a3c076a7c4823f933883e8aadecf8c83b41b38c0ad0fafb7062dc1c5c02cca",
+          "question": "Should AllocateEvenly return a value when parts is -1?",
+          "input": "AllocateEvenly(MoneyValue { Amount: 1.0 / 3.0, Currency: \"USD\" }, -1)",
+          "execution": "rejected",
+          "observed": "AllocationError.InvalidWeights",
+          "anchor": "/declarations/function/416c6c6f636174654576656e6c79/questions/315288CD9F67D662F04C260E17803B8BFE3C391C1DD98CDDA89D1454308E3774"
+        }
+      ],
       "usedBy": [],
       "summary": {
         "examples": [
@@ -473947,7 +474024,7 @@
     },
     {
       "name": "Patterns.Money.md",
-      "sha256": "556d442a31063ca1266fc1450fd3a50244ece45c38cecc3a7c96c3581bfe7dcf"
+      "sha256": "01f13fec03df7e98155561569ba9b9dc1574fa662e0cc7b498e08b014cca47f1"
     },
     {
       "name": "README.md",
@@ -474099,7 +474176,7 @@
     },
     {
       "name": "index.html",
-      "sha256": "ca7251b53a11d09236dd1f3927934443211e30fe6e7cbe09df18500b92d1927c"
+      "sha256": "aef5aed54a605441a3308d2018ddc08a0211e1846c5b6bdeb5840853c1f0ba32"
     }
   ]
 }
