@@ -76,6 +76,11 @@ In **Test plan**, name what the checks would miss: the behavior or failure that 
 
 Before you review a change, read the [review guide](docs/agents/review.md). It ranks failures, sets the evidence for a finding, and lists what to skip.
 
+## Releases
+
+Before you tag a release, check the [Neon High assessment and optimization pass](CONTRIBUTING.md#release-performance-review) for that version and commit.
+Before you publish a draft, verify that the tag still points to the reviewed commit.
+
 ## Agent skills
 
 ### Issue tracker
