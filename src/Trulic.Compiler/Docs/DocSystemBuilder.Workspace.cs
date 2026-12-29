@@ -57,6 +57,8 @@ public static partial class DocSystemBuilder
                     : null,
                 revisions.Any(r => r!.StaleEvidence))
             {
+                ReviewDigest = revisions.All(r => r!.ReviewDigest is not null)
+                    ? Digest.OfParts(revisions.Select(r => r!.ReviewDigest!)) : null,
                 Settings = [.. members.SelectMany(member => (member.Build.System.Revision?.Settings ?? [])
                     .Select(setting => setting with { Project = member.Project }))],
                 Projects = [.. members.Where(member => member.Build.System.Revision is not null).Select(member => new DocProjectRevision(

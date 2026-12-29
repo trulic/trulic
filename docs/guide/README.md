@@ -24,6 +24,7 @@ pure ShippingFee(subtotal: Decimal): Decimal {
 |---|---|
 | `trulic init my-rules` | Creates a project with a first module |
 | `trulic instructions` | Previews optional project instructions for a coding agent |
+| `trulic show NAME --review` | Shows one current rule with its callers, examples, decisions and available evidence. Use `--json` for a tool |
 | `trulic map` | Lists declarations and signatures in the current source. See `trulic guide host` for .NET callers |
 | `trulic check` | Checks the source and runs only the examples that an edit affects. Finish with `trulic compile` |
 | `trulic check --compact` | Shows failures and how to repeat them. Use `--json` for a tool |

@@ -10,7 +10,7 @@ namespace Trulic.Cli.Inspection;
 
 internal sealed record Target(string Module, string Kind, string? Owner, string Key)
 {
-    public string Name => Owner is null ? $"{Module}.{Key}" : $"{Module}.{Owner}.{Key}";
+    public string Name => Kind == "module" ? Module : Owner is null ? $"{Module}.{Key}" : $"{Module}.{Owner}.{Key}";
     public string Selector => $"{Kind}:{Name}";
 }
 
@@ -20,14 +20,43 @@ internal sealed record Declaration(Target Target, string Signature, BuildStamp R
     public RulePaths? Paths { get; init; }
 }
 
-internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations)
+internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations, RuleIndex Index, Dictionary<string, BuildStamp> Stamps)
 {
-    public static SourceMap Read(TrulicRoot root, CancellationToken token)
+    internal Declaration Select(string query)
+    {
+        static bool Matches(Target target, string name)
+        {
+            if (name == target.Selector || name == target.Name || name == target.Key) return true;
+            if (target.Owner is null) return false;
+            var key = target.Key;
+            var end = key.IndexOf('(');
+            if (end < 0) return false;
+            var command = key[..end];
+            var withoutTypes = target with { Key = command };
+            return name == command || name == withoutTypes.Name || name == withoutTypes.Selector ||
+                (command.StartsWith("init ", StringComparison.Ordinal) &&
+                 (name == command[5..] || name == $"{target.Module}.{target.Owner}.{command[5..]}"));
+        }
+
+        var candidates = Declarations.Where(d => Matches(d.Target, query)).ToList();
+        foreach (var module in Docs.Modules.Where(m => m.Name == query || $"module:{m.Name}" == query))
+        {
+            var stamp = Stamps[module.Name];
+            candidates.Add(new(new(module.Name, "module", null, module.Name), $"module {module.Name}", stamp));
+        }
+        if (candidates.Count == 1) return candidates[0];
+        if (candidates.Count == 0) throw new InvalidDataException("No such declaration. Run 'trulic map' to list the project.");
+        throw new InvalidDataException("Ambiguous target. Choose one of " +
+            string.Join(", ", candidates.Select(c => c.Target.Selector).Order(StringComparer.Ordinal)) + ".");
+    }
+
+    public static SourceMap Read(TrulicRoot root, bool inspect, CancellationToken token)
     {
         if (root.HasErrors) throw new InvalidDataException(CommandInput.ErrorCause(root));
         var members = new List<DocMemberBuild>();
         var declarations = new List<Declaration>();
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var stamps = new Dictionary<string, BuildStamp>(StringComparer.Ordinal);
+        var index = new RuleIndex();
         var projects = root.IsWorkspace ? CompileCommand.InReferenceOrder(root.Members) : [root];
         foreach (var project in projects)
         {
@@ -52,8 +81,15 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations)
                 throw new InvalidDataException($"Source analysis failed ({error.Code}). Run 'trulic check --errors-only'.");
             if (run.Analysis is null || sources.Any(s => s.Module is null))
                 throw new InvalidDataException("Source analysis failed. Run 'trulic check --errors-only'.");
+            if (inspect)
+                foreach (var bound in run.Analysis.Hir)
+                    if (run.ModuleFiles.ContainsKey(bound.Name)) index.Read(bound);
             var build = DocSystemBuilder.Build(run.Modules, run.Analysis, run.Config ?? config,
-                new DocRunFacts { Toolchain = TrulicVersion.Current, ImplDigest = DocsOutput.ImplDigest(run) },
+                new DocRunFacts
+                {
+                    Toolchain = TrulicVersion.Current, ImplDigest = DocsOutput.ImplDigest(run),
+                    ReviewDigest = !inspect ? null : DocsOutput.ReviewDigest(project.WithDocs(config.Docs.Formats, config.Docs.Source ?? DocsConfig.None), run),
+                },
                 run.ModuleFiles.Keys.ToHashSet(StringComparer.Ordinal));
             members.Add(new(Path.GetRelativePath(root.Directory, project.Directory).Replace('\\', '/'), build));
             var revision = build.System.Revision!;
@@ -61,12 +97,12 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations)
                 revision.ImplDigest, revision.Toolchain);
             foreach (var module in build.System.Modules)
             {
-                if (!names.Add(module.Name)) throw new InvalidDataException($"Duplicate module {module.Name}.");
+                if (!stamps.TryAdd(module.Name, stamp)) throw new InvalidDataException($"Duplicate module {module.Name}.");
                 declarations.AddRange(Entries(module, stamp));
             }
         }
         var docs = root.IsWorkspace ? DocSystemBuilder.Merge(members, root.Config.Trackers) : members.Single().Build.System;
-        return new(docs, [.. declarations.OrderBy(d => d.Target.Name, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)]);
+        return new(docs, [.. declarations.OrderBy(d => d.Target.Name, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)], index, stamps);
     }
 
     private static IEnumerable<Declaration> Entries(DocModule m, BuildStamp stamp)

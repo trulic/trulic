@@ -515,6 +515,37 @@ Exit 0 means the preview or edit succeeded. Exit 1 indicates an unsupported rele
 After you resolve the questions, build the host with the new packages, run its tests and run `trulic compile`.
 If either build lacks a verified guide, evidence comparison is unavailable. Otherwise compare the two guides as described below.
 
+### Inspect one rule before an edit
+
+In the [Orders example](../examples/Orders.trulic), checkout can pay a draft order.
+To see the check on the amount and the rejections, run these commands from the workspace root.
+
+```sh
+trulic show Commerce.Orders.Order.Pay
+trulic show Commerce.Orders.Order.Pay --review --json
+```
+
+Use a module name for its signatures. Use a short name such as `Pay` when only one declaration matches.
+For an ambiguous name, copy one of the selectors in the error. Quote a selector with parentheses, such as `'transition:Shop.Light.Go(Integer)'`.
+
+| Option | What to look for |
+|---|---|
+| `--callers` | Direct calls in Trulic, separate from verification examples. Add the [application options](#trace-calls-from-a-net-application) to see possible .NET paths. |
+| `--examples` | Authored inputs and expectations, with results when available. |
+| `--obligations` | Required examples or routes and measured gaps in the evidence. |
+| `--mutation` | How many changes the examples and other checks caught. |
+| `--review` | All four views, linked decisions, open questions, reviews and approved expectations. |
+| `--json` | Version 1 of the selected view, with the exact target and revision. |
+
+The contract and authored examples come from the current source. A generated question asks the author to decide.
+Its observed result describes the current rule. Only an author can state the expected result.
+The guide can withhold protected details.
+
+`show` runs no checks and writes no files. The default build produces Markdown.
+For results and review status, add `"json"` to `docs.formats` in `trulic.json` and run `trulic compile`.
+The command checks the guide against the source, settings, implementations, toolchain, disclosure, review records and cited files.
+A change can leave all the evidence in a workspace stale. A link also needs the matching page and the exact anchor.
+
 ### Trace calls from a .NET application
 
 Run `trulic map` in the domain project or workspace to list declarations and signatures from the current source.

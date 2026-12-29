@@ -7,7 +7,7 @@ EXAMPLES:
     trulic init my-domain --name Acme.Billing
     trulic compile
     trulic compile --report junit=results.xml --report cobertura=coverage.xml
-    trulic map
+    trulic show Commerce.Orders.Order.Pay
 
 OPTIONS:
     -h, --help       Prints help information
@@ -17,6 +17,7 @@ COMMANDS:
     init                   Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
     compile                Build the system the root trulic.json holds: verify every claim and render its docs
     decisions              Inspect business decisions and review individual targets
+    show <TARGET>          Inspect one module or declaration and its evidence
     map                    List declarations and trace possible .NET calls to rules
     check                  Check source errors and run only the examples affected by an edit or matching a named declaration
     migrate                Preview an upgrade offline and apply the edits you reviewed
@@ -367,3 +368,31 @@ OPTIONS:
     -h, --help             Prints help information
         --docs <FOLDER>    The docs folder of the same build (default docs/generated of the project)
         --check            Compare the package and the docs with the release record beside the package, and write nothing
+
+=== trulic show --help (exit 0) ===
+DESCRIPTION:
+Inspect one module or declaration and its evidence
+
+USAGE:
+    trulic show <TARGET> [OPTIONS]
+
+EXAMPLES:
+    trulic show Commerce.Orders.Order.Pay
+    trulic show Commerce.Orders.Order.Pay --review
+
+ARGUMENTS:
+    <TARGET>    Module or declaration, such as Commerce.Orders.Order.Pay
+
+OPTIONS:
+    -h, --help                   Prints help information
+        --json                   Print versioned JSON
+        --app <FILE>             Inspect a built .NET application or library
+        --assembly <FILE>        Include a domain library or helper assembly. Repeat for each file
+        --entry <METHOD>         Add a production entry point by Type.Method in the application. Repeat for each method
+        --test <FILE>            Inspect a test assembly separately. Repeat for each file
+        --test-entry <METHOD>    Add a test entry point by Type.Method. Repeat for each method
+        --callers                Show direct Trulic callers and selected .NET paths
+        --examples               Show authored examples and available results
+        --obligations            Show verification obligations and missing evidence
+        --mutation               Show mutation results from the current guide
+        --review                 Review the contract, decisions, questions, evidence and callers together

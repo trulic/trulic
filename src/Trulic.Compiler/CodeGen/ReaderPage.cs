@@ -228,7 +228,7 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
     private static string Contract(DocCommandSignature signature) =>
         $"<pre class=\"contract\">{Text(DocumentationMarkdownEmitter.Signature(signature))}</pre>";
 
-    private static string CommandId(string key) => key.Replace(' ', '-');
+    internal static string CommandId(string key) => key.Replace(' ', '-');
 
     private string Heading(string anchorBase, string name) =>
         $"<h4 id=\"{Attribute(id + anchorBase + "/command/" + CommandId(name))}\" data-command=\"{Attribute(name)}\">{Text(name)}</h4>";

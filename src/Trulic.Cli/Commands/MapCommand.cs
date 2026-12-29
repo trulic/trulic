@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Spectre.Console.Cli;
 using Trulic.Cli.Inspection;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Cli.Commands;
 
@@ -51,10 +52,16 @@ internal static class InspectionCommand
             if (options.Tests.Length == 0 && options.TestEntries.Length > 0)
                 throw new InvalidDataException("Select a test assembly with --test.");
             var root = TrulicRoot.Find(CommandInput.StartDirectory) ?? throw new InvalidDataException("No trulic.json found.");
-            var map = SourceMap.Read(root, token);
+            var map = SourceMap.Read(root, options is ShowOptions, token);
             using var calls = new HostCalls();
             var host = options.App is null ? null : calls.Inspect(options, map.Declarations, token);
-            if (options.Json)
+            if (options is ShowOptions show)
+            {
+                var view = RuleView.Read(root, map, map.Select(show.Target), show, host);
+                if (options.Json) Console.WriteLine(JsonSerializer.Serialize(view, Options));
+                else WriteView(view, show);
+            }
+            else if (options.Json)
                 Console.WriteLine(JsonSerializer.Serialize(new { version = 1, host, map.Declarations }, Options));
             else
             {
@@ -79,6 +86,75 @@ internal static class InspectionCommand
             var error = ex is InvalidDataException ? ex.Message : "Cannot read the project or a selected managed assembly.";
             Console.WriteLine(options.Json ? JsonSerializer.Serialize(new { version = 1, error }, Options) : $"Error: {error}");
             return 1;
+        }
+    }
+
+    private static void WriteView(RuleView view, ShowOptions options)
+    {
+        static void Checks(Check[] checks)
+        {
+            foreach (var check in checks) Console.WriteLine($"    check {check.Condition} rejects {check.Rejects}");
+        }
+
+        var contract = view.Contract;
+        Console.WriteLine(contract.Signature);
+        if (contract.Description is not null) Console.WriteLine(contract.Description);
+        foreach (var member in contract.Members) Console.WriteLine($"  {member}");
+        Checks(contract.Checks);
+        foreach (var line in contract.Body) Console.WriteLine($"  {line}");
+        foreach (var route in contract.Routes)
+        {
+            Console.WriteLine($"  {route.From} => {route.To}" + (route.When is null ? "" : $" when {route.When}"));
+            Checks(route.Checks);
+            foreach (var emission in route.Emits) Console.WriteLine($"    emits {emission}");
+        }
+        foreach (var other in contract.Otherwise) Console.WriteLine($"  {other}");
+        Console.WriteLine($"Guide — {view.Guide.State} {view.Guide.Reason ?? view.Guide.Link}".TrimEnd());
+        if (view.Callers is { } callers)
+        {
+            Console.WriteLine("Trulic callers — " + (callers.Length == 0 ? "none found" : string.Join(", ", callers.Select(t => t.Selector))));
+            if (view.Host is { } host) WriteScope(host);
+            if (view.Paths is { } paths)
+            {
+                WritePath("Production", paths.Production);
+                if (paths.Tests is { } tests) WritePath("Tests", tests);
+            }
+        }
+        if (view.Examples is { } examples)
+        {
+            Console.WriteLine("Authored examples — " + (view.ProtectedExamples is { } count ? $"{count} protected" : examples.Length));
+            foreach (var example in examples)
+                Console.WriteLine($"  {example.Name} ({example.Row})  {example.Input} {example.Expected}" +
+                    (example.Result is null ? "" : $" — {example.Result}"));
+        }
+        if (view.Obligations is { } obligations)
+        {
+            if (obligations.Authored is { } authored)
+                Console.WriteLine("Obligations — " + (authored.IsMet ? "examples cover the required cases" : authored.Summary));
+            foreach (var route in obligations.Required) Console.WriteLine($"Requires evidence — {route}");
+            foreach (var missing in obligations.Missing ?? []) Console.WriteLine($"Missing evidence — {missing}");
+            Console.WriteLine("Coverage — " + (obligations.Coverage?.Summary ?? "unavailable"));
+        }
+        if (options.Mutation || options.Review) Console.WriteLine("Mutation — " + DocMutationCounts.Describe(view.Mutation));
+        foreach (var decision in view.Decisions ?? [])
+        {
+            Console.WriteLine($"Decision {decision.Id} ({decision.Status}) — {decision.Question}");
+            if (decision.Answer is not null) Console.WriteLine($"  Answer — {decision.Answer}");
+            if (decision.Review is not null) Console.WriteLine($"  Review — {decision.Review} {string.Join(" ", decision.Reasons)}".TrimEnd());
+            if (decision.MissingExpectation == true) Console.WriteLine("  No linked expectation.");
+            foreach (var lost in decision.LostApprovals) Console.WriteLine($"  Approval lost — {lost.Reason} {lost.Text}".TrimEnd());
+            foreach (var example in decision.Expectations)
+            {
+                Console.WriteLine($"  Expectation — {example.Text ?? "withheld"} ({example.Approval})");
+                if (example.ApprovedText is not null) Console.WriteLine($"  Approved — {example.ApprovedText}");
+                Console.WriteLine($"  Observation — {example.Execution} {example.Observed}");
+            }
+        }
+        foreach (var question in view.Questions ?? [])
+        {
+            Console.WriteLine($"Generated question — {question.QuestionText}");
+            Console.WriteLine($"  Replay — {question.Input} → {question.Execution} {question.Observed}");
+            if (question.Link is not null) Console.WriteLine($"  {question.Link}");
         }
     }
 

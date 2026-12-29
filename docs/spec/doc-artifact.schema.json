@@ -4118,6 +4118,10 @@
           "type": "boolean",
           "description": "True when evidence lacks the matching source digest. The artifact withholds those results."
         },
+        "reviewDigest": {
+          "type": "string",
+          "description": "Digest of source disclosure, source paths, review records and cited files for local inspection."
+        },
         "settings": {
           "type": "array",
           "items": {

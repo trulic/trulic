@@ -423,6 +423,25 @@ public sealed class MapCommandTests : IDisposable
         Domain(source: source);
         Build("Host", ["class Checkout { static void Main() => Shop.Prices.LampTransitions.CanGo(null, 7L); }"], true, "Domain.dll");
         var map = Map("--app", "Host.dll", "--assembly", "Domain.dll");
+        var (exit, output) = CliCommandHarness.RunIn<ShowCommand>(_root, "show", "Go", "--json");
+        Assert.Equal(1, exit);
+        Assert.Equal("Ambiguous target. Choose one of transition:Shop.Prices.Lamp.Go(Integer), transition:Shop.Prices.Lamp.Go(String), " +
+            "transition:Shop.Prices.Light.Go(Integer), transition:Shop.Prices.Light.Go(String).", (string?)JsonNode.Parse(output)!["error"]);
+        JsonNode Review(string target)
+        {
+            var result = CliCommandHarness.RunIn<ShowCommand>(_root, "show", target, "--review", "--app", "Host.dll",
+                "--assembly", "Domain.dll", "--json");
+            Assert.True(result.ExitCode == 0, result.Output);
+            return JsonNode.Parse(result.Output)!;
+        }
+        var light = Review("transition:Shop.Prices.Light.Go(Integer)");
+        Assert.Equal(["transition:Shop.Prices.Lamp.Go(Integer)"],
+            light["callers"]!.AsArray().Select(c => (string?)c!["selector"]));
+        Assert.Empty(light["examples"]!.AsArray());
+        var lamp = Review("Shop.Prices.Lamp.Go(Integer)");
+        Assert.Single(lamp["examples"]!.AsArray());
+        Assert.Empty(Review("Shop.Prices.Lamp.Go(String)")["examples"]!.AsArray());
+        Assert.True(JsonNode.DeepEquals(map["declarations"]!.AsArray().Single(d => (string?)d!["target"]!["selector"] == "transition:Shop.Prices.Lamp.Go(Integer)")!["paths"], lamp["paths"]));
         var paths = map["declarations"]!.AsArray().Where(d => (string?)d!["target"]!["key"] == "Go(Integer)")
             .Select(d => d!["paths"]!["production"]!).ToArray();
         Assert.Equal(2, paths.Length);
