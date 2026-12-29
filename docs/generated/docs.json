@@ -2,9 +2,9 @@
   "version": "0.80",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 1108,
+    "cc": 1116,
     "coverage": {
-      "byExample": 1217,
+      "byExample": 1227,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1405,
-      "byRow": 1297,
+      "variants": 1419,
+      "byRow": 1311,
       "byDefect": 12,
       "byAnalysis": 52,
       "byProof": 0,
@@ -24889,6 +24889,92 @@
       },
       {
         "id": {
+          "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "line": 148,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case6",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "line": 148,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case1",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "line": 148,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case4",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "line": 148,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
           "owner": "Trulic.Cli.ComparePolicy.DomainOf",
           "line": 43,
           "column": 10,
@@ -25453,6 +25539,145 @@
           {
             "target": "Trulic.Cli.ComparePolicy.LosesVariant",
             "entry": "LosesVariant_each_pair_of_decisions_Case8",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+          "line": 12,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+          "line": 12,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+          "line": 15,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+          "line": 15,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+          "line": 18,
+          "column": 19,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+          "line": 18,
+          "column": 19,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
             "kind": "row"
           }
         ],
@@ -66035,6 +66260,128 @@
         ]
       },
       {
+        "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+        "owners": [
+          "Trulic.Cli.CliPolicy.PlanInstructions"
+        ],
+        "op": "TableCellFlip",
+        "edit": "InstructionEdit.Decline -> InstructionEdit.Add",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+        "owners": [
+          "Trulic.Cli.CliPolicy.PlanInstructions"
+        ],
+        "op": "TableCellFlip",
+        "edit": "InstructionEdit.Add -> InstructionEdit.Remove",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+        "owners": [
+          "Trulic.Cli.CliPolicy.PlanInstructions"
+        ],
+        "op": "TableCellFlip",
+        "edit": "InstructionEdit.Remove -> InstructionEdit.Unchanged",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+        "owners": [
+          "Trulic.Cli.CliPolicy.PlanInstructions"
+        ],
+        "op": "TableCellFlip",
+        "edit": "InstructionEdit.Unchanged -> InstructionEdit.Decline",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
         "subject": "Trulic.Cli.CliPolicy.ProofArtifactIsChecked",
         "owners": [
           "Trulic.Cli.CliPolicy.ProofArtifactIsChecked"
@@ -67812,6 +68159,326 @@
           {
             "target": "Trulic.Cli.ComparePolicy.Weaker",
             "entry": "Weaker_each_pair_of_results_Case8",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(current: Boolean, found: Boolean) -> (found: Boolean, current: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(found: Boolean, complete: Boolean) -> (complete: Boolean, found: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (!current) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "NegationRemoval",
+        "edit": "!current -> current",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "VariantValueStep",
+        "edit": "Reach.Unknown -> Reach.NoPathFound",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (found) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "VariantValueStep",
+        "edit": "Reach.Possible -> Reach.Unknown",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "ConditionNegation",
+        "edit": "complete ? … -> !complete ? …",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "VariantValueStep",
+        "edit": "Reach.NoPathFound -> Reach.Possible",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+        "owners": [
+          "Trulic.Cli.InspectionPolicy.ReachOf"
+        ],
+        "op": "VariantValueStep",
+        "edit": "Reach.Unknown -> Reach.NoPathFound",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
             "kind": "row"
           }
         ]
@@ -366138,7 +366805,7 @@
             "entry": "CheckExitCode_exit_codes_Case6",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "Should CheckExitCode return a value when failed is -1?",
           "input": "CheckExitCode(false, false, -1, 1, 0, false)",
           "execution": "returned",
@@ -366163,7 +366830,7 @@
             "entry": "CheckExitCode_exit_codes_Case6",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should CheckExitCode do when failed is 1?",
           "input": "CheckExitCode(false, false, 1, 1, 0, false)",
           "execution": "returned",
@@ -366188,7 +366855,7 @@
             "entry": "CheckExitCode_exit_codes_Case8",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "Should CheckExitCode return a value when failed is -1?",
           "input": "CheckExitCode(false, false, -1, 0, 1, false)",
           "execution": "returned",
@@ -366213,7 +366880,7 @@
             "entry": "CheckExitCode_exit_codes_Case8",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should CheckExitCode do when failed is 1?",
           "input": "CheckExitCode(false, false, 1, 0, 1, false)",
           "execution": "returned",
@@ -367571,15 +368238,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 1024,
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367588,7 +368255,7 @@
             "sources": {
               "Example": 15,
               "Boundary": 11,
-              "Draw": 46
+              "Draw": 44
             },
             "generator": 4,
             "seed": 42,
@@ -367670,15 +368337,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367687,7 +368354,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 28,
-              "Draw": 35
+              "Draw": 34
             },
             "generator": 4,
             "seed": 42,
@@ -367771,15 +368438,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 256,
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367788,7 +368455,7 @@
             "sources": {
               "Example": 14,
               "Boundary": 9,
-              "Draw": 51
+              "Draw": 50
             },
             "generator": 4,
             "seed": 42,
@@ -367814,8 +368481,8 @@
           "failures": 0,
           "unresolved": 3,
           "unchecked": 0,
-          "spent": 257,
-          "evaluations": 257,
+          "spent": 254,
+          "evaluations": 254,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -368132,9 +368799,9 @@
       "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 15,
+        "cc": 19,
         "coverage": {
-          "byExample": 13,
+          "byExample": 17,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -368142,8 +368809,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 20,
-          "byRow": 19,
+          "variants": 24,
+          "byRow": 23,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -368445,6 +369112,92 @@
               }
             ],
             "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "line": 148,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case6",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "line": 148,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case1",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "line": 148,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "line": 148,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
           }
         ],
         "variants": [
@@ -368696,6 +369449,128 @@
               {
                 "target": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
                 "entry": "NeedsCompileDefault_default_build_routing_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "owners": [
+              "Trulic.Cli.CliPolicy.PlanInstructions"
+            ],
+            "op": "TableCellFlip",
+            "edit": "InstructionEdit.Decline -> InstructionEdit.Add",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case6",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "owners": [
+              "Trulic.Cli.CliPolicy.PlanInstructions"
+            ],
+            "op": "TableCellFlip",
+            "edit": "InstructionEdit.Add -> InstructionEdit.Remove",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "owners": [
+              "Trulic.Cli.CliPolicy.PlanInstructions"
+            ],
+            "op": "TableCellFlip",
+            "edit": "InstructionEdit.Remove -> InstructionEdit.Unchanged",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "owners": [
+              "Trulic.Cli.CliPolicy.PlanInstructions"
+            ],
+            "op": "TableCellFlip",
+            "edit": "InstructionEdit.Unchanged -> InstructionEdit.Decline",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case3",
                 "kind": "row"
               }
             ]
@@ -370181,6 +371056,249 @@
           },
           "lines": 1,
           "outcomes": 0
+        },
+        {
+          "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "kind": "function",
+          "declaration": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "cc": 4,
+          "evidence": {
+            "cc": 4,
+            "coverage": {
+              "byExample": 4,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 4,
+              "byRow": 4,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                  "line": 148,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case6",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                  "line": 148,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case1",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                  "line": 148,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                  "line": 148,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.PlanInstructions"
+                ],
+                "op": "TableCellFlip",
+                "edit": "InstructionEdit.Decline -> InstructionEdit.Add",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case6",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.PlanInstructions"
+                ],
+                "op": "TableCellFlip",
+                "edit": "InstructionEdit.Add -> InstructionEdit.Remove",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.PlanInstructions"
+                ],
+                "op": "TableCellFlip",
+                "edit": "InstructionEdit.Remove -> InstructionEdit.Unchanged",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.PlanInstructions"
+                ],
+                "op": "TableCellFlip",
+                "edit": "InstructionEdit.Unchanged -> InstructionEdit.Decline",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                    "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case3",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 5,
+          "outcomes": 4
         }
       ],
       "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich report kinds `trulic compile --report` writes, and whether a\nrequested proof artifact counts as checked. The commands call the\nfunctions generated from this module instead of re-implementing the\nrules — the toolchain is its own first adopter.",
@@ -370299,6 +371417,71 @@
             },
             {
               "name": "TimedOut",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "InstructionBlock",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Absent"
+            },
+            {
+              "name": "Intact"
+            },
+            {
+              "name": "Conflict"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Absent",
+              "kind": "inline"
+            },
+            {
+              "name": "Intact",
+              "kind": "inline"
+            },
+            {
+              "name": "Conflict",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "InstructionEdit",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Add"
+            },
+            {
+              "name": "Remove"
+            },
+            {
+              "name": "Unchanged"
+            },
+            {
+              "name": "Decline"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Add",
+              "kind": "inline"
+            },
+            {
+              "name": "Remove",
+              "kind": "inline"
+            },
+            {
+              "name": "Unchanged",
+              "kind": "inline"
+            },
+            {
+              "name": "Decline",
               "kind": "inline"
             }
           ]
@@ -372791,6 +373974,549 @@
               ]
             }
           ]
+        },
+        {
+          "name": "PlanInstructions",
+          "docs": "Only a single, intact block belongs to the CLI.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "InstructionEdit",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "block",
+              "type": "InstructionBlock"
+            },
+            {
+              "name": "remove",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "table",
+            "columns": [
+              {
+                "kind": "shown",
+                "text": "block"
+              },
+              {
+                "kind": "shown",
+                "text": "remove"
+              }
+            ],
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "Conflict"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "InstructionEdit.Decline"
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                  "line": 148,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "Absent"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "false"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "InstructionEdit.Add"
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                  "line": 148,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "Intact"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "true"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "InstructionEdit.Remove"
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                  "line": 148,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "InstructionEdit.Unchanged"
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                  "line": 148,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 3
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "preserve local edits and allow repeated setup or removal",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "block",
+                      "value": {
+                        "kind": "shown",
+                        "text": "InstructionBlock.Absent",
+                        "type": "InstructionBlock"
+                      }
+                    },
+                    {
+                      "path": "remove",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "InstructionBlock",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "InstructionEdit.Add",
+                      "type": "InstructionEdit"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "line": 148,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case1",
+                      "kind": "row"
+                    },
+                    "line": 156,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Cli.CliPolicy.InstructionBlock"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.CliPolicy.InstructionEdit"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "block",
+                      "value": {
+                        "kind": "shown",
+                        "text": "InstructionBlock.Absent",
+                        "type": "InstructionBlock"
+                      }
+                    },
+                    {
+                      "path": "remove",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "InstructionBlock",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "InstructionEdit.Unchanged",
+                      "type": "InstructionEdit"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "line": 148,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case2",
+                      "kind": "row"
+                    },
+                    "line": 157,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Cli.CliPolicy.InstructionBlock"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.CliPolicy.InstructionEdit"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "block",
+                      "value": {
+                        "kind": "shown",
+                        "text": "InstructionBlock.Intact",
+                        "type": "InstructionBlock"
+                      }
+                    },
+                    {
+                      "path": "remove",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "InstructionBlock",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "InstructionEdit.Unchanged",
+                      "type": "InstructionEdit"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "line": 148,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case3",
+                      "kind": "row"
+                    },
+                    "line": 158,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Cli.CliPolicy.InstructionBlock"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.CliPolicy.InstructionEdit"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "block",
+                      "value": {
+                        "kind": "shown",
+                        "text": "InstructionBlock.Intact",
+                        "type": "InstructionBlock"
+                      }
+                    },
+                    {
+                      "path": "remove",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "InstructionBlock",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "InstructionEdit.Remove",
+                      "type": "InstructionEdit"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "line": 148,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 2
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case4",
+                      "kind": "row"
+                    },
+                    "line": 159,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Cli.CliPolicy.InstructionBlock"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.CliPolicy.InstructionEdit"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "block",
+                      "value": {
+                        "kind": "shown",
+                        "text": "InstructionBlock.Conflict",
+                        "type": "InstructionBlock"
+                      }
+                    },
+                    {
+                      "path": "remove",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "InstructionBlock",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "InstructionEdit.Decline",
+                      "type": "InstructionEdit"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "line": 148,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case5",
+                      "kind": "row"
+                    },
+                    "line": 160,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Cli.CliPolicy.InstructionBlock"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.CliPolicy.InstructionEdit"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "block",
+                      "value": {
+                        "kind": "shown",
+                        "text": "InstructionBlock.Conflict",
+                        "type": "InstructionBlock"
+                      }
+                    },
+                    {
+                      "path": "remove",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "InstructionBlock",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "InstructionEdit.Decline",
+                      "type": "InstructionEdit"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "line": 148,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+                      "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case6",
+                      "kind": "row"
+                    },
+                    "line": 161,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "inputUses": [
+                    "Trulic.Cli.CliPolicy.InstructionBlock"
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.CliPolicy.InstructionEdit"
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "constants": [],
@@ -373410,6 +375136,114 @@
             "result": {
               "kind": "verified"
             }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "PlanInstructions",
+              "anchor": "/declarations/function/506c616e496e737472756374696f6e73"
+            },
+            "label": "preserve local edits and allow repeated setup or removal",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "PlanInstructions",
+              "anchor": "/declarations/function/506c616e496e737472756374696f6e73"
+            },
+            "label": "preserve local edits and allow repeated setup or removal",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "PlanInstructions",
+              "anchor": "/declarations/function/506c616e496e737472756374696f6e73"
+            },
+            "label": "preserve local edits and allow repeated setup or removal",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "PlanInstructions",
+              "anchor": "/declarations/function/506c616e496e737472756374696f6e73"
+            },
+            "label": "preserve local edits and allow repeated setup or removal",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "PlanInstructions",
+              "anchor": "/declarations/function/506c616e496e737472756374696f6e73"
+            },
+            "label": "preserve local edits and allow repeated setup or removal",
+            "row": 5,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case5",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "PlanInstructions",
+              "anchor": "/declarations/function/506c616e496e737472756374696f6e73"
+            },
+            "label": "preserve local edits and allow repeated setup or removal",
+            "row": 6,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+              "entry": "PlanInstructions_preserve_local_edits_and_allow_repeated_setup_or_removal_Case6",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
           }
         ],
         "forallClaims": []
@@ -373425,15 +375259,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373442,7 +375276,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 5,
-              "Draw": 67
+              "Draw": 66
             },
             "generator": 4,
             "seed": 42,
@@ -373458,15 +375292,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373475,7 +375309,7 @@
             "sources": {
               "Example": 7,
               "Boundary": 7,
-              "Draw": 69
+              "Draw": 68
             },
             "generator": 4,
             "seed": 42,
@@ -373524,15 +375358,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373541,7 +375375,7 @@
             "sources": {
               "Example": 9,
               "Boundary": 9,
-              "Draw": 61
+              "Draw": 60
             },
             "generator": 4,
             "seed": 42,
@@ -373557,15 +375391,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373574,13 +375408,46 @@
             "sources": {
               "Example": 4,
               "Boundary": 7,
-              "Draw": 68
+              "Draw": 67
             },
             "generator": 4,
             "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.PlanInstructions",
+            "line": 147,
+            "column": 1,
+            "proofControl": false,
+            "engines": "evaluator",
+            "focus": "Routine",
+            "stop": "Exhausted",
+            "population": 6,
+            "budget": 6,
+            "spent": 6,
+            "independent": 1,
+            "inputs": 6,
+            "checked": 6,
+            "excluded": 0,
+            "lost": 0,
+            "filterDefects": 0,
+            "evaluations": 6,
+            "emitted": 0,
+            "reused": 0,
+            "agreements": 0,
+            "sharedDefects": 0,
+            "disagreements": 0,
+            "sources": {
+              "Example": 6,
+              "Draw": 1
+            },
+            "generator": 4,
+            "seed": 42,
+            "withheld": false,
+            "failed": false,
+            "unresolved": false
           }
         ],
         "hiddenSearches": 0,
@@ -373595,13 +375462,13 @@
           "samples": 0,
           "sampleExecutions": 0,
           "sampleReuses": 0,
-          "searches": 5,
+          "searches": 6,
           "hiddenSearches": 0,
           "failures": 0,
           "unresolved": 4,
           "unchecked": 0,
-          "spent": 290,
-          "evaluations": 290,
+          "spent": 292,
+          "evaluations": 292,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -373659,6 +375526,56 @@
               "parts": [
                 {
                   "text": "String"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
+            "name": "PlanInstructions",
+            "anchor": "/declarations/function/506c616e496e737472756374696f6e73"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "InstructionBlock",
+              "parts": [
+                {
+                  "text": "InstructionBlock",
+                  "target": {
+                    "module": "Trulic.Cli.CliPolicy",
+                    "kind": "union",
+                    "name": "InstructionBlock",
+                    "anchor": "/declarations/union/496e737472756374696f6e426c6f636b"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "InstructionEdit",
+              "parts": [
+                {
+                  "text": "InstructionEdit",
+                  "target": {
+                    "module": "Trulic.Cli.CliPolicy",
+                    "kind": "union",
+                    "name": "InstructionEdit",
+                    "anchor": "/declarations/union/496e737472756374696f6e45646974"
+                  }
                 }
               ]
             }
@@ -373765,6 +375682,32 @@
               ]
             }
           ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "union",
+            "name": "InstructionBlock",
+            "anchor": "/declarations/union/496e737472756374696f6e426c6f636b"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "union",
+            "name": "InstructionEdit",
+            "anchor": "/declarations/union/496e737472756374696f6e45646974"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
           "reads": []
         },
         {
@@ -381934,7 +383877,7 @@
             "entry": "DomainOf_conditions_that_are_new_or_gone_Case5",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "Should DomainOf return a value when added is -1?",
           "input": "DomainOf(false, -1, 0)",
           "execution": "returned",
@@ -381959,7 +383902,7 @@
             "entry": "DomainOf_conditions_that_are_new_or_gone_Case5",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should DomainOf do when added is 1?",
           "input": "DomainOf(false, 1, 0)",
           "execution": "returned",
@@ -381984,7 +383927,7 @@
             "entry": "DomainOf_conditions_that_are_new_or_gone_Case3",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "Should DomainOf return a value when added is -1?",
           "input": "DomainOf(true, -1, 1)",
           "execution": "returned",
@@ -382009,7 +383952,7 @@
             "entry": "Fails_exit_code_Case1",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "Should Fails return a value when lost is -1?",
           "input": "Fails(-1, 0)",
           "execution": "returned",
@@ -382034,7 +383977,7 @@
             "entry": "Fails_exit_code_Case3",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "Should Fails return a value when lost is -1?",
           "input": "Fails(-1, 1)",
           "execution": "returned",
@@ -382059,7 +384002,7 @@
             "entry": "Fails_exit_code_Case3",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should Fails do when lost is 1?",
           "input": "Fails(1, 1)",
           "execution": "returned",
@@ -382819,15 +384762,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -382836,7 +384779,7 @@
             "sources": {
               "Example": 5,
               "Boundary": 14,
-              "Draw": 55
+              "Draw": 54
             },
             "generator": 4,
             "seed": 42,
@@ -382852,15 +384795,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 71,
-            "spent": 71,
-            "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "budget": 69,
+            "spent": 69,
+            "independent": 6,
+            "inputs": 69,
+            "checked": 69,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 69,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -382870,7 +384813,7 @@
               "Example": 10,
               "Trace": 5,
               "Boundary": 19,
-              "Draw": 61
+              "Draw": 59
             },
             "generator": 4,
             "seed": 42,
@@ -382887,7 +384830,7 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 71,
+            "budget": 69,
             "spent": 0,
             "independent": 0,
             "inputs": 22,
@@ -382921,15 +384864,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 70,
-            "spent": 70,
-            "independent": 7,
-            "inputs": 70,
-            "checked": 70,
+            "budget": 69,
+            "spent": 69,
+            "independent": 6,
+            "inputs": 69,
+            "checked": 69,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 70,
+            "evaluations": 69,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -382938,7 +384881,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 22,
-              "Draw": 50
+              "Draw": 48
             },
             "generator": 4,
             "seed": 42,
@@ -383022,15 +384965,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 70,
-            "spent": 70,
-            "independent": 7,
-            "inputs": 70,
-            "checked": 70,
+            "budget": 69,
+            "spent": 69,
+            "independent": 6,
+            "inputs": 69,
+            "checked": 69,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 70,
+            "evaluations": 69,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -383039,7 +384982,7 @@
             "sources": {
               "Example": 3,
               "Boundary": 13,
-              "Draw": 56
+              "Draw": 55
             },
             "generator": 4,
             "seed": 42,
@@ -383065,8 +385008,8 @@
           "failures": 0,
           "unresolved": 4,
           "unchecked": 0,
-          "spent": 306,
-          "evaluations": 328,
+          "spent": 301,
+          "evaluations": 323,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -383385,6 +385328,1692 @@
               "parts": [
                 {
                   "text": "Integer"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        }
+      ]
+    },
+    {
+      "name": "Trulic.Cli.InspectionPolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 4,
+        "coverage": {
+          "byExample": 6,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 10,
+          "byRow": 10,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentExhaustive": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "id": {
+              "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "line": 12,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "line": 12,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "line": 15,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "line": 15,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "line": 18,
+              "column": 19,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "line": 18,
+              "column": 19,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(current: Boolean, found: Boolean) -> (found: Boolean, current: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(found: Boolean, complete: Boolean) -> (complete: Boolean, found: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (!current) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "NegationRemoval",
+            "edit": "!current -> current",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "VariantValueStep",
+            "edit": "Reach.Unknown -> Reach.NoPathFound",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (found) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "VariantValueStep",
+            "edit": "Reach.Possible -> Reach.Unknown",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "ConditionNegation",
+            "edit": "complete ? … -> !complete ? …",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "VariantValueStep",
+            "edit": "Reach.NoPathFound -> Reach.Possible",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "owners": [
+              "Trulic.Cli.InspectionPolicy.ReachOf"
+            ],
+            "op": "VariantValueStep",
+            "edit": "Reach.Unknown -> Reach.NoPathFound",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                "kind": "row"
+              }
+            ]
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+          "kind": "function",
+          "declaration": "Trulic.Cli.InspectionPolicy.ReachOf",
+          "cc": 4,
+          "evidence": {
+            "cc": 4,
+            "coverage": {
+              "byExample": 6,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 10,
+              "byRow": 10,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                  "line": 12,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                  "line": 12,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                  "line": 15,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                  "line": 15,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                  "line": 18,
+                  "column": 19,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                  "line": 18,
+                  "column": 19,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(current: Boolean, found: Boolean) -> (found: Boolean, current: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(found: Boolean, complete: Boolean) -> (complete: Boolean, found: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (!current) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "NegationRemoval",
+                "edit": "!current -> current",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Reach.Unknown -> Reach.NoPathFound",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (found) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Reach.Possible -> Reach.Unknown",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "ConditionNegation",
+                "edit": "complete ? … -> !complete ? …",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Reach.NoPathFound -> Reach.Possible",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.InspectionPolicy.ReachOf",
+                "owners": [
+                  "Trulic.Cli.InspectionPolicy.ReachOf"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Reach.Unknown -> Reach.NoPathFound",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                    "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 5,
+          "outcomes": 6
+        }
+      ],
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [
+        {
+          "name": "Reach",
+          "visibility": "public",
+          "docs": "A path is possible in the selected assemblies. Only an observation can say which calls ran.",
+          "members": [
+            {
+              "name": "Possible",
+              "value": 0
+            },
+            {
+              "name": "Unknown",
+              "value": 1
+            },
+            {
+              "name": "NoPathFound",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ReachOf",
+          "docs": "A resolved path still counts if the search cannot follow another call.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Reach",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "current",
+              "type": "Boolean"
+            },
+            {
+              "name": "found",
+              "type": "Boolean"
+            },
+            {
+              "name": "complete",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "source",
+            "body": {
+              "kind": "shown",
+              "text": "{\n    if (!current) {\n        return Reach.Unknown\n    }\n    if (found) {\n        return Reach.Possible\n    }\n    return complete ? Reach.NoPathFound : Reach.Unknown\n}"
+            }
+          },
+          "verifications": [
+            {
+              "name": "a path belongs to the revision that the application uses",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "found",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reach.Unknown",
+                      "type": "Reach"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 12,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+                      "kind": "row"
+                    },
+                    "line": 21,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.InspectionPolicy.Reach"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "found",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reach.Possible",
+                      "type": "Reach"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 12,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 15,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+                      "kind": "row"
+                    },
+                    "line": 22,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.InspectionPolicy.Reach"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "found",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reach.Possible",
+                      "type": "Reach"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 12,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 15,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+                      "kind": "row"
+                    },
+                    "line": 23,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.InspectionPolicy.Reach"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "found",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reach.Unknown",
+                      "type": "Reach"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 12,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 15,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 18,
+                      "column": 19,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+                      "kind": "row"
+                    },
+                    "line": 24,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.InspectionPolicy.Reach"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "found",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reach.NoPathFound",
+                      "type": "Reach"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 12,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 15,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "line": 18,
+                      "column": 19,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+                      "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+                      "kind": "row"
+                    },
+                    "line": 25,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Cli.InspectionPolicy.Reach"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "constants": [],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "summary": {
+        "examples": [
+          {
+            "declaration": {
+              "module": "Trulic.Cli.InspectionPolicy",
+              "kind": "function",
+              "name": "ReachOf",
+              "anchor": "/declarations/function/52656163684f66"
+            },
+            "label": "a path belongs to the revision that the application uses",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.InspectionPolicy",
+              "kind": "function",
+              "name": "ReachOf",
+              "anchor": "/declarations/function/52656163684f66"
+            },
+            "label": "a path belongs to the revision that the application uses",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.InspectionPolicy",
+              "kind": "function",
+              "name": "ReachOf",
+              "anchor": "/declarations/function/52656163684f66"
+            },
+            "label": "a path belongs to the revision that the application uses",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.InspectionPolicy",
+              "kind": "function",
+              "name": "ReachOf",
+              "anchor": "/declarations/function/52656163684f66"
+            },
+            "label": "a path belongs to the revision that the application uses",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.InspectionPolicy",
+              "kind": "function",
+              "name": "ReachOf",
+              "anchor": "/declarations/function/52656163684f66"
+            },
+            "label": "a path belongs to the revision that the application uses",
+            "row": 5,
+            "reference": {
+              "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+              "entry": "ReachOf_a_path_belongs_to_the_revision_that_the_application_uses_Case5",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          }
+        ],
+        "forallClaims": []
+      },
+      "work": {
+        "claims": [],
+        "searches": [
+          {
+            "target": "Trulic.Cli.InspectionPolicy.ReachOf",
+            "line": 11,
+            "column": 1,
+            "proofControl": false,
+            "engines": "evaluator",
+            "focus": "Routine",
+            "stop": "Exhausted",
+            "population": 8,
+            "budget": 8,
+            "spent": 8,
+            "independent": 1,
+            "inputs": 8,
+            "checked": 8,
+            "excluded": 0,
+            "lost": 0,
+            "filterDefects": 0,
+            "evaluations": 8,
+            "emitted": 0,
+            "reused": 0,
+            "agreements": 0,
+            "sharedDefects": 0,
+            "disagreements": 0,
+            "sources": {
+              "Example": 5,
+              "Enumeration": 5,
+              "Draw": 1
+            },
+            "generator": 4,
+            "seed": 42,
+            "withheld": false,
+            "failed": false,
+            "unresolved": false
+          }
+        ],
+        "hiddenSearches": 0,
+        "hiddenFailures": 0,
+        "hiddenUnresolved": 0,
+        "hiddenUnchecked": 0,
+        "totals": {
+          "modules": 1,
+          "claims": 0,
+          "unanswered": 0,
+          "missingChecks": 0,
+          "samples": 0,
+          "sampleExecutions": 0,
+          "sampleReuses": 0,
+          "searches": 1,
+          "hiddenSearches": 0,
+          "failures": 0,
+          "unresolved": 0,
+          "unchecked": 0,
+          "spent": 8,
+          "evaluations": 8,
+          "emitted": 0,
+          "reused": 0,
+          "agreements": 0,
+          "sharedDefects": 0,
+          "disagreements": 0,
+          "lost": 0
+        }
+      },
+      "project": "src/Trulic.Cli",
+      "sourceFile": "InspectionPolicy.trulic",
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Cli.InspectionPolicy",
+            "kind": "enum",
+            "name": "Reach",
+            "anchor": "/declarations/enum/5265616368"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.InspectionPolicy",
+            "kind": "function",
+            "name": "ReachOf",
+            "anchor": "/declarations/function/52656163684f66"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "Reach",
+              "parts": [
+                {
+                  "text": "Reach",
+                  "target": {
+                    "module": "Trulic.Cli.InspectionPolicy",
+                    "kind": "enum",
+                    "name": "Reach",
+                    "anchor": "/declarations/enum/5265616368"
+                  }
                 }
               ]
             }
@@ -385970,7 +389599,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should HeartbeatDue do when secondsSinceStart is 5?",
           "input": "HeartbeatDue(5, 3, 3, 29)",
           "execution": "returned",
@@ -385995,7 +389624,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "Should HeartbeatDue return a value when secondsSinceStart is -1?",
           "input": "HeartbeatDue(-1, 3, 3, 29)",
           "execution": "returned",
@@ -386020,7 +389649,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should HeartbeatDue do when secondsSinceStart is 0?",
           "input": "HeartbeatDue(0, 3, 3, 29)",
           "execution": "returned",
@@ -386045,7 +389674,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should HeartbeatDue do when secondsSinceStart is 1?",
           "input": "HeartbeatDue(1, 3, 3, 29)",
           "execution": "returned",
@@ -386070,7 +389699,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should HeartbeatDue do when secondsSinceStart is 6?",
           "input": "HeartbeatDue(6, 3, 3, 29)",
           "execution": "returned",
@@ -386095,7 +389724,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf",
           "question": "What should HeartbeatDue do when secondsSinceStart is 4?",
           "input": "HeartbeatDue(4, 3, 3, 29)",
           "execution": "returned",
@@ -386387,15 +390016,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 70,
-            "spent": 70,
-            "independent": 7,
-            "inputs": 70,
-            "checked": 70,
+            "budget": 69,
+            "spent": 69,
+            "independent": 6,
+            "inputs": 69,
+            "checked": 69,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 70,
+            "evaluations": 69,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -386404,7 +390033,7 @@
             "sources": {
               "Example": 6,
               "Boundary": 58,
-              "Draw": 7
+              "Draw": 6
             },
             "generator": 4,
             "seed": 42,
@@ -386463,8 +390092,8 @@
           "failures": 0,
           "unresolved": 1,
           "unchecked": 0,
-          "spent": 77,
-          "evaluations": 77,
+          "spent": 76,
+          "evaluations": 76,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -390323,15 +393952,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 128,
-            "budget": 70,
-            "spent": 70,
-            "independent": 7,
-            "inputs": 70,
-            "checked": 70,
+            "budget": 69,
+            "spent": 69,
+            "independent": 6,
+            "inputs": 69,
+            "checked": 69,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 70,
+            "evaluations": 69,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -390340,7 +393969,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 23,
-              "Draw": 53
+              "Draw": 52
             },
             "generator": 4,
             "seed": 42,
@@ -390358,15 +393987,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 128,
-            "budget": 70,
+            "budget": 69,
             "spent": 0,
             "independent": 0,
-            "inputs": 70,
-            "checked": 69,
+            "inputs": 69,
+            "checked": 68,
             "excluded": 1,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 69,
+            "evaluations": 68,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -390375,7 +394004,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 23,
-              "Draw": 53
+              "Draw": 52
             },
             "generator": 4,
             "seed": 42,
@@ -390401,8 +394030,8 @@
           "failures": 0,
           "unresolved": 1,
           "unchecked": 0,
-          "spent": 70,
-          "evaluations": 139,
+          "spent": 69,
+          "evaluations": 137,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -468674,20 +472303,20 @@
     "PRIV": "https://example.com/privacy/{id}"
   },
   "work": {
-    "modules": 50,
+    "modules": 51,
     "claims": 15,
     "unanswered": 0,
     "missingChecks": 0,
     "samples": 11,
     "sampleExecutions": 2126,
     "sampleReuses": 0,
-    "searches": 258,
+    "searches": 260,
     "hiddenSearches": 0,
     "failures": 0,
     "unresolved": 153,
     "unchecked": 3,
     "spent": 7000,
-    "evaluations": 7422,
+    "evaluations": 7421,
     "emitted": 0,
     "reused": 0,
     "agreements": 0,
@@ -469513,77 +473142,77 @@
         "module": "Trulic.Cli.ComparePolicy",
         "rule": "Trulic.Cli.ComparePolicy.Fails",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 70 inputs",
+        "detail": "No proof. The search checked 69 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.ComparePolicy",
         "rule": "Trulic.Cli.ComparePolicy.FindingOf",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 70 inputs",
+        "detail": "No proof. The search checked 69 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.OutputPolicy",
         "rule": "Trulic.Cli.OutputPolicy.HeartbeatDue",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 70 inputs",
+        "detail": "No proof. The search checked 69 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.CheckPolicy",
         "rule": "Trulic.Cli.CheckPolicy.CheckExitCode",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 71 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.CheckPolicy",
         "rule": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 71 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.CheckPolicy",
         "rule": "Trulic.Cli.CheckPolicy.ValidateCheckOptions",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 71 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.CliPolicy",
         "rule": "Trulic.Cli.CliPolicy.MemberSource",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 71 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.CliPolicy",
         "rule": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 71 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.CliPolicy",
         "rule": "Trulic.Cli.CliPolicy.ReportKindOf",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 71 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.CliPolicy",
         "rule": "Trulic.Cli.CliPolicy.SupportsMigration",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 71 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.ComparePolicy",
         "rule": "Trulic.Cli.ComparePolicy.DomainOf",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 71 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
@@ -469862,10 +473491,10 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "4536ee6582d7113c3499ad192f3bb125cad68998065f9e48b8c33ed3ee8dea5b",
-    "logicDigest": "940eb2a38d59f7ff599e6e5b90e2da3822fcfa8c7351e601d4d0d7ad8d623f4c",
-    "toolchain": "0.5.0-alpha.0.91",
-    "evidenceRevision": "4536ee6582d7113c3499ad192f3bb125cad68998065f9e48b8c33ed3ee8dea5b",
+    "sourceDigest": "59a5badf151212307b5e42374a676d320ac84e20b3bee1b862fd3ec9fba135af",
+    "logicDigest": "af38487b992d452d2a1b684fedc5b08914627089366f218b7549f7f62ca8e3bb",
+    "toolchain": "0.5.0-alpha.0.98",
+    "evidenceRevision": "59a5badf151212307b5e42374a676d320ac84e20b3bee1b862fd3ec9fba135af",
     "settings": [
       {
         "project": "src/Trulic.Compiler",
@@ -469952,7 +473581,7 @@
       },
       {
         "project": "src/Trulic.Cli",
-        "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345"
+        "sourceDigest": "05b87aa551bd7f8f0016fd72cb57d963f429f5b17227c9a392de825a3b5437cf"
       },
       {
         "project": "stdlib",
@@ -471835,6 +475464,16 @@
       ]
     },
     {
+      "name": "Trulic.Cli.CliPolicy.InstructionBlock",
+      "kind": "union",
+      "digest": "c3a401e9737a97597320047fc7b3da84ac4fd7fe62bea558a392685a0d71547a"
+    },
+    {
+      "name": "Trulic.Cli.CliPolicy.InstructionEdit",
+      "kind": "union",
+      "digest": "e4e29833c3ea9d4148ac88a781ff5d97f3236f09f94dff0c50ecc3f835f561af"
+    },
+    {
       "name": "Trulic.Cli.CliPolicy.MemberSource",
       "kind": "function",
       "digest": "84b8484558dbd0796d1b12fe6375c61121d791b99179bc4c83aa0dcc98ce56e2"
@@ -471843,6 +475482,19 @@
       "name": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
       "kind": "function",
       "digest": "5596c8b85f081d9226c9224e72661abd6fabaa63d45d6ebc7d897f53a4fee434"
+    },
+    {
+      "name": "Trulic.Cli.CliPolicy.PlanInstructions",
+      "kind": "function",
+      "digest": "425d33352b15fd46aa712ecb992a5e5f7c0b6111c482a2e5001fdca2181294e2",
+      "uses": [
+        "Trulic.Cli.CliPolicy.InstructionBlock",
+        "Trulic.Cli.CliPolicy.InstructionEdit"
+      ],
+      "signature": [
+        "Trulic.Cli.CliPolicy.InstructionBlock",
+        "Trulic.Cli.CliPolicy.InstructionEdit"
+      ]
     },
     {
       "name": "Trulic.Cli.CliPolicy.ProofArtifactIsChecked",
@@ -471964,6 +475616,22 @@
       ],
       "signature": [
         "Trulic.Cli.ComparePolicy.Standing"
+      ]
+    },
+    {
+      "name": "Trulic.Cli.InspectionPolicy.Reach",
+      "kind": "enum",
+      "digest": "efa0ea761ce39c0274d9c3893b371b3ec590f9932786b1d68a610a42f6fd62e1"
+    },
+    {
+      "name": "Trulic.Cli.InspectionPolicy.ReachOf",
+      "kind": "function",
+      "digest": "1b67c25826c8918439b34da7ddbac3ac953d93aba4f35fce75040854a7bc0a03",
+      "uses": [
+        "Trulic.Cli.InspectionPolicy.Reach"
+      ],
+      "signature": [
+        "Trulic.Cli.InspectionPolicy.Reach"
       ]
     },
     {
@@ -474061,15 +477729,15 @@
   "files": [
     {
       "name": "Commerce.Fulfilment.md",
-      "sha256": "b0df0ae2430deb79f2401b9036dbcaf9f15c495556094588a92216e088a32d99"
+      "sha256": "f333cff0277499623f7b43cb24c80a827d072c2e850a466a3733fac6d52c4d62"
     },
     {
       "name": "Commerce.Orders.md",
-      "sha256": "7527bb3e0dfc8762c8e5b314cb98bc7fa262bc3bb2149d9e82691344e15ca457"
+      "sha256": "b4771daf6641129a41af63df0cfc339c174f73a3fa21da25429b0e0a1e01c1ce"
     },
     {
       "name": "Commerce.Shipping.md",
-      "sha256": "47e58b3b6cf3a339782455ed18a75b0341b39dfe28a3d856df4f1feb9ddb44e6"
+      "sha256": "fd79d4568bd7299695663e561f217eed01c5dd3776511fa7d1c3f1726ac10ca7"
     },
     {
       "name": "EVENT-FLOW.md",
@@ -474077,63 +477745,63 @@
     },
     {
       "name": "Examples.AdvancedPatterns.md",
-      "sha256": "4db05226d501c8c363dfe5bd0de719294e2b68ccaf34b1a49c0a9611ddac5476"
+      "sha256": "1997673c18f2fedf56809a5d155aeb8b88a049f80fba5d74ee913a8c952fdf91"
     },
     {
       "name": "Examples.AliasVerification.md",
-      "sha256": "099b639d87aa2dcd6961cece56a8ed4808859216258c91e0ae031ca6cb97e30e"
+      "sha256": "620a139cf1dfb925b0b27dbc6cbf641acd82d8f4a96f1097b626ea7c8f6f3f16"
     },
     {
       "name": "Examples.CodedDispatch.md",
-      "sha256": "b6cd524cc35d0ffe672271d5f83c9190449f521f56b926059a8bc34bcf58a289"
+      "sha256": "2fe725d520530253348deafb2e366336a903b681be78e7ea0ebb9fcdd101f916"
     },
     {
       "name": "Examples.Collation.md",
-      "sha256": "7e230cf5522c1aa2c0624786da489589b453afd91c767e518079ed94c98e40ee"
+      "sha256": "6d353a1a33d968d02838c3eb001d3fe832b3e59d02623a7bcd1dacedb6b4a7e4"
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "8219ea3d684319c444d434a5aaea32cc3d6548b683da32ee453f851888e740a4"
+      "sha256": "bea51c3695b9acc8eaf2ef42553732e3eb2f341cb1fc3ee24354c7590612bf11"
     },
     {
       "name": "Examples.CourierDispatch.md",
-      "sha256": "7ce3369699523293603c3c965824138c586cfaeadafa0611353c857f90e25501"
+      "sha256": "2365d19c9c8855380d899969cbabf0729b200e158c94974ced85e768aea9ea1f"
     },
     {
       "name": "Examples.EventsAndProjections.md",
-      "sha256": "9aef5555cce4c2726b831243c35329d50cd24c483e1bd76888ad0623ea57025d"
+      "sha256": "6e1f739bac3321f777148496a0252ba322ec1b6372f3dbebd834d38c0d66702e"
     },
     {
       "name": "Examples.FunctionImports.md",
-      "sha256": "ae46db23573b4b25ae0e2a56b1b76f434a7c67fec619afaefe2b6a66d5ebfd26"
+      "sha256": "0a4103dc71e069d710ad23752a90804e5100b30643c2665d0afce1678c75d943"
     },
     {
       "name": "Examples.Governance.md",
-      "sha256": "e06a67fe4d244e4fbfddf63b29927f6b01cd159b43ee23dd0b56e02f67d7f4a9"
+      "sha256": "bc14677a98ee62042bd78af3554b569290ab6491c01a81ea0de7b3563358fd13"
     },
     {
       "name": "Examples.GroupAndRank.md",
-      "sha256": "37b88937807a2461ce35aca17b975304933af356ec5cea88069eccc672867d0e"
+      "sha256": "06f2f047e9a3c26ca8ddeba8e862a12ac4a0c06c8a8b76888f05f6583be245c3"
     },
     {
       "name": "Examples.MutationStrengthened.md",
-      "sha256": "e7e0af11afa20a94532eba364800ed1bcaf3865419ca22ec6fc398d5ed6ff4c8"
+      "sha256": "1da3e7f07a5b2e4b636715330a8bdaaa7704d89d54e43481db5f4f7b6f51c559"
     },
     {
       "name": "Examples.PropertyVerification.md",
-      "sha256": "a486d3e609be03406edf9b40d88fbb7830ded64f4ae2b534a474aabb7840a05a"
+      "sha256": "825fa3d00a119c5a6e59899f15842ca4aac1736ccead572398468090ccf1c9ae"
     },
     {
       "name": "Examples.Shared.md",
-      "sha256": "ad6adc0607996b17c394fd62148bdb1ed0da6419670bd673f3be319553c4d017"
+      "sha256": "4000f67df2ce4c78752041292a27038fb3e0de776691aef99bedfb4970097ff1"
     },
     {
       "name": "Examples.TrustEntries.md",
-      "sha256": "82d7f45118ee43cb5a0f89605c0e102b5866b8d63b9482503881352f0fc981a1"
+      "sha256": "339be45a3a059453e293f4852b5258fe2d414fe4aefa7baaf3b0776571f9aeb9"
     },
     {
       "name": "Examples.WeightedSettlement.md",
-      "sha256": "778b652d3f2b441c110dc31f6b31a1687110d986a4fd8887545de015a90798e9"
+      "sha256": "36de86d0713b99e4a71ebe73815fd4ecc8735ec16bfbc50ec5dbfc6f4a36980a"
     },
     {
       "name": "FLOWS.md",
@@ -474141,7 +477809,7 @@
     },
     {
       "name": "GLOSSARY.md",
-      "sha256": "3a1ccf32186d4b9527902cc8c6902647be3e71ac6a223d231e09c30d0d422ea8"
+      "sha256": "4c69c3d5255315b36b055cef1d2abeb2951842c511ebd42a2cc33b3c09634dd1"
     },
     {
       "name": "GOVERNANCE.md",
@@ -474149,11 +477817,11 @@
     },
     {
       "name": "Patterns.Money.md",
-      "sha256": "01f13fec03df7e98155561569ba9b9dc1574fa662e0cc7b498e08b014cca47f1"
+      "sha256": "dc3d85b83f5b84471fae9d100f1a5e6ffa2f1206fbad4f07ce8e77b834991952"
     },
     {
       "name": "README.md",
-      "sha256": "e18c3034c02cdc32340f750944b31f6562c399485bd95e57d35917bb0680a7f2"
+      "sha256": "03de1ea53995d50c5569d114253f67b99577b20f6e644397e9ac66d4368fd310"
     },
     {
       "name": "REQUIREMENTS.md",
@@ -474161,147 +477829,151 @@
     },
     {
       "name": "Standard.Digests.md",
-      "sha256": "7b36b51543193fa0591847b0636ea246f7c1cd2e50be1d2bc2e887bd6e7830bf"
+      "sha256": "7089b064e7efea4818d20ef55c99dc81d85afb1c54334c6a6f5be6a61eec02a0"
     },
     {
       "name": "Standard.Encoding.md",
-      "sha256": "8bf3a98632d8e59a02b8edc6a3eec8155a309b474b0541f21ee40bd526d56fe0"
+      "sha256": "2dc2541cee953b91376256425e914ea8a5ea3c7d8bff1dccfff8be4162f97e93"
     },
     {
       "name": "Standard.Security.md",
-      "sha256": "cd02f1f73741ac63a5825805beb0d93adbbe2aec0d943bd81638aea0c3ada08c"
+      "sha256": "dff9e06d4037d457f5502cc267f0b530636aa54bda897dd42e12d0354e7ad2d3"
     },
     {
       "name": "Trulic.Cli.CheckPolicy.md",
-      "sha256": "4a94afdeee8644ef485e515dc5a96f7261d67a2ddb50eb16f1ea7873d1567c57"
+      "sha256": "6d1b8363fd73af2db4490e1104ede9651bb9807ad48e57a43b38425d98a09695"
     },
     {
       "name": "Trulic.Cli.CliPolicy.md",
-      "sha256": "01ab2b4bde8bd7301db433e617996c12e8dcc5e2436591bab62c4ca129fe8074"
+      "sha256": "1965d6cd4f7218eaaaafaef295b9ee82139bec6af1651ee9a8b92d2cef7cded3"
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "9b7cc06c21f8af1539a22828fcd64a17c52716fcf98e8069411b401b4a0401f9"
+      "sha256": "dbc38638c1d7d54dac6f9c729f86dd822377a941ed49ac9300a08bd577ba4350"
+    },
+    {
+      "name": "Trulic.Cli.InspectionPolicy.md",
+      "sha256": "d6ffad0e2d62792b2c1ab8e96bbc6b2ec87de24c36aa640520fc696016f15796"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
-      "sha256": "c9ac0c61c494734fb326a26e32d84114266d8664cf746f129a2ebd11e7861b6c"
+      "sha256": "a9b46211aaf4165b3362aafdaf906484ff91a1e53e60deb15ab6e075e39efff4"
     },
     {
       "name": "Trulic.Cli.ReleasePolicy.md",
-      "sha256": "6e28b5df371fdd6e280b29405bd46f833437052d29c71ce898d9e4a5a0f07125"
+      "sha256": "5682d8701f35c4ab34a939fa130fd924a2c9e0e51b67d5ecef321d2d781db6c8"
     },
     {
       "name": "Trulic.Compiler.Analysis.AliasHelpPolicy.md",
-      "sha256": "fd66f553ece86967288071e4e95003b03eb59437d355d0c0975619f6ae932339"
+      "sha256": "5d5dc8ea5383f4b312bc003095d418b6ec1c3ea7ea8432d3d411e59e3e1bf94e"
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy.md",
-      "sha256": "b9afe605f47e512e4e5eec5b5e6cc93b5f9179323e2279dd6a8f7d591bfa5baf"
+      "sha256": "2fa5cb90148e583ab1b3819fa1e0c2f8e1a95dfb8bcbf8fee2c398998890bef3"
     },
     {
       "name": "Trulic.Compiler.Analysis.ComplexityPolicy.md",
-      "sha256": "c2f2879955c6904b385e97bdb47ac3a64162ab9cb2b1a25009e6935470cfb96e"
+      "sha256": "21de13dcc0609fd3ac6180aa231b0606128d0eb034a4cfd1fc21bfadedbfaa68"
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
-      "sha256": "392f82b925a1d8741bcbc04f98af4c713892129bd0ad06c644ced558644ad46e"
+      "sha256": "4769d9ced4a7ffe1fc0100cd4f86347482c1bc5c2b20c5ef6357ffb03104e5be"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy.md",
-      "sha256": "0bb898388f32f50700d3920451b22f5f2a921a3095feb125d829f0b888423820"
+      "sha256": "ae56b26f63c19e1ea3491fc863c6177690ae45a45a0d5b3b912913980f136075"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.md",
-      "sha256": "470183acef1c142ad9406c04feec9c0a3b34a10294c71ac4f13eee77677a9760"
+      "sha256": "cadbc2ab0a6da96c71546d056a0f82a6c506a5663bc8ac3ef87f5193f0e3797b"
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy.md",
-      "sha256": "d01bb66245ac2c1488f46f39400d0657317c487e05ae173805b96aa1fd0497d5"
+      "sha256": "a6b0328184c1fba635139e9ecc6b51eb84830b6ef3357f7560c73aea60c36e7b"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy.md",
-      "sha256": "48b9c8bc9a0bde23643df20fe5423c114330f74b2b7b1ca4abd857523d62e342"
+      "sha256": "de87c819a1adef6a8926eff8579cbd17b43bd43a0d6c93abbf5bd0ba7797eb1a"
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
-      "sha256": "90bc451671c890cf3ddd92e0ff6493058dc6cd9b4aa6726a050119f3e24d06f7"
+      "sha256": "2cccfe4c1a9967e9bd93ef5cb45262f51ea28c3f215d54cdb226493e4a619310"
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy.md",
-      "sha256": "f297e94971c1c90f6b35d0b2f48a4c261097248116237f22c7ac20ea6ab2159c"
+      "sha256": "5f18ef37e1046dc9323c9807440d7697f3068094aeacd5bd2639c5040db18762"
     },
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy.md",
-      "sha256": "a42be48d86a14f594aba0182801679b7bd6e42d656562578df2231188dd64212"
+      "sha256": "b14a829d107e5c5225862c5315f58e66ffc353e5a350fa9e739e9291dd38afdb"
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy.md",
-      "sha256": "2d92f19a90cac56fbab7170d1f71bda1d86a8d5acc848ff578fcdca333419c6f"
+      "sha256": "010df7eaff1d1a27c7df9fed1cec6752be29e559f715ea8d94174c90f6adf07c"
     },
     {
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy.md",
-      "sha256": "5ec56b8d250e43eeebdd49b7a3c6e46ff8f598dba9bc90bba73eea4ae560b385"
+      "sha256": "2195d865945fd61dc0870f593675124d69badf206cce3d980bffd6923c34b4ac"
     },
     {
       "name": "Trulic.Compiler.Docs.WeakEvidencePolicy.md",
-      "sha256": "f1062195e7d6457cb626d867cf5f84ebb22d3b3c2b9dfe3f294e2d24c4afc323"
+      "sha256": "28288c98699f5543ac7d8c4c9df9d7dc7edb855fdc1ec2a3b5501d5fdb6929ac"
     },
     {
       "name": "Trulic.Compiler.Naming.TypeMappingPolicy.md",
-      "sha256": "efe4a69cb1b954bca34d473ef48d39a0279989c80e7cf1ed9da00bd24ade1392"
+      "sha256": "24498e788bc0509e331652f309c2d6e1dce1b82035d8e2483c72b18cc6cebf7d"
     },
     {
       "name": "Trulic.Compiler.TemporalRejectionPolicy.md",
-      "sha256": "d44ed08bcfe55e1e5082bb3588155727eca52b3d7c4548d6b94aa1ad7b2910e8"
+      "sha256": "5425b5297c0fa28c604405c07978b78b4d21501e76f4bfceac2701e898d5c823"
     },
     {
       "name": "Trulic.Lsp.LspPolicy.md",
-      "sha256": "d407d782a40e0b2569309570a42f6c670d94b3307ccc122fa971e1f7fe3f1478"
+      "sha256": "b029da130d8bc87bdca5b1a4977190d8552fc9b3d2c42607af6dec6e6663dc2c"
     },
     {
       "name": "Trulic.Lsp.MutationFeedbackPolicy.md",
-      "sha256": "a30b548a5af5ca5c1525b131d26fb915f544b477e3d8ffa27bad8aaa067b29fc"
+      "sha256": "5c7bdae10fc6a74181c7d1ca84776ca5c5729127f59573bbaa5aa1697ac40ab1"
     },
     {
       "name": "Trulic.Lsp.ProgressPolicy.md",
-      "sha256": "1b6d5e4bdade36ad99ed3e1b03c8bca4872dcdf0847c48e28aa1d6570ae1468f"
+      "sha256": "1cc8123588978e4c3376b1ae0a81d39456079b081b13627f293efeb1306805da"
     },
     {
       "name": "Trulic.Verification.CoveragePolicy.md",
-      "sha256": "fa0d8aed9eabfc40951ec083e77567a445bdb27d3e3fcddf37b82ec7ef369889"
+      "sha256": "119b6ab6b134fb1b45580672fac5f3d0db9f5891c9f7996417b220e1c681c75a"
     },
     {
       "name": "Trulic.Verification.DecisionPolicy.md",
-      "sha256": "96a6771b7d1b2a59f6f2e54c6e9680f8a0e93baef6477123ec6fc5e1fb681536"
+      "sha256": "c36da04d4c1ba6dc937eae90682b9e8baa81333ab2967c80822061c2550849b7"
     },
     {
       "name": "Trulic.Verification.ExplorationPolicy.md",
-      "sha256": "aac2f714252bfebc3f17fab226dfcc97fd3baa22b982f806c7bf85654cd4e1c2"
+      "sha256": "fda60681197f8a8c3193467cb60e93dcf59d6dd1924b5985502613de72a8c932"
     },
     {
       "name": "Trulic.Verification.MutationDisclosurePolicy.md",
-      "sha256": "aecac39286ca48572933544e4e40dcc99ff99e356bd3899216f69cf4a89c0930"
+      "sha256": "81dd62919103b9e00bf6063a576c67ca8209fcdd68792fcd903ab1be3db1bbe8"
     },
     {
       "name": "Trulic.Verification.MutationPolicy.md",
-      "sha256": "fa6087f03a4f4e7ccf11db85a1bbf457d2294e75e55ac952bd16fb2f22374f72"
+      "sha256": "242c8bc1ef303a981878f04a38755629486465461ddce4ff23503f5c83763c1d"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy.md",
-      "sha256": "74a4c6b80c1337b5f0c1294571a8df7a8d645a548e6d0151a593bb52252948c6"
+      "sha256": "a02e44476ff4087a1d301e61dc1f5b37f7f4283433ab86172aa83abbd2aeba6a"
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy.md",
-      "sha256": "be790c8da5fe4f212be90e704d3a5a32e41aec0eda71f3ee7ba52d0307d7c99d"
+      "sha256": "6e02570d2d8735a68ad1a90f0af58cc9348a54c337419a969d909454eb31ad03"
     },
     {
       "name": "Trulic.Verification.VerificationPolicy.md",
-      "sha256": "6decc141c3f8f56c778a1e55bd3f2c80215b1ad639d5606c15b4eb284407dcae"
+      "sha256": "507938c28aacd21e9ad5bc79ec2b568684ebb57f41b53da009d246fe9fc86c73"
     },
     {
       "name": "index.html",
-      "sha256": "b1f21ca7a795ef6bda44b8511003fc3a607aea6bbe3af81b3d77a6d59c0fe3d5"
+      "sha256": "fe1e736929fe175379c34aa8ad6f6e7e50cd8c9dda55e28acac5182d967fb2ce"
     }
   ]
 }

@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-29
 ---
 
-# ADR-0123. Ask about an input independently of its result
+# ADR-0126. Ask about an input independently of its result
 
 Two payment policies agree on the examples but disagree on an overpayment (#1821).
 A reviewer needs to recognize the same case after the rule changes.

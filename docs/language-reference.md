@@ -935,7 +935,7 @@ The search reserves at most six cases per rule and 24 per module before it remov
 It can miss a useful question. It skips rules with more than 64 concrete rows, commands with capabilities, and continuations of a history.
 It omits cases that fail input checks, miss the comparison or lack a result that the guide can show.
 The guide withholds questions for modules where it must withhold the source listing, and for stale evidence.
-Markdown, offline HTML and the optional JSON artifact use the same questions. See [ADR-0123](adr/0123-generated-questions.md).
+Markdown, offline HTML and the optional JSON artifact use the same questions. See [ADR-0126](adr/0126-generated-questions.md).
 
 #### Review a settled decision
 
