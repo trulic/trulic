@@ -348,9 +348,27 @@ Reserve patches 0–9999 for stable releases.
 Add 10000 to the run number for a nightly or 50000 to the preview number for a preview.
 For example, Trulic `0.5.0-preview.1` carries extension `0.4.50001`.
 
+### Release performance review
+
+Every preview, stable release and patch requires a performance assessment and an optimization pass before you tag the commit.
+Use Gemini Neon (`gemini-4-neon`, `thought_level=high`) for both.
+
+1. Compare the candidate with the previous release on the same line. For a new line, use the last stable release.
+   Use the same machine, SDK, inputs and cache conditions for both Release builds.
+   For a new command, measure the candidate before and after the improvements.
+2. Measure cold CLI startup, full builds, warm checks and checks after an edit.
+   Use the [benchmarks](docs/benchmarks/README.md#commands) to investigate slow paths, allocations and changes to editor or guide performance.
+3. Have Neon investigate bottlenecks and regressions, then implement safe improvements within the [maintenance policy](#maintenance).
+   Repeat the measurements and affected tests. Preserve verdicts, verification scope and disclosure rules.
+4. Record the version, commit IDs, model, effort, commands, environment and before-and-after results in the validation record.
+   Have Neon confirm the results on the final commit. Repeat the review if that commit changes.
+
+Record any repeatable gains in time or memory.
+If no safe gain remains, Neon must document the measurements and explain why. You may then tag the commit.
+
 ### Release checks
 
-[Nightly and Release](.github/actions/build-release/action.yml) require all seven .NET suites and the extension type check, tests and bundle.
+[Nightly and Release](.github/actions/build-release/action.yml) require the [.NET suites](.github/ci/release-checks.py) and the extension type check, tests and bundle.
 They reuse successful steps from push or manual runs for the exact commit and run each missing check.
 A pull request can test a merge commit. The summary links each result to its job.
 Both workflows install the packaged CLI and build a starter project from the new packages.
@@ -358,9 +376,15 @@ They also build [one application](eng/upgrade/check.py) with the last public pac
 The summary shows each decision beside its expectation. The `upgrade-check` artifact holds the generated docs of each build.
 They [check the workspace](.github/actions/verify-workspace/action.yml), compare mutation baselines and generated docs, and verify the website examples.
 
+For a candidate on `main`, check the [nightly archive](docs/getting-started.md#previews-and-nightlies) before you tag.
+Match `commit.txt` to the candidate. A successful Nightly run can link to an earlier build.
+Install the packages and extension outside the checkout. Check the milestone's acceptance cases against that installation.
+Record the commit, package versions, results and any checks that could not run.
+
 ### Publish a preview or stable release
 
-1. Push the chosen tag. For example, use `git tag v0.5.0-preview.1 && git push origin v0.5.0-preview.1`.
+1. Check the [Neon High assessment and optimization results](#release-performance-review) for the candidate. Tag only the reviewed commit and push the tag.
+   With the reviewed commit checked out, use `git tag v0.5.0-preview.1 && git push origin v0.5.0-preview.1` for the first 0.5 preview.
 2. Review the [Release](.github/workflows/release.yml) draft. Add migration instructions for changes that affect users.
 3. [Check both sign-ins](#trusted-publishing). Keep the prerelease flag on for a preview and off for a stable release.
 4. Publish the draft to approve distribution. [Publish](.github/workflows/publish.yml) checks the flag and uploads the reviewed packages and extension.
