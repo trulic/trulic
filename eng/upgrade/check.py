@@ -161,7 +161,8 @@ def evidence(old, new, tool, expect_loss=False):
 def main():
     baseline = json.loads((HERE / "baseline.json").read_text())
     feed = Path(sys.argv[1]).resolve()
-    version, = (path.name.removeprefix("Trulic.Cli.").removesuffix(".nupkg") for path in feed.glob("Trulic.Cli.*.nupkg"))
+    version, = (match.group(1) for path in feed.glob("Trulic.Cli.*.nupkg")
+                if (match := re.fullmatch(r"Trulic\.Cli\.(\d.+)\.nupkg", path.name)))
     OUTPUT.mkdir(parents=True)
 
     old = Build(baseline["version"], OUTPUT / "old", NUGET, baseline["version"])

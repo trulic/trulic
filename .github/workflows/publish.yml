@@ -31,6 +31,7 @@ jobs:
     outputs:
       pages: ${{ steps.select.outputs.pages }}
       packages: ${{ steps.select.outputs.packages }}
+      cli_pointer: ${{ steps.select.outputs.cli_pointer }}
     steps:
       - name: Check the target and approved assets
         id: select
@@ -62,10 +63,14 @@ jobs:
           fi
           if [[ "$TARGET" == publish ]]; then
             version=${TAG#v}
-            packages=(Trulic.{Cli,Runtime,SourceGenerator,AspNetCore,HostTesting,Verification.Execution,Testing}."$version")
+            packages=(
+              Trulic.{Runtime,SourceGenerator,AspNetCore,HostTesting,Verification.Execution,Testing}."$version"
+              Trulic.Cli.{win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64,osx-x64,any}."$version"
+            )
             matrix=$(jq -cn --args '$ARGS.positional' "${packages[@]}")
             echo "packages=$matrix" >> "$GITHUB_OUTPUT"
-            for asset in "${packages[@]/%/.nupkg}" "${packages[@]/%/.snupkg}" "trulic-$version.vsix"; do
+            echo "cli_pointer=$(jq -cn --arg pkg "Trulic.Cli.$version" '[$pkg]')" >> "$GITHUB_OUTPUT"
+            for asset in "${packages[@]/%/.nupkg}" "${packages[@]/%/.snupkg}" "Trulic.Cli.$version.nupkg" "trulic-$version.vsix"; do
               if ! jq -e --arg name "$asset" 'any(.assets[]; .name == $name and .size > 0)' release.json >/dev/null; then
                 echo "::error::Missing or empty release asset $asset."
                 exit 1
@@ -127,6 +132,20 @@ jobs:
           if [[ "$TARGET" == check-trust ]]; then exit 0; fi
           dotnet nuget push "$FILE" --source https://api.nuget.org/v3/index.json
 
+  # Push the pointer tool package only after every RID-specific CLI package is on NuGet.org.
+  nuget-cli-pointer:
+    needs: [prepare, nuget]
+    if: github.event_name == 'release' || inputs.target == 'publish'
+    runs-on: ubuntu-latest
+    permissions: *registry-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.prepare.outputs.cli_pointer || '["check-trust"]') }}
+    env:
+      SUFFIX: nupkg
+    steps: *nuget-steps
+
   symbols:
     needs: [prepare, nuget]
     if: github.event_name == 'release' || inputs.target == 'publish'
@@ -180,10 +199,11 @@ jobs:
 
   pages:
     # The site tells readers to install this version, so it goes live after the packages.
-    needs: [prepare, nuget, marketplace]
+    needs: [prepare, nuget, nuget-cli-pointer, marketplace]
     if: >-
       !cancelled() && needs.prepare.outputs.pages == 'true' &&
-      (inputs.target == 'pages-only' || (needs.nuget.result == 'success' && needs.marketplace.result == 'success'))
+      (inputs.target == 'pages-only' ||
+       (needs.nuget.result == 'success' && needs.nuget-cli-pointer.result == 'success' && needs.marketplace.result == 'success'))
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages
@@ -222,7 +242,7 @@ jobs:
 
   result:
     if: always()
-    needs: [prepare, nuget, symbols, marketplace, pages]
+    needs: [prepare, nuget, nuget-cli-pointer, symbols, marketplace, pages]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -230,6 +250,7 @@ jobs:
         env:
           PREPARE: ${{ needs.prepare.result }}
           NUGET: ${{ needs.nuget.result }}
+          NUGET_CLI_POINTER: ${{ needs.nuget-cli-pointer.result }}
           SYMBOLS: ${{ needs.symbols.result }}
           MARKETPLACE: ${{ needs.marketplace.result }}
           PAGES: ${{ needs.pages.result }}
@@ -240,7 +261,10 @@ jobs:
             test "$NUGET" = success
             test "$MARKETPLACE" = success
           fi
-          if [[ "$TARGET" == publish ]]; then test "$SYMBOLS" = success; fi
+          if [[ "$TARGET" == publish ]]; then
+            test "$NUGET_CLI_POINTER" = success
+            test "$SYMBOLS" = success
+          fi
           if [[ "$TARGET" == pages-only || "$DEPLOY_SITE" == true ]]; then
             test "$PAGES" = success
           fi

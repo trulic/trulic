@@ -1,0 +1,57 @@
+name: Pack host ReadyToRun CLI packages
+description: Pack and smoke-test the current OS family's ReadyToRun Trulic.Cli tool packages.
+inputs:
+  version:
+    description: Optional exact package version override (used by nightly builds)
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '11.0.x'
+    - uses: ./.github/actions/cache-z3-feed
+    - uses: ./.github/actions/cache-nuget
+
+    - name: Select package version
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -n "${{ inputs.version }}" ]]; then
+          echo "MinVerVersionOverride=${{ inputs.version }}" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION=${{ inputs.version }}" >> "$GITHUB_ENV"
+        else
+          bash .github/ci/release-version.sh
+        fi
+
+    - name: Pack and smoke-test host CLI runtime packages
+      shell: bash
+      run: |
+        set -euo pipefail
+        dotnet pack src/Trulic.Cli/Trulic.Cli.csproj -c Release -p:IncludeAnyToolPackage=false -o artifacts/cli-rids
+        test -s "artifacts/cli-rids/Trulic.Cli.$RELEASE_VERSION.nupkg"
+        test ! -e "artifacts/cli-rids/Trulic.Cli.$RELEASE_VERSION.snupkg"
+        test ! -e "artifacts/cli-rids/Trulic.Cli.any.$RELEASE_VERSION.nupkg"
+        case "$RUNNER_OS" in
+          macOS) rids=(osx-arm64 osx-x64) ;;
+          Windows) rids=(win-x64 win-arm64) ;;
+          Linux) rids=(linux-x64 linux-arm64) ;;
+          *) echo "::error::Unsupported runner OS $RUNNER_OS."; exit 1 ;;
+        esac
+        for rid in "${rids[@]}"; do
+          test -s "artifacts/cli-rids/Trulic.Cli.$rid.$RELEASE_VERSION.nupkg"
+          test -s "artifacts/cli-rids/Trulic.Cli.$rid.$RELEASE_VERSION.snupkg"
+        done
+        feed="$PWD/artifacts/cli-rids"
+        cli="$RUNNER_TEMP/cli/trulic"
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          feed="$(pwd -W)/artifacts/cli-rids"
+          cli="$cli.exe"
+        fi
+        dotnet tool install Trulic.Cli --version "$RELEASE_VERSION" \
+          --source "$feed" --tool-path "$RUNNER_TEMP/cli"
+        actual=$("$cli" --version | tr -d '\r')
+        test "$actual" = "$RELEASE_VERSION"
+        # The primary Linux release job owns the pointer package; keep only this host's RID packages.
+        rm -f "artifacts/cli-rids/Trulic.Cli.$RELEASE_VERSION.nupkg"

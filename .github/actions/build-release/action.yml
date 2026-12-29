@@ -4,6 +4,10 @@ inputs:
   sha:
     description: Commit to check and package
     required: true
+outputs:
+  version:
+    description: Package version built for this run
+    value: ${{ steps.version.outputs.release_version }}
 runs:
   using: composite
   steps:
@@ -18,6 +22,7 @@ runs:
       run: dotnet restore src/Trulic.sln
 
     - name: Select package versions
+      id: version
       shell: bash
       run: bash .github/ci/release-version.sh
 
@@ -44,10 +49,17 @@ runs:
     - name: Pack and install the checked CLI
       shell: bash
       run: |
-        for proj in Trulic.{Cli,Runtime,SourceGenerator,AspNetCore,HostTesting,Verification.Execution,Testing}; do
+        for proj in Trulic.{Runtime,SourceGenerator,AspNetCore,HostTesting,Verification.Execution,Testing}; do
           dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/release
           test -s "artifacts/release/$proj.$RELEASE_VERSION.nupkg"
           test -s "artifacts/release/$proj.$RELEASE_VERSION.snupkg"
+        done
+        dotnet pack src/Trulic.Cli/Trulic.Cli.csproj -c Release -o artifacts/release
+        test -s "artifacts/release/Trulic.Cli.$RELEASE_VERSION.nupkg"
+        test ! -e "artifacts/release/Trulic.Cli.$RELEASE_VERSION.snupkg"
+        for rid in linux-x64 linux-arm64 any; do
+          test -s "artifacts/release/Trulic.Cli.$rid.$RELEASE_VERSION.nupkg"
+          test -s "artifacts/release/Trulic.Cli.$rid.$RELEASE_VERSION.snupkg"
         done
         dotnet tool install Trulic.Cli --version "$RELEASE_VERSION" \
           --source "$PWD/artifacts/release" --tool-path "$RUNNER_TEMP/cli"

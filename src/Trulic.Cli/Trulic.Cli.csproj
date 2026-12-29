@@ -6,6 +6,17 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>trulic</ToolCommandName>
     <PackageId>Trulic.Cli</PackageId>
+    <!-- Ship framework-dependent ReadyToRun tool packages per platform with a portable 'any' fallback.
+         ToolPackageRuntimeIdentifiers declares every RID in the pointer package; RuntimeIdentifiers restricts
+         NuGet restore and crossgen2 acquisition to the current host OS family plus 'any'. -->
+    <ToolPackageRuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-arm64;osx-x64;any</ToolPackageRuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64;osx-x64;any</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux-x64;linux-arm64;any</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-x64;win-arm64;any</RuntimeIdentifiers>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- The outer pointer package carries only DotnetToolSettings.xml and docs (no PDBs);
+         symbol packages belong on the RID-specific and 'any' implementation packages. -->
+    <IncludeSymbols Condition="'$(RuntimeIdentifier)' == ''">false</IncludeSymbols>
     <Description>CLI for the Trulic domain logic DSL — compile .trulic files to C#, run checks, and initialize projects.</Description>
     <PackageTags>trulic;dsl;domain;codegen;tool</PackageTags>
     <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
@@ -25,10 +36,6 @@
     <EmbeddedResource Include="..\..\docs\guide\*.md" LogicalName="guide/%(Filename)" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
     <None Include="README.nuget.md" Pack="true" PackagePath="\" />
-    <None Include="$(OutputPath)Trulic.Verification.deps.json"
-          Pack="true"
-          PackagePath="tools/$(TargetFramework)/any/"
-          Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Spectre.Console" />
@@ -45,7 +52,11 @@
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Lsp\Trulic.Lsp.csproj" />
-    <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
+    <!-- Trulic.Verification is a RID-agnostic Exe (launched via `dotnet Trulic.Verification.dll`);
+         undefine RID/R2R properties on the ProjectReference so it builds once without duplicate runtimeconfig.json
+         while Trulic.Cli's publish step still ReadyToRun-compiles its assembly into each RID tool package. -->
+    <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj"
+                      UndefineProperties="RuntimeIdentifier;SelfContained;PublishReadyToRun" />
     <!-- Dogfooding: the CLI's pure command-surface decisions are written in
          Trulic (CliPolicy.trulic) and compiled into this assembly by the
          same source generator every adopter uses. -->
@@ -64,4 +75,30 @@
   <!-- What NuGet imports for a package reference to the generator: the root
        trulic.json and every .trulic file in this folder (#1186). -->
   <Import Project="..\Trulic.SourceGenerator\build\Trulic.SourceGenerator.props" />
+
+  <!-- Include Trulic.Verification.deps.json in every tool implementation publish (RID-specific and 'any')
+       so the Z3 child worker launched via `dotnet Trulic.Verification.dll` resolves Microsoft.Z3. -->
+  <Target Name="_IncludeVerificationDepsInPublish"
+          AfterTargets="ComputeFilesToPublish"
+          Condition="Exists('$(OutputPath)Trulic.Verification.deps.json')">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(OutputPath)Trulic.Verification.deps.json">
+        <RelativePath>Trulic.Verification.deps.json</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+  <!-- Crossgen2 compiles ReadyToRun images only for the current host OS family. Pack this host's native
+       RIDs plus the portable 'any' fallback (unless IncludeAnyToolPackage=false in secondary OS jobs). -->
+  <Target Name="_SelectHostReadyToRunToolRids"
+          BeforeTargets="ComputeToolPackageRuntimeIdentifiersToPack"
+          Condition="'$(RuntimeIdentifier)' == '' and $(CreateRidSpecificToolPackages)">
+    <ItemGroup>
+      <ToolPackageRuntimeIdentifiersToPack Include="osx-arm64;osx-x64" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+      <ToolPackageRuntimeIdentifiersToPack Include="linux-x64;linux-arm64" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+      <ToolPackageRuntimeIdentifiersToPack Include="win-x64;win-arm64" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+      <ToolPackageRuntimeIdentifiersToPack Include="any" Condition="'$(IncludeAnyToolPackage)' != 'false'" />
+    </ItemGroup>
+  </Target>
 </Project>

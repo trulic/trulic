@@ -44,3 +44,6 @@ else
 fi
 echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
 echo "VSIX_VERSION=$vsix" >> "$GITHUB_ENV"
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  echo "release_version=$version" >> "$GITHUB_OUTPUT"
+fi
