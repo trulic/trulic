@@ -34,7 +34,9 @@ def control(root, task, edits, missed=None):
 
 if __name__ == "__main__":
     root = Path(sys.argv[1])
-    control(root, "shipping", [(">= 6000", ">= 5001"), ("(5999) == 490", "(5001) == 0")], "4999 pass\n5000 FAIL\n6000 pass\n")
+    control(root, "shipping", [(">= 6000", ">= 5001"), ("(5999) == 490", "(5001) == 0")], "4999 pass\n5000 FAIL\n5999 pass\n6000 pass\n")
+    control(root, "shipping", [("cents >= 6000", "cents == 5000 || cents >= 6000"), ("(5000) == 490", "(5000) == 0")],
+            "4999 pass\n5000 pass\n5999 FAIL\n6000 pass\n")
     control(root, "shipping", [(">= 6000 ? 0 : 490", "< 5000 ? 490 : 0"), ("(5000) == 490", "(5000) == 0"),
                               ("(5999) == 490", "(5999) == 0")])
     control(root, "order", [])

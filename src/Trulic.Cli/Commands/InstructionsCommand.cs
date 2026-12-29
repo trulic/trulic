@@ -29,7 +29,7 @@ public sealed class InstructionsCommand : Command<InstructionsCommand.Settings>
         ## Trulic
 
         - Use the project tool. Run `dotnet trulic --help` for available commands and `dotnet trulic guide` for syntax.
-        - Before an edit, use the rule review if the installed help offers it. Run `dotnet trulic decisions list --open` and inspect each relevant decision with `dotnet trulic decisions show ID`. Read the rule, open questions and independent examples.
+        - Before an edit, use the rule review if the installed help offers it. Run `dotnet trulic decisions list` and inspect each relevant decision with `dotnet trulic decisions show ID`. Read the rule, open questions and independent examples.
         - Derive each expected result from an agreed requirement or an independent example. Never copy the result from the implementation. Preserve existing checks unless the policy requires a change.
         - If plausible policies disagree, ask the author about an input that separates them. Wait for the answer before you change the rule or its examples.
         - Run `dotnet trulic check` for focused feedback. Finish with `dotnet trulic compile` for the full build. A focused pass or `dotnet build` cannot replace it.
@@ -43,7 +43,7 @@ public sealed class InstructionsCommand : Command<InstructionsCommand.Settings>
     {
         try
         {
-            var root = CommandInput.FindSystem(out var exit, Write);
+            var root = CommandInput.FindSystem(out var exit);
             if (root is null) return exit;
             var path = Destination(root.Directory, settings.FileName);
             Write($"File: {path}");
@@ -55,7 +55,7 @@ public sealed class InstructionsCommand : Command<InstructionsCommand.Settings>
             var (state, index, block) = Scan(text);
             var edit = CliPolicyFunctions.PlanInstructions(state, settings.Remove);
             if (edit == InstructionEdit.Decline)
-                throw new InvalidDataException("The Trulic block is edited, incomplete or repeated. Resolve the markers and text by hand.");
+                throw new InvalidDataException("The Trulic block is edited, incomplete, repeated or from another release. Resolve the markers and text by hand.");
             if (edit == InstructionEdit.Unchanged)
             {
                 Write(settings.Remove ? "No Trulic block. No change." : "Trulic instructions already present. No change.");
@@ -114,8 +114,13 @@ public sealed class InstructionsCommand : Command<InstructionsCommand.Settings>
         {
             block = ending + Guidance.ReplaceLineEndings(ending) + ending;
             var index = text.IndexOf(block, StringComparison.Ordinal);
-            if (index >= 0 && !text.Remove(index, block.Length).Contains(Marker, StringComparison.OrdinalIgnoreCase))
-                return (InstructionBlock.Intact, index, block);
+            if (index < 0 || text.Remove(index, block.Length).Contains(Marker, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            // Keep the separator if removal would join two lines the author wrote.
+            if (index > 0 && text[index - 1] is not ('\n' or '\uFEFF') && index + block.Length < text.Length)
+                return (InstructionBlock.Intact, index + ending.Length, block[ending.Length..]);
+            return (InstructionBlock.Intact, index, block);
         }
         return (InstructionBlock.Conflict, -1, "");
     }
@@ -130,7 +135,7 @@ public sealed class InstructionsCommand : Command<InstructionsCommand.Settings>
             File.WriteAllBytes(temp, updated);
             if (original is not null)
             {
-                if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly)) throw new UnauthorizedAccessException(path);
+                if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly)) throw new UnauthorizedAccessException("The file is read-only.");
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
                 if (new FileInfo(path).LinkTarget is not null || !File.ReadAllBytes(path).AsSpan().SequenceEqual(original))
                     throw Stale();

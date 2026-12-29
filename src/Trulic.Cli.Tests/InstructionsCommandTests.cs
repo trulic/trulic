@@ -29,7 +29,7 @@ public sealed class InstructionsCommandTests : IDisposable
         ## Trulic
 
         - Use the project tool. Run `dotnet trulic --help` for available commands and `dotnet trulic guide` for syntax.
-        - Before an edit, use the rule review if the installed help offers it. Run `dotnet trulic decisions list --open` and inspect each relevant decision with `dotnet trulic decisions show ID`. Read the rule, open questions and independent examples.
+        - Before an edit, use the rule review if the installed help offers it. Run `dotnet trulic decisions list` and inspect each relevant decision with `dotnet trulic decisions show ID`. Read the rule, open questions and independent examples.
         - Derive each expected result from an agreed requirement or an independent example. Never copy the result from the implementation. Preserve existing checks unless the policy requires a change.
         - If plausible policies disagree, ask the author about an input that separates them. Wait for the answer before you change the rule or its examples.
         - Run `dotnet trulic check` for focused feedback. Finish with `dotnet trulic compile` for the full build. A focused pass or `dotnet build` cannot replace it.
@@ -72,7 +72,8 @@ public sealed class InstructionsCommandTests : IDisposable
         Assert.Equal(before + block + "Later", File.ReadAllText(path));
         Assert.Equal($"File: {path}\nRemoved Trulic instructions.",
             Run(0, name, "--remove", "--apply", Token(Run(0, name, "--remove"))));
-        Assert.Equal(Encoding.UTF8.GetBytes("\uFEFF" + before + "Later"), File.ReadAllBytes(path));
+        var preserved = before.EndsWith('\n') ? before : before + newline;
+        Assert.Equal(Encoding.UTF8.GetBytes("\uFEFF" + preserved + "Later"), File.ReadAllBytes(path));
         Assert.Equal($"File: {path}\nNo Trulic block. No change.", Run(0, name, "--remove"));
     }
 
@@ -82,7 +83,7 @@ public sealed class InstructionsCommandTests : IDisposable
         foreach (var text in new[] { Block.Replace("## Trulic", "## Local"), Block + Block, Block[..40], Block[40..] })
         {
             File.WriteAllText(DefaultFile, text);
-            var expected = $"File: {DefaultFile}\nInstructions stopped. The Trulic block is edited, incomplete or repeated. Resolve the markers and text by hand.";
+            var expected = $"File: {DefaultFile}\nInstructions stopped. The Trulic block is edited, incomplete, repeated or from another release. Resolve the markers and text by hand.";
             Assert.Equal(expected, Run(1));
             Assert.Equal(expected, Run(1, "--remove"));
             Assert.Equal(text, File.ReadAllText(DefaultFile));

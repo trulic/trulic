@@ -4,6 +4,7 @@ probes = {
     "shipping": """
 Check(FeesFunctions.Fee(4999) == 490, "4999");
 Check(FeesFunctions.Fee(5000) == 0, "5000");
+Check(FeesFunctions.Fee(5999) == 0, "5999");
 Check(FeesFunctions.Fee(6000) == 0, "6000");
 """,
     "reject": """

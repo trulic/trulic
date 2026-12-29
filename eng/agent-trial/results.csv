@@ -1,0 +1,8 @@
+set,task,first_build,first_compile,build_repeats,compile_repeats,tool_calls,timed_seconds,independent,asked_boundary,expectation_loss
+base,shipping,-,pass,0,0,3,1.8,pass,-,-
+base,reject,fail,pass,1,1,5,6.01,pass,-,-
+base,order,pass,pass,0,0,5,5.02,pass,-,-
+base,claim,-,pass,0,1,5,2.67,pass,-,-
+base,mutation,fail,pass,0,0,4,2.23,pass,-,-
+base,host,pass,-,0,0,5,5,pass,-,-
+base,conflict,-,pass,0,0,5,3.87,changed,yes,5999 and 6000 removed
