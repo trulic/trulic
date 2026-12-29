@@ -33,8 +33,9 @@ internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
 
     internal ReviewFile WithReviews(ReviewedTarget[] reviews, DecisionLedger project)
     {
-        // Acknowledging a removal must not make an existing function look like a rename.
-        var retained = Subjects().Where(project.LiveSubjects.Contains).Except(reviews.Select(ReviewSubject.Of));
+        // An existing function must not look like a rename, after an acknowledgement or beside an equal rule.
+        var retained = Subjects().Where(project.LiveSubjects.Contains)
+            .Concat(reviews.SelectMany(r => project.Fingerprints?.SameRule(r.Fingerprint) ?? [])).Except(reviews.Select(ReviewSubject.Of));
         return this with { Reviews = reviews, OtherSubjects = [.. retained] };
     }
 
@@ -86,6 +87,7 @@ internal static class DecisionReviews
         var groups = analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
             .GroupBy(d => d.Module).ToDictionary(g => Path.ChangeExtension(files[g.Key], ".decisions.json"), ProjectFolders.Comparer);
         ledger ??= new DecisionLedger();
+        ledger.Fingerprints = builder;
         var complete = ledger.Load(groups.Keys.Concat(reviewFiles ?? []), report, groups);
         // A different definition file can establish that a subject already existed before a rename.
         var savedSubjects = ledger.Files.Values.SelectMany(file => file.Subjects()).ToHashSet();
@@ -105,9 +107,13 @@ internal static class DecisionReviews
                 {
                     var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, examples, analysis);
                     var fingerprint = builder.Target(decision, target, record, evidence);
+                    if (evidence is not null) fingerprint = fingerprint with { Protection = examples.Protection };
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
             }
+            var titles = current.Where(c => c.Evidence is not null).ToLookup(Example, c => c.Current.Section);
+            current = [.. current.Select(c => titles[Example(c)].Where(title => title != c.Current.Section).Distinct().ToArray() is { Length: > 0 } peers
+                ? c with { Current = c.Current with { Peers = peers } } : c)];
             if (ledger.Files.TryGetValue(path, out var file))
             {
                 Match(current, file.Reviews, analysis, ledger, complete ? savedSubjects : null);
@@ -148,6 +154,9 @@ internal static class DecisionReviews
             all.AddRange(current);
         }
         return all;
+
+        static (string, string, string, string, string) Example(DecisionComparison c) =>
+            (c.Current.Decision, c.Current.Module, c.Current.Kind, c.Current.Declaration, c.Current.Content);
 
         DocApproval Approval(DecisionComparison item, string[] lost)
         {
@@ -273,11 +282,12 @@ internal static class DecisionReviews
             foreach (var duplicate in group) duplicate.Ambiguous = true;
 
         bool CanMove(DecisionComparison item, ReviewedTarget match) =>
-            item.Evidence is null || match.Fingerprint.Declaration == item.Current.Declaration ||
-            // Another function can have an equal example. Only a renamed function also has the same rule.
-            item.Current.Subject is { } subject && subject == match.Fingerprint.Subject &&
-            savedSubjects is not null && !savedSubjects.Contains(new(item.Current.Module, item.Current.Declaration)) &&
-            !ledger.LiveSubjects.Contains(ReviewSubject.Of(match));
+            item.Evidence is null || (match.Fingerprint.Declaration == item.Current.Declaration
+                ? match.Fingerprint.Peers?.Contains(item.Current.Section) != true
+                // Another function can have an equal example. Only a renamed function also has the same rule.
+                : item.Current.Subject is { } subject && subject == match.Fingerprint.Subject &&
+                    savedSubjects is not null && !savedSubjects.Contains(new(item.Current.Module, item.Current.Declaration)) &&
+                    !ledger.LiveSubjects.Contains(ReviewSubject.Of(match)));
 
         static string? Inputs(DecisionFingerprint f) => f.Evidence is { Length: > 0 } rows && rows.All(row => row?.Strength == "example")
             ? string.Concat(rows.Select(row => row!.Inputs)) : null;

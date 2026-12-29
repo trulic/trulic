@@ -18,9 +18,10 @@ internal sealed class DecisionExamples(AnalysisResult analysis)
 {
     private readonly Lazy<DocDiagnosticRedaction> _redaction = new(() => DocDiagnosticRedaction.ForBoundModules(analysis.Hir));
 
-    /// <summary>The declarations that a tag protects, and those that reach one, by their full and short names. Null when
-    /// nothing is protected.</summary>
-    private readonly Lazy<(HashSet<string> Full, HashSet<string> Short, HashSet<string> Written)?> _protected = new(() => Protected(analysis));
+    private readonly Lazy<string?> _protection = new(() => ProtectedPlaces(analysis));
+
+    /// <summary>A digest of the places that a tag protects in the project. Null when there are none.</summary>
+    internal string? Protection => _protection.Value;
 
     internal bool Hides(string module, SourceLocation at, string? text, string? observed = null, bool rejected = false, bool generated = false) =>
         _redaction.Value.ProtectsResult(module, at, text, observed, null, rejected, generated);
@@ -78,34 +79,25 @@ internal sealed class DecisionExamples(AnalysisResult analysis)
         return Hides(target.Module, SyntaxView.Of(row)?.Location ?? row.Location, text) ? null : text;
     }
 
-    /// <summary>The approved text, unless a tag can protect a value in it now. The old values have no place in the current
-    /// source, so the names in the text decide: each must still exist, and none may reach a protected declaration.</summary>
-    internal string? Stored(ReviewedTarget review, BusinessDecision decision, string? current = null)
-    {
-        if (review.Example is not { } text || decision.Restricted) return null;
-        if (text == current || _protected.Value is not var (full, names, written)) return text;
-        var module = analysis.Hir.FirstOrDefault(m => Digest(m.Name) == review.Fingerprint.Module);
-        var subject = module?.Declarations.FirstOrDefault(d => Digest(d.Name) == review.Fingerprint.Declaration);
-        return subject is null || full.Contains(module!.Name + "." + subject.Name) || Hides(module.Name, subject.Location, text) ||
-            Lexer.Tokenize(text).Tokens.Any(t => t.Kind == TokenKind.TypeIdentifier && (names.Contains(t.Value) || !written.Contains(t.Value)))
-            ? null : text;
-    }
+    /// <summary>The approved text, while the tags protect the same places as at the approval. The old values have no place in
+    /// the current source, so nothing can tell whether another tag covers one of them.</summary>
+    internal string? Stored(ReviewedTarget review, BusinessDecision decision, string? current = null) =>
+        !decision.Restricted && (review.Example == current || review.Fingerprint.Protection == Protection) ? review.Example : null;
 
-    private static (HashSet<string>, HashSet<string>, HashSet<string>)? Protected(AnalysisResult analysis)
+    private static string? ProtectedPlaces(AnalysisResult analysis)
     {
         var redaction = new DocRedaction(analysis.Hir);
-        var full = analysis.Hir.SelectMany(m => m.Declarations.Where(d => redaction.Restricts(m, d)).Select(d => m.Name + "." + d.Name))
-            .ToHashSet(StringComparer.Ordinal);
-        if (full.Count == 0) return null;
-        var users = LogicHasher.BuildReferenceGraph(analysis.Hir).Refs
-            .SelectMany(pair => pair.Value.Select(used => (used, pair.Key))).ToLookup(e => e.used, e => e.Key);
-        var pending = new Stack<string>(full);
-        while (pending.TryPop(out var name))
-            foreach (var user in users[name])
-                if (full.Add(user)) pending.Push(user);
-        return (full, full.Select(name => name[(name.LastIndexOf('.') + 1)..]).ToHashSet(StringComparer.Ordinal),
-            analysis.Hir.SelectMany(m => m.Analysis.Module.SyntaxTree.Root.DescendantTokens())
-                .Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value).ToHashSet(StringComparer.Ordinal));
+        var places = (from module in analysis.Hir
+                      from declaration in module.Declarations
+                      where redaction.Restricts(module, declaration)
+                      from node in declaration.Syntax.DescendantNodesAndSelf().Where(redaction.HasProtectedTag).Prepend(declaration.Syntax)
+                      select module.Name + "." + Place(node, declaration.Syntax)).Distinct().Order(StringComparer.Ordinal).ToArray();
+        return places.Length == 0 ? null : DecisionFingerprintBuilder.Digest(places);
+
+        // The names around a tag. A digest must not hold a value that the tag protects.
+        static string Place(SyntaxNode node, SyntaxNode declaration) =>
+            (node == declaration || node.Parent is not { } parent ? "" : Place(parent, declaration) + "/") + node.Kind + " " +
+            (node.ChildToken(TokenKind.TypeIdentifier) ?? node.ChildToken(TokenKind.Identifier))?.Value;
     }
 
     /// <summary>The rows of a block or a history. Each has a result of its own.</summary>
@@ -140,7 +132,7 @@ internal sealed class DecisionExamples(AnalysisResult analysis)
             var bound = analysis.Hir.First(m => m.Name == target.Module).Declarations.SelectMany(HirWalk.DescendantsAndSelf)
                 .OfType<BoundForall>().First(f => f.Syntax == claim);
             var domain = "forall (" + string.Join(", ", bound.Bindings.Select(b => b.TypeSpelling is { } type ? $"{b.Name}: {type}" : b.Name)) + ")"
-                + (bound.Where is null ? "" : " where " + Formatter.FormatExpressionNode(bound.Where.Syntax));
+                + (bound.Where is null ? "" : " where " + SyntaxSpelling.Spell(bound.Where.Syntax));
             var assertions = (owner == claim ? claim.ChildNodes(SyntaxKind.VerifyRow) : [owner]).Select(row => Row(target, row)).ToArray();
             return domain + (assertions.Length == 1 ? ": " : ":\n") + string.Join("\n", assertions);
         }
@@ -151,6 +143,9 @@ internal sealed class DecisionExamples(AnalysisResult analysis)
     {
         var transitions = row.FirstAncestor(SyntaxKind.TransitionsBlock) is not null;
         var text = Formatter.FormatVerifyRowNode(row, transitions ? VerifyRowOwner.Transitions : VerifyRowOwner.Function);
+        // A record keeps the line breaks of its source, which take the place of commas.
+        text = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Aggregate((left, right) =>
+            left + (left[^1] is '{' or '[' or '(' or ',' || right[0] is '}' or ']' or ')' ? " " : ", ") + right);
         // A row of a function or a type starts with its inputs. Outside the declaration the reader needs the name.
         return transitions || !text.StartsWith("it(", StringComparison.Ordinal) && !text.StartsWith('(') ? text
             : target.Declaration + text[text.IndexOf('(', StringComparison.Ordinal)..];

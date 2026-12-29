@@ -207,6 +207,28 @@ public sealed class DecisionCommandTests : IDisposable
     }
 
     [Fact]
+    public void ACachedRowStatesItsResultOnceItsDecisionIsPublic()
+    {
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:"));
+        Run(0, "list");
+        File.WriteAllText(FileName, Source);
+        Assert.Equal("returned true", Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("targets")[1]
+            .GetProperty("example").GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public void ARenameAfterAReviewedRuleKeepsTheApprovalOfAnExample()
+    {
+        Approve("Orders.Window@Orders:5:9");
+        Approve("Orders.Window@Orders:3:5");
+        var edited = Source.Replace("days <= 14", "days < 15");
+        File.WriteAllText(FileName, edited);
+        Approve("Orders.Window@Orders:3:5");
+        File.WriteAllText(FileName, edited.Replace("Refund", "Accept"));
+        Assert.Equal("Current", Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
     public void AMarkedBlockStatesTheResultOfEachRow()
     {
         File.WriteAllText(FileName, Source.Replace("true [#Window]", "true").Replace("\"boundary\" {", "\"boundary\" [#Window] {").Replace("<= 14", "< 14"));
@@ -702,6 +724,8 @@ public sealed class DecisionCommandTests : IDisposable
         Run(1, confirmed);
         Assert.False(File.Exists(Reviews));
         Run(0, [.. confirmed, "--accept-sampled"]);
+        Assert.Equal(1, Run(0, "list").GetProperty("total").GetProperty("current").GetInt32());
+        File.WriteAllText(FileName, File.ReadAllText(FileName).Replace("\"matches\"", "\"equivalent\""));
         Assert.Equal(1, Run(0, "list").GetProperty("total").GetProperty("current").GetInt32());
     }
 

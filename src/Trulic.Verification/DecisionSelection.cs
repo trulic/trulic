@@ -106,7 +106,7 @@ internal sealed class DecisionSelection
         if (_directory is null || !_hashes.TryGetValue(site, out var hash))
             return true;
         var key = Digest(new { Version = typeof(DecisionSelection).Module.ModuleVersionId, entry.TargetFunction,
-            entry.Name, entry.LogicHash, Hash = hash, Namespaces = _namespaces });
+            entry.Name, entry.LogicHash, Hash = hash, Namespaces = _namespaces, _sites[site].Public });
         _keys[VerifyRun.ClaimKey(entry.TargetFunction, entry.Name)] = key;
         if (!focused) return true;
         try

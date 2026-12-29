@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Config;
@@ -27,6 +28,14 @@ internal sealed record DecisionFingerprint(string Definition, string Decision, s
 
     /// <summary>The subject of an example without its name and its checks. A renamed subject keeps it.</summary>
     public string? Subject { get; init; }
+
+    /// <summary>The places that a tag protected in the project, as a digest.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Protection { get; init; }
+
+    /// <summary>The titles that had an equal example in the same declaration. The review does not cover those.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string?[]? Peers { get; init; }
 
     internal bool Complete =>
         Implementations is not null && References.All(reference => reference?.Contents is not null) &&
@@ -219,6 +228,12 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             foreach (var child in HirWalk.Children(node)) Collect(child);
         }
     }
+
+    /// <summary>The declarations that now have the rule that <paramref name="example"/> was approved with.</summary>
+    internal IEnumerable<ReviewSubject> SameRule(DecisionFingerprint example) =>
+        example.Subject is null || analysis.Hir.FirstOrDefault(m => Digest(m.Name) == example.Module) is not { } module ? []
+            : module.Declarations.Where(d => !d.Synthesized && SubjectOf(d.Syntax) == example.Subject)
+                .Select(d => new ReviewSubject(example.Module, Digest(d.Name)));
 
     private string SubjectOf(SyntaxNode declaration)
     {

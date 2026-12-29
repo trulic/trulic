@@ -52,8 +52,9 @@ public sealed class DecisionApprovalTests : IDisposable
     /// <summary>Approves each target of the source, as the review command records it.</summary>
     private void Approve(string source, Func<DecisionComparison, bool>? which = null)
     {
-        var file = new ReviewFile(1, [.. Run(source).DecisionReviews.Where(which ?? (_ => true)).Select(r =>
-            new ReviewedTarget(r.Current, "River", new DateOnly(2026, 12, 13)) { Example = r.Target.Example?.Text })]);
+        var run = Run(source);
+        var file = new ReviewFile(1, []).WithReviews([.. run.DecisionReviews.Where(which ?? (_ => true)).Select(r =>
+            new ReviewedTarget(r.Current, "River", new DateOnly(2026, 12, 13)) { Example = r.Target.Example?.Text })], run.Ledger);
         File.WriteAllText(PathOfReview, JsonSerializer.Serialize(file, ReviewFile.Options));
     }
 
@@ -215,6 +216,42 @@ public sealed class DecisionApprovalTests : IDisposable
     }
 
     [Fact]
+    public void AnEqualExampleElsewhereDoesNotTakeAnApproval()
+    {
+        const string rule = "(days: Integer): Boolean {\n    return days <= 14\n    verify \"window\" { (14) == true [#Window] }\n}\n";
+        Approve("module Refunds\npure Refund" + rule + "pure Exchange" + rule + Settlement, r => r.Target.Example!.Text == "Refund(14) == true");
+        var run = Run("module Refunds\npure Exchange" + rule + Settlement);
+        Assert.Equal(NotApproved, Assert.Single(Examples(run)).Approval.Status);
+        Assert.Equal("Refund(14) == true", Assert.Single(Assert.Single(Docs(run).Decisions).LostApprovals).Text);
+
+        const string blocks = """
+            module Refunds
+            pure Refund(days: Integer): Boolean {
+                return days <= 14
+                verify "first" [#Window] { (14) == true }
+                verify "second" [#Window] { (14) == true }
+                verify "third" { (13) == true }
+            }
+            """;
+        Approve(blocks + Settlement, r => r.Target.Owner.Location.Line == 4);
+        Assert.Equal([Approved, NotApproved], Examples(Run(blocks.Replace("first", "last day") + Settlement)).Select(e => e.Approval.Status));
+        run = Run(blocks.Replace("\"first\" [#Window]", "\"first\"").Replace("\"third\"", "\"third\" [#Window]") + Settlement);
+        Assert.DoesNotContain(Examples(run), e => e.Approval.Status == Approved);
+        Assert.Contains(DiagnosticCodes.DecisionApprovalLost, Codes(run));
+    }
+
+    [Fact]
+    public void ARemovedExampleFollowsTheNewNameOfItsDecision()
+    {
+        Approve(Refund);
+        var run = Run(Refund.Replace("(14) == true [#Window]", "(14) == true").Replace("#Window", "#Limit"));
+        var decision = Assert.Single(Docs(run).Decisions);
+        Assert.Equal(DocReviewStatus.NeedsReview, decision.Review!.Status);
+        Assert.Equal("Eligible(14) == true", Assert.Single(decision.LostApprovals).Text);
+        Assert.Contains(run.Diagnostics, d => d.Message == "Decision #Refunds.Limit. Approval lost. No current example matches it. Approved: Eligible(14) == true.");
+    }
+
+    [Fact]
     public void ADeletedCaseKeepsItsOwnApprovalWhenAnotherExampleCouldTakeIt()
     {
         const string order = """
@@ -345,25 +382,27 @@ public sealed class DecisionApprovalTests : IDisposable
     }
 
     [Theory]
-    [InlineData("nothing", true, true)]
-    [InlineData("another function", true, true)]
-    [InlineData("helper", false, true)]
-    [InlineData("renamed helper", false, true)]
-    [InlineData("constant", true, false)]
-    public void ApprovedTextIsWithheldOnceATagProtectsWhatItNames(string protection, bool call, bool constant)
+    [InlineData("nothing", true)]
+    [InlineData("helper", false)]
+    [InlineData("renamed helper", false)]
+    [InlineData("constant", false)]
+    [InlineData("input moved to another function", false)]
+    [InlineData("rule that reads a protected constant", false)]
+    public void ApprovedTextIsWithheldOnceTheTagsProtectAnotherPlace(string protection, bool shown)
     {
         const string source = """
             module Refunds
             tag Secret redacts
+            @Secret
+            const Key: Integer = 5
             const Pin: Integer = 8193761
             pure Read(pin: Integer): Integer {
                 return pin > 0 ? 17 : 0
                 verify "read" {
-                    (8193761) == 17
+                    (9) == 17
                     (0) == 0
                 }
             }
-            pure Other(n: Integer): Integer { return n; verify "other" { (1) == 1 } }
             pure Echo(n: Integer): Integer {
                 return n
                 verify "echo" {
@@ -373,32 +412,32 @@ public sealed class DecisionApprovalTests : IDisposable
             }
             """;
         Approve(source + Settlement);
-        var edited = source.Replace("(Read(8193761)) == 17", "(17) == 17").Replace("(Pin) == 8193761", "(3) == 3").Replace("(8193761) == 17", "(5) == 17");
+        var edited = source.Replace("(Read(8193761)) == 17", "(17) == 17").Replace("(Pin) == 8193761", "(3) == 3");
         var run = Run(protection switch
         {
-            "another function" => edited.Replace("Other(n: Integer", "Other(n: @Secret Integer"),
             "helper" => edited.Replace("pin: Integer", "pin: @Secret Integer"),
             "renamed helper" => edited.Replace("Read(pin: Integer", "Fetch(pin: @Secret Integer"),
             "constant" => edited.Replace("const Pin", "@Secret\nconst Pin"),
+            "input moved to another function" => edited + "\npure Check(code: @Secret Integer): Integer { return 1; verify \"check\" { (1) == 1 } }",
+            "rule that reads a protected constant" => edited.Replace("pin > 0", "pin > Key"),
             _ => edited,
         } + Settlement);
         var lost = Assert.Single(Docs(run).Decisions);
         Assert.Equal(DocReviewStatus.NeedsReview, lost.Review!.Status);
         Assert.Equal(2, lost.Targets.Count(t => t.Example!.Approval.Status == Lost));
         var output = DocumentationMarkdownEmitter.EmitDecisions(Docs(run))! + string.Join("\n", run.Diagnostics.Select(d => d.Message));
-        Assert.Equal(call, output.Contains("Echo(Read(8193761)) == 17", StringComparison.Ordinal));
-        Assert.Equal(constant, output.Contains("Echo(Pin) == 8193761", StringComparison.Ordinal));
-        Assert.Equal(!call || !constant, output.Contains("The approved text is not available.", StringComparison.Ordinal));
+        Assert.Equal(shown, output.Contains("8193761", StringComparison.Ordinal));
+        Assert.Equal(!shown, output.Contains("The approved text is not available.", StringComparison.Ordinal));
     }
 
     [Fact]
     public void ADecisionNeedsReviewWhenTrulicWithholdsALostApproval()
     {
-        var source = Refund.Replace("(14) == true [#Window]", "(14) == true") + "\ntag Secret redacts\npure Pin(n: @Secret Integer): Integer { return 1; verify \"pin\" { (1) == 1 } }"
+        var source = Refund.Replace("(14) == true [#Window]", "(14) == true") + "\ntag Secret redacts\npure Pin(n: Integer): Integer { return 1; verify \"pin\" { (1) == 1 } }"
             + "\npure Kept(n: Integer): Integer { return n; verify \"kept\" { (1) == 1 [#Window] } }";
         Approve(source);
         var start = source.IndexOf("pure Eligible", StringComparison.Ordinal);
-        var run = Run(source.Remove(start, source.IndexOf("[#Window]:", StringComparison.Ordinal) - start));
+        var run = Run(source.Remove(start, source.IndexOf("[#Window]:", StringComparison.Ordinal) - start).Replace("Pin(n: ", "Pin(n: @Secret "));
         var decision = Assert.Single(Docs(run).Decisions);
         Assert.Equal((DocReviewStatus.NeedsReview, "An example lost its approval."), (decision.Review!.Status, Assert.Single(decision.Review.Reasons)));
         Assert.Equal([null, null], decision.LostApprovals.Select(lost => lost.Text));
@@ -485,7 +524,13 @@ public sealed class DecisionApprovalTests : IDisposable
                     init Draft
                     Pay: Draft => Paid
                     Send: Paid => Sent
-                    verify "row" { Pay(Order.Draft) is { Status: Status.Paid } [#Window] }
+                    verify "row" {
+                        Pay(Order {
+                            Id: 1
+
+                            Status: Status.Draft
+                        }) is { Status: Status.Paid } [#Window]
+                    }
                     verify "history" {
                         Pay(Order.Draft) is { Status: Status.Paid }
                         then Send is { Status: Status.Sent } [#Window]
@@ -509,7 +554,7 @@ public sealed class DecisionApprovalTests : IDisposable
         const string paid = "returned Order { Id = 1, Status = Paid }", sent = "returned Order { Id = 1, Status = Sent }";
         Assert.Equal<(string, string?, string?)>([
             ("one example", "Days(-1) rejects Negative", null),
-            ("one example", "Pay(Order.Draft) is { Status: Status.Paid }", paid),
+            ("one example", "Pay(Order { Id: 1, Status: Status.Draft }) is { Status: Status.Paid }", paid),
             ("a history of 2 steps", "Pay(Order.Draft) is { Status: Status.Paid }\nthen Send() is { Status: Status.Sent }", sent),
             ("one named example", "Order.Draft { Id: 1, Status: Status.Draft }", null),
             ("a block of 2 examples", "Double(1) == 2\nDouble(n: 2) == 4", null),

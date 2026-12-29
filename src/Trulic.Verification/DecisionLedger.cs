@@ -24,16 +24,23 @@ internal sealed record PendingReview(string Path, ReviewedTarget Previous, strin
 internal sealed class DecisionLedger
 {
     internal HashSet<ReviewSubject> LiveSubjects { get; } = [];
+    internal DecisionFingerprintBuilder? Fingerprints { get; set; }
     internal Dictionary<string, ReviewFile> Files { get; } = new(ProjectFolders.Comparer);
     private readonly HashSet<ReviewedTarget> _ambiguous = new(ReferenceEqualityComparer.Instance);
     internal List<PendingReview> Pending { get; } = [];
     private readonly HashSet<ReviewedTarget> _matched = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(string Definition, string Decision), BusinessDecision> _renamed = [];
 
     internal void Record(List<DecisionComparison> current)
     {
         foreach (var item in current)
         {
-            if (item.Previous is not null) _matched.Add(item.Previous);
+            if (item.Previous is { Fingerprint: var old })
+            {
+                _matched.Add(item.Previous);
+                // A target that stays shows the new name of the decision to one that is gone.
+                if (old.Decision != item.Current.Decision) _renamed.TryAdd((old.Definition, old.Decision), item.Decision);
+            }
             else if (item.Ambiguous) _ambiguous.UnionWith(item.AmbiguousMatches);
         }
     }
@@ -69,7 +76,8 @@ internal sealed class DecisionLedger
                 var prior = file.Reviews[i];
                 if (_matched.Contains(prior)) continue;
                 var old = prior.Fingerprint;
-                var entry = index.Entries.FirstOrDefault(e => Digest(e.Module) == old.Definition && Digest(e.Marker.Name) == old.Decision);
+                var entry = index.Entries.FirstOrDefault(e => Digest(e.Module) == old.Definition && Digest(e.Marker.Name) == old.Decision)
+                    ?? _renamed.GetValueOrDefault((old.Definition, old.Decision));
                 var ambiguous = _ambiguous.Contains(prior);
                 var change = ambiguous ? "Ambiguous match" : DecisionPolicyFunctions.PendingChange(entry is not null, entry?.Settled == true);
                 var id = Digest(new { prior.Fingerprint, change, File = Path.GetFileName(path), Index = i });

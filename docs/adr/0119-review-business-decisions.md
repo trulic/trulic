@@ -18,9 +18,9 @@ A person who accepts an example accepts a case, and that case must survive an ed
 When a rule and its example change together, the build passes and the current source no longer holds the agreed result (#1756, #2135).
 A digest alone can only say that something changed. A source archive without Git history cannot supply the rest.
 Keep the text of a public example beside its digest. A protected example keeps only the digest.
-Protection can arrive after the approval, so the current protection decides whether Trulic shows the stored text.
-An old value has no place in the current source. The names in the text are the only link to what a tag protects now.
-Trulic withholds the text when one of them is gone or reaches a protected declaration. This can hide harmless text.
+Protection can arrive after the approval. An old value has no place in the current source, so nothing can tell whether a new tag covers it.
+Names in the text are not enough: an input can move to a protected parameter without a name.
+The review file therefore records which places the tags protected. After a change to them, Trulic withholds the text of a lost approval. This can hide harmless text.
 That text stays in the file and in Git until another review replaces it.
 
 A review answers two questions: whether the target still fits the answer, and whether the example is still the case that the person accepted.
@@ -51,6 +51,7 @@ A false match can hide the need for review. A missed match costs another review.
 An example with the same inputs in the same block is the same case, even when an edit expects another result. That match can only report a lost approval.
 Two functions can have an equal example. A new name alone therefore cannot carry an approval: the rest of the function must be the same.
 This asks for another review after a rename together with an edit of the rule.
+The review file also records where an equal example already stood. That place is not a new name for the approved one.
 A function can lose its last review while it remains in the project.
 Keep its identity as a digest so that a later comparison cannot mistake it for a renamed function and transfer approval.
 

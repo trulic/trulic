@@ -938,6 +938,7 @@ When the evidence returns, a match restores **Current** automatically.
 - Formatting, comments and the title of a verification block or a claim do not affect review.
   An unambiguous rename or move within a module can retain a review.
   An example of a renamed function keeps its review only if the rest of that function stays the same.
+  An equal example that already stood in another function, or under another title, needs its own review.
   A move to another module needs a new review.
 
 #### Approval of an example
@@ -989,8 +990,8 @@ A failure in a separate example does not block the review. The command needs a p
 The review file holds the latest review per target, with the reviewer, UTC date and optional `--reason`.
 For a public example it also holds the text, so that a later build can show what the reviewer approved.
 It never holds the text of a rule, an answer or a protected example.
-Trulic withholds the stored text when a tag now protects a declaration that the example names or reaches. The approval still counts as lost.
-In a project with protected declarations, it also withholds text with a name that the source no longer contains.
+If an approval is lost, Trulic shows its text only while the tags in the project protect the same places as at the approval.
+After a change to those places it says that the approved text is not available, because the text can hold a value that a tag protects now.
 The old text stays in the file until the next review of that example, and in Git after that.
 When you approve a renamed decision or function, Trulic also updates its name in other matching reviews, even across files.
 Those reviews keep their evidence, reviewers and dates.

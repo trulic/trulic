@@ -419,12 +419,16 @@ public static class DecisionCommands
             var declaration = old.Declaration != now.Declaration && !other.Project.LiveSubjects.Contains(ReviewSubject.Of(prior)) &&
                 choices.Any(c => c.Project == other.Project &&
                     c.Item.Current.Module == now.Module && c.Item.Current.Declaration == now.Declaration);
-            if (!decision && !declaration) continue;
+            // The rule of the function and the equal examples help to find an example. They are not a part of its approval.
+            var moved = old.Subject != now.Subject && old.Declaration == now.Declaration && files.ContainsKey(other.Path);
+            if (!decision && !declaration && !moved) continue;
             files[other.Path] = (other.File, other.Project);
             retained[prior] = old with
             {
                 Decision = decision ? now.Decision : old.Decision,
                 Declaration = declaration ? now.Declaration : old.Declaration,
+                Subject = now.Subject,
+                Peers = now.Peers,
             };
         }
         // A detached peer still belongs to the renamed decision until the reviewer acknowledges it.
@@ -445,7 +449,7 @@ public static class DecisionCommands
                     kept.Module == old.Module && kept.Kind == old.Kind &&
                     (choice.Item.Evidence is null || kept.Declaration == old.Declaration) &&
                     kept.PeerCount > choice.Item.Current.PeerCount)
-                    retained[prior] = kept with { PeerCount = choice.Item.Current.PeerCount };
+                    retained[prior] = retained.GetValueOrDefault(prior, kept) with { PeerCount = choice.Item.Current.PeerCount };
             }
         }
         var confirmation = Digest(new
