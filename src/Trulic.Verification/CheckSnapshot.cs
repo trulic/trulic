@@ -107,6 +107,8 @@ internal sealed record CachedCheckEntry(
     string? Help = null,
     [property: JsonRequired] bool HasLandingDiagnostic = false,
     bool IsProtected = false,
+    bool SubjectRejected = false,
+    string[]? ProtectedPatterns = null,
     ulong? TargetHash = null,
     ulong? DirectRowOwnHash = null,
     Dictionary<string, ulong>? DependencyOwnHashes = null,
@@ -114,7 +116,7 @@ internal sealed record CachedCheckEntry(
 
 internal sealed class CheckSnapshot
 {
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
 
     [JsonRequired]
     public int Version { get; init; } = CurrentVersion;
@@ -127,6 +129,11 @@ internal sealed class CheckSnapshot
 
     [JsonRequired]
     public bool HasOwnDiagnostics { get; init; }
+
+    // A narrow check can leave failures from different sets of tags in the same snapshot.
+    public string? PrintedTagKey { get; init; }
+
+    public string[] TaggedModules { get; init; } = [];
 
     [JsonRequired]
     public bool HasFlowParticipations { get; init; }
@@ -169,15 +176,6 @@ internal sealed class CheckSnapshot
 
     [JsonRequired]
     public Dictionary<string, List<string>> ReferenceEdges { get; init; } = new(StringComparer.Ordinal);
-
-    [JsonRequired]
-    public Dictionary<string, ulong> OwnHashes { get; init; } = new(StringComparer.Ordinal);
-
-    [JsonRequired]
-    public Dictionary<string, ulong> TargetHashes { get; init; } = new(StringComparer.Ordinal);
-
-    [JsonRequired]
-    public Dictionary<string, ulong> ExampleHashes { get; init; } = new(StringComparer.Ordinal);
 
     [JsonRequired]
     public Dictionary<string, CachedCheckEntry> Entries { get; init; } = new(StringComparer.Ordinal);
@@ -423,7 +421,7 @@ internal static class CheckSnapshotStore
         var boundModules = run.Analysis.Hir;
         var graph = LogicHasher.BuildBoundDeclarationGraph(boundModules);
         var inventory = FocusedCheck.CollectOwnExamples(
-            boundModules, run.Modules, run.ModulePaths, run.ReferenceModules, graph.TargetHashes, out var exampleHashes, out var ownExampleHashes);
+            boundModules, run.Modules, run.ModulePaths, run.ReferenceModules, graph.TargetHashes, out var ownExampleHashes);
 
         var concreteResults = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
         foreach (var r in run.Results)
@@ -504,6 +502,8 @@ internal static class CheckSnapshotStore
         {
             Version = CheckSnapshot.CurrentVersion,
             Complete = entries.Count == inventory.Count,
+            PrintedTagKey = redaction.PrintedTagKey,
+            TaggedModules = TaggedModules(run.Modules),
             HasOwnDiagnostics = effectiveDiags.Count > 0,
             HasFlowParticipations = hasFlowParticipations,
             FlowModules = flowModules,
@@ -519,9 +519,6 @@ internal static class CheckSnapshotStore
             OwnModuleDeclarations = ownModuleDecls,
             AllModuleDeclarations = allModuleDecls,
             ReferenceEdges = refEdges,
-            OwnHashes = new Dictionary<string, ulong>(graph.OwnHashes, StringComparer.Ordinal),
-            TargetHashes = new Dictionary<string, ulong>(graph.TargetHashes, StringComparer.Ordinal),
-            ExampleHashes = exampleHashes,
             Entries = entries,
         };
         Save(rootDir, snapshot);
@@ -545,12 +542,18 @@ internal static class CheckSnapshotStore
     internal static List<string> ExtractLinks(ParsedModule module) =>
         [.. ExtractImports(module).Union(DecisionIndex.LinkedModules(module), StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal)];
 
+    internal static bool HasTags(ParsedModule module) =>
+        DocDiagnosticRedaction.HoldsTag(module.SyntaxTree) || module.Declarations.OfType<TagDeclarationSyntax>().Any();
+
+    internal static string[] TaggedModules(IEnumerable<ParsedModule> modules) =>
+        [.. modules.Where(HasTags).Select(m => m.Name)];
+
     internal static HashSet<(string TargetFunction, string BlockName)> FindProtectedBlocks(
         IReadOnlyList<CheckExampleDescriptor> allExamples,
         DocDiagnosticRedaction redaction,
         IReadOnlyDictionary<string, VerificationResult>? resultsByKey = null,
         IReadOnlyList<BoundModule>? boundModules = null,
-        IEnumerable<CachedCheckEntry>? priorEntries = null)
+        IReadOnlyDictionary<string, CachedCheckEntry>? priorEntries = null)
     {
         var blocks = new HashSet<(string TargetFunction, string BlockName)>();
         foreach (var desc in allExamples)
@@ -559,17 +562,23 @@ internal static class CheckSnapshotStore
                 continue;
             VerificationResult? result = null;
             resultsByKey?.TryGetValue(desc.EntryKey, out result);
-            if (IsOwnProtected(desc, result, redaction, boundModules))
+            if (IsOwnProtected(desc, result, redaction, boundModules)
+                || (result is null && priorEntries is not null
+                    && priorEntries.TryGetValue(desc.EntryKey, out var cached)
+                    && cached.RowHash == desc.RowHash && NeedsResultProtection(cached, desc, redaction)))
                 blocks.Add((desc.TargetFunction, desc.BlockName));
-        }
-        if (priorEntries is not null)
-        {
-            foreach (var entry in priorEntries)
-                if (entry.IsProtected)
-                    blocks.Add((entry.TargetFunction, entry.BlockName));
         }
         return blocks;
     }
+
+    private static bool NeedsResultProtection(
+        CachedCheckEntry entry, CheckExampleDescriptor desc, DocDiagnosticRedaction redaction) =>
+        (entry.SubjectRejected && redaction.ProtectsResult(desc.ModuleName,
+            new SourceLocation(desc.Line, desc.Column), null, null, null, rejected: true))
+        || entry.ProtectedPatterns?.Any(redaction.RendersProtected) == true
+        || (entry.State != VerificationState.Verified
+            && (redaction.RendersProtected(entry.Message) || redaction.RendersProtected(entry.Actual)
+                || redaction.RendersProtected(entry.Expected)));
 
     internal static CachedCheckEntry ApplyBlockProtection(
         CachedCheckEntry entry,
@@ -580,19 +589,16 @@ internal static class CheckSnapshotStore
         var protectedTitle = string.Equals(entry.DisplayTitle, entry.TargetFunction, StringComparison.Ordinal)
             ? entry.TargetFunction
             : $"{entry.TargetFunction} ({entry.Line},{entry.Column})";
+        if (entry.State is VerificationState.Unverified or VerificationState.Refused)
+            return entry with
+            {
+                IsProtected = true, DisplayTitle = protectedTitle,
+                Message = null, Actual = null, Expected = null, Help = null,
+            };
         if (entry.IsProtected && string.Equals(entry.DisplayTitle, protectedTitle, StringComparison.Ordinal))
             return entry;
         return entry with { IsProtected = true, DisplayTitle = protectedTitle };
     }
-
-    internal static bool IsProtectedEntry(
-        CheckExampleDescriptor descriptor,
-        VerificationResult? result,
-        DocDiagnosticRedaction redaction,
-        IReadOnlyList<BoundModule> boundModules,
-        IReadOnlySet<(string TargetFunction, string BlockName)> protectedBlocks) =>
-        protectedBlocks.Contains((descriptor.TargetFunction, descriptor.BlockName))
-        || IsOwnProtected(descriptor, result, redaction, boundModules);
 
     private static bool IsOwnProtected(
         CheckExampleDescriptor descriptor,
@@ -658,86 +664,20 @@ internal static class CheckSnapshotStore
         IReadOnlyDictionary<string, ulong> exampleHashes,
         bool hasLandingDiagnostic = false)
     {
-        var protectsImpl = redaction.ProtectsImplementation(result.TargetFunction);
-        var isProtected = IsProtectedEntry(descriptor, result, redaction, boundModules, protectedBlocks);
-        ulong? targetHash = graph.TargetHashes.TryGetValue(descriptor.OwnerDecl, out var th) ? th : null;
-        ulong? directRowOwnHash = descriptor.ContinuesHistory ? descriptor.DirectRowOwnHash : null;
-        var depOwnHashes = CaptureDependencyOwnHashes(descriptor, graph);
-        var refExHashes = CaptureReferencedExampleHashes(descriptor, exampleHashes);
-        var protectedTitle = protectsImpl
-            ? result.TargetFunction
-            : $"{descriptor.TargetFunction} ({descriptor.Line},{descriptor.Column})";
-        if (result.State == VerificationState.Verified)
-        {
-            return new CachedCheckEntry(
-                descriptor.EntryName,
-                descriptor.TargetFunction,
-                descriptor.OwnerDecl,
-                descriptor.BlockName,
-                descriptor.SourceFile,
-                descriptor.Line,
-                descriptor.Column,
-                descriptor.RowHash,
-                descriptor.RowOwnHash,
-                result.State,
-                DisplayTitle: protectsImpl ? result.TargetFunction : null,
-                HasLandingDiagnostic: hasLandingDiagnostic,
-                IsProtected: isProtected,
-                TargetHash: targetHash,
-                DirectRowOwnHash: directRowOwnHash,
-                DependencyOwnHashes: depOwnHashes,
-                ReferencedExampleHashes: refExHashes);
-        }
+        var isProtected = protectedBlocks.Contains((descriptor.TargetFunction, descriptor.BlockName));
+        failures.TryGetValue(result, out var failed);
+        var hidesValues = isProtected || failed?.HidesValues == true || withheld.ContainsKey(result);
+        var patterns = hidesValues && (result.Message ?? result.Actual ?? result.Expected) is not null
+            ? redaction.MatchingPatterns(result.Message, result.Actual, result.Expected) : null;
+        var title = isProtected
+            ? redaction.ProtectsImplementation(result.TargetFunction)
+                ? result.TargetFunction
+                : $"{descriptor.TargetFunction} ({descriptor.Line},{descriptor.Column})"
+            : failed?.Title;
+        var safe = failed?.Display;
+        if (safe is null && !isProtected && result.State != VerificationState.Verified)
+            safe = withheld.GetValueOrDefault(result, result);
 
-        if (failures.TryGetValue(result, out var failed))
-        {
-            return new CachedCheckEntry(
-                descriptor.EntryName,
-                descriptor.TargetFunction,
-                descriptor.OwnerDecl,
-                descriptor.BlockName,
-                descriptor.SourceFile,
-                descriptor.Line,
-                descriptor.Column,
-                descriptor.RowHash,
-                descriptor.RowOwnHash,
-                result.State,
-                DisplayTitle: isProtected ? protectedTitle : failed.Title,
-                Message: failed.Display.Message,
-                Actual: failed.Display.Actual,
-                Expected: failed.Display.Expected,
-                Help: failed.Display.Help,
-                HasLandingDiagnostic: hasLandingDiagnostic,
-                IsProtected: isProtected,
-                TargetHash: targetHash,
-                DirectRowOwnHash: directRowOwnHash,
-                DependencyOwnHashes: depOwnHashes,
-                ReferencedExampleHashes: refExHashes);
-        }
-
-        if (isProtected)
-        {
-            return new CachedCheckEntry(
-                descriptor.EntryName,
-                descriptor.TargetFunction,
-                descriptor.OwnerDecl,
-                descriptor.BlockName,
-                descriptor.SourceFile,
-                descriptor.Line,
-                descriptor.Column,
-                descriptor.RowHash,
-                descriptor.RowOwnHash,
-                result.State,
-                DisplayTitle: protectedTitle,
-                HasLandingDiagnostic: hasLandingDiagnostic,
-                IsProtected: true,
-                TargetHash: targetHash,
-                DirectRowOwnHash: directRowOwnHash,
-                DependencyOwnHashes: depOwnHashes,
-                ReferencedExampleHashes: refExHashes);
-        }
-
-        var safe = withheld.GetValueOrDefault(result, result);
         return new CachedCheckEntry(
             descriptor.EntryName,
             descriptor.TargetFunction,
@@ -749,15 +689,18 @@ internal static class CheckSnapshotStore
             descriptor.RowHash,
             descriptor.RowOwnHash,
             result.State,
-            Message: safe.Message,
-            Actual: safe.Actual,
-            Expected: safe.Expected,
-            Help: safe.Help,
+            DisplayTitle: title,
+            Message: safe?.Message,
+            Actual: safe?.Actual,
+            Expected: safe?.Expected,
+            Help: safe?.Help,
             HasLandingDiagnostic: hasLandingDiagnostic,
-            IsProtected: false,
-            TargetHash: targetHash,
-            DirectRowOwnHash: directRowOwnHash,
-            DependencyOwnHashes: depOwnHashes,
-            ReferencedExampleHashes: refExHashes);
+            IsProtected: isProtected,
+            SubjectRejected: isProtected && DocClaimStatusMap.SubjectRejected(result, boundModules),
+            ProtectedPatterns: patterns is { Length: > 0 } ? patterns : null,
+            TargetHash: graph.TargetHashes.TryGetValue(descriptor.OwnerDecl, out var targetHash) ? targetHash : null,
+            DirectRowOwnHash: descriptor.ContinuesHistory ? descriptor.DirectRowOwnHash : null,
+            DependencyOwnHashes: CaptureDependencyOwnHashes(descriptor, graph),
+            ReferencedExampleHashes: CaptureReferencedExampleHashes(descriptor, exampleHashes));
     }
 }

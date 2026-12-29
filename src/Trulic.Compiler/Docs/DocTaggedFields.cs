@@ -125,42 +125,46 @@ internal sealed class DocTaggedFields
 
     /// <summary>The fields of <paramref name="modules"/> whose tags redact them: by name, and for a case of a union or
     /// an error, by position.</summary>
-    public static DocTaggedFields Of(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> redacting)
+    public static DocTaggedFields Of(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> redacting) =>
+        new DocTaggedFields(redacting, new TraitProtection(modules, redacting)).Collect(modules, includePublic: false);
+
+    internal string[] AllPrintedPatterns(IReadOnlyList<BoundModule> modules) =>
+        new DocTaggedFields(_redacting, _traits).Collect(modules, includePublic: true).PrintedPatterns;
+
+    private DocTaggedFields Collect(IReadOnlyList<BoundModule> modules, bool includePublic)
     {
-        var traits = new TraitProtection(modules, redacting);
-        var fields = new DocTaggedFields(redacting, traits);
         foreach (var module in modules)
             foreach (var declaration in module.Declarations)
             {
                 switch (declaration)
                 {
                     case BoundRecordDecl record:
-                        fields.Add(null, traits.FieldsOf(module, record), redacting);
+                        Add(null, _traits.FieldsOf(module, record), includePublic);
                         break;
                     case BoundUnionDecl union:
                         foreach (var variant in union.Variants)
-                            fields.Add(variant.Name, variant.Fields, redacting);
+                            Add(variant.Name, variant.Fields, includePublic);
                         break;
                     case BoundErrorDecl error:
                         foreach (var variant in error.Variants)
-                            fields.Add(variant.Name, variant.Fields, redacting);
+                            Add(variant.Name, variant.Fields, includePublic);
                         break;
                     case BoundTraitDecl trait:
-                        fields._names.UnionWith(traits.FieldsOf(module.Name, trait));
+                        _names.UnionWith(_traits.FieldsOf(module.Name, trait));
                         break;
                     case BoundTagDecl tag:
-                        fields.Add(null, tag.Fields, redacting);
+                        Add(null, tag.Fields, includePublic);
                         break;
                 }
             }
-        return fields;
+        return this;
     }
 
-    private void Add(string? variant, IReadOnlyList<BoundField> fields, IReadOnlyCollection<string> redacting)
+    private void Add(string? variant, IReadOnlyList<BoundField> fields, bool includePublic)
     {
         for (var i = 0; i < fields.Count; i++)
         {
-            if (!DocRedaction.ShouldRedact(fields[i].Tags, redacting)) continue;
+            if (!includePublic && !DocRedaction.ShouldRedact(fields[i].Tags, _redacting)) continue;
             _names.Add(fields[i].Name);
             _printed.Add(fields[i].Name);
             if (variant is null) continue;
@@ -182,17 +186,30 @@ internal sealed class DocTaggedFields
 
     public HashSet<int>? PositionsOf(string variant) => _positions.TryGetValue(variant, out var at) ? at : null;
 
-    public bool Renders(string rendered)
+    private string[]? _patterns;
+
+    internal string[] PrintedPatterns => _patterns ??= [.. Patterns()];
+
+    private IEnumerable<string> Patterns()
     {
         foreach (var name in _printed)
-            if (rendered.Contains("{ " + name + " = ", StringComparison.Ordinal)
-                || rendered.Contains(", " + name + " = ", StringComparison.Ordinal)
-                || rendered.Contains("{ " + name + ": ", StringComparison.Ordinal)
-                || rendered.Contains(", " + name + ": ", StringComparison.Ordinal))
-                return true;
+        {
+            yield return "{ " + name + " = ";
+            yield return ", " + name + " = ";
+            yield return "{ " + name + ": ";
+            yield return ", " + name + ": ";
+        }
         foreach (var variant in _positions.Keys)
-            if (rendered.Contains(variant + "(", StringComparison.Ordinal)
-                || rendered.Contains(variant + " {", StringComparison.Ordinal))
+        {
+            yield return variant + "(";
+            yield return variant + " {";
+        }
+    }
+
+    public bool Renders(string rendered)
+    {
+        foreach (var pattern in PrintedPatterns)
+            if (rendered.Contains(pattern, StringComparison.Ordinal))
                 return true;
         return false;
     }
