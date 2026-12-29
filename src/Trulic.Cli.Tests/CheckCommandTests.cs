@@ -1722,6 +1722,66 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Equal(1, afterUnchanged.Exit);
         Assert.DoesNotContain("Pin987654", afterUnchanged.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("987654", afterUnchanged.Output, StringComparison.Ordinal);
+
+        File.WriteAllText(transitionPath, File.ReadAllText(transitionPath).Replace("(Pin) == 987654", "(3) == 3"));
+        for (var i = 0; i < 2; i++)
+        {
+            var restored = RunIn(transitionDir, "check", "--explain", "--verbose");
+            Assert.Equal(1, restored.Exit);
+            Assert.Contains("Score_Pin987654_Case2 — reused", restored.Output, StringComparison.Ordinal);
+            Assert.Contains("Score \"Pin987654\" row 3", restored.Output, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ReusedUnverifiedRow_WithholdsTheDiagnosticOnlyWhileTheBlockIsProtected()
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", "{}");
+        for (var i = 1; i <= 3; i++)
+            WriteFile(dir, $"Other{i}.trulic", $"module Demo.Other{i}\nconst Value: Integer = {i}\n");
+        const string source = """
+            module Demo.Square
+
+            tag Secret propagates redacts
+            @Secret
+            const Pin: Integer = 3
+
+            pure Square(n: Integer): Integer {
+              return n * n
+
+              verify "squares" {
+                (-5000000000) == 0
+                (3) == 9
+              }
+            }
+            """;
+        WriteFile(dir, "Square.trulic", source);
+        var warm = RunIn(dir, "check");
+        Assert.Equal(1, warm.Exit);
+        Assert.Contains("overflow", warm.Output, StringComparison.OrdinalIgnoreCase);
+
+        WriteFile(dir, "Square.trulic", source.Replace("(3)", "(Pin)"));
+        for (var i = 0; i < 2; i++)
+        {
+            var check = RunIn(dir, "check", "--explain");
+            Assert.Equal(1, check.Exit);
+            Assert.Contains("REUSED UNV", check.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("overflow", check.Output, StringComparison.OrdinalIgnoreCase);
+            var row = Assert.Single(CheckSnapshotStore.Load(dir).Snapshot!.Entries.Values, e => e.State == VerificationState.Unverified);
+            Assert.True(row.IsProtected);
+            Assert.Null(row.Message);
+            Assert.Null(row.Actual);
+            Assert.Null(row.Expected);
+            Assert.Null(row.Help);
+        }
+
+        WriteFile(dir, "Square.trulic", source);
+        var restored = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, restored.Exit);
+        Assert.Contains("overflow", restored.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Demo.Square.Square (example edited; 2 fresh)", restored.Output, StringComparison.Ordinal);
+        Assert.Contains("Square_squares_Case1 — missing result (prior failure detail not cached)", restored.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1753,7 +1813,7 @@ public sealed class CheckCommandTests : IDisposable
         var descriptors = FocusedCheck.CollectOwnExamples(
             boundModules, [source.Module!], ["Timeout.trulic"],
             new HashSet<string>(StringComparer.Ordinal), graph.TargetHashes,
-            out _, out var ownExampleHashes);
+            out var ownExampleHashes);
         var desc = Assert.Single(descriptors);
 
         var operationalResult = new Trulic.Verification.VerificationResult(
@@ -1888,6 +1948,9 @@ public sealed class CheckCommandTests : IDisposable
         File.WriteAllText(path, File.ReadAllText(path).Replace("(5) == 0", "(6) == 0"));
         var bareAfterNarrow = RunIn(dir, "check", "--explain");
         Assert.True(bareAfterNarrow.Exit == 0, bareAfterNarrow.Output);
+        Assert.Contains("Scope: affected (1 rule(s), 2 example(s))", bareAfterNarrow.Output, StringComparison.Ordinal);
+        Assert.Contains("Demo.Chain.Fee (example edited; 1 fresh, 1 reused)", bareAfterNarrow.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Demo.Chain.Limit ->", bareAfterNarrow.Output, StringComparison.Ordinal);
         Assert.Contains("Fee_fee_rows_Case1 — edited example", bareAfterNarrow.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Fee_fee_rows_Case1 — changed Logic Hash", bareAfterNarrow.Output, StringComparison.Ordinal);
 
@@ -2037,7 +2100,8 @@ public sealed class CheckCommandTests : IDisposable
 
         // 1b. Edit ONLY nested example Zed.One used inside Alpha.Small -> must blame Demo.Models.Zed, NOT Alpha.
         File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("example One {\n    Amount: 2", "example One {\n    Amount: 5"));
-        var nestedEdit = RunIn(dir, "check", "IsAlphaSmall", "--explain");
+        var nestedEdit = RunIn(dir, "check", "--explain");
+        Assert.Contains("Demo.Models.Zed -> Demo.Models.IsAlphaSmall via example (1 fresh)", nestedEdit.Output, StringComparison.Ordinal);
         Assert.Equal(1, nestedEdit.Exit);
         Assert.Contains("IsAlphaSmall_uses_nested — edited example (referenced example Demo.Models.Zed)", nestedEdit.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("referenced example Demo.Models.Alpha", nestedEdit.Output, StringComparison.Ordinal);
@@ -2064,7 +2128,8 @@ public sealed class CheckCommandTests : IDisposable
         // 3. Append a comment to an unrelated module -> extern row must report unknown reason, NOT changed Logic Hash.
         var unrelatedPath = Path.Combine(dir, "Unrelated.trulic");
         File.WriteAllText(unrelatedPath, File.ReadAllText(unrelatedPath) + "\n// harmless comment\n");
-        var extEdit = RunIn(dir, "check", "AddOne", "--explain");
+        var extEdit = RunIn(dir, "check", "--explain");
+        Assert.Contains("Demo.Math.AddOne (rechecked; 1 fresh)", extEdit.Output, StringComparison.Ordinal);
         Assert.Equal(0, extEdit.Exit);
         Assert.Contains("AddOne_adds_one — unknown reason (extern-dependent source changed)", extEdit.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("AddOne_adds_one — changed Logic Hash", extEdit.Output, StringComparison.Ordinal);

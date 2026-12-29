@@ -735,6 +735,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 or SelectionReasonKind.Dependency
                 or SelectionReasonKind.ExampleEdited
                 or SelectionReasonKind.ExampleDependency
+                or SelectionReasonKind.Recheck
                 or SelectionReasonKind.NewExample
                 or SelectionReasonKind.Caller)
             .ToList();
@@ -875,6 +876,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             SelectionReasonKind.Dependency => "dependency",
             SelectionReasonKind.ExampleEdited => "example edited",
             SelectionReasonKind.ExampleDependency => "example dependency",
+            SelectionReasonKind.Recheck => "rechecked",
             SelectionReasonKind.NewExample => "new example",
             SelectionReasonKind.Requested => "requested",
             SelectionReasonKind.Caller => "caller",
