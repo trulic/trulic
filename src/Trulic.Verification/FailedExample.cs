@@ -23,7 +23,8 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
         || node.Kind == SyntaxKind.Block && node.Parent?.Kind is SyntaxKind.IfStatement or SyntaxKind.ElseClause;
 
     internal static IEnumerable<SyntaxNode> DecisionSites(SyntaxNode block) =>
-        block.Parent?.DescendantNodes().Where(n => IsBranch(n) || n.Kind is SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement) ?? [];
+        block.Parent?.DescendantNodes().Where(n => IsBranch(n)
+            || n.Kind is SyntaxKind.LetStatement or SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement) ?? [];
 
     private static void RecordSites(SyntaxNode block, HashSet<SourceLocation> branches, int lastLine, HashSet<int> selected)
     {
@@ -33,6 +34,11 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
             if (IsBranch(node))
             {
                 if (branches.Contains(node.Location)) selected.Add(index);
+                continue;
+            }
+            if (node.Kind == SyntaxKind.LetStatement)
+            {
+                if (node.Location.Line <= lastLine) selected.Add(index);
                 continue;
             }
             if (lastLine != node.Location.Line) continue;

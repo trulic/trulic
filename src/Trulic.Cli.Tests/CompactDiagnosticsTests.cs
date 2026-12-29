@@ -159,6 +159,56 @@ public sealed class CompactDiagnosticsTests : IDisposable
     }
 
     [Fact]
+    public void DoNotNameALocalAfterAnEarlyReturn()
+    {
+        Write("Fee.trulic", """
+            module Fee
+            pure Amount(n: Integer): Integer {
+              if (n > 5) { return 1 [#High] }
+              let x = n + 1 [#Low]
+              return x
+              verify "fee" {
+                (9) == 0
+                (2) == 0
+              }
+            }
+            [#High]: "High?"
+            [#Low]: "Low?"
+            """);
+        var report = Json(1, "check");
+        var rows = report.GetProperty("findings").EnumerateArray().Where(f => f.GetProperty("kind").GetString() == "example");
+        Assert.Equal(["Fee.High", "Fee.Low"], rows.Select(f => Assert.Single(f.GetProperty("decisionIds").EnumerateArray()).GetString()));
+    }
+
+    [Fact]
+    public void UseOnlyTheDecisionOfTheCalledTransition()
+    {
+        Write("Order.trulic", """
+            module Shop
+            union Order {
+              Draft
+              Paid
+              Shipped
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid [#PayQ]
+                Ship: Paid => Shipped [#ShipQ]
+                verify "life" {
+                  Ship(Order.Draft) == Order.Shipped
+                  Pay(Order.Draft) == Order.Draft
+                }
+              }
+            }
+            [#PayQ]: "When can the customer pay?"
+            [#ShipQ]: "When can the shop ship?"
+            """);
+        var report = Json(1, "check");
+        var rows = report.GetProperty("findings").EnumerateArray().Where(f => f.GetProperty("kind").GetString() == "example");
+        Assert.Equal(["Shop.ShipQ", "Shop.PayQ"], rows.Select(f => Assert.Single(f.GetProperty("decisionIds").EnumerateArray()).GetString()));
+    }
+
+    [Fact]
     public void BadCommandLineStillProducesOneDocument()
     {
         using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet",

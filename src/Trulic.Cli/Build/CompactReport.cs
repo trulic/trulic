@@ -138,23 +138,27 @@ internal sealed class CompactReport : IDisposable
     private string? Relative(string? path) => ResultOutput.Relative(_root, path)?.Replace('\\', '/');
 
     private string[] Decisions(AnalysisResult? analysis, string rule, SyntaxNode? block, SyntaxNode? row,
-        int[]? selectedSites = null)
+        int[]? selectedSites = null, SyntaxNode? transition = null)
     {
         var selected = block is null || selectedSites is not { Length: > 0 } ? null
             : FailedExample.DecisionSites(block).Where((_, i) => selectedSites.Contains(i)).ToHashSet();
         return [.. (analysis?.Decisions.Entries ?? []).Where(d => !d.Restricted && d.Targets.Any(t =>
-            t.Module + "." + t.Declaration == rule && Applies(t.Owner, block, row, selected)))
+            t.Module + "." + t.Declaration == rule && Applies(t.Owner, block, row, selected, transition)))
             .Select(d => _prefix + DocSystemBuilder.DecisionId(d))];
     }
 
-    private static bool Applies(SyntaxNode owner, SyntaxNode? block, SyntaxNode? row, HashSet<SyntaxNode>? selected)
+    private static bool Applies(SyntaxNode owner, SyntaxNode? block, SyntaxNode? row,
+        HashSet<SyntaxNode>? selected, SyntaxNode? transition)
     {
         if (owner == row || owner == block) return true;
         if (owner.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyRow or SyntaxKind.VerifyForallBlock or SyntaxKind.ExampleBlock)
             return false;
+        var command = owner.Kind == SyntaxKind.Transition ? owner : owner.FirstAncestor(SyntaxKind.Transition);
+        if (command is not null) return command == transition;
         if (owner.Kind is SyntaxKind.IfStatement or SyntaxKind.ElseClause)
             return owner.ChildNode(SyntaxKind.Block) is { } branch && selected?.Contains(branch) == true;
-        if (owner.Kind is SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement && selected?.Contains(owner) != true)
+        if (owner.Kind is SyntaxKind.LetStatement or SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement
+            && selected?.Contains(owner) != true)
             return false;
         for (var node = owner; node is not null; node = node.Parent)
             if (FailedExample.IsBranch(node) && selected?.Contains(node) != true)
@@ -189,6 +193,9 @@ internal sealed class CompactReport : IDisposable
         var at = example ? CallerRows.Locate(analysis?.Hir ?? [], result) : null;
         var block = VerificationStatePolicy.IsForall(result)
             ? ClaimAt(analysis, rule, new(result.Line, result.Column)) : at?.Block.Syntax;
+        var transition = at is { TransitionRows: true } step
+            ? BoundTransitionOwner.Of(step.Module).FirstOrDefault(o => o.Host == rule)?.Block.EntryCalledBy(step.Row)?.Syntax
+            : null;
         var shown = failure?.Display ?? result;
         hidden |= analysis is null || shown.Expected == DocRedaction.Placeholder || shown.Actual == DocRedaction.Placeholder;
         var name = state.ToString().ToLowerInvariant();
@@ -206,7 +213,7 @@ internal sealed class CompactReport : IDisposable
             Line: result.Line, Column: result.Column, Length: hidden ? null : at?.Row.Syntax.Span.Length ?? block?.Span.Length,
             Rule: rule, Row: !hidden && at is { } location ? location.Block.Rows.IndexOf(location.Row) + 1 : null,
             State: name, Expected: hidden ? null : shown.Expected, Actual: hidden ? null : shown.Actual,
-            DecisionIds: hidden ? null : Decisions(analysis, rule, block, at?.Row.Syntax, failure?.SelectedSites ?? cachedSites),
+            DecisionIds: hidden ? null : Decisions(analysis, rule, block, at?.Row.Syntax, failure?.SelectedSites ?? cachedSites, transition),
             Rerun: rerun, Unavailable: hidden ? "The evidence is protected." : null));
     }
 
