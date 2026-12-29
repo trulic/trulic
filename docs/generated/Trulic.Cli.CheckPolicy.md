@@ -20,7 +20,7 @@ _Project: `src/Trulic.Cli`_
 - global invalidation reasons · `ClassifyGlobalInvalidation` · verified
 - per-entry invalidation reasons · `ClassifyEntryInvalidation` · verified
 
-**Evidence in this build** · source `0e30147a5223`
+**Evidence in this build** · source `4c8e34f71918`
 
 - **Build:** passed
 - **Examples:** 72 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8, [InvalidationReasonText](Trulic.Cli.CheckPolicy.md#/declarations/function/496e76616c69646174696f6e526561736f6e54657874) 8, [ClassifyGlobalInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679476c6f62616c496e76616c69646174696f6e) 11, [ClassifyEntryInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679456e747279496e76616c69646174696f6e) 12)
@@ -462,15 +462,15 @@ Reason a verification example was reused or recomputed in a CLI check session.
 
 ## Verification work
 
-- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 66 of 66, checked 66, excluded 0, lost 0. Evaluator calls 66. Evaluator only. Sources Example 15, Boundary 11, Draw 40. Independent draws 6. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 66 of 66, checked 66, excluded 0, lost 0. Evaluator calls 66. Evaluator only. Sources Example 8, Boundary 28, Draw 30. Independent draws 6. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` arguments · changed rule · reached the input budget. Population 128 before admission. Distinct inputs 127 of 127, checked 127, excluded 0, lost 0. Evaluator calls 127. Evaluator only. Sources Example 12, Enumeration 26, Boundary 8, Draw 126. Independent draws 12. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 15, Boundary 11, Draw 46. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 8, Boundary 28, Draw 35. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 12, Boundary 8, Draw 57. Independent draws 7. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.MustWiden` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.WideningReason` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.InvalidationReasonText` arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` arguments · changed rule · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 11, Enumeration 17, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.InvalidationReasonText` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 11, Enumeration 17, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 7, failures 0, unresolved 3.
-- Inputs from the budget 303. Evaluator calls 303, emitted calls 0, reused observations 0.
+- Inputs from the budget 257. Evaluator calls 257, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

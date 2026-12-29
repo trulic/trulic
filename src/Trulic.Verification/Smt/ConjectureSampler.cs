@@ -71,11 +71,11 @@ public sealed partial class ConjectureSampler
         return RunGuarded(seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount, reuse, creditOutcomes));
     }
 
-    // Review the same cases across equivalent rewrites. The verification run keeps its own seed and coverage.
+    // Review the same cases across equivalent rewrites and titles. The verification run keeps its own seed and coverage.
     internal static SampleMeasurement ReviewSample(BoundForall claim, BoundFunctionDecl subject, BoundModule module,
         SampleMeasurement measurement)
     {
-        var seed = LogicHasher.HirNodeHash(claim);
+        var seed = LogicHasher.HirNodeHash(claim with { Name = "" });
         var comparison = RunGuarded(seed, () => SampleCore(claim, subject, module, seed, DefaultCaseCount,
             reuse: true, creditOutcomes: false, observe: true));
         return comparison.Outcome switch

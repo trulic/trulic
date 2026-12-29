@@ -70,9 +70,11 @@ public static class DocClaimStatusMap
         return new DocClaimRun(map, uncertified, rows);
     }
 
+    internal static ClaimResult RowResult(VerificationState state) => Result(state.ToPolicy().DocBadge(), cases: null, assumptions: null);
+
     private static DocRowRun Example(VerificationResult row, IReadOnlyList<BoundModule> bound)
     {
-        var result = Result(row.State.ToPolicy().DocBadge(), cases: null, assumptions: null);
+        var result = RowResult(row.State);
         return SubjectCall(row, bound) switch
         {
             { Exit: CallExit.Returned } call => new(result, DocExecution.Returned, call.Capabilities.Count == 0 ? call.Result : null),
@@ -84,7 +86,7 @@ public static class DocClaimStatusMap
 
     internal static bool SubjectRejected(VerificationResult row, IReadOnlyList<BoundModule> bound) => SubjectCall(row, bound)?.Exit == CallExit.Rejected;
 
-    private static CallRecord? SubjectCall(VerificationResult row, IReadOnlyList<BoundModule>? bound)
+    internal static CallRecord? SubjectCall(VerificationResult row, IReadOnlyList<BoundModule>? bound)
     {
         if (row.Subject is not { } span || row.Calls is not { } calls
             || span.From < 0 || span.From >= span.To || span.To > calls.Count)
@@ -299,7 +301,7 @@ public static class DocClaimStatusMap
         return worst;
     }
 
-    private static VerificationState Worse(VerificationState a, VerificationState b) =>
+    internal static VerificationState Worse(VerificationState a, VerificationState b) =>
         VerificationStatePolicy.FromPolicy(a.ToPolicy().WorstOf(b.ToPolicy()));
 
     public static ClaimResult ForallResult(VerificationState state, int? sampledCases) =>

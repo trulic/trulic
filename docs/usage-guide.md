@@ -1693,14 +1693,14 @@ Comments travel by one rule. The declaration takes its doc comment, the comments
 ### Review a business decision
 
 Save your changes. In a trusted local project, run **Trulic: Review Decision Target** from the Command Palette.
-Choose one target and enter your name. The preview shows the current rule or example and the reasons for review.
+Choose one target and enter your name. The preview shows the current rule, or the approved example beside the current one and its result.
 Check the answer before you approve. Press Escape to cancel.
 A sample requires **Approve Sampled Evidence**. A failed example cannot receive approval.
 
 For example, the contract includes day 14. The rule changes from `days <= 14` to `days < 14`.
 The example changes from `(14) == true` to `(14) == false`.
-Both now agree, but the decision log still says **Needs review**.
-Compare the two targets with `trulic decisions show Orders.Window`. Correct the rule and example or ask the owner to change the answer.
+Both now agree, but the decision log says **Approval lost** and still shows `(14) == true` as the approved case.
+Compare the targets with `trulic decisions show Orders.Window`. Correct the rule and example or ask the owner to change the answer.
 Review each target separately. Commit the review file beside the decision definition.
 
 Use **Trulic: Acknowledge Decision Change** to acknowledge a removal, detachment or reopening. Give a reason and confirm.

@@ -1,7 +1,11 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Trulic.Cli.Commands;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -106,6 +110,214 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Equal(0, list.GetProperty("reused").GetInt32());
         File.WriteAllText(FileName, Source.Replace("(15)", "(16)"));
         Assert.Equal(1, Run(0, "check").GetProperty("reused").GetInt32());
+    }
+
+    private string Text(int exit, params string[] args)
+    {
+        var result = CheckCommandTests.RunIn(_root, ["decisions", .. args]);
+        Assert.True(exit == result.Exit, result.Output);
+        return result.Output.ReplaceLineEndings("\n");
+    }
+
+    [Fact]
+    public void TheListAndThePreviewShowTheApprovedCaseBesideTheCurrentOne()
+    {
+        Approve("Orders.Window@Orders:3:5");
+        Approve("Orders.Window@Orders:5:9");
+        File.WriteAllText(FileName, Source.Replace("<= 14", "< 14").Replace("(14) == true", "(14) == false"));
+        Assert.Equal("""
+            Orders.Window  NeedsReview  How long?
+              Orders:9:2
+              decision  Fourteen days.
+              date  2026-10-12
+              because  Contract
+              Orders.Window@Orders:3:5  ReturnStatement Refund  NeedsReview  The rule changed.
+              Orders.Window@Orders:5:9  VerifyRow Refund  NeedsReview
+                Approval lost (one example). The specification changed. The result changed.
+                Approved: Refund(14) == true
+                Current:  Refund(14) == false
+                Result:   verified, returned false
+            1 of 1 decisions, 2 of 2 public targets.
+            Warning TRULIC4028  Orders.trulic(3,23) Decision #Orders.Window. Needs review. The rule changed.
+            Warning TRULIC4031  Orders.trulic(5,24) Decision #Orders.Window. Approval lost. The specification changed. The result changed. Approved: Refund(14) == true.
+
+            """, Text(0, "show", "Orders.Window"));
+        var preview = Text(0, "review", "Orders.Window@Orders:5:9", "--reviewer", "River");
+        Assert.Equal("""
+            Orders.Window@Orders:5:9
+            Question: How long?
+            Answer:   Fourteen days.
+            Approved: Refund(14) == true
+            Current:  Refund(14) == false
+            Result:   verified, returned false
+            Approval: Approval lost (one example). The specification changed. The result changed.
+            Review:   NeedsReview
+
+            """, preview[..preview.IndexOf("Repeat", StringComparison.Ordinal)]);
+
+        File.WriteAllText(FileName, Source.ReplaceLineEndings("\n").Replace("        (14) == true [#Window]\n", ""));
+        var pending = Assert.Single(Run(0, "list").GetProperty("pending").EnumerateArray());
+        var selector = pending.GetProperty("selector").GetString()!;
+        Assert.Equal($$"""{"selector":"{{selector}}","changeKind":"Detachment","decision":"Orders.Window","approved":"Refund(14) == true","reason":"No current example matches it."}""",
+            JsonSerializer.Serialize(pending, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        Assert.Contains($"""
+            {selector}  Detachment requires acknowledgement.
+              Orders.Window  Approval lost. No current example matches it. No current result.
+              Approved: Refund(14) == true
+
+            """, Text(0, "list"), StringComparison.Ordinal);
+        Assert.StartsWith($"{selector} · Detachment\nDecision: Orders.Window\nApproved: Refund(14) == true\n",
+            Text(0, "acknowledge", selector, "--reviewer", "River", "--reason", "Contract ended"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("warning", 0)]
+    [InlineData("error", 1)]
+    [InlineData("none", 0)]
+    public void TheProjectSetsTheSeverityOfALostApproval(string severity, int exit)
+    {
+        Approve("Orders.Window@Orders:3:5");
+        Approve("Orders.Window@Orders:5:9");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), $$$"""{"diagnostics":{"TRULIC4028":"none","TRULIC4031":"{{{severity}}}"}}""");
+        Assert.Empty(Run(0, "check").GetProperty("diagnostics").EnumerateArray());
+        File.WriteAllText(FileName, Source.Replace("(14) == true", "(12) == true"));
+        var check = Run(exit, "check");
+        Assert.Equal(severity == "none" ? [] : new[] { "TRULIC4031" },
+            check.GetProperty("diagnostics").EnumerateArray().Select(d => d.GetProperty("code").GetString()));
+        Assert.Equal("Lost", check.GetProperty("decisions")[0].GetProperty("targets")[1].GetProperty("example").GetProperty("approval").GetString());
+    }
+
+    [Fact]
+    public void ACachedExampleStillStatesItsResult()
+    {
+        string First() => Run(0, "list").GetProperty("decisions")[0].GetProperty("targets")[1].GetProperty("example").GetRawText();
+        var fresh = First();
+        Assert.Contains("\"outcome\":\"returned true\"", fresh, StringComparison.Ordinal);
+        Assert.Equal(fresh, First());
+        Assert.Equal(1, Run(0, "list").GetProperty("reused").GetInt32());
+    }
+
+    [Fact]
+    public void AFreshPreviewCanBeConfirmedWhenARestrictedDecisionSharesTheRow()
+    {
+        File.WriteAllText(FileName, Source.Replace("true [#Window]", "true [#Window, #Other]") + "\n@Secret\n" + Settlement.Replace("Window", "Other"));
+        Approve("Orders.Window@Orders:5:9");
+        var example = Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("targets")[1].GetProperty("example");
+        Assert.Equal(("Approved", "returned true"), (example.GetProperty("approval").GetString(), example.GetProperty("outcome").GetString()));
+    }
+
+    [Fact]
+    public void ACachedRowStatesItsResultOnceItsDecisionIsPublic()
+    {
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:"));
+        Run(0, "list");
+        File.WriteAllText(FileName, Source);
+        Assert.Equal("returned true", Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("targets")[1]
+            .GetProperty("example").GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public void ARenameAfterAReviewedRuleKeepsTheApprovalOfAnExample()
+    {
+        Approve("Orders.Window@Orders:5:9");
+        Approve("Orders.Window@Orders:3:5");
+        var edited = Source.Replace("days <= 14", "days < 15");
+        File.WriteAllText(FileName, edited);
+        Approve("Orders.Window@Orders:3:5");
+        File.WriteAllText(FileName, edited.Replace("Refund", "Accept"));
+        Assert.Equal("Current", Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("Refund", "Accept", "Current")]
+    [InlineData("\"spare\"", "\"extra\"", "NeedsReview")]
+    public void AReviewElsewhereKeepsWhatFindsAnApprovedExample(string from, string to, string status)
+    {
+        const string spare = "    verify \"spare\" { (14) == true }\n";
+        var source = Source.ReplaceLineEndings("\n").Replace("[#Window]:", "pure Exchange(days: Integer): Boolean {\n    return days <= 30 [#Window]\n    verify \"exchange\" { (20) == true }\n}\n[#Window]:")
+            .Replace("    verify \"boundary\"", spare + "    verify \"boundary\"");
+        File.WriteAllText(FileName, source);
+        foreach (var target in new[] { "3:5", "6:9", "11:5" }) Approve("Orders.Window@Orders:" + target);
+        var edited = source.Replace(from, to);
+        File.WriteAllText(FileName, edited.Replace("days <= 30", "days < 31"));
+        Approve("Orders.Window@Orders:11:5");
+        // The equal block now takes the marker, and the approved block goes.
+        if (from != "Refund") edited = edited.Remove(edited.IndexOf("    verify \"boundary\"", StringComparison.Ordinal),
+            edited.IndexOf("pure Exchange", StringComparison.Ordinal) - edited.IndexOf("    verify \"boundary\"", StringComparison.Ordinal))
+            .Replace("(14) == true }\n", "(14) == true [#Window] }\n}\n");
+        File.WriteAllText(FileName, edited.Replace("days <= 30", "days < 31"));
+        Assert.Equal(status, Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void ASwapOfParametersAfterAReviewedRenameEndsTheApproval()
+    {
+        var source = Source.Replace("(days: Integer)", "(days: Integer, limit: Integer)").Replace("(14)", "(14, 14)").Replace("(15)", "(15, 14)");
+        File.WriteAllText(FileName, source);
+        Approve("Orders.Window@Orders:3:5");
+        Approve("Orders.Window@Orders:5:9");
+        var renamed = source.Replace("Refund", "Accept");
+        File.WriteAllText(FileName, renamed);
+        Approve("Orders.Window@Orders:3:5");
+        File.WriteAllText(FileName, renamed.Replace("days: Integer, limit: Integer", "limit: Integer, days: Integer"));
+        Assert.Contains("Approval lost (one example). The parameters changed.", Text(0, "show", "Orders.Window"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFunctionThatGetsItsOldNameBackKeepsTheApprovalBesideAnotherReviewFile()
+    {
+        var source = Source.ReplaceLineEndings("\n").Replace("[#Window]:", "pure Exchange(days: Integer): Boolean {\n    return days <= 30\n    verify \"exchange\" { (20) == true [#Rules.Other] }\n}\n[#Window]:")
+            .Replace("module Orders\n", "module Orders\nimport Rules\n");
+        File.WriteAllText(FileName, source);
+        File.WriteAllText(Path.Combine(_root, "Rules.trulic"), """
+            module Rules
+            [#Other]: "How long for an exchange?" {
+                decision "Thirty days."
+                date "2026-10-12"
+                because "Contract"
+            }
+            """);
+        Approve("Orders.Window@Orders:6:9");
+        Approve("Rules.Other@Orders:12:25");
+        File.WriteAllText(FileName, source.Replace("Refund", "Accept"));
+        Approve("Orders.Window@Orders:6:9");
+        File.WriteAllText(FileName, source);
+        Assert.Contains("Approved (one example).", Text(0, "show", "Orders.Window"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMarkedBlockStatesTheResultOfEachRow()
+    {
+        File.WriteAllText(FileName, Source.Replace("true [#Window]", "true").Replace("\"boundary\" {", "\"boundary\" [#Window] {").Replace("<= 14", "< 14"));
+        Assert.Contains("""
+              Orders.Window@Orders:4:5  VerifyBlock Refund  NeedsReview  No review for this target. Verification failed.
+                Not approved (a block of 2 examples).
+                Current:  Refund(14) == true · failed, returned false
+                          Refund(15) == false · verified, returned false
+                Result:   failed
+
+            """, Text(0, "show", "Orders.Window"), StringComparison.Ordinal);
+        Assert.Contains("""[{"text":"Refund(14) == true","result":"failed","outcome":"returned false"},{"text":"Refund(15) == false","result":"verified","outcome":"returned false"}]""",
+            Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("targets")[1].GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("error")]
+    public void NoSettingApprovesAFailedCase(string severity)
+    {
+        Approve("Orders.Window@Orders:5:9");
+        var saved = File.ReadAllText(Reviews);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"),
+            $$$"""{"diagnostics":{"TRULIC4028":"{{{severity}}}","TRULIC4029":"{{{severity}}}","TRULIC4031":"{{{severity}}}"}}""");
+        File.WriteAllText(FileName, Source.Replace("<= 14", "< 14"));
+        string[] command = ["review", "Orders.Window@Orders:5:9", "--reviewer", "River"];
+        var preview = Run(1, command);
+        Assert.False(preview.GetProperty("eligible").GetBoolean());
+        Assert.Contains("Current:  Refund(14) == true\nResult:   failed, returned false\nApproval: Approval unconfirmed (one example). Verification failed.",
+            preview.GetProperty("changes")[0].GetString(), StringComparison.Ordinal);
+        Run(1, [.. command, "--confirm", preview.GetProperty("confirmation").GetString()!]);
+        Assert.Equal(saved, File.ReadAllText(Reviews));
     }
 
     [Fact]
@@ -435,6 +647,41 @@ public sealed class DecisionCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task ARejectedTransitionKeepsItsReviewInAnotherProcess()
+    {
+        const string source = """
+            module Orders
+            error PaymentError { WrongAmount }
+            union Status { Draft, Paid }
+            shape Order {
+                Total: Decimal
+                State: Status
+                transitions on State {
+                    Pay(amount: Decimal): Draft => Paid check amount == Total rejects PaymentError.WrongAmount
+                    verify "payment" {
+                        Pay(Order { Total: 20.00, State: Status.Draft }, 20.00) is { State: Status.Paid }
+                        Pay(Order { Total: 20.00, State: Status.Draft }, 20.01) rejects PaymentError.WrongAmount [#Window]
+                        Pay(Order { Total: 20.00, State: Status.Paid }, 20.00) rejects NotAllowed
+                    }
+                }
+            }
+
+            """;
+        File.WriteAllText(FileName, source + Settlement);
+        Approve("Orders.Window");
+        // Each process names its generated assembly afresh. The new title makes the row run again.
+        File.WriteAllText(FileName, source.Replace("\"payment\"", "\"amounts\"") + Settlement);
+        using var process = Process.Start(new ProcessStartInfo("dotnet",
+            [typeof(ReviewDecisionCommand).Assembly.Location, "decisions", "list", "--json"])
+        { WorkingDirectory = _root, RedirectStandardOutput = true })!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var list = JsonSerializer.Deserialize<JsonElement>(await process.StandardOutput.ReadToEndAsync(limit.Token));
+        Assert.Equal(0, list.GetProperty("reused").GetInt32());
+        Assert.Equal("""{"decisions":1,"publicTargets":1,"open":0,"needsReview":0,"unconfirmed":0,"current":1}""",
+            list.GetProperty("total").GetRawText());
+    }
+
+    [Fact]
     public void ACorruptReviewFileHasOneFindingAndCannotBeOverwritten()
     {
         File.WriteAllText(Reviews, "broken");
@@ -461,6 +708,7 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Contains("The rule changed.", changes[0].GetString(), StringComparison.Ordinal);
         Assert.Contains("The specification changed. The result changed.", changes[1].GetString(), StringComparison.Ordinal);
         Assert.Equal(saved, File.ReadAllText(Reviews));
+        Assert.Contains("\"example\": \"Refund(14) == true\"", saved, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -534,6 +782,8 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.False(File.Exists(Reviews));
         Run(0, [.. confirmed, "--accept-sampled"]);
         Assert.Equal(1, Run(0, "list").GetProperty("total").GetProperty("current").GetInt32());
+        File.WriteAllText(FileName, File.ReadAllText(FileName).Replace("\"matches\"", "\"equivalent\""));
+        Assert.Equal(1, Run(0, "list").GetProperty("total").GetProperty("current").GetInt32());
     }
 
     [Theory]
@@ -542,7 +792,8 @@ public sealed class DecisionCommandTests : IDisposable
     [InlineData("Window", "Limit", false)]
     public void ReviewingOneTargetAfterARenamePreservesTheOtherReview(string from, string to, bool separate)
     {
-        var source = Source;
+        var source = Source.Replace("days <= 14", "days <= Last") + "\nconst Last: Integer = 14";
+        File.WriteAllText(FileName, source);
         if (separate)
         {
             source = source.Replace("true [#Window]", "true [#Policy.Keep]");
@@ -551,7 +802,7 @@ public sealed class DecisionCommandTests : IDisposable
         }
         Approve("Orders.Window@Orders:3:5");
         Approve(separate ? "Policy.Keep" : "Orders.Window@Orders:5:9");
-        File.WriteAllText(FileName, source.Replace(from, to).Replace("days <= 14", "days < 15"));
+        File.WriteAllText(FileName, source.Replace(from, to).Replace("Integer = 14", "Integer = 7 + 7"));
         var id = "Orders.Window".Replace(from, to);
         var selector = id + "@Orders:3:5";
         string[] command = ["review", selector, "--reviewer", "Brook"];
@@ -607,12 +858,12 @@ public sealed class DecisionCommandTests : IDisposable
     public void AReadOnlyReviewFileLeavesBothFilesUnchanged()
     {
         var policy = Path.Combine(_root, "Policy.trulic");
-        var source = Source.Replace("true [#Window]", "true [#Policy.Keep]");
+        var source = Source.Replace("true [#Window]", "true [#Policy.Keep]").Replace("days <= 14", "days <= Last") + "\nconst Last: Integer = 14";
         File.WriteAllText(policy, "module Policy\n" + Settlement.Replace("Window", "Keep"));
         File.WriteAllText(FileName, source);
         Approve("Orders.Window");
         Approve("Policy.Keep");
-        File.WriteAllText(FileName, source.Replace("Refund", "Accept").Replace("days <= 14", "days < 15"));
+        File.WriteAllText(FileName, source.Replace("Refund", "Accept").Replace("Integer = 14", "Integer = 7 + 7"));
         var second = Path.ChangeExtension(policy, ".decisions.json");
         var firstBytes = File.ReadAllBytes(Reviews);
         var secondBytes = File.ReadAllBytes(second);

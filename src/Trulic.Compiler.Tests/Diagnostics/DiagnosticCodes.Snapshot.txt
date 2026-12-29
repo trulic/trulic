@@ -289,6 +289,7 @@ TRULIC4027	RestrictedDecision
 TRULIC4028	DecisionNeedsReview
 TRULIC4029	DecisionUnconfirmed
 TRULIC4030	InvalidDecisionReview
+TRULIC4031	DecisionApprovalLost
 TRULIC5001	RenameBuiltInSymbol
 TRULIC5002	RenameOutsideWorkspace
 TRULIC5003	RenameInformationalSymbol

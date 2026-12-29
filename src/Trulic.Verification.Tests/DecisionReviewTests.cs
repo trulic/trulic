@@ -399,7 +399,7 @@ public sealed class DecisionReviewTests : IDisposable
         var renamed = renamedDecision.Replace("Refund", "Accept").Replace("Extend", "Renew");
         var reviews = Reviews(Run(renamed));
         Assert.Equal([NeedsReview, NeedsReview], reviews.Select(r => r.Status));
-        Assert.All(reviews, r => Assert.Equal(["Several targets match the review."], r.Reasons));
+        Assert.All(reviews, r => Assert.Equal(["The match with a review is ambiguous."], r.Reasons));
     }
 
     [Fact]
@@ -629,10 +629,10 @@ public sealed class DecisionReviewTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), """
             module Probe.Lib
             pure Twice(n: Integer): Integer {
-                if (n == -466) { return 1 }
+                if (n == -913) { return 1 }
                 return n
                 verify "one" { (2) == 2 }
-                verify "exception" { (-466) == 1 }
+                verify "exception" { (-913) == 1 }
             }
             """);
         const string source = """
@@ -651,7 +651,7 @@ public sealed class DecisionReviewTests : IDisposable
             var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
             Assert.Equal(VerificationState.Verified, claim.State);
             Assert.True(claim.SampledCases > 0);
-            Assert.Equal(["No review for this target.", "The review sample failed (counter-example at case 8: n = -466)."],
+            Assert.Equal(["No review for this target.", "The review sample failed (counter-example at case 10: n = -913)."],
                 Assert.Single(Reviews(run)).Reasons);
         }
         var hidden = Run(source.Replace("[#Window]:", "@Secret\n[#Window]:"));
