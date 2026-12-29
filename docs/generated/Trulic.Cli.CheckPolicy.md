@@ -20,7 +20,7 @@ _Project: `src/Trulic.Cli`_
 - global invalidation reasons · `ClassifyGlobalInvalidation` · verified
 - per-entry invalidation reasons · `ClassifyEntryInvalidation` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 74 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8, [InvalidationReasonText](Trulic.Cli.CheckPolicy.md#/declarations/function/496e76616c69646174696f6e526561736f6e54657874) 8, [ClassifyGlobalInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679476c6f62616c496e76616c69646174696f6e) 11, [ClassifyEntryInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679456e747279496e76616c69646174696f6e) 14)
@@ -230,6 +230,19 @@ Failed and unverified concrete examples always fail the check (ADR-0067); only r
   - <a id="/functions/CheckExitCode/verify/1/row/6"></a>`(hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 1, refused: 0, failOnRefused: false)` == 1 _[verified]_ — returned a value
   - <a id="/functions/CheckExitCode/verify/1/row/7"></a>`(hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 1, failOnRefused: true)` == 1 _[verified]_ — returned a value
   - <a id="/functions/CheckExitCode/verify/1/row/8"></a>`(hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 1, failOnRefused: false)` == 0 _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/436865636b45786974436f6465/questions/8CE4EB1FF4666BC4024AF638B3986CC9232A95C03A6895BCD93C7BCEA5D38264"></a>**Should CheckExitCode return a value when failed is -1?**
+  `CheckExitCode(false, false, -1, 1, 0, false)` returned `1`. Based on ["exit codes", row 6](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/6).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/4DBA868D71ACA11CBE7FE29877BBAEE5FA020EB224C64F1F8DB3DADAA6F935A3"></a>**What should CheckExitCode do when failed is 1?**
+  `CheckExitCode(false, false, 1, 1, 0, false)` returned `1`. Based on ["exit codes", row 6](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/6).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/6ED403934ED041554957BC3D1C924A9AA31564622454D829CC37BA6D199830D0"></a>**Should CheckExitCode return a value when failed is -1?**
+  `CheckExitCode(false, false, -1, 0, 1, false)` returned `0`. Based on ["exit codes", row 8](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/8).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/C5064FC05C3ACEE6E3EE139C7EC241F5BB5A09C3B545EA9C99FEA36F1B685ADD"></a>**What should CheckExitCode do when failed is 1?**
+  `CheckExitCode(false, false, 1, 0, 1, false)` returned `1`. Based on ["exit codes", row 8](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/8).
 
 **Evidence:** 16 outcomes · 16 by rows · CC 7
 

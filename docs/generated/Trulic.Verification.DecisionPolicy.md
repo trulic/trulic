@@ -10,13 +10,14 @@ _Project: `src/Trulic.Verification`_
 - Approval of one example · `Approval` · verified
 - Review one target · `CanReview` · verified
 - The decision no longer covers the target · `PendingChange` · verified
+- Try the side that separates two policies first · `FirstOffset` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
-- **Examples:** 24 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 8, [CanReview](Trulic.Verification.DecisionPolicy.md#/declarations/function/43616e526576696577) 8, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
+- **Examples:** 30 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 8, [CanReview](Trulic.Verification.DecisionPolicy.md#/declarations/function/43616e526576696577) 8, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4, [FirstOffset](Trulic.Verification.DecisionPolicy.md#/declarations/function/46697273744f6666736574) 6)
 - **Claims about all inputs:** none
-- **Outcomes:** 14 of 14 with passing evidence (14 by examples: [Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 6, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
+- **Outcomes:** 17 of 17 with passing evidence (17 by examples: [Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 6, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4, [FirstOffset](Trulic.Verification.DecisionPolicy.md#/declarations/function/46697273744f6666736574) 3)
 - **Would we notice a change?** [26 changes](Trulic.Verification.DecisionPolicy.md#/evidence) · 25 detected · 1 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
@@ -176,6 +177,34 @@ A review stays on file until the reviewer acknowledges the change.
 - `!exists -> exists` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 1](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/1), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 2](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/2), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 3](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/3), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 4](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/4)
 - `settled ? … -> !settled ? …` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 3](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/3), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 4](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/4)
 
+<a id="/declarations/function/46697273744f6666736574"></a>
+
+### `pure FirstOffset`(comparison: `String`): `Integer`
+
+Exact and minimum agree at the limit. Strict and inclusive differ there.
+
+**Rule:** cases of `comparison`
+
+| case | result | shown by |
+|---|---|---|
+| `"=="` | `1` | ["Try the side that separates two policies first", row 1](Trulic.Verification.DecisionPolicy.md#/functions/FirstOffset/verify/1/row/1) |
+| `"!="` | `1` | ["Try the side that separates two policies first", row 2](Trulic.Verification.DecisionPolicy.md#/functions/FirstOffset/verify/1/row/2) |
+| `_` | `0` | ["Try the side that separates two policies first", row 3](Trulic.Verification.DecisionPolicy.md#/functions/FirstOffset/verify/1/row/3), ["Try the side that separates two policies first", row 4](Trulic.Verification.DecisionPolicy.md#/functions/FirstOffset/verify/1/row/4), ["Try the side that separates two policies first", row 5](Trulic.Verification.DecisionPolicy.md#/functions/FirstOffset/verify/1/row/5), ["Try the side that separates two policies first", row 6](Trulic.Verification.DecisionPolicy.md#/functions/FirstOffset/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Try the side that separates two policies first** _[verified]_ — listed examples checked
+  - <a id="/functions/FirstOffset/verify/1/row/1"></a>`"=="` == 1 _[verified]_ — returned `1`
+  - <a id="/functions/FirstOffset/verify/1/row/2"></a>`"!="` == 1 _[verified]_ — returned `1`
+  - <a id="/functions/FirstOffset/verify/1/row/3"></a>`">"` == 0 _[verified]_ — returned `0`
+  - <a id="/functions/FirstOffset/verify/1/row/4"></a>`">="` == 0 _[verified]_ — returned `0`
+  - <a id="/functions/FirstOffset/verify/1/row/5"></a>`"<"` == 0 _[verified]_ — returned `0`
+  - <a id="/functions/FirstOffset/verify/1/row/6"></a>`"<="` == 0 _[verified]_ — returned `0`
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** No changes tested
+
 ## Unions
 
 <a id="/declarations/union/526576696577537461747573"></a>
@@ -197,12 +226,13 @@ A review stays on file until the reviewer acknowledges the change.
 
 ## Verification work
 
+- `Trulic.Verification.DecisionPolicy.FirstOffset` arguments · routine check · reached the input budget. Distinct inputs 47 of 47, checked 47, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Example 6, Boundary 4, Draw 43. Independent draws 4. Generator 4, seed 42.
 - `Trulic.Verification.DecisionPolicy.Status` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.DecisionPolicy.Approval` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.DecisionPolicy.CanReview` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.DecisionPolicy.PendingChange` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 0.
-- Inputs from the budget 24. Evaluator calls 24, emitted calls 0, reused observations 0.
+- Exploration · questions 5, failures 0, unresolved 1.
+- Inputs from the budget 71. Evaluator calls 71, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -211,7 +241,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 14 outcomes · 14 by rows · CC 11
+**Evidence:** 17 outcomes · 17 by rows · CC 14
 
 **Mutation:** 26 changes · 25 caught by examples · 1 proved equivalent
 

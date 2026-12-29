@@ -15,7 +15,7 @@ _Project: `src/Trulic.Verification`_
 - the first missing condition decides · `Replay` · verified
 - prefer more gaps, then less text · `PreferDraft` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 38 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 4, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 5)
@@ -370,6 +370,21 @@ Count each open gap once. For equal gains, keep the shorter draft and then the f
   - <a id="/functions/PreferDraft/verify/1/row/4"></a>`(gain: 1, length: 6, bestGain: 1, bestLength: 6)` == false _[verified]_ — returned a value
   - <a id="/functions/PreferDraft/verify/1/row/5"></a>`(gain: 1, length: 7, bestGain: 1, bestLength: 6)` == false _[verified]_ — returned a value
 
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/5072656665724472616674/questions/36297F9298D56D422FFAE12D2FB79E68B548E4AC108E06B0ADC1116B368E6099"></a>**Should PreferDraft return a value when gain is -1?**
+  `PreferDraft(-1, 10, 1, 5)` returned `false`. Based on ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1).
+- <a id="/declarations/function/5072656665724472616674/questions/0597FCFB6B9E6242282C887A4310EB1BFBE95ED856E18B24F1C631A47E1859D2"></a>**What should PreferDraft do when gain is 0?**
+  `PreferDraft(0, 10, 1, 5)` returned `false`. Based on ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1).
+- <a id="/declarations/function/5072656665724472616674/questions/47590630A44790F91935F7AC43C142F59F43AD7324ED6F9C5D8C8B319476196C"></a>**What should PreferDraft do when gain is 1?**
+  `PreferDraft(1, 10, 1, 5)` returned `false`. Based on ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1).
+- <a id="/declarations/function/5072656665724472616674/questions/4547A06C9E3C508CACE62532A1AF73462F8EEA3AFFBAA91290C15570DEB7A14C"></a>**What should PreferDraft do when gain is 2?**
+  `PreferDraft(2, 5, 1, 6)` returned `true`. Based on ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3).
+- <a id="/declarations/function/5072656665724472616674/questions/F4A5D8FC01AE0A4D1CD18BB23254F2C08C3B93A30A879E7DF1FAE350A0C522C8"></a>**Should PreferDraft return a value when gain is -1?**
+  `PreferDraft(-1, 5, 1, 6)` returned `false`. Based on ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3).
+
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 7 changes · 6 caught by examples · 1 proved equivalent
@@ -449,15 +464,15 @@ Why a search stopped. An exhausted search can include a failed assertion.
 
 ## Verification work
 
-- `Trulic.Verification.ExplorationPolicy.Prioritize` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 52 of 52, checked 52, excluded 0, lost 0. Evaluator calls 52. Evaluator only. Sources Example 7, Boundary 7, Draw 51. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.ExplorationPolicy.PreferDraft` arguments · routine check · reached the input budget. Distinct inputs 52 of 52, checked 52, excluded 0, lost 0. Evaluator calls 52. Evaluator only. Sources Example 5, Boundary 25, Draw 22. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.Prioritize` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 47 of 47, checked 47, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Example 7, Boundary 7, Draw 45. Independent draws 4. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.PreferDraft` arguments · routine check · reached the input budget. Distinct inputs 47 of 47, checked 47, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Example 5, Boundary 25, Draw 17. Independent draws 4. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.AfterTraversal` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.CompareCalls` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.Confirm` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.Turns` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.Replay` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 6, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 7, failures 0, unresolved 2.
-- Inputs from the budget 167. Evaluator calls 167, emitted calls 0, reused observations 0.
+- Inputs from the budget 157. Evaluator calls 157, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

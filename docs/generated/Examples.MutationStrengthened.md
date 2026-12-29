@@ -17,7 +17,7 @@ _Project: `examples`_
 
 - Bulk and standard rates · `ParcelFee` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 3 passed ([ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 3)
@@ -47,6 +47,21 @@ Flat shipping fee: parcels over 20 kg pay the bulk rate.
   - <a id="/functions/ParcelFee/verify/1/row/1"></a>`30` == 12 _[verified]_ — returned `12`
   - <a id="/functions/ParcelFee/verify/1/row/2"></a>`20` == 5 _[verified]_ — returned `5`
   - <a id="/functions/ParcelFee/verify/1/row/3"></a>`10` == 5 _[verified]_ — returned `5`
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/50617263656c466565/questions/0DF0DC190BF2D25097AE17D7400AFF98E47C1E287E10F7D03D98AA22CF28CF38"></a>**Should ParcelFee return a value when weightKg is -1?**
+  `ParcelFee(-1)` returned `5`. Based on ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1).
+- <a id="/declarations/function/50617263656c466565/questions/6FD594EC3C44F49A77E8DAEBE3E209369BDF97C02F625E72E3C305E56153246A"></a>**What should ParcelFee do when weightKg is 0?**
+  `ParcelFee(0)` returned `5`. Based on ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1).
+- <a id="/declarations/function/50617263656c466565/questions/0257B5BBDC2570F0FCB696D13707F3D87DC78B193CDD95AF62F04AB585A0EB72"></a>**What should ParcelFee do when weightKg is 1?**
+  `ParcelFee(1)` returned `5`. Based on ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1).
+- <a id="/declarations/function/50617263656c466565/questions/A558769CAE3E8DE0B2503FE34D5EF5E7EE7F87C54FCD9F56471B677D34603C83"></a>**What should ParcelFee do when weightKg is 21?**
+  `ParcelFee(21)` returned `12`. Based on ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1).
+- <a id="/declarations/function/50617263656c466565/questions/E4FEE81CB0A218FB611BD2F83FA9A93624AC06CCAB853ED2C629009B8C46D8A3"></a>**What should ParcelFee do when weightKg is 19?**
+  `ParcelFee(19)` returned `5`. Based on ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

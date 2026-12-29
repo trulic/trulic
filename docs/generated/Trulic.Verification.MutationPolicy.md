@@ -33,7 +33,7 @@ _Project: `src/Trulic.Verification`_
 - every outcome's column · `ProgressTallyOf` · verified
 - Each check needs an open question and permission to run · `Plan` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 119 passed ([SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 12, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 9, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 4, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 5, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 7, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 6, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 4, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 7, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 7, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 8, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 4, [ReuseEvidence](Trulic.Verification.MutationPolicy.md#/declarations/function/526575736545766964656e6365) 16, [MeasuresExchange](Trulic.Verification.MutationPolicy.md#/declarations/function/4d6561737572657345786368616e6765) 4, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 9, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 10)
@@ -395,6 +395,21 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
   - <a id="/functions/MutateMeasurementLoss/verify/1/row/5"></a>`(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss _[verified]_ — returned a value
   - <a id="/functions/MutateMeasurementLoss/verify/1/row/6"></a>`(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost _[verified]_ — returned a value
   - <a id="/functions/MutateMeasurementLoss/verify/1/row/7"></a>`(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/2EF041F5C3F1F02201277F92B49302130087C622A8A6C7067DD5C6E3E0329D0D"></a>**What should MutateMeasurementLoss do when derived is 1?**
+  `MutateMeasurementLoss(1, 1, 0, 1)` returned `MutationLoss.VariantsLost`. Based on ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/EC123542B9ABC61B816A61A755C89068202833497FD0870E3A9DD5BA59B65164"></a>**Should MutateMeasurementLoss return a value when derived is -1?**
+  `MutateMeasurementLoss(1, 1, 0, -1)` returned `MutationLoss.VariantsLost`. Based on ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/E82DF5BCB3E7797D5119FE3E168DCC22462CB975E5F1E665E61EA71686E477C5"></a>**What should MutateMeasurementLoss do when derived is 0?**
+  `MutateMeasurementLoss(1, 1, 0, 0)` returned `MutationLoss.NothingDerived`. Based on ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/8FD2E00E62FD69F03307D1DB74DE258F0D350B2B5AB0FC5FBB34C187FCE643BA"></a>**Should MutateMeasurementLoss return a value when derived is -1?**
+  `MutateMeasurementLoss(0, 1, 0, -1)` returned `MutationLoss.NothingAssessed`. Based on ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/C6386B218F92E6329F795A3C51D7FA2080AEB5BD8CFCD2769158FD5561A62DA1"></a>**What should MutateMeasurementLoss do when derived is 0?**
+  `MutateMeasurementLoss(0, 1, 0, 0)` returned `MutationLoss.NothingDerived`. Based on ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4).
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
@@ -840,7 +855,7 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 
 ## Verification work
 
-- `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` arguments · routine check · reached the input budget. Distinct inputs 52 of 52, checked 52, excluded 0, lost 0. Evaluator calls 52. Evaluator only. Sources Example 7, Boundary 25, Draw 20. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` arguments · routine check · reached the input budget. Distinct inputs 47 of 47, checked 47, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Example 7, Boundary 25, Draw 15. Independent draws 4. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.SignalOf` arguments · routine check · checked the full admitted domain. Population 12 before admission. Distinct inputs 12 of 12, checked 12, excluded 0, lost 0. Evaluator calls 12. Evaluator only. Sources Example 12, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.CombineSignals` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 9, Enumeration 34, Draw 3. Independent draws 3. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.Classify` arguments · routine check · checked the full admitted domain. Population 24 before admission. Distinct inputs 24 of 24, checked 24, excluded 0, lost 0. Evaluator calls 24. Evaluator only. Sources Example 7, Enumeration 20, Draw 2. Independent draws 2. Generator 4, seed 42.
@@ -857,7 +872,7 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 - `Trulic.Verification.MutationPolicy.ProgressTallyOf` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.Plan` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 10, Enumeration 36, Draw 3. Independent draws 3. Generator 4, seed 42.
 - Exploration · questions 16, failures 0, unresolved 1.
-- Inputs from the budget 346. Evaluator calls 346, emitted calls 0, reused observations 0.
+- Inputs from the budget 341. Evaluator calls 341, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

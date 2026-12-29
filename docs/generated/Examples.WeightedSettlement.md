@@ -25,7 +25,7 @@ _Project: `examples`_
 - storage boundary · `AllocateStored` · verified
 - money · `Money` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 26 passed ([Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 6, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 9, [ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765) 1, [AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564) 3, [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 7)
@@ -57,13 +57,30 @@ The exact entitlement remains available for accounting and audit.
 
 - **exact variable divisor** _[verified]_ — listed examples checked
   - <a id="/functions/Entitlement/verify/1/row/1"></a>`(10.0, weight: 1.0, totalWeight: 3.0)` == 10.0 / 3.0 — inferred: `10.0 / 3.0: Rational` _[verified]_ — returned a value
-  - `(0.0, weight: 1.0, totalWeight: 1000003.0)` == 0.0 _[verified]_ — returned a value
+  - <a id="/functions/Entitlement/verify/1/row/2"></a>`(0.0, weight: 1.0, totalWeight: 1000003.0)` == 0.0 _[verified]_ — returned a value
   - <a id="/functions/Entitlement/verify/1/row/3"></a>`(10.0, weight: 0.0, totalWeight: 3.0)` == 0.0 _[verified]_ — returned a value
   - <a id="/functions/Entitlement/verify/1/row/4"></a>`(10.0, weight: -1.0, totalWeight: 3.0)` rejects AllocationError.NegativeWeight("weight") _[verified]_ — rejected
     - checks `rejection` (member), `rejection.Message`
-  - `(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
+  - <a id="/functions/Entitlement/verify/1/row/5"></a>`(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
   - <a id="/functions/Entitlement/verify/1/row/6"></a>`(10.0, weight: -1.0, totalWeight: 0.0)` rejects AllocationError.NegativeWeight("weight") _[verified]_ — rejected
     - checks `rejection` (member), `rejection.Message`
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/456e7469746c656d656e74/questions/67A0E299447DC401171930611BC14E6C934CE20428D46D2146CAD5BCBF17CAF3"></a>**What should Entitlement do when weight is 0.00?**
+  `Entitlement(0.0, 0.00, 1000003.0)` returned `0`. Based on ["exact variable divisor", row 2](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/2).
+- <a id="/declarations/function/456e7469746c656d656e74/questions/028D0E4D4B8E3C94F377780D3EA575558F478361C85641C51A6BEBEBA9F53236"></a>**Should Entitlement return a value when weight is -0.01?**
+  `Entitlement(0.0, -0.01, 1000003.0)` rejected with `AllocationError.NegativeWeight`. Based on ["exact variable divisor", row 2](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/2).
+- <a id="/declarations/function/456e7469746c656d656e74/questions/ED0411B8AD43686FE234D3B6DCFEABF81C021E7268E1BFB7205B73474556F686"></a>**What should Entitlement do when weight is 0.01?**
+  `Entitlement(0.0, 0.01, 1000003.0)` returned `0`. Based on ["exact variable divisor", row 2](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/2).
+- <a id="/declarations/function/456e7469746c656d656e74/questions/B2FF859D9F74C36FEFEA3D97089653390ED018F9EAEF54B6B1DEBB1EA7C9E920"></a>**What should Entitlement do when weight is 0.00?**
+  `Entitlement(10.0, 0.00, 0.0)` rejected with `AllocationError.ZeroWeight`. Based on ["exact variable divisor", row 5](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/5).
+- <a id="/declarations/function/456e7469746c656d656e74/questions/DE5DFF3B9BCDA8F7035F5EEDD63125D2DCCA92DCDB87AB07BE7EC8D9C93FAB0E"></a>**Should Entitlement return a value when weight is -0.01?**
+  `Entitlement(10.0, -0.01, 0.0)` rejected with `AllocationError.NegativeWeight`. Based on ["exact variable divisor", row 5](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/5).
+- <a id="/declarations/function/456e7469746c656d656e74/questions/1E79C5E038C3BC017A37CA1C01356614ECC1B3C454F03B29C0E292EAA8F1DCAB"></a>**What should Entitlement do when weight is 0.01?**
+  `Entitlement(10.0, 0.01, 0.0)` rejected with `AllocationError.ZeroWeight`. Based on ["exact variable divisor", row 5](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/5).
 
 **Claims about all inputs:**
 
@@ -128,11 +145,26 @@ Recipient order decides who receives the remainder; domain checks run on both ou
     - checks `result.First`, `result.Second`, `result.ExactFirst`
   - <a id="/functions/Allocate/verify/1/row/6"></a>`(10.0, firstWeight: -1.0, secondWeight: 2.0)` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
     - checks `rejection` (member), `rejection.Message`
-  - `(10.0, firstWeight: 1.0, secondWeight: -1.0)` rejects AllocationError.NegativeWeight("2nd") _[verified]_ — rejected
+  - <a id="/functions/Allocate/verify/1/row/7"></a>`(10.0, firstWeight: 1.0, secondWeight: -1.0)` rejects AllocationError.NegativeWeight("2nd") _[verified]_ — rejected
     - checks `rejection` (member), `rejection.Message`
   - <a id="/functions/Allocate/verify/1/row/8"></a>`(10.0, firstWeight: -1.0, secondWeight: -1.0)` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
     - checks `rejection` (member), `rejection.Message`
   - <a id="/functions/Allocate/verify/1/row/9"></a>`(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/416c6c6f63617465/questions/63AC8756D086157E3D7C02CC17E98239A312419C9BE0FE2C02114F92F88AE281"></a>**Should Allocate return a value when firstWeight is -0.01?**
+  `Allocate(10.0, -0.01, 2.0)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1).
+- <a id="/declarations/function/416c6c6f63617465/questions/5CB86BE8550F60165A88491CA340577EE2BEFA4E380750D314416C2485E2366C"></a>**Should Allocate return a value when firstWeight is -0.01?**
+  `Allocate(10.0, -0.01, 1.0)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 4](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/4).
+- <a id="/declarations/function/416c6c6f63617465/questions/7FACDF2ABCF49C694159E688E45A194D64F6B80E46936D43FC55D69C4B7BFF96"></a>**What should Allocate do when firstWeight is 0.00?**
+  `Allocate(10.0, 0.00, -1.0)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 7](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/7).
+- <a id="/declarations/function/416c6c6f63617465/questions/3446EB024FEECCE8982255AEC9DF3F4B4BAC2DDDCFD756CA716B309F5B30AE55"></a>**Should Allocate return a value when firstWeight is -0.01?**
+  `Allocate(10.0, -0.01, -1.0)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 7](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/7).
+- <a id="/declarations/function/416c6c6f63617465/questions/1E3E19F563325327091F393EC0F20C09E1501398A7028AB5346079EDC6BA4911"></a>**What should Allocate do when firstWeight is 0.01?**
+  `Allocate(10.0, 0.01, -1.0)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 7](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/7).
 
 **Claims about all inputs:**
 

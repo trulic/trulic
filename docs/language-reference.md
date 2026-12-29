@@ -915,6 +915,28 @@ Write `@Secret` before a definition to protect it explicitly. Extract an inline 
 The guide shows only the status and **Restricted decision**. A public citation to that entry has no link.
 See [ADR-0117](adr/0117-business-decisions.md).
 
+#### Generated questions
+
+Should `Pay` accept 20.01 on a draft for 20.00?
+In [Orders](../examples/Orders.trulic), exact and minimum payment agree on the examples at 19.99 and 20.00.
+The guide shows a replay of 20.01 beside those examples. The current rule rejects it with `OrderError.InvalidPayment`.
+
+Ask the owner for the expected outcome independently. Put that answer in a named `verify` block.
+A concrete row for the same rule, overload and full input removes that question, even if the row fails.
+A question cannot fail the build, verify a claim, settle a business decision or give [approval](#approval-of-an-example).
+
+`trulic compile` uses concrete examples of public pure functions and public types with transition checks, including rules without a decision marker.
+For each rule, it varies the first argument it finds in a direct numeric comparison. It keeps the other inputs and the initial state fixed.
+It tries zero, the limit and a step on each side of both. The step is 1 for `Integer` and 0.01 for `Decimal` and `Rational`, including aliases.
+The step selects an input to try. It imposes no precision or unit on the rule.
+The build first tries a value that can distinguish two comparisons, such as the limit for `>` and `>=`.
+
+The search reserves at most six cases per rule and 24 per module before it removes answered cases.
+It can miss a useful question. It skips rules with more than 64 concrete rows, commands with capabilities, and continuations of a history.
+It omits cases that fail input checks, miss the comparison or lack a result that the guide can show.
+The guide withholds questions for modules where it must withhold the source listing, and for stale evidence.
+Markdown, offline HTML and the optional JSON artifact use the same questions. See [ADR-0126](adr/0126-generated-questions.md).
+
 #### Review a settled decision
 
 Settlement records the business answer. A review confirms one target against that answer.

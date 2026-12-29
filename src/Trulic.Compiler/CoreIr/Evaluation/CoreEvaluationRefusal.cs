@@ -58,6 +58,17 @@ internal sealed class CoreEvaluationBudget
 
     internal Func<int, bool>? AllowsDecimalGrid { get; init; }
 
+    internal bool ChargeExpansion { get; init; }
+
+    // One expression can allocate a whole collection before the interpreter takes another step.
+    internal void Expand(long count)
+    {
+        if (!ChargeExpansion || count <= 0) return;
+        if (count > MaxSteps - _steps)
+            throw new CoreEvaluationRefusal($"the expansion exceeds the budget of {MaxSteps} steps") { ResourceLimit = true };
+        AddSteps(count);
+    }
+
     public int MaxCallDepth { get; }
 
     public System.Threading.CancellationToken CancellationToken { get; set; }

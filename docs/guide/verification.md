@@ -80,6 +80,13 @@ Exploration tries extra inputs with the original rule. Run `trulic compile --exp
 to see the results and limits. Mutation analysis tries small changes to the rule
 to see which ones the examples and claims detect.
 
+## Which cases need a business answer?
+
+The guide can ask a **Generated question** beside the examples. Should a payment of
+20.01 settle a draft for 20.00? The replay shows what the rule does. Ask the owner
+what it should do. Write the answer in a named `verify` block. That example replaces
+the question even if the example fails. A question alone cannot fail the build.
+
 ## What it cannot tell
 
 The build compares the rule with the results that you wrote. When both follow the same

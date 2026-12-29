@@ -10,7 +10,7 @@ _Project: `src/Trulic.Verification`_
 - all absence evidence states · `RequiresUniversalDefinedness` · verified
 - encoding allocation boundary · `EncodesDecimalGrid` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 18 passed ([AdmitsModel](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/41646d6974734d6f64656c) 8, [RequiresUniversalDefinedness](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/5265717569726573556e6976657273616c446566696e65646e657373) 4, [EncodesDecimalGrid](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/456e636f646573446563696d616c47726964) 6)
@@ -84,12 +84,23 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
 **Verified behaviors:**
 
 - **encoding allocation boundary** _[verified]_ — listed examples checked
-  - `0` == true _[verified]_ — returned a value
+  - <a id="/functions/EncodesDecimalGrid/verify/1/row/1"></a>`0` == true _[verified]_ — returned a value
   - `28` == true _[verified]_ — returned a value
   - <a id="/functions/EncodesDecimalGrid/verify/1/row/3"></a>`1024` == true _[verified]_ — returned a value
   - `1025` == false _[verified]_ — returned a value
   - `10000000` == false _[verified]_ — returned a value
   - `2147483647` == false _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/456e636f646573446563696d616c47726964/questions/77C81B229A9DF092D319E5CBBED8483CD802426F05710189C356D51E66E28EA0"></a>**Should EncodesDecimalGrid return a value when places is -1?**
+  `EncodesDecimalGrid(-1)` returned `true`. Based on ["encoding allocation boundary", row 1](Trulic.Verification.NumericEvidencePolicy.md#/functions/EncodesDecimalGrid/verify/1/row/1).
+- <a id="/declarations/function/456e636f646573446563696d616c47726964/questions/80F587200CB6A8D3829C059C7A8D6CFACF3F23A64553E4D5E8C2CB847BB9767B"></a>**What should EncodesDecimalGrid do when places is 1?**
+  `EncodesDecimalGrid(1)` returned `true`. Based on ["encoding allocation boundary", row 1](Trulic.Verification.NumericEvidencePolicy.md#/functions/EncodesDecimalGrid/verify/1/row/1).
+- <a id="/declarations/function/456e636f646573446563696d616c47726964/questions/62D4C7248EF45A221F68D87ADA9A170E70914FBD25ED6B62B9BACD8CAD50403F"></a>**What should EncodesDecimalGrid do when places is 1023?**
+  `EncodesDecimalGrid(1023)` returned `true`. Based on ["encoding allocation boundary", row 1](Trulic.Verification.NumericEvidencePolicy.md#/functions/EncodesDecimalGrid/verify/1/row/1).
 
 **Evidence:** no branch outcomes to cover · CC 1
 
@@ -99,11 +110,11 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
 
 ## Verification work
 
-- `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` arguments · routine check · reached the input budget. Distinct inputs 52 of 52, checked 52, excluded 0, lost 0. Evaluator calls 52. Evaluator only. Sources Example 6, Boundary 13, Draw 45. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` arguments · routine check · reached the input budget. Distinct inputs 47 of 47, checked 47, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Example 6, Boundary 13, Draw 40. Independent draws 4. Generator 4, seed 42.
 - `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 64. Evaluator calls 64, emitted calls 0, reused observations 0.
+- Inputs from the budget 59. Evaluator calls 59, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

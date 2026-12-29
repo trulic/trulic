@@ -17,7 +17,7 @@ _Project: `src/Trulic.Cli`_
 - tenths, the 30-second limit and the quiet start · `HeartbeatDue` · verified
 - every severity · `AnnotationCommandOf` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 13 passed ([ProgressStyleOf](Trulic.Cli.OutputPolicy.md#/declarations/function/50726f67726573735374796c654f66) 4, [HeartbeatDue](Trulic.Cli.OutputPolicy.md#/declarations/function/486561727462656174447565) 6, [AnnotationCommandOf](Trulic.Cli.OutputPolicy.md#/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66) 3)
@@ -79,6 +79,23 @@ The first 5 seconds get none, so a fast build prints no progress.
   - <a id="/functions/HeartbeatDue/verify/1/row/4"></a>`(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 29)` == false _[verified]_ — returned a value
   - <a id="/functions/HeartbeatDue/verify/1/row/5"></a>`(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)` == true _[verified]_ — returned a value
   - <a id="/functions/HeartbeatDue/verify/1/row/6"></a>`(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)` == true _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/486561727462656174447565/questions/03B400EE9D068FAE86D63136A233E3651580E488C55E7EACA3FEA73671082C85"></a>**What should HeartbeatDue do when secondsSinceStart is 5?**
+  `HeartbeatDue(5, 3, 3, 29)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 4](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/4).
+- <a id="/declarations/function/486561727462656174447565/questions/EFCF637E0F50DE5E910D1B506B1EE0C094DD4AC9C98304D33B17B3D94D07623C"></a>**Should HeartbeatDue return a value when secondsSinceStart is -1?**
+  `HeartbeatDue(-1, 3, 3, 29)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 4](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/4).
+- <a id="/declarations/function/486561727462656174447565/questions/8338AA97F842F96F7AD3F618222F4905C307D4F2D40E2A814526CDAC98A65A71"></a>**What should HeartbeatDue do when secondsSinceStart is 0?**
+  `HeartbeatDue(0, 3, 3, 29)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 4](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/4).
+- <a id="/declarations/function/486561727462656174447565/questions/4D6DA699FED0945CEC5E4E2B005F30F97378F404BC361987617C18D14D6CB181"></a>**What should HeartbeatDue do when secondsSinceStart is 1?**
+  `HeartbeatDue(1, 3, 3, 29)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 4](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/4).
+- <a id="/declarations/function/486561727462656174447565/questions/959925084E91593FD6825E5D813253C5E182C76D0CD287092ADBA62665978226"></a>**What should HeartbeatDue do when secondsSinceStart is 6?**
+  `HeartbeatDue(6, 3, 3, 29)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 4](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/4).
+- <a id="/declarations/function/486561727462656174447565/questions/7C2322ECAE50EFF1E6BF65AD7C9C21232BEC0C878B0BA4FE49FC56F22F8550EE"></a>**What should HeartbeatDue do when secondsSinceStart is 4?**
+  `HeartbeatDue(4, 3, 3, 29)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 4](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/4).
 
 **Evidence:** no branch outcomes to cover · CC 1
 

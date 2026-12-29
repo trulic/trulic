@@ -80,6 +80,9 @@ internal sealed partial class CoreInterpreter
         return entries;
     }
 
+    internal static CoreVerifyRow? ConcreteRow(CoreProgramModule module, BoundVerifyRow written) =>
+        module.GetOrBuildVerifyRows(CollectVerifyRows).TryGetValue((written.Location, written.End), out var row) ? row : null;
+
     private static Dictionary<(SourceLocation Location, SourceLocation? End), CoreVerifyRow> CollectVerifyRows(CoreModule module)
     {
         var rows = new Dictionary<(SourceLocation, SourceLocation?), CoreVerifyRow>();
@@ -128,12 +131,7 @@ internal sealed partial class CoreInterpreter
         var bound = module.Core.Source;
         if (!ManifestSurface.EmitsManifest(bound))
             return;
-        Dictionary<(SourceLocation Location, SourceLocation? End), CoreVerifyRow>? rowsCache = null;
-        CoreVerifyRow? RowOf(BoundVerifyRow written)
-        {
-            rowsCache ??= module.GetOrBuildVerifyRows(CollectVerifyRows);
-            return rowsCache.TryGetValue((written.Location, written.End), out var row) ? row : null;
-        }
+        CoreVerifyRow? RowOf(BoundVerifyRow written) => ConcreteRow(module, written);
         ulong HashOf(string target) => targetHashes is not null && targetHashes.TryGetValue(target, out var hash) ? hash : 0UL;
 
         foreach (var func in bound.DeclarationsOf<BoundFunctionDecl>())

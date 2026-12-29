@@ -22,7 +22,7 @@ _Project: `src/Trulic.Cli`_
 - each pair of decisions · `LosesVariant` · verified
 - exit code · `Fails` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 39 passed ([DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 10, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 8, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 5, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 8, [Fails](Trulic.Cli.ComparePolicy.md#/declarations/function/4661696c73) 3)
@@ -64,6 +64,17 @@ conditions are comparable while the types and the called rules mean the same.
   - <a id="/functions/DomainOf/verify/1/row/3"></a>`(comparable: true, added: 0, removed: 1)` == Domain.Wider _[verified]_ — returned a value
   - <a id="/functions/DomainOf/verify/1/row/4"></a>`(comparable: true, added: 1, removed: 1)` == Domain.Unknown _[verified]_ — returned a value
   - <a id="/functions/DomainOf/verify/1/row/5"></a>`(comparable: false, added: 0, removed: 0)` == Domain.Unknown _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/446f6d61696e4f66/questions/F2A804FF1C3DD7732FF4819C3F82ED4AA2052773A9E5801028EC212B0BE64884"></a>**Should DomainOf return a value when added is -1?**
+  `DomainOf(false, -1, 0)` returned `Domain.Unknown`. Based on ["conditions that are new or gone", row 5](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/5).
+- <a id="/declarations/function/446f6d61696e4f66/questions/1D11E13B4BA319969FACFB4CFD162D00CDCA8A274B864771F82AF4C618BE3F6A"></a>**What should DomainOf do when added is 1?**
+  `DomainOf(false, 1, 0)` returned `Domain.Unknown`. Based on ["conditions that are new or gone", row 5](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/5).
+- <a id="/declarations/function/446f6d61696e4f66/questions/C200619010DEAD2D5868B200453A74FCC439CE21C81F2ABC80E2B831AE2873B2"></a>**Should DomainOf return a value when added is -1?**
+  `DomainOf(true, -1, 1)` returned `Domain.Wider`. Based on ["conditions that are new or gone", row 3](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/3).
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -270,6 +281,17 @@ A changed expectation is a decision that the author already wrote.
   - <a id="/functions/Fails/verify/1/row/1"></a>`(lost: 0, unmatched: 0)` == false _[verified]_ — returned a value
   - <a id="/functions/Fails/verify/1/row/2"></a>`(lost: 1, unmatched: 0)` == true _[verified]_ — returned a value
   - <a id="/functions/Fails/verify/1/row/3"></a>`(lost: 0, unmatched: 1)` == true _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/4661696c73/questions/D2506E437C404256D56059B5D40791E2B4A121D8906774028D1875BD4E1CA20E"></a>**Should Fails return a value when lost is -1?**
+  `Fails(-1, 0)` returned `false`. Based on ["exit code", row 1](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/1).
+- <a id="/declarations/function/4661696c73/questions/0B9CA3D8D0227CE0E2C4A7C84BDFA41F29EA4836F878FB4A3EFF0260B709F7BF"></a>**Should Fails return a value when lost is -1?**
+  `Fails(-1, 1)` returned `true`. Based on ["exit code", row 3](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/3).
+- <a id="/declarations/function/4661696c73/questions/DF4EF0A3C738BB7BA52E716813186919945F5B72EC76AD6B07434F967949B631"></a>**What should Fails do when lost is 1?**
+  `Fails(1, 1)` returned `true`. Based on ["exit code", row 3](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/3).
 
 **Evidence:** no branch outcomes to cover · CC 1
 

@@ -38,7 +38,7 @@ _Project: `patterns`_
 - unusable weights reject · `AllocationDrift` · verified
 - off-grid total rejects · `AllocationDrift` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 35 passed ([Add](Patterns.Money.md#/declarations/function/416464) 2, [Subtract](Patterns.Money.md#/declarations/function/5375627472616374) 2, [Multiply](Patterns.Money.md#/declarations/function/4d756c7469706c79) 1, [LessThan](Patterns.Money.md#/declarations/function/4c6573735468616e) 3, [GreaterThan](Patterns.Money.md#/declarations/function/477265617465725468616e) 3, [Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465) 10, [AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79) 5, [AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674) 9)
@@ -360,6 +360,17 @@ if your domain splits an amount more than a hundred ways.
     - checks `rejection` (member), `rejection.Reason`
 - **off-grid total rejects** _[verified]_ — listed examples checked
   - <a id="/functions/AllocateEvenly/verify/4/row/1"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal _[verified]_ — rejected
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/416c6c6f636174654576656e6c79/questions/68A6E6E405A7D22E44D084C0C7EDF3B2CBBBFFB6735C0A717F99E1EF8172CD03"></a>**Should AllocateEvenly return a value when parts is -1?**
+  `AllocateEvenly(MoneyValue.TenUsd, -1)` rejected with `AllocationError.InvalidWeights`. Based on ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1).
+- <a id="/declarations/function/416c6c6f636174654576656e6c79/questions/D4442BF819049EBF36248AB6C8C1D085C59F15876752FAE862F0301A644BC579"></a>**What should AllocateEvenly do when parts is 0?**
+  `AllocateEvenly(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 0)` rejected with `AllocationError.InvalidWeights`. Based on ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/4/row/1).
+- <a id="/declarations/function/416c6c6f636174654576656e6c79/questions/315288CD9F67D662F04C260E17803B8BFE3C391C1DD98CDDA89D1454308E3774"></a>**Should AllocateEvenly return a value when parts is -1?**
+  `AllocateEvenly(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, -1)` rejected with `AllocationError.InvalidWeights`. Based on ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/4/row/1).
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 

@@ -21,7 +21,7 @@ _Project: `examples`_
 - a rate is a share of the whole · `Rate` · verified
 - lifecycle · `Order` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 19 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 8)
@@ -257,6 +257,17 @@ flowchart LR
   - `Ship(Order.Draft)` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/8"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
     - checks `result.Status`
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/entity/4f72646572/questions/B24F3F5C6ADBDE64A06E6658B80CE8D691DD7DEE780D073F93224DCB6B27B844"></a>**Should Pay accept 20.01 on Order.Draft when Total is 20.00?**
+  `Pay(Order.Draft, 20.01)` rejected with `OrderError.InvalidPayment`. Based on ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1).
+- <a id="/declarations/entity/4f72646572/questions/D815317AB709DA5D3BF4E8FD4CFD6A5F854AE30CE656B1E907946730CAF51D4F"></a>**Should Pay accept 0.00 on Order.Draft when Total is 20.00?**
+  `Pay(Order.Draft, 0.00)` rejected with `OrderError.InvalidPayment`. Based on ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1).
+- <a id="/declarations/entity/4f72646572/questions/259FD36EBEA32F17ABEE65D426B5198A707A04D210E29FA0AA192EF49ACCD998"></a>**Should Pay accept 0.01 on Order.Draft when Total is 20.00?**
+  `Pay(Order.Draft, 0.01)` rejected with `OrderError.InvalidPayment`. Based on ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1).
 
 **Evidence:**
 

@@ -20,7 +20,7 @@ _Project: `src/Trulic.Compiler`_
 - every result the keyed rows state · `ResultOf` · verified
 - every host spelling · `HostSpelling` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 127 passed ([Lookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/4c6f6f6b7570) 17, [CollectionOperationOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/436f6c6c656374696f6e4f7065726174696f6e4f66) 21, [IsCollatedSort](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/4973436f6c6c61746564536f7274) 3, [ArgumentsOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/417267756d656e74734f66) 39, [ResultOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/526573756c744f66) 21, [HostSpelling](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/486f73745370656c6c696e67) 26)
@@ -283,6 +283,17 @@ Whether this call shape is the contextual linguistic sort overload.
   - <a id="/functions/IsCollatedSort/verify/1/row/1"></a>`("sort", 2)` == true _[verified]_ — returned a value
   - <a id="/functions/IsCollatedSort/verify/1/row/2"></a>`("sort", 1)` == false _[verified]_ — returned a value
   - <a id="/functions/IsCollatedSort/verify/1/row/3"></a>`("map", 2)` == false _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/4973436f6c6c61746564536f7274/questions/2AD473148F81F6188378814642140825C0DE7519D8AAACC9ED635E360313E0BB"></a>**What should IsCollatedSort do when arity is 3?**
+  `IsCollatedSort("sort", 3)` returned `false`. Based on ["only the collated sort form", row 1](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/IsCollatedSort/verify/1/row/1).
+- <a id="/declarations/function/4973436f6c6c61746564536f7274/questions/5DF117132256E5163430CAE8F61A5362E58E9C82E2B2FF601E2CABE0ACBC9342"></a>**Should IsCollatedSort return a value when arity is -1?**
+  `IsCollatedSort("sort", -1)` returned `false`. Based on ["only the collated sort form", row 1](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/IsCollatedSort/verify/1/row/1).
+- <a id="/declarations/function/4973436f6c6c61746564536f7274/questions/773D7B5C7822E569C09F8B0FC62F955A457BF47133E4A13F1934AFACCF8DE0E3"></a>**What should IsCollatedSort do when arity is 0?**
+  `IsCollatedSort("sort", 0)` returned `false`. Based on ["only the collated sort form", row 1](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/IsCollatedSort/verify/1/row/1).
 
 **Evidence:** no branch outcomes to cover · CC 1
 

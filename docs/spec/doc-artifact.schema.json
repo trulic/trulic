@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.79",
+      "const": "0.80",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2999,6 +2999,13 @@
           ],
           "description": "The worst outcome across the module's claims. Absent when the build ran no claims."
         },
+        "policyQuestions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/policyQuestion"
+          },
+          "description": "Generated questions for public rules, in review order. Each observation comes from a replay in this build."
+        },
         "usedBy": {
           "type": "array",
           "items": {
@@ -3754,6 +3761,69 @@
           }
         }
       ]
+    },
+    "policyQuestion": {
+      "type": "object",
+      "description": "An advisory scenario. Only an author can state an expectation. The replay gives no verification or approval.",
+      "required": [
+        "id",
+        "rule",
+        "comparison",
+        "sourceExample",
+        "sourceDigest",
+        "question",
+        "input",
+        "execution",
+        "observed",
+        "anchor"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Digest of the rule signature and the complete inputs, independent of the result and revision."
+        },
+        "rule": {
+          "$ref": "#/$defs/declarationTarget"
+        },
+        "command": {
+          "type": "string",
+          "description": "The guide's command key for a transition, including the signature for an overload."
+        },
+        "comparison": {
+          "$ref": "#/$defs/decisionLocation"
+        },
+        "sourceExample": {
+          "$ref": "#/$defs/evidenceReference",
+          "description": "The authored row that supplied the fixed inputs."
+        },
+        "sourceDigest": {
+          "type": "string",
+          "description": "Source revision of the project that replayed this input."
+        },
+        "question": {
+          "type": "string"
+        },
+        "input": {
+          "type": "string",
+          "description": "The call with all inputs, including the starting example for a transition."
+        },
+        "execution": {
+          "enum": [
+            "unknown",
+            "returned",
+            "rejected",
+            "threw"
+          ]
+        },
+        "observed": {
+          "type": "string",
+          "description": "The observed value, destination state or rejection kind."
+        },
+        "anchor": {
+          "type": "string"
+        }
+      }
     },
     "projectRevision": {
       "type": "object",

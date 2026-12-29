@@ -260,6 +260,23 @@ public sealed class DocsCallerCreditTests : IDisposable
               - <a id="/functions/Clamp/verify/1/row/1"></a>`-5` == 0 _[verified]_ — returned `0`
               - <a id="/functions/Clamp/verify/1/row/2"></a>`500` rejects GateError.TooBig _[verified]_ — rejected
 
+            **Generated questions**
+
+            Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+            - <a id="/declarations/function/436c616d70/questions/3B54BBC008EC87197EEEE9D76B4DE59B92CC4E94F0C1BD6A1BB3657D2988C889"></a>**What should Clamp do when n is 100?**
+              `Clamp(100)` returned `100`. Based on ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1).
+            - <a id="/declarations/function/436c616d70/questions/D49D702469989565DD5137713C51BBA85F2FA1BC5E8DD816D246B0FC5CD66B24"></a>**Should Clamp return a value when n is -1?**
+              `Clamp(-1)` returned `0`. Based on ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1).
+            - <a id="/declarations/function/436c616d70/questions/E04270017A297C8DD68FDCDE4397CEC6578CAED2DBEC9C0868193A3C1531CB7A"></a>**What should Clamp do when n is 0?**
+              `Clamp(0)` returned `0`. Based on ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1).
+            - <a id="/declarations/function/436c616d70/questions/BD13B439E3964EA6DC25EDC2706FF1C49B377F2BE05CE55B49D553280ED17730"></a>**What should Clamp do when n is 1?**
+              `Clamp(1)` returned `1`. Based on ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1).
+            - <a id="/declarations/function/436c616d70/questions/CFBFEFB2F152A9A7C107F539120DAD2CE733BAB6517B48FE23AEBF97FF2341A4"></a>**What should Clamp do when n is 101?**
+              `Clamp(101)` rejected with `GateError.TooBig`. Based on ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1).
+            - <a id="/declarations/function/436c616d70/questions/29743709F6F6467DE32CBC3C7331CEA03D25A22ADC8A4D43527D44DD9BB7737F"></a>**What should Clamp do when n is 99?**
+              `Clamp(99)` returned `99`. Based on ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1).
+
             **Verified through callers:** 4 outcomes · 4 by example (1 through callers: Price "Price")
 
             - `Clamp(100) → 100 (via Price "Price": (100) == 1000)`

@@ -29,7 +29,7 @@ _Project: `src/Trulic.Compiler`_
 - equality domains · `EqualityAccepts` · verified
 - stored carriers · `StoredCarrier` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 86 passed ([RankOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/52616e6b4f66) 4, [ScalarStep](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/5363616c617253746570) 8, [StepOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/537465704f66) 8, [Fills](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/46696c6c73) 7, [NumericJoin](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4e756d657269634a6f696e) 6, [JoinOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4a6f696e4f66) 4, [CaseFitOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436173654669744f66) 5, [EntersACaseAsAnElement](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/456e7465727341436173654173416e456c656d656e74) 7, [WidensAsATypeArgument](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/576964656e7341734154797065417267756d656e74) 7, [ComparisonCarrier](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436f6d70617269736f6e43617272696572) 9, [EqualityAccepts](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/457175616c69747941636365707473) 11, [StoredCarrier](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/53746f72656443617272696572) 10)
@@ -296,6 +296,13 @@ that names each candidate.
   - <a id="/functions/JoinOf/verify/1/row/3"></a>`2` == JoinOutcome.Ambiguous _[verified]_ — returned a value
   - <a id="/functions/JoinOf/verify/1/row/4"></a>`3` == JoinOutcome.Ambiguous _[verified]_ — returned a value
 
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/4a6f696e4f66/questions/FABED8E59FA07E658A200412149067E6560C313E4D43805999D881541192FD01"></a>**Should JoinOf return a value when candidates is -1?**
+  `JoinOf(-1)` returned `JoinOutcome.Ambiguous`. Based on ["join outcomes", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/JoinOf/verify/1/row/1).
+
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
 **Mutation:** 7 changes · 7 caught by examples
@@ -348,6 +355,15 @@ case is the value's own type.
   - <a id="/functions/CaseFitOf/verify/1/row/3"></a>`(ownType: 0, converting: 1)` == CaseFit.Converted _[verified]_ — returned a value
   - <a id="/functions/CaseFitOf/verify/1/row/4"></a>`(ownType: 0, converting: 2)` == CaseFit.Ambiguous _[verified]_ — returned a value
   - <a id="/functions/CaseFitOf/verify/1/row/5"></a>`(ownType: 0, converting: 0)` == CaseFit.NoCase _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/436173654669744f66/questions/63C5602C80D05D31AD8A0F71B6E194477B20E079D6F9331B7F9C3B7ACC08F2CB"></a>**Should CaseFitOf return a value when ownType is -1?**
+  `CaseFitOf(-1, 2)` returned `CaseFit.Ambiguous`. Based on ["case fits", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/2).
+- <a id="/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A"></a>**Should CaseFitOf return a value when ownType is -1?**
+  `CaseFitOf(-1, 0)` returned `CaseFit.NoCase`. Based on ["case fits", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/1).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 

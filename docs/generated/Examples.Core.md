@@ -37,7 +37,7 @@ _Project: `examples`_
 - retries · `DeletionStatus` · verified
 - lifecycle transitions · `Order` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
@@ -136,8 +136,17 @@ carries the author's chosen error.
 **Verified behaviors:**
 
 - **Integer division returns Rational** _[verified]_ — listed examples checked
-  - `(1, 4)` == 0.25 _[verified]_ — returned a value
+  - <a id="/functions/CompletionRatio/verify/1/row/1"></a>`(1, 4)` == 0.25 _[verified]_ — returned a value
   - `(1, 0)` rejects MathError.DivideByZero _[verified]_ — rejected
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/436f6d706c6574696f6e526174696f/questions/9D6917585A9D4434860D332544C53A000F48EDD6110B52B3D3CF924E904D9815"></a>**What should CompletionRatio do when planned is 1?**
+  `CompletionRatio(1, 1)` returned `1`. Based on ["Integer division returns Rational", row 1](Examples.Core.md#/functions/CompletionRatio/verify/1/row/1).
+- <a id="/declarations/function/436f6d706c6574696f6e526174696f/questions/63D40E79C1E432293382AB38089A280BC02714F7932C7E7EC641AE24517B054F"></a>**Should CompletionRatio return a value when planned is -1?**
+  `CompletionRatio(1, -1)` returned `-1`. Based on ["Integer division returns Rational", row 1](Examples.Core.md#/functions/CompletionRatio/verify/1/row/1).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -159,8 +168,23 @@ carries the author's chosen error.
 
 - **Decorated division with Ceiling** _[verified]_ — listed examples checked
   - <a id="/functions/PageCount/verify/1/row/1"></a>`(105, 10)` == 11 _[verified]_ — returned a value
-  - `(100, 10)` == 10 _[verified]_ — returned a value
+  - <a id="/functions/PageCount/verify/1/row/2"></a>`(100, 10)` == 10 _[verified]_ — returned a value
   - `(100, 0)` rejects MathError.DivideByZero _[verified]_ — rejected
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/50616765436f756e74/questions/8BFD7AF85575CF3E16F2F553D9D72F18E1612CE3F029D4A72DEDCF30522CF686"></a>**What should PageCount do when itemsPerPage is 1?**
+  `PageCount(105, 1)` returned `105`. Based on ["Decorated division with Ceiling", row 1](Examples.Core.md#/functions/PageCount/verify/1/row/1).
+- <a id="/declarations/function/50616765436f756e74/questions/54EFC09F4BF6E49EEFD11B6686AE27133704F15E339EBD30BC14AFA7786CA369"></a>**Should PageCount return a value when itemsPerPage is -1?**
+  `PageCount(105, -1)` returned `-105`. Based on ["Decorated division with Ceiling", row 1](Examples.Core.md#/functions/PageCount/verify/1/row/1).
+- <a id="/declarations/function/50616765436f756e74/questions/64207CE124F5B8A7F50E94C1417CD81557F037C62796D02ED571EA8A4D09D3BC"></a>**What should PageCount do when itemsPerPage is 0?**
+  `PageCount(105, 0)` rejected with `MathError.DivideByZero`. Based on ["Decorated division with Ceiling", row 1](Examples.Core.md#/functions/PageCount/verify/1/row/1).
+- <a id="/declarations/function/50616765436f756e74/questions/05FE891B3D07A6BF2FC1A39E67D0B70667E4F55DED8D42EFFE6692EE965EB861"></a>**What should PageCount do when itemsPerPage is 1?**
+  `PageCount(100, 1)` returned `100`. Based on ["Decorated division with Ceiling", row 2](Examples.Core.md#/functions/PageCount/verify/1/row/2).
+- <a id="/declarations/function/50616765436f756e74/questions/DBA3AC7DBB256241AA075ECA0498694FDDD5B7877C212D4CAB86CDB871D218B4"></a>**Should PageCount return a value when itemsPerPage is -1?**
+  `PageCount(100, -1)` returned `-100`. Based on ["Decorated division with Ceiling", row 2](Examples.Core.md#/functions/PageCount/verify/1/row/2).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

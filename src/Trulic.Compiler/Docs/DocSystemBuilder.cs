@@ -19,6 +19,8 @@ public sealed record DocRunFacts
 
     internal IReadOnlyDictionary<string, string>? VerificationDefaults { get; init; }
 
+    internal Func<BoundModule, DocModule, DocRedaction, IReadOnlyList<DocPolicyQuestion>>? PolicyQuestions { get; init; }
+
     public DocClaimRun? Claims { get; init; }
 
     public IReadOnlyDictionary<string, DocModuleBadge>? ModuleBadges { get; init; }
@@ -125,6 +127,15 @@ public static partial class DocSystemBuilder
             built.Add(BuildModule(context, module, diagnostics));
 
         built = Relationships(context, built, documented);
+        if (effectiveRun is { Claims: not null, PolicyQuestions: { } questions })
+        {
+            for (var i = 0; i < built.Count; i++)
+            {
+                var page = built[i];
+                if (documented?.Contains(page.Name) != false && !context.Withheld.Contains(page.Name))
+                    built[i] = page with { PolicyQuestions = questions(context.Hir[i], page, context.Redaction) };
+            }
+        }
         var events = EventCases(context.Hir, built, documented);
         var compiled = context.Hir;
         var pages = context.Hir;

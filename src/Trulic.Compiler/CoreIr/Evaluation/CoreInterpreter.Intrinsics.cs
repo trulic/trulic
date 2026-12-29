@@ -85,12 +85,23 @@ internal sealed partial class CoreInterpreter
             {
                 var old = Text(Eval(arguments[0], frame), call);
                 var replacement = Text(Eval(arguments[1], frame), call);
-                return TrulicString.Replace(Text(value, call), old, replacement);
+                var text = Text(value, call);
+                _budget.Expand(text.Length * (1L + replacement.Length));
+                return TrulicString.Replace(text, old, replacement);
             }
             case "equalsIgnoringCase":
                 return TrulicString.EqualsIgnoringCase(Text(value, call), Text(Eval(arguments[0], frame), call));
             case "join":
-                return TrulicString.Join(Sequence(value, call).Select(item => Text(item, call)), Text(Eval(arguments[0], frame), call));
+            {
+                var parts = Sequence(value, call);
+                var separator = Text(Eval(arguments[0], frame), call);
+                return TrulicString.Join(parts.Select(item =>
+                {
+                    var text = Text(item, call);
+                    _budget.Expand((long)text.Length + separator.Length);
+                    return text;
+                }), separator);
+            }
             case "FirstOrNone":
             {
                 var items = Sequence(value, call).ToList();
@@ -102,7 +113,12 @@ internal sealed partial class CoreInterpreter
                 return items.Count > 0 ? Option.Some(items[items.Count - 1]) : default;
             }
             case "Flatten":
-                return TrulicList.From(AsList(value, call).SelectMany(inner => AsList(inner, call)).ToList());
+                return TrulicList.From(AsList(value, call).SelectMany(inner =>
+                {
+                    var list = AsList(inner, call);
+                    _budget.Expand(list.Length);
+                    return list;
+                }).ToList());
             case "toLower" or "toUpper" when arguments.Length == 1:
             {
                 var text = Text(value, call);
@@ -334,6 +350,7 @@ internal sealed partial class CoreInterpreter
             {
                 var item = Eval(call.Arguments[0], frame);
                 var count = AsLong(Eval(call.Arguments[1], frame), call);
+                _budget.Expand(count);
                 return TrulicList.Repeat(item, count);
             }
             case ("Bytes.FromHex", 1):

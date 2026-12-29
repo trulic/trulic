@@ -534,6 +534,15 @@ internal sealed partial class CoreInterpreter
             CommandRow(ctx, machine, written, row, frame, carry);
     }
 
+    internal object?[] CommandInputs(MachineInfo machine, CoreVerifyRow row)
+    {
+        if (row.Inputs.Length != 1 || Unconverted(row.Inputs[0].Value) is not CoreTransitionCall call
+            || call.Type is { TypeArguments.Count: > 0 } || !machine.Block.CapabilitiesInForce.IsEmpty)
+            throw Refuse(row, "a command without a complete set of positional inputs");
+        var frame = new Frame(machine.Module, CoreProgram.FrameSizeOf(row.Locals));
+        return [.. call.Arguments.Select(argument => Eval(argument, frame))];
+    }
+
     private static CoreExpr Unconverted(CoreExpr value) => value switch
     {
         CoreConversion conversion => Unconverted(conversion.Operand),

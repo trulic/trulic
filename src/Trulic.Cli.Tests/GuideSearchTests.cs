@@ -102,6 +102,9 @@ public sealed class GuideSearchTests : IDisposable
     private const string LedgerModule = "m-Settle.Ledger";
     private const string PayoutsModule = "m-Settle.Long.Department.Payouts";
 
+    private const string AllocateQuestions = LedgerModule + "/declarations/function/416c6c6f63617465/questions/";
+    private const string PayQuestions = LedgerModule + "/declarations/union/5374617465/questions/";
+
     // Each passage a reader can find, in page order: its address, its kind, the result it carries,
     // and words the reader can search for. Written from the fixture, not read from the page.
     private static readonly (string Id, string Kind, string? Verdict, string Words)[] Expected =
@@ -109,12 +112,19 @@ public sealed class GuideSearchTests : IDisposable
         (LedgerModule + "/functions/Allocate/check/0", "Check", null, "total &gt;= 0.0"),
         (LedgerModule + "/functions/Allocate/rule", "Rule", null, "rounded Floor by 0.01"),
         (LedgerModule + "/functions/Allocate/verify/1", "Examples", "verified", "the first recipient gets the cent"),
+        (AllocateQuestions, "Generated question", null, "What should Allocate do when total is 0.00?"),
+        (AllocateQuestions, "Generated question", null, "Should Allocate return a value when total is -0.01?"),
         (LedgerModule + "/declarations/function/416c6c6f63617465/description", "Author’s description", null, "Gives the leftover cent to the first part."),
         (LedgerModule + "/unions/State/transitions/Pay/Draft-Paid/arrow/1", "Arrow", null, "n &gt; 100"),
         (LedgerModule + "/unions/State/transitions/Pay/Draft-Paid/arrow/2", "Arrow", null, "seven is a reserved amount"),
         (LedgerModule + "/unions/State/transitions/Close/Paid-Closed", "Arrow", null, "Closed"),
         (LedgerModule + "/unions/State/never/1", "Never", null, "closed invoices stay closed"),
         (LedgerModule + "/unions/State/verify/1", "Examples", "verified", "pay"),
+        (PayQuestions, "Generated question", null, "Should Pay accept 8 on Draft?"),
+        (PayQuestions, "Generated question", null, "Should Pay accept -1 on Draft?"),
+        (PayQuestions, "Generated question", null, "Should Pay accept 0 on Draft?"),
+        (PayQuestions, "Generated question", null, "Should Pay accept 1 on Draft?"),
+        (PayQuestions, "Generated question", null, "Should Pay accept 6 on Draft?"),
         (LedgerModule + "/shapes/Counter/commands/Bump@0/0", "Arrow", null, "Count + 1"),
         (LedgerModule + "/shapes/Counter/commands/Bump@1/0", "Arrow", null, "Count + n"),
         (LedgerModule + "/shapes/Counter/verify/1", "Examples", "verified", "increments"),
@@ -168,7 +178,9 @@ public sealed class GuideSearchTests : IDisposable
         var html = File.ReadAllText(Path.Combine(output, "index.html"));
         var passages = Passages(html);
 
-        Assert.Equal(Expected.Select(e => (e.Id, e.Kind, e.Verdict)), passages.Select(p => (p.Id, p.Kind, p.Verdict)));
+        Assert.Equal(passages.Count, passages.Select(p => p.Id).Distinct().Count());
+        Assert.Equal(Expected.Select(e => (e.Id, e.Kind, e.Verdict)),
+            passages.Select(p => (Regex.Replace(p.Id, @"(?<=/questions/)[A-F0-9]{64}$", ""), p.Kind, p.Verdict)));
         foreach (var (expected, passage) in Expected.Zip(passages))
             Assert.Contains(expected.Words, TextOf(html, passage));
 

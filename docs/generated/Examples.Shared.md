@@ -25,7 +25,7 @@ _Project: `examples`_
 - a zip code has five characters · `ZipCode` · verified
 - both bounds belong to the range · `Rate` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `59a5badf1512`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Clamp](Examples.Shared.md#/declarations/function/436c616d70) 5, [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4)
@@ -80,6 +80,19 @@ _Project: `examples`_
   - <a id="/functions/Clamp/verify/4/row/1"></a>`(value: 0, min: 0, max: 0)` == 0 _[verified]_ — returned a value
 - **crossed bounds are rejected** _[verified]_ — listed examples checked
   - <a id="/functions/Clamp/verify/5/row/1"></a>`(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed _[verified]_ — rejected
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/436c616d70/questions/F40F8E73038D5A542F019A0F8DFEC11D5F7F77AAF521356566D4DEF91A6F586B"></a>**Should Clamp return a value when min is -1?**
+  `Clamp(0, -1, 0)` returned `0`. Based on ["equal bounds give that bound", row 1](Examples.Shared.md#/functions/Clamp/verify/4/row/1).
+- <a id="/declarations/function/436c616d70/questions/704C5E5379A9B3FE966195885CF9A9687486861B1692892EEB55DA3FAC1C4074"></a>**What should Clamp do when min is 1?**
+  `Clamp(0, 1, 0)` rejected with `ClampError.BoundsCrossed`. Based on ["equal bounds give that bound", row 1](Examples.Shared.md#/functions/Clamp/verify/4/row/1).
+- <a id="/declarations/function/436c616d70/questions/35C4717B8DD87ABB84D3110DB94E6EFBD4C5BEB02C54AB65327352EC04FB3FC0"></a>**What should Clamp do when min is 0?**
+  `Clamp(1, 0, 0)` returned `0`. Based on ["crossed bounds are rejected", row 1](Examples.Shared.md#/functions/Clamp/verify/5/row/1).
+- <a id="/declarations/function/436c616d70/questions/12230694678103825864162EABCABF22177E3EC14255A1316B1585B067BD10D4"></a>**Should Clamp return a value when min is -1?**
+  `Clamp(1, -1, 0)` returned `0`. Based on ["crossed bounds are rejected", row 1](Examples.Shared.md#/functions/Clamp/verify/5/row/1).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 

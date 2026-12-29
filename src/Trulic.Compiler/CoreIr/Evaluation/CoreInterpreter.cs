@@ -673,6 +673,8 @@ internal sealed partial class CoreInterpreter
 
     // ── Operators ───────────────────────────────────────────────────────────────────────────────────────────────
 
+    internal Action<CoreProgramModule, CoreBinary, object?, object?>? Compared { get; set; }
+
     private object? BinaryValue(CoreBinary binary, Frame frame)
     {
         var analysis = frame.Analysis;
@@ -687,6 +689,7 @@ internal sealed partial class CoreInterpreter
                 var type = EqualityTypeOf(binary.Left, binary.Right, analysis);
                 var left = EqualityOperand(binary.Left, type, frame);
                 var right = EqualityOperand(binary.Right, type, frame);
+                Compared?.Invoke(frame.Module, binary, left, right);
                 var same = TrulicEquality.AreEqual(left, right);
                 return binary.Operator == CoreBinaryOperator.Equal ? same : !same;
             }
@@ -713,12 +716,14 @@ internal sealed partial class CoreInterpreter
             {
                 var l = CastNumber(ScalarValue(binary.Left, frame), common, binary);
                 var r = CastNumber(ScalarValue(binary.Right, frame), common, binary);
+                Compared?.Invoke(frame.Module, binary, l, r);
                 order = CompareHost(l, r, binary);
             }
             else
             {
                 var l = ScalarValue(binary.Left, frame);
                 var r = ScalarValue(binary.Right, frame);
+                Compared?.Invoke(frame.Module, binary, l, r);
                 order = CompareHost(l, r, binary);
             }
             return binary.Operator switch
@@ -734,6 +739,9 @@ internal sealed partial class CoreInterpreter
         {
             var l = ToRational(ScalarValue(binary.Left, frame), binary);
             var r = ToRational(ScalarValue(binary.Right, frame), binary);
+            if (_budget.ChargeExpansion)
+                _budget.Expand((long)l.Numerator.ToByteArray().Length + l.Denominator.ToByteArray().Length
+                    + r.Numerator.ToByteArray().Length + r.Denominator.ToByteArray().Length);
             return binary.Operator switch
             {
                 CoreBinaryOperator.Add => l + r,
@@ -757,7 +765,10 @@ internal sealed partial class CoreInterpreter
             var l = ScalarValue(binary.Left, frame);
             var r = ScalarValue(binary.Right, frame);
             if (binary.Operator == CoreBinaryOperator.Add && (l is string || r is string))
+            {
+                _budget.Expand((long)((l as string)?.Length ?? 0) + ((r as string)?.Length ?? 0));
                 return string.Concat(l, r);
+            }
             if (l is decimal || r is decimal)
             {
                 var dl = (decimal)CastNumber(l, "Decimal", binary)!;
@@ -1380,6 +1391,7 @@ internal sealed partial class CoreInterpreter
             var list = AsList(value, at);
             if (ConvertContainerProbe(sourceElement, targetElement, frame, depth + 1, at) is false)
                 return null;
+            _budget.Expand(list.Length);
             var items = new object?[list.Length];
             var i = 0;
             foreach (var item in list)
@@ -1416,7 +1428,9 @@ internal sealed partial class CoreInterpreter
             if (ConvertContainerProbe(sourceKey, targetKey, frame, depth + 1, at) is false
                 || ConvertContainerProbe(sourceValue, targetValue, frame, depth + 1, at) is false)
                 return null;
-            return new Box(TrulicMap.Of(AsMap(value, at)
+            var map = AsMap(value, at);
+            _budget.Expand(2L * map.Length);
+            return new Box(TrulicMap.Of(map
                 .Select(entry => (ConvertContainer(entry.Key, sourceKey, targetKey, frame, depth + 1, at)!.Value!,
                     ConvertContainer(entry.Value, sourceValue, targetValue, frame, depth + 1, at)!.Value))
                 .ToArray()));
@@ -1438,13 +1452,17 @@ internal sealed partial class CoreInterpreter
         if (value is EvaluatedRecord record)
         {
             var info = RecordOf(target, analysis, at);
+            _budget.Expand(record.Values.Length);
             return Construct(info, [.. record.Values.Select((part, i) => Part(part, info.FieldNames[i],
                 analysis.MemberTypeOf(source, info.FieldNames[i]), analysis.MemberTypeOf(target, info.FieldNames[i])))], frame, at);
         }
         var union = UnionOf(target, analysis) ?? throw Refuse(at, $"a conversion of {Kind(value)} between instances of a generic declaration");
         if ((value is EvaluatedTypeUnion inline ? inline.Value : value) is EvaluatedCase @case && @case.Owner == union.Key)
+        {
+            _budget.Expand(@case.Values.Length);
             return NewCase(union, @case.Rank, [.. @case.Values.Select((part, i) => Part(part, @case.FieldNames[i],
                 PayloadTypeOf(union, source, @case.Rank, i, analysis).Type, PayloadTypeOf(union, target, @case.Rank, i, analysis).Type))]);
+        }
         return value is EvaluatedTypeUnion held && union.TypeCases[held.CaseIndex] is { } listed
             ? IntoTypeUnion(
                 Part(held.Value, held.CaseTag, analysis.Instantiated(listed, source), analysis.Instantiated(listed, target)),
