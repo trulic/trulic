@@ -1904,9 +1904,13 @@ public static class TransitionAnalyzer
             return;
         }
 
-        var help = transitions.InitRecord is not null
-            ? $"start from the declared seed via '{declName}Transitions.Initial' instead of constructing '{declName}' directly"
-            : $"declare 'init <State>' in '{declName}'s transitions block to allow public creation";
+        var help = transitions.InitRecord switch
+        {
+            null => $"declare 'init <State>' in '{declName}'s transitions block to allow public creation",
+            _ when TransitionOwnership.GeneratesInitial(transitions, decl.TypeParams) =>
+                $"start from the declared seed via '{declName}Transitions.Initial' instead of constructing '{declName}' directly",
+            _ => $"pass an existing '{declName}' as a parameter. A generic record has no 'Initial' property",
+        };
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.GovernedCreationNotAllowed,
             $"Direct construction of {declKind} '{declName}' is not allowed because its 'transitions' block declares no 'init <State>' entry",

@@ -27,13 +27,13 @@ internal static partial class LandingProofGenerator
                     Transitions.InitRecord: { Length: > 0 } seed,
                 } record)
                 continue;
-            var (judgement, constants) = CoreJudge.For(hir.Analysis).RecordWithConstants(CoreJudge.TypeOf(record, hir), seed, hir);
-            if (judgement is { Whole: true })
+            var (constants, checks) = CoreJudge.For(hir.Analysis).SeedObligations(record, seed, hir);
+            if (constants.Count == seed.Length && checks.IsEmpty)
                 continue;
             var at = seed[0].Location;
             var target = $"{hir.Name}.{record.Name}";
             var proved = new Lazy<string?>(
-                () => ProveSeed(record, seed, hir, constants, judgement is null ? record.Checks : []),
+                () => ProveSeed(record, seed, hir, constants, checks),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
             yield return new ModuleVcSubject(
                 EntryName: $"vc.seed.{target}",
@@ -91,7 +91,7 @@ internal static partial class LandingProofGenerator
 
     private static string? ProveSeed(
         BoundRecordDecl record, ImmutableArray<BoundFieldInit> seed,
-        BoundModule hir, IReadOnlyDictionary<string, object?> constants, ImmutableArray<BoundCheck> checks)
+        BoundModule hir, IReadOnlyCollection<string> constants, ImmutableArray<BoundCheck> checks)
     {
         if (SyntaxView.Of(record.Syntax) is not DeclarationSyntax recordDecl)
             return "Z3 reads no code of the seed";
@@ -118,7 +118,7 @@ internal static partial class LandingProofGenerator
     {
         public string? ProveSeed(
             BoundRecordDecl record, ImmutableArray<BoundFieldInit> seed,
-            IReadOnlyDictionary<string, object?> constants, ImmutableArray<BoundCheck> checks)
+            IReadOnlyCollection<string> constants, ImmutableArray<BoundCheck> checks)
         {
             var definitionMark = _encoder.OverflowObligations.Count;
             var facts = new List<BoolExpr>(_baseFacts);
@@ -135,7 +135,7 @@ internal static partial class LandingProofGenerator
                     if (assignment.Path.Length != 1)
                         return $"Z3 does not read the nested field `{string.Join(".", assignment.Path)}`";
                     var name = assignment.Path[0];
-                    if (constants.ContainsKey(name) && !read.Contains(name))
+                    if (constants.Contains(name) && !read.Contains(name))
                         continue;
                     var type = record.Fields.FirstOrDefault(f => f.Name == name)?.Type;
                     if (!TryEncode(assignment.Value, new Dictionary<string, Expr>(StringComparer.Ordinal),

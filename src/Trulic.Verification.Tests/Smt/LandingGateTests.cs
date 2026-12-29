@@ -916,6 +916,8 @@ public class LandingGateTests
     [InlineData("Name.contains(\"@\")", "\"a@b\"", "Huge(2)", VerificationFailureReason.DefectFreedomUnproven)]
     [InlineData("Name.contains(\"@\")", "\"a@b\"", "Size(\"x\")", VerificationFailureReason.RefusedOperator)]
     [InlineData("Name.contains(\"@\")", "Named()", "Huge(1)", VerificationFailureReason.RefusedOperator)]
+    [InlineData("Name.contains(\"@\") rejects NoAt\n  check Count > 0", "\"a@b\"", "Huge(1)", null)]
+    [InlineData("Count > 0 rejects BadCount\n  check Name.contains(\"@\")", "\"a@b\"", "Huge(1)", null)]
     [InlineData("Count > 0", "\"a@b\"", "Huge(1)", null)]
     [InlineData("Count > 0", "\"a@b\"", "Huge(0)", VerificationFailureReason.RefusedOperator)]
     public void AGenericSeed_MustProveFieldsAndOutstandingChecks(
@@ -955,7 +957,8 @@ public class LandingGateTests
                 }
                 """);
             var run = VerifyRunner.Run(root);
-            var errors = run.Diagnostics.Where(d => d.Location.Line == 23).Select(d => (d.Code, d.Location.Column));
+            var seedLine = 23 + check.Count(c => c == '\n');
+            var errors = run.Diagnostics.Where(d => d.Location.Line == seedLine).Select(d => (d.Code, d.Location.Column));
             Assert.Equal(failure is null ? [] : new[] { (Unproven, 12) }, errors);
             var proof = Assert.Single(run.Results, r => r.EntryName == "vc.seed.Slot.Slot");
             Assert.Equal(failure is null ? VerificationState.Verified : VerificationState.Unverified, proof.State);

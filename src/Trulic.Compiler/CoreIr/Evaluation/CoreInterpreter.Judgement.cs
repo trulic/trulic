@@ -59,7 +59,7 @@ internal sealed partial class CoreInterpreter
     /// fail, or null when every check holds. Each known value is the value its field's slot holds. A check that reads a
     /// field <paramref name="known"/> does not give refuses.</summary>
     internal CoreFailedCheck? FirstFailedRecordCheck(
-        BoundType type, IReadOnlyDictionary<string, object?> known, CoreProgramModule module, CoreNode at)
+        BoundType type, IReadOnlyDictionary<string, object?> known, CoreProgramModule module, CoreNode at, int? only = null)
     {
         var info = RecordOf(type, module.Analysis, at);
         var values = new object?[info.FieldNames.Count];
@@ -73,7 +73,8 @@ internal sealed partial class CoreInterpreter
             given[i] = true;
         }
         var names = info.FieldNames.ToList();
-        for (var i = 0; i < info.Core.Checks.Length; i++)
+        var end = only + 1 ?? info.Core.Checks.Length;
+        for (var i = only ?? 0; i < end; i++)
         {
             var frame = new Frame(info.Module, CoreProgram.FrameSizeOf(info.Core.Locals))
             {
