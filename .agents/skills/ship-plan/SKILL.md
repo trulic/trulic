@@ -25,7 +25,9 @@ Before writing the plan, use the [grilling](../grilling/SKILL.md) skill to walk 
 
 Settle everything in this phase, one question at a time, so the build can run without interruptions. If nothing is open, say so and move on.
 
-Keep each answer after the conversation ends. A decision that [Decision records](../../../AGENTS.md#decision-records) asks an ADR for becomes an ADR in the PR that implements it, with the options and the user's reason. Put each other decision in the PR body.
+Keep each answer after the conversation ends. Follow [Decision records](../../../AGENTS.md#decision-records) for when to add an ADR. Include the options and the user's reason. Put smaller decisions in the PR body.
+
+For a business rule change, read the [agreed cases and reader question](../grilling/SKILL.md#before-a-business-rule-changes) before the edit. Fill gaps with the owner. Leave unresolved cases open and continue independent work. Other changes go straight to the usual plan and checks.
 
 ## 3. Plan few, large PRs
 
@@ -55,6 +57,14 @@ Before starting an item, check native issue status and open PRs using [Work alre
 - When the code forces a design choice that the up-front decisions did not cover, bring a genuine design choice to the user as [Review](#5-review) says. Record each such decision as [step 2](#2-settle-decisions-with-the-user) says.
 - Run focused checks while iterating. Check each process exit code and confirm that the expected tests ran.
 - Bugs you find in code the PR already touches, or that share a root cause with the plan: fix them in the PR and list them in its body, even when `main` already has them. A ship request brings these into scope, so this overrides the "file what `main` already has" rule in `AGENTS.md`. Bugs elsewhere: collect them for [handoff](#file-what-does-not-ship).
+
+### Check a changed business rule
+
+Exercise the public entry point with each saved input. Compare the observed result or rejection with the original agreement, even if the edit changes or removes a local example. A mismatch blocks the change. Never rewrite the agreement to fit the result.
+
+Use the [page checks](../adoption-wave/SKILL.md#check-the-generated-page) to answer the reader's question in the PR. Cite the exact example and report any gap. Keep protected details in the private record.
+
+Reuse an existing run for each check it covers if the source, toolchain, settings and scope match. Repeat only missing or stale checks. A focused check cannot supply a generated page.
 
 ### Track performance
 

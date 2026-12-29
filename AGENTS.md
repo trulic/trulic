@@ -25,7 +25,8 @@ Trulic is in early development. **Breaking changes are allowed and expected.** P
 The code shows what Trulic does, not why. A `verify` block or a diagnostic pins an invariant. An ADR keeps the reason for it, so that a later change does not undo a decision by accident.
 
 - Keep one current decision in each accepted record. Link to the reference for syntax and supported behavior.
-- Fold amendments into the decision. Keep proposals in the issue tracker and revision history in Git.
+- Keep proposals and agreed decisions on the issue until implementation. Add the ADR in the PR that implements the decision.
+- Fold amendments into the decision. Keep revision history in Git.
 - Use `status: accepted` or `status: superseded` and the original decision date. Link a superseded record to its replacement.
 - Keep the record number and path stable. Add the record to the [index](docs/adr/README.md).
 

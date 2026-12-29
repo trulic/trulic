@@ -305,7 +305,7 @@ A generated parser that reports errors at their input paths. `Parse` checks the 
 _Avoid_: parser, validator (qualify as boundary parser).
 
 **Living documentation**:
-The docs `trulic compile` renders into `docs/generated`, and the minimal XML doc comments on the generated C#, both derived from the same semantic model as the host code. Every build replaces `docs/generated` whole, so no stale or hand-made page survives, and every claim on a page carries the outcome of that build's own run: a failed claim renders as failed, and the build then exits 1 (#939). A copy of the folder matches the source only as of the build that wrote it; `dotnet build` verifies nothing and writes only the XML comments, which state no claim.
+The pages that `trulic compile` writes to `docs/generated` and the XML comments on the generated C# come from the same model as the host code. The build replaces the folder as a unit. If the write fails, the build exits 1 and any previous pages are stale. Each page reports the claim results from the build that wrote it, even when that build failed. See [publication](docs/getting-started.md#publication). `dotnet build` verifies nothing and writes only the XML comments, which state no claim.
 
 **Language guide**:
 The short topics about the language that `trulic guide` prints from the installed CLI, without a project or a network. Its text is `docs/guide/` ([ADR-0115](docs/adr/0115-the-language-guide-ships-in-the-cli.md)). The bare word *guide* means the living documentation of a system.
