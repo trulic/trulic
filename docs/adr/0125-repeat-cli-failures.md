@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-29
 ---
 
-# ADR-0123. Repeat a failure from the CLI report
+# ADR-0125. Repeat a failure from the CLI report
 
 Two rules can give their examples the same name. A tool that copies a label from a build log can run the wrong example or disclose a protected value (#2114).
 

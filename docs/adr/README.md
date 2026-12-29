@@ -127,7 +127,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0051. Preserve the author's source through a parse](0051-lossless-concrete-syntax-tree.md)
 - [0104. Limit how deep code can nest](0104-nesting-limit.md)
 - [0118. Check affected examples quickly from the CLI](0118-focused-cli-checks.md)
-- [0123. Repeat a failure from the CLI report](0123-repeat-cli-failures.md)
+- [0125. Repeat a failure from the CLI report](0125-repeat-cli-failures.md)
 
 ## Editor and formatter
 
