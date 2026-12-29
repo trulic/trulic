@@ -499,6 +499,9 @@ This example assumes the CLI is in `../tools` and the C# application is in `../H
 ../tools/trulic migrate --from 0.4 --to 0.5 --host ../Host
 ```
 
+If the preview cannot parse or resolve the Trulic source, run `../tools/trulic check --errors-only` in the same folder.
+Correct the source and preview again. For example, replace the date `"12/31/2025"` with `"2025-12-31"`.
+
 The preview works offline and writes nothing. It lists C# locations and the related Trulic declarations, type references and calls.
 The scan covers two C# changes.
 
@@ -521,7 +524,7 @@ The CLI warns about unresolved names. One unresolved type can also hide calls in
 The scan cannot see inactive branches or model every overload.
 Use one host at a time. Review the diff before you update the packages.
 
-Exit 0 means the preview or edit succeeded. Exit 1 indicates an unsupported release pair, an expired preview or a scan or write failure.
+Exit 0 means the preview or edit succeeded. Exit 1 indicates source errors, an unsupported release pair, an expired preview or a scan or write failure.
 
 **Update the project.** Resolve the questions. Set the CLI version in each `.config/dotnet-tools.json` and all Trulic package references to the same 0.5 version.
 For a standalone library, use the [generator and runtime references](#156-release-a-domain-library-as-a-package) that a new library uses.

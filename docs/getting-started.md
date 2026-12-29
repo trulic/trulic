@@ -620,10 +620,11 @@ Neither `trulic init` nor a tool restore adds instructions.
 
 Each release attaches one skill for AI coding agents, `trulic-skill-v<version>.zip`. The skill tells an agent how to model a rule, choose rows that tell policies apart, read the build output, name the evidence for a claim and call the generated C#. It describes one release, so install the archive whose version `dotnet trulic --version` prints. `trulic init` does not install it.
 
-At the root of your repository, unpack the archive into the folder where your agent reads skills, such as `.claude/skills` for Claude Code or `.agents/skills` for Codex. Set `version` to the output of `dotnet trulic --version`, which you run in the folder that holds the tool manifest:
+Run these commands at the repository root. Replace `src/Orders.Domain` with the project folder where you ran `dotnet tool restore`.
+Use `.claude/skills` for Claude Code or `.agents/skills` for Codex.
 
 ```bash
-version=$(dotnet trulic --version)
+version=$(cd src/Orders.Domain && dotnet trulic --version)
 mkdir -p .claude/skills
 curl -fLO "https://github.com/trulic/trulic/releases/download/v$version/trulic-skill-v$version.zip"
 unzip "trulic-skill-v$version.zip" -d .claude/skills
