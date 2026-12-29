@@ -259,7 +259,7 @@ public static class TransitionAnalyzer
                     yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,
                         "A flow ends after the transaction. Start a new row.", DiagnosticSeverity.Error, row.Location);
                 if (row.ContinuesHistory && previous is { Expectation.Rejects: not null }
-                    && transitions.EntryCalledBy(previous) is { IsCreation: true })
+                    && transitions.CallsCreation(previous))
                     yield return new Diagnostic(DiagnosticCodes.FunctionCallArity,
                         "A rejected creation leaves no state for this step.", DiagnosticSeverity.Error, row.Location);
                 previous = row;
@@ -273,7 +273,7 @@ public static class TransitionAnalyzer
                             DiagnosticSeverity.Error, row.Location);
                     continue;
                 }
-                if (row.ContinuesHistory && transitions.EntryCalledBy(row) is { IsCreation: true })
+                if (row.ContinuesHistory && transitions.CallsCreation(row))
                     yield return new Diagnostic(DiagnosticCodes.FunctionCallArity,
                         "A creation command cannot take the state from a previous step.", DiagnosticSeverity.Error, row.Location);
                 if (row.CalledTransition is not { } name

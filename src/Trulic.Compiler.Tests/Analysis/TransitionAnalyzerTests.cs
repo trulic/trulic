@@ -4652,7 +4652,14 @@ public class TransitionAnalyzerTests
         enum Way { Card, Cash }
         enum Side { Left, Card }
         const Fee: Euros = 3
+        const Cost: Cents = 3
         const Count: Integer = 3
+        shape Box<T> { V: T }
+        union Holder<T> {
+          Nothing
+          Held(V: T)
+        }
+        union Pay(Cents, Decimal)
         pure Half(n: Integer): Rational {
           return n / 2
           verify "half" {
@@ -4717,6 +4724,16 @@ public class TransitionAnalyzerTests
     [InlineData("text: String", "maybe: Option<Integer>", "None", "maybe")]
     [InlineData("n: Integer", "at: Instant", "\"2026-02-01T10:00:00Z\"", "at")]
     [InlineData("text: String", "at: Instant", "\"2026-02-01T10:00:00Z\"", "text")]
+    [InlineData("cents: Cents", "n: Decimal", "1", "n")]
+    [InlineData("cents: Cents", "n: Decimal", "Fee", "n")]
+    [InlineData("share: Rational", "n: Decimal", "1.5", "n")]
+    [InlineData("numbers: Option<Integer>", "texts: Option<String>", "Some(\"a\")", "texts")]
+    [InlineData("way: Option<Way>", "side: List<Side>", "[Left]", "side")]
+    [InlineData("numbers: Box<Integer>", "texts: Box<String>", "Box { V: \"a\" }", "texts")]
+    [InlineData("numbers: Box<Integer>", "decimals: Box<Decimal>", "Box<Decimal> { V: 1 }", "decimals")]
+    [InlineData("numbers: Holder<Integer>", "texts: Holder<String>", "Held(\"a\")", "texts")]
+    [InlineData("n: Integer", "pay: Pay", "Cost", "n")]
+    [InlineData("text: String", "pay: Pay", "Cost", "pay")]
     public void TheInputTypesSelectTheOverload(string first, string second, string input, string selected)
     {
         foreach (var decorated in new[] { false, true })
@@ -4749,16 +4766,77 @@ public class TransitionAnalyzerTests
         + "To choose one, pass a constant that has the type of its parameter")]
     [InlineData("Go(n: Integer): On => Off", "Go(text: String): On => Off", "true", "TRULIC2115",
         "no `Go` takes these inputs. The overloads are `Go(n: Integer)` and `Go(text: String)`")]
+    [InlineData("Go(n: Integer): On => Off", "Go(text: String): On => Off", "Some(1)", "TRULIC2115",
+        "no `Go` takes these inputs. The overloads are `Go(n: Integer)` and `Go(text: String)`")]
+    [InlineData("Go(n: Integer): On => Off", "Go(box: Box<String>): On => Off", "Some(1)", "TRULIC2115",
+        "no `Go` takes these inputs. The overloads are `Go(n: Integer)` and `Go(box: Box<String>)`")]
+    [InlineData("Go(cents: Cents): On => Off", "Go(pay: Pay): On => Off", "1", "TRULIC2168", null)]
     public void InputsThatSelectNoOverload_AreOneError(
-        string first, string second, string input, string code, string message)
+        string first, string second, string input, string code, string? message)
     {
         foreach (var decorated in new[] { false, true })
         {
             var errors = SemanticAnalyzer.Analyze([Overloads(first, second, input, decorated)]).Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error);
             var error = Assert.Single(errors);
-            Assert.Equal((code, message), (error.Code, error.Message));
+            Assert.Equal((code, message ?? error.Message), (error.Code, error.Message));
         }
+    }
+
+    [Theory]
+    [InlineData("item: T", "n: Integer", "Held(\"a\"), 1", "n")]
+    [InlineData("item: T", "n: Integer", "Held(\"a\"), \"b\"", "item")]
+    [InlineData("item: T", "n: Integer", "Held(1), 1", "n")]
+    [InlineData("item: T", "n: Decimal", "Held(1), 1", "item")]
+    [InlineData("item: T", "n: Decimal", "Held(1), 1.5", "n")]
+    [InlineData("items: List<T>", "texts: List<String>", "Held(1), [2]", "items")]
+    [InlineData("maybe: Option<T>", "item: T", "Held(1), Some(2)", "maybe")]
+    [InlineData("text: String", "n: Integer", "Held(1), true", null)]
+    public void AGenericHost_ComparesItsInstance(string first, string second, string inputs, string? selected)
+    {
+        foreach (var (one, other) in new[] { (first, second), (second, first) })
+        {
+            var module = TrulicParser.Parse($$"""
+                module Test.Crates
+                union Crate<T> {
+                  Nothing
+                  Held(V: T)
+                  transitions {
+                    Go({{one}}): Nothing => Nothing
+                    Go({{other}}): Nothing => Nothing
+                    verify "go" {
+                      Go({{inputs}}) rejects NotAllowed
+                    }
+                  }
+                }
+                """);
+            var errors = SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Equal(selected is null ? ["TRULIC2115"] : [], errors.Select(error => error.Code));
+            var row = Assert.IsType<UnionDeclarationSyntax>(Assert.Single(module.Declarations)).Transitions!.VerifyBlocks[0].Assertions.Single();
+            Assert.Equal(selected, ModuleAnalysis.Build(module, [module]).Facts.RowSlotsOf(row).ElementAtOrDefault(1)?.Name);
+        }
+    }
+
+    [Fact]
+    public void AStepThatFitsNoOverload_IsNotTakenForTheCreation()
+    {
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Steps
+            union Light {
+              Off
+              On
+              transitions {
+                Go(n: Integer, text: String): init => Off
+                Go(n: Integer): Off => On
+                verify "steps" {
+                  Go(1, "a") == Off
+                  then Go("a") == On
+                }
+              }
+            }
+            """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+        var error = Assert.Single(errors);
+        Assert.Equal(("TRULIC2115", 10), (error.Code, error.Location.Line));
     }
 
     private const string Overloaded = """

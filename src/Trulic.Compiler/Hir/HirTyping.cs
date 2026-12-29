@@ -1894,7 +1894,7 @@ internal sealed partial class HirTyping
                 ParameterisedFields(brace.Assignments, GenericPayloadOf(variant)),
             SomeExpressionSyntax { Value: { } someVal } => [someVal],
             CallExpressionSyntax call when GenericVariant(call) is { } positional =>
-                WritesItsInstance(call.Target) ? []
+                typer.WritesItsInstance(call.Target) ? []
                     : call.Arguments.Where((argument, i) => GenericPayloadOf(positional) is { } payload && i < payload.Count
                         && _analysis.BindType(payload[i].Type) is { } declared && MentionsTypeParameter(declared)),
             CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } builder
@@ -5055,7 +5055,7 @@ internal sealed partial class HirTyping
             switch (node)
             {
                 case LiteralExpressionSyntax or NoneExpressionSyntax:
-                case NameExpressionSyntax or QualifiedNameExpressionSyntax when GenericVariant(node) is not null && !WritesItsInstance(node):
+                case NameExpressionSyntax or QualifiedNameExpressionSyntax when GenericVariant(node) is not null && !typer.WritesItsInstance(node):
                     return null;
                 case var _ when GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields):
                     var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
@@ -5188,7 +5188,7 @@ internal sealed partial class HirTyping
         {
             if (GenericFields(node) is { } fields)
                 return (fields.Module, fields.Declaration, fields.Owner, fields.Parameters, [.. fields.Fields.Select(field => (field.Pattern, field.Value))]);
-            if (node is not CallExpressionSyntax call || WritesItsInstance(call.Target) || GenericVariant(call) is not { } variant
+            if (node is not CallExpressionSyntax call || typer.WritesItsInstance(call.Target) || GenericVariant(call) is not { } variant
                 || GenericPayloadOf(variant) is not { } payload
                 || _analysis.GenericUnionOf(variant.Owner) is not (var module, var union, var parameters))
                 return null;
@@ -5198,12 +5198,6 @@ internal sealed partial class HirTyping
                     parts.Add((pattern, argument));
             return (module, union, _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner, parameters, parts);
         }
-
-        private bool WritesItsInstance(SyntaxView? target) =>
-            target is QualifiedNameExpressionSyntax { Parts: { Count: > 1 } parts } path
-            && (path.HeadTypeArguments.Count > 0
-                || _analysis.ConstructType(string.Join(".", parts.Take(parts.Count - 1)), path.Location) is { } owner
-                    && _analysis.ResolveBaseType(owner)?.Base.TypeArguments.Count > 0);
 
         public void KeepUnpinnedTypes()
         {
@@ -5369,7 +5363,20 @@ internal sealed partial class HirTyping
             if (typer._transitionHeads.TryGetValue(call, out var transition) && callTarget is NameExpressionSyntax entry)
             {
                 if (RowHead(call, entry, transition, env)) return;
-                Arguments(call, callTarget, env, expected);
+                if (transition is { Generic: not null, Called.Refusal: not null })
+                {
+                    // No overload gives an instance of the host here, so its values take no slot.
+                    if (transition.Expected?.EqualityValue is { } unpinned) typer._unpinnedRowValues.Add(unpinned);
+                    foreach (var argument in call.Arguments)
+                    {
+                        typer._unpinnedRowValues.Add(argument);
+                        Value(argument, env, null);
+                    }
+                }
+                else
+                {
+                    Arguments(call, callTarget, env, expected);
+                }
                 if (transition.Called.Refusal is var (code, message) && !HoleBeneath(call))
                     Hole(entry, message, code);
                 return;
@@ -5421,7 +5428,7 @@ internal sealed partial class HirTyping
         {
             // A row's head names an entry of its block (#743, D15).
             var named = transition.Entries.Contains(transition.Entry, StringComparer.Ordinal);
-            if (named && transition.Generic is { } generic)
+            if (named && transition.Generic is { } generic && transition.Called.Refusal is null)
             {
                 _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry, transition.Called.Index));
                 GenericRow(call, transition, generic, env);
@@ -5446,7 +5453,7 @@ internal sealed partial class HirTyping
             CallExpressionSyntax call, SyntaxView callTarget, (string Name, BoundType? Receiver)? intrinsic,
             ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            if (_inherited.Contains(call) && !WritesItsInstance(callTarget) && GenericVariant(call) is { } inheritedVariant
+            if (_inherited.Contains(call) && !typer.WritesItsInstance(callTarget) && GenericVariant(call) is { } inheritedVariant
                 && GenericPayloadOf(inheritedVariant) is { } inheritedPayload)
                 for (var i = 0; i < call.Arguments.Count && i < inheritedPayload.Count; i++)
                     if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))
@@ -8449,6 +8456,12 @@ internal sealed partial class HirTyping
 
     private bool IsTypeCase(Symbol.Variant variant) =>
         _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.TypeCaseOf(variant.Name) is not null;
+
+    private bool WritesItsInstance(SyntaxView? target) =>
+        target is QualifiedNameExpressionSyntax { Parts: { Count: > 1 } parts } path
+        && (path.HeadTypeArguments.Count > 0
+            || _analysis.ConstructType(string.Join(".", parts.Take(parts.Count - 1)), path.Location) is { } owner
+                && _analysis.ResolveBaseType(owner)?.Base.TypeArguments.Count > 0);
 
     private Symbol.Variant? SlotState(string name, BoundType slot) =>
         _analysis.VariantDomainOf(slot, InjectionScope) is { } domain && domain.Declares(name)

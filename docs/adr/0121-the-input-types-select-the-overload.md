@@ -16,6 +16,11 @@ Each input must then fit its parameter by the rules of an ordinary argument.
 If several overloads fit, take the closest one: at least as close at each input and closer at one.
 C# chooses an overload in this way, so the row and the host call agree.
 
+Closeness is the closeness of C#: the type of the parameter, then a type that C# converts to without a cast, then a type that needs a cast.
+A plain number thus calls a `Decimal` overload before one that takes an alias of `Integer`, because the generated conversion into an alias is explicit.
+A decimal literal counts as a `Decimal`, the type that a host writes for it.
+A generic union compares the parameters of the instance that the inputs give, because C# infers the type arguments before it compares.
+
 Report an error when no overload fits, and when two fit equally well.
 The author can give a constant the type of the parameter.
 
@@ -23,6 +28,10 @@ Rejected alternatives:
 
 - **The first declared overload.** The order of the declarations would change what a proof is about.
 - **An error whenever two overloads fit.** `Pay(Draft, 1)` would fail beside a `Decimal` overload, although the host accepts that call.
+- **A ranking of Trulic's own.** An alias can look closer to a number than a wider type does. The row would then prove a transition that the host call does not run.
 - **A written type at the call.** It adds syntax for a case that a typed constant covers.
 
-This depends on two rules that hold today: a block rejects two transitions with the same name and the same parameter types, and a row passes values, so its types are known before it runs.
+This depends on three rules that hold today.
+A block rejects two transitions with the same name and the same parameter types.
+A row passes values, so its types are known before it runs.
+The generated types convert as the ranking says: an alias reads as its base without a cast, and a base value enters it with one.

@@ -28,10 +28,18 @@ public class DocClaimAndExampleDisclosureTests
             Second: Box
             example Mixed { First: Box.Closed, Second: Box.Open }
         }
+        shape Note {
+            Box: Box
+            Match: Boolean
+            example Hit { Box: Box.Closed, Match: Pin == 8193761 }
+            example Miss { Box: Box.Open, Match: Plain == 5551212 }
+        }
         shape Card {
             @Secret Number: Integer
             Limit: Integer
         }
+        const Mine: Card = Card { Number: 1, Limit: Pin }
+        const Yours: Card = Card { Number: 1, Limit: Plain }
         union Order {
             Draft
             Paid(Total: Integer)
@@ -92,6 +100,8 @@ public class DocClaimAndExampleDisclosureTests
     [Theory]
     [InlineData("SAME", "n: Integer", "n == 8193761 && n == Pin", "(n) == n", null)]
     [InlineData("SAME", "n: Integer", "n > 0 && (n == Pin || n == 8193761)", "(n) == n", null)]
+    [InlineData("SAME", "n: Integer", "n == 8193761", "(n) == Pin", null)]
+    [InlineData("SAME", "n: Integer", "n == 5551212", "(n) == Plain", "n == 5551212")]
     [InlineData("SAME", "n: Integer", "n == 5551212 && n == Plain", "(n) == n", "n == 5551212 && n == Plain")]
     [InlineData("UNLOCKS", "p: Integer", "p > 8193761", "(p) == true", null)]
     [InlineData("UNLOCKS", "code", "code > 8193761", "(code) == true", null)]
@@ -117,6 +127,11 @@ public class DocClaimAndExampleDisclosureTests
     [InlineData("SAME", "(8193761) == Box.Closed.Value", "`[redacted]` == Box.Closed.Value")]
     [InlineData("SAME", "(5551212) == Box.Open.Value", "`5551212` == Box.Open.Value")]
     [InlineData("CONTENT", "(Box { Value: 8193761, Name: \"x\" }) == Pin", "`Box { Value: [redacted], Name: [redacted] }` == Pin")]
+    [InlineData("SAME", "((Box.Closed).Value) == 8193761", "== [redacted]")]
+    [InlineData("SAME", "((Pair.Mixed.Second).Value) == 5551212", "== 5551212")]
+    [InlineData("SAME", "(Note.Hit.Box.Value) == 8193761", "`Note.Hit.Box.Value` == [redacted]")]
+    [InlineData("SAME", "(Mine.Limit) == 8193761", "`Mine.Limit` == [redacted]")]
+    [InlineData("SAME", "(Yours.Limit) == 5551212", "`Yours.Limit` == 5551212")]
     [InlineData("SALE", "Close(Sale.Big) is { Total: > Pin - 1 && < 8193762 }", "`Close(Sale.Big)` is { [redacted] }")]
     [InlineData("SALE", "Close(Sale.Small) is { Total: > 5551211, Id: 1 }", "`Close(Sale.Small)` is { Total > 5551211, Id: 1 }")]
     [InlineData("ORDER", "Pay(Order.Draft, 8193761) == Order.Paid(Pin)", "`Pay(Order.Draft, [redacted])` == Order.Paid(Pin)")]
@@ -133,6 +148,11 @@ public class DocClaimAndExampleDisclosureTests
     [Theory]
     [InlineData("SAME", "n: Integer) where n == Pin", "(n) == 8193761", "`n` == [redacted]")]
     [InlineData("SAME", "n: Integer) where n == Plain", "(n) == 5551212", "`n` == 5551212")]
+    [InlineData("SAME", "n: Integer) where !(n != Pin)", "(n) == 8193761", "`n` == [redacted]")]
+    [InlineData("SAME", "n: Integer) where n == Pin || Pin == n", "(n) == 8193761", "`n` == [redacted]")]
+    [InlineData("SAME", "n: Integer) where n >= Pin && n <= Pin", "(n) == 8193761", "`n` == [redacted]")]
+    [InlineData("SAME", "n: Integer) where n >= Plain && n <= Plain", "(n) == 5551212", "`n` == 5551212")]
+    [InlineData("SAME", "n: Integer) where n >= Pin", "assert it(n) >= 8193761", "law [redacted]")]
     [InlineData("SAME", "n: Integer, m: Integer) where n == m && m - Pin == 0", "(n) == 8193761", "`n` == [redacted]")]
     [InlineData("CONTENT", "box: Box) where box.Value == Pin", "(box) == 8193761", "`box` == [redacted]")]
     [InlineData("SAME", "n: Integer)", "assert it(n) == 8193761 || n != Pin", "law [redacted]")]
@@ -145,6 +165,15 @@ public class DocClaimAndExampleDisclosureTests
     {
         var text = Build(place, $"verify \"claim\" forall ({scope} {{ {assertion} }}");
         Assert.Contains(shown, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("8193761", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACalculationInANamedExample()
+    {
+        var text = Build("", "");
+        Assert.Contains("Match: [redacted]", text, StringComparison.Ordinal);
+        Assert.Contains("Match: Plain == 5551212", text, StringComparison.Ordinal);
         Assert.DoesNotContain("8193761", text, StringComparison.Ordinal);
     }
 

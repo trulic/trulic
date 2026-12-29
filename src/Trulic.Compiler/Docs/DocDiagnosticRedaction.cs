@@ -17,6 +17,9 @@ public sealed class DocDiagnosticRedaction
     private readonly DocTaggedFields? _taggedFields;
     private readonly Dictionary<string, List<ProtectedDecl>> _protectedByModule = new(StringComparer.Ordinal);
     private readonly HashSet<(string Module, SourceLocation At)> _protectedRows = [];
+
+    /// <summary>The claims with a protected row. A counterexample gives the inputs of the row that fails.</summary>
+    private readonly HashSet<(string Module, SourceLocation At)> _protectedCounterexamples = [];
     private readonly Lazy<ILookup<string, HiddenPart>>? _hiddenParts;
 
     private sealed record HiddenPart(SourceLocation Start, SourceLocation End, HashSet<string> Literals);
@@ -53,10 +56,6 @@ public sealed class DocDiagnosticRedaction
                 var values = redaction.ProtectsEvidence(module, declaration);
                 if (values || redaction.ProtectsGeneratedInputs(module, declaration))
                     list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End, GeneratedOnly: !values));
-                if (!values)
-                    foreach (var claim in declaration.Claims.Where(claim => redaction.HidesFilter(module, declaration, claim)))
-                        foreach (var at in claim.Rows.Select(row => row.Location).Append(claim.Location))
-                            _protectedRows.Add((module.Name, at));
                 if (!values && flows is not null)
                     foreach (var row in declaration.VerificationRows())
                     {
@@ -71,6 +70,14 @@ public sealed class DocDiagnosticRedaction
                             || row.Inputs.Any(input => flows(input.Value is BoundFieldInit named ? named.Value : input.Value))
                             || HirWalk.DescendantsAndSelf(row.Expectation).OfType<BoundExpr>().Any(flows))
                             _protectedRows.Add((module.Name, row.Location));
+                    }
+                if (!values)
+                    foreach (var claim in declaration.Claims)
+                    {
+                        if (redaction.HidesFilter(module, declaration, claim))
+                            _protectedRows.UnionWith(claim.Rows.Select(row => row.Location).Append(claim.Location).Select(at => (module.Name, at)));
+                        else if (claim.Rows.Any(row => _protectedRows.Contains((module.Name, row.Location))))
+                            _protectedCounterexamples.Add((module.Name, claim.Location));
                     }
             }
             if (list.Count > 0)
@@ -88,7 +95,8 @@ public sealed class DocDiagnosticRedaction
 
     internal bool ProtectsResult(string? module, SourceLocation at, string? message, string? actual, string? expected,
         bool rejected = false, bool generated = false) =>
-        (module is not null && (_protectedRows.Contains((module, at)) || rejected && _protectedRejections.Contains((module, at))))
+        (module is not null && (_protectedRows.Contains((module, at)) || _protectedCounterexamples.Contains((module, at))
+            || rejected && _protectedRejections.Contains((module, at))))
         || (module is not null && ProtectsEvidenceAt(module, at, generated))
         || (message is not null && _taggedFields?.Renders(message) == true)
         || (actual is not null && _taggedFields?.Renders(actual) == true)

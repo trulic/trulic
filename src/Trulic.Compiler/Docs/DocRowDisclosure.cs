@@ -39,7 +39,7 @@ internal static class DocRowDisclosure
         BoundVerifyRow row, BoundFunctionDecl? function, bool transitionRows, BoundModule module,
         IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields, TaintAnalyzer.ProtectedResults results)
     {
-        var (taggedRedacted, shownRedacted, payloadRedacted) =
+        var (taggedRedacted, shownRedacted, payloadRedacted, _) =
             Hidden(row, function, transitionRows, module, redactingTagNames, fields, results);
         DisclosedValue Disclosed(BoundExpr display, BoundExpr bound) =>
             new(shownRedacted is not null && (shownRedacted.Contains(display.Syntax) || shownRedacted.Contains(HirBinder.Unwrap(display).Syntax))
@@ -92,16 +92,16 @@ internal static class DocRowDisclosure
     /// <summary>The values of <paramref name="row"/> that a page hides. <c>Tagged</c> holds each value of a tagged field
     /// or a protected argument. <c>Shown</c> adds the inputs of a protected parameter, the expected value that depends on
     /// a protected value and each condition that reads one. <c>All</c> adds the payload fields that the function fills
-    /// from a protected value. An expected value that still names a protected value states what the inputs give, so both
-    /// then hide the literals of the inputs. <paramref name="function"/> is the function the row calls, or null for a
-    /// row of a type alias or a <c>transitions</c> block.</summary>
-    public static (HashSet<SyntaxNode>? Tagged, HashSet<SyntaxNode>? Shown, HashSet<SyntaxNode>? All) Hidden(
+    /// from a protected value. An expected value that still names a protected value states what the inputs give, so
+    /// <c>NamesProtected</c> is set and both then hide the literals of the inputs. <paramref name="function"/> is the
+    /// function the row calls, or null for a row of a type alias or a <c>transitions</c> block.</summary>
+    public static (HashSet<SyntaxNode>? Tagged, HashSet<SyntaxNode>? Shown, HashSet<SyntaxNode>? All, bool NamesProtected) Hidden(
         BoundVerifyRow row, BoundFunctionDecl? function, bool transitionRows, BoundModule module,
         IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields, TaintAnalyzer.ProtectedResults results)
     {
         var tagged = fields.CollectRedacted(module, row, ProtectedArguments(row, transitionRows, module, redactingTagNames));
         if (results.IsEmpty)
-            return (tagged, tagged, tagged);
+            return (tagged, tagged, tagged, false);
         var shown = AddShownRedactions(row, tagged, RedactedInputs(function, redactingTagNames, row), results.HidesExpectation(function, row));
         var binders = row.Synthesized || row.Syntax.Parent is not { } parent || module.Node(parent) is not BoundForall claim ? []
             : ProtectedBinders(claim, function, transitionRows, module, redactingTagNames, fields);
@@ -113,9 +113,9 @@ internal static class DocRowDisclosure
             results.HiddenPayload(function, row, PayloadKind.Event),
             results.HiddenPayload(function, row, PayloadKind.Rejection), module.Analysis, shown);
         if (!Names(row.Expectation))
-            return (tagged, shown, all);
+            return (tagged, shown, all, false);
         var literals = row.Inputs.SelectMany(input => HirWalk.DescendantsAndSelf(input)).OfType<BoundLiteral>().ToList();
-        return (tagged, With(shown, literals), With(all, literals));
+        return (tagged, With(shown, literals), With(all, literals), true);
 
         bool Names(BoundNode node) =>
             !(node is BoundExpr value && IsHidden(value, all)) && (Reads(node) || HirWalk.Children(node).Any(Names));

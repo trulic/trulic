@@ -886,6 +886,7 @@ public static partial class DocSystemBuilder
         {
             var path = string.Join(".", assignment.Path);
             return scope.Context.Redaction.Fields.ProtectsWrite(scope.Hir, assignment)
+                || scope.Context.Redaction.HidesCalculation(scope.Hir, assignment)
                 ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
                 : new DocExampleAssignment(path,
                     scope.Context.Redaction.Fields.Disclosed(scope.Hir, assignment.Value, scope.ProtectedArguments) is { } shown

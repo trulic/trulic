@@ -820,6 +820,10 @@ internal sealed record BoundTransitions(
         return found.Count > 0 ? found[0] : -1;
     }
 
+    /// <summary>Whether each transition of <see cref="IndexesCalledBy"/> creates its state, so the row passes none.</summary>
+    internal bool CallsCreation(BoundVerifyRow row) =>
+        !Decorating && IndexesCalledBy(row) is { Count: > 0 } called && called.All(index => Entries[index].IsCreation);
+
     public bool EmitsFor(BoundVerifyRow row)
     {
         var index = IndexCalledBy(row);

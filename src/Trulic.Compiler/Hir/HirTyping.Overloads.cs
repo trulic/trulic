@@ -16,11 +16,21 @@ internal sealed partial class HirTyping
     private enum InputFit
     {
         None,
-        /// <summary>The input has no type of its own, or the parameter is built over a type parameter.</summary>
+        /// <summary>The input has no type of its own, or nothing pins the type parameter of its slot.</summary>
         Open,
+        /// <summary>A host call writes a cast or builds a value, such as a number at an alias.</summary>
+        Lands,
+        /// <summary>C# converts without a cast (<see cref="ConversionLattice.IsImplicit"/>).</summary>
         Converts,
         Exact,
     }
+
+    /// <param name="Slot">The type of the parameter in the instance of a generic host that the inputs give.</param>
+    private readonly record struct FittedInput(InputFit Fit, BoundType? Declared, BoundType? Slot);
+
+    /// <summary>The types of the names an input reads: the bindings of its claim and the constants.</summary>
+    private sealed record InputNames(
+        Dictionary<string, string> Scope, Dictionary<string, WrittenType> Types, Dictionary<string, BoundType> Constants);
 
     /// <summary>The transition a row calls: its index in the block, or in the transitions a decorating block takes over.
     /// Null with a <see cref="Refusal"/> when no overload fits the inputs, or more than one fits them equally well.
@@ -36,7 +46,7 @@ internal sealed partial class HirTyping
 
     /// <summary>Selects the overload that <paramref name="call"/> names. The number of inputs leaves the candidates, and
     /// the input types select among them: each input must fit its parameter, and the overload that fits at least as well
-    /// at each input and better at one is the one called.</summary>
+    /// at each input and better at one is the one called. This is the choice C# makes for a host call.</summary>
     private CalledTransition CalledBy(
         CallExpressionSyntax call, string host, TransitionsBlockSyntax transitions, TransitionFold.Decoration? decoration,
         ForallBlockSyntax? claim)
@@ -50,7 +60,7 @@ internal sealed partial class HirTyping
 
         foreach (var overloads in new[] { taking.Exact, taking.WithCapabilities })
         {
-            var fitting = new List<(int Index, List<(InputFit Fit, BoundType? Slot)> Inputs)>();
+            var fitting = new List<(int Index, List<FittedInput> Inputs)>();
             foreach (var index in overloads)
             {
                 var inputs = InputFits(call, host, transitions, decoration, claim, index);
@@ -86,7 +96,7 @@ internal sealed partial class HirTyping
             : transitions.Entries[index].Params.Select(parameter =>
                 $"{parameter.Name}: {(parameter.Type is { } type ? WrittenType.Of(type).Format() : "?")}");
 
-    private List<(InputFit Fit, BoundType? Slot)> InputFits(
+    private List<FittedInput> InputFits(
         CallExpressionSyntax call, string host, TransitionsBlockSyntax transitions, TransitionFold.Decoration? decoration,
         ForallBlockSyntax? claim, int index)
     {
@@ -94,55 +104,168 @@ internal sealed partial class HirTyping
         var (scope, types) = claim is null
             ? (new(StringComparer.Ordinal), new(StringComparer.Ordinal))
             : TransitionClaims.Scope(claim, transitions, WrittenType.Simple(host, claim.Location), decoration, _ => index);
-        var inputs = new List<(InputFit, BoundType?)>();
+        var names = new InputNames(scope, types, ConstantTypes(scope));
+        var open = decoration is null ? OpenHost(host) : null;
+        var inputs = new List<(SyntaxView Value, RowSlot Slot, BoundType? Declared)>();
         foreach (var (argument, slot) in TransitionRowSlots(call, host, transitions, decoration, index))
             if (argument is not FieldAssignmentSyntax)
-                inputs.Add((FitOf(argument, slot, scope, types), slot.Type));
-        return inputs;
+                inputs.Add((Unwrap(argument), slot, slot.Kind switch
+                {
+                    RowSlotKind.Receiver => open ?? slot.Type,
+                    RowSlotKind.Parameter when open is not null
+                        && transitions.Entries[index].Params.FirstOrDefault(parameter => parameter.Name == slot.Name)?.Type is { } written =>
+                        _analysis.BindType(written),
+                    _ => slot.Type,
+                }));
+        if (open?.Identity is not BoundTypeIdentity.Declared generic)
+            return inputs.ConvertAll(input => new FittedInput(FitOf(input.Value, input.Slot, input.Declared, names), input.Declared, input.Declared));
+
+        // A receiver that is no literal has its own instance. A literal takes the instance that the parameters give.
+        var pins = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+        foreach (var (value, slot, declared) in inputs.OrderBy(input =>
+            input.Slot.Kind != RowSlotKind.Receiver ? 1 : PartsOf(input.Value, input.Declared!, names) is null ? 0 : 2))
+            if (declared is not null)
+                Pin(value, declared);
+        var instance = pins.ToDictionary(pin => pin.Key, pin => pin.Value[0], StringComparer.Ordinal);
+        return inputs.ConvertAll(input =>
+        {
+            var slot = input.Declared is null ? null
+                : _analysis.SubstituteTypeParameters(input.Declared, generic.ModuleName, generic.Name, instance);
+            return new FittedInput(FitOf(input.Value, input.Slot, slot, names), input.Declared, slot);
+        });
+
+        void Pin(SyntaxView value, BoundType declared)
+        {
+            if (!Walker.MentionsTypeParameter(declared))
+                return;
+            if (PartsOf(value, declared, names) is { } parts)
+                foreach (var (part, type) in parts)
+                    Pin(part, type);
+            else if (TypeOf(value, declared, names) is { } type)
+                ModuleAnalysis.BindTypeParameters(declared, type, generic.ModuleName, generic.Name, pins);
+        }
     }
 
-    private InputFit FitOf(
-        SyntaxView argument, RowSlot slot, Dictionary<string, string> scope, Dictionary<string, WrittenType> types)
+    /// <summary>The generic host <paramref name="name"/> over its own type parameters. Null for any other host.</summary>
+    private BoundType? OpenHost(string name) =>
+        _analysis.BindType(WrittenType.Simple(name)) is { Identity: BoundTypeIdentity.Declared { ModuleName: var module } } host
+        && _analysis.DeclarationOf(host)?.Declaration is var declaration
+        && (declaration as UnionDeclarationSyntax)?.TypeParams is var union
+        && (union ?? (declaration as RecordDeclarationSyntax)?.TypeParams) is { Count: > 0 } parameters
+            ? BoundType.Made(host.Name.Head, host.Identity,
+                [.. parameters.Select(parameter => BoundType.Made(parameter, new BoundTypeIdentity.TypeParameter(module, name, parameter), [], host.Location))],
+                host.Location)
+            : null;
+
+    private InputFit FitOf(SyntaxView value, RowSlot slot, BoundType? wanted, InputNames names)
     {
-        if (slot.Type is not { } wanted)
-            return InputFit.Open;
-        var value = Unwrap(argument);
         if (value is NameExpressionSyntax { Name: NameExpressionSyntax.HistoryName })
             return slot.Kind == RowSlotKind.Receiver ? InputFit.Exact : InputFit.None;
-        var type = NamedAt(value, wanted, scope)
-            ?? _reader.Synthesize(argument, scope, types, ConstantTypes(scope), _analysis);
-        if (type is null)
-            return TakesTheFormOf(value, wanted) ? InputFit.Converts : InputFit.Open;
-        var given = _analysis.AtItsUnion(type);
-        if (ModuleAnalysis.SameType(given, wanted) || slot.Kind == RowSlotKind.Receiver && given.Identity == wanted.Identity)
+        if (value is NameExpressionSyntax { Name: { } name } && names.Types.TryGetValue(name, out var given)
+            && given.Format() == slot.Declared?.Format())
             return InputFit.Exact;
-        if (Walker.MentionsTypeParameter(wanted))
-            return wanted.Identity is BoundTypeIdentity.TypeParameter || given.Identity == wanted.Identity
-                ? InputFit.Open : InputFit.None;
+        return wanted is null ? InputFit.Open : FitOf(value, wanted, names);
+    }
+
+    private InputFit FitOf(SyntaxView value, BoundType wanted, InputNames names)
+    {
+        value = Unwrap(value);
+        if (wanted.Identity is BoundTypeIdentity.TypeParameter)
+            return InputFit.Open;
+        if (PartsOf(value, wanted, names) is { } parts)
+        {
+            var worst = parts.Select(part => FitOf(part.Value, part.Type, names)).DefaultIfEmpty(InputFit.Exact).Min();
+            return worst == InputFit.Converts ? InputFit.Lands : worst;
+        }
+        if (TypeOf(value, wanted, names) is not { } type)
+            return value is ListExpressionSyntax or SomeExpressionSyntax or NoneExpressionSyntax
+                && _analysis.VariantDomainOf(wanted, InjectionScope) is not { HasTypeCases: true }
+                    ? InputFit.None : InputFit.Open;
+        if (ModuleAnalysis.SameType(type, wanted))
+            return InputFit.Exact;
+        if (type.Identity == wanted.Identity && type.TypeArguments.Count < wanted.TypeArguments.Count)
+            return InputFit.Open;
+        if (ConversionLattice.IsImplicit(type, wanted, _analysis))
+            return InputFit.Converts;
         return _analysis.ValueFitsSlot(type, wanted)
-                || ConversionLattice.StoredLands(given, wanted, _analysis)
+                || ConversionLattice.StoredLands(type, wanted, _analysis)
                 || _analysis.ResolveBaseType(wanted) is { } resolved
                     && NumericNarrowingAnalyzer.ConstantSpellsSlot(value, resolved.Base.Name.Head)
-            ? InputFit.Converts
+            ? InputFit.Lands
             : InputFit.None;
     }
 
+    private BoundType? TypeOf(SyntaxView value, BoundType wanted, InputNames names) =>
+        // A host call writes `1.5` as a C# decimal.
+        LiteralShapes.AsNumericLiteral(value) is { LiteralKind: LiteralKind.Decimal } ? _analysis.BuiltInType("Decimal", value.Location)
+        : (NamedAt(value, wanted, names.Scope)
+            ?? _reader.Synthesize(value, names.Scope, names.Types, names.Constants, _analysis)) is { } type
+            ? _analysis.AtItsUnion(type)
+            : null;
+
+    /// <summary>The values that the literal <paramref name="value"/> holds, each with the type that
+    /// <paramref name="wanted"/> gives it. Null when it is no literal of that type, or the type has no type
+    /// arguments.</summary>
+    private IReadOnlyList<(SyntaxView Value, BoundType Type)>? PartsOf(SyntaxView value, BoundType wanted, InputNames names)
+    {
+        if (_analysis.ResolveBaseType(wanted)?.Base is not { TypeArguments: [var element, ..] } generic)
+            return null;
+        switch (Unwrap(value))
+        {
+            case ListExpressionSyntax list when generic.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }:
+                return [.. list.Elements.Select(item => (item, element))];
+            case NoneExpressionSyntax when generic.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }:
+                return [];
+            case SomeExpressionSyntax { Value: { } held } when generic.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }:
+                return [(held, element)];
+            case ConstructExpressionSyntax { Type: { TypeArgs.Count: 0 } written } construct
+                when _analysis.ConstructType(written)?.Identity == generic.Identity
+                    && _analysis.DeclarationOf(generic)?.Declaration is RecordDeclarationSyntax:
+                return [.. construct.Assignments.Where(given => given is { Path.Count: 1, Value: not null })
+                    .Select(given => (given.Value!, Type: _analysis.MemberTypeOf(generic, given.Path[0])))
+                    .Where(given => given.Type is not null).Select(given => (given.Item1, given.Type!))];
+            case var built when CaseNamed(built, generic, names.Scope) is { } named && named.Owner.Identity == generic.Identity
+                && !WritesItsInstance(built is CallExpressionSyntax { Target: var target } ? target : built):
+                var payload = _analysis.VariantDomainOf(generic, InjectionScope)?.PayloadOf(named.Name);
+                var values = built switch
+                {
+                    CallExpressionSyntax call => call.Arguments.Select((argument, i) => (argument, payload?.ElementAtOrDefault(i))),
+                    ConstructExpressionSyntax construct => construct.Assignments.Where(given => given is { Path.Count: 1, Value: not null })
+                        .Select(given => (given.Value!, payload?.FirstOrDefault(field => field.Name == given.Path[0]))),
+                    _ => [],
+                };
+                return [.. values.Where(part => part.Item2 is not null && _analysis.BindType(part.Item2.Type) is not null)
+                    .Select(part => (part.Item1, _analysis.Instantiated(_analysis.BindType(part.Item2!.Type)!, generic)))];
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The case that <paramref name="value"/> names or builds at a slot of type <paramref name="wanted"/>.</summary>
+    private Symbol.Variant? CaseNamed(SyntaxView value, BoundType wanted, Dictionary<string, string> scope) =>
+        value is ConstructExpressionSyntax { Type: { Name: { } name, TypeArgs.Count: 0 } }
+            ? VariantOf(name.Substring(name.LastIndexOf('.') + 1), wanted) as Symbol.Variant
+            : SymbolNamed(value, wanted, scope) as Symbol.Variant;
+
     /// <summary>The type of the case or the constant that <paramref name="value"/> names at a parameter of type
     /// <paramref name="wanted"/>; null when it names neither.</summary>
-    private BoundType? NamedAt(SyntaxView value, BoundType wanted, Dictionary<string, string> scope)
-    {
-        var target = value is CallExpressionSyntax call ? call.Target : value;
-        if (target is null
-            || target is NameExpressionSyntax { Name: { } name } && scope.ContainsKey(name)
-            || target is QualifiedNameExpressionSyntax { Parts: [var head, ..] } && scope.ContainsKey(head))
-            return null;
-        var env = ImmutableDictionary<string, Symbol>.Empty;
-        return (value is CallExpressionSyntax ? ResolveCallee(target, env, null, wanted) : Resolve(target, env, null, wanted)) switch
+    private BoundType? NamedAt(SyntaxView value, BoundType wanted, Dictionary<string, string> scope) =>
+        SymbolNamed(value, wanted, scope) switch
         {
             Symbol.Variant variant => variant.Owner,
             Symbol.Declaration constant when value is not CallExpressionSyntax => TypeOfConstant(constant),
             _ => null,
         };
+
+    private Symbol? SymbolNamed(SyntaxView value, BoundType wanted, Dictionary<string, string> scope)
+    {
+        var target = value is CallExpressionSyntax call ? call.Target : value;
+        if (target is not (NameExpressionSyntax or QualifiedNameExpressionSyntax)
+            || target is NameExpressionSyntax { Name: { } name } && scope.ContainsKey(name)
+            || target is QualifiedNameExpressionSyntax { Parts: [var head, ..] } && scope.ContainsKey(head))
+            return null;
+        var env = ImmutableDictionary<string, Symbol>.Empty;
+        return value is CallExpressionSyntax ? ResolveCallee(target, env, null, wanted) : Resolve(target, env, null, wanted);
     }
 
     private BoundType? TypeOfConstant(Symbol.Declaration constant) =>
@@ -159,33 +282,26 @@ internal sealed partial class HirTyping
         return types;
     }
 
-    private bool TakesTheFormOf(SyntaxView value, BoundType wanted) =>
-        _analysis.ResolveBaseType(wanted)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
-        && value switch
-        {
-            ListExpressionSyntax => name == "List",
-            NoneExpressionSyntax or SomeExpressionSyntax => name == "Option",
-            _ => false,
-        };
+    private static bool SameSlots(List<FittedInput> one, List<FittedInput> other) =>
+        one.Zip(other, (left, right) => left.Declared is { } a && right.Declared is { } b && ModuleAnalysis.SameType(a, b)).All(same => same);
 
-    private static bool SameSlots(List<(InputFit Fit, BoundType? Slot)> one, List<(InputFit Fit, BoundType? Slot)> other) =>
-        one.Zip(other, (left, right) => left.Slot is { } a && right.Slot is { } b && ModuleAnalysis.SameType(a, b)).All(same => same);
-
-    private bool FitsBetter(List<(InputFit Fit, BoundType? Slot)> one, List<(InputFit Fit, BoundType? Slot)> other)
+    private bool FitsBetter(List<FittedInput> one, List<FittedInput> other)
     {
-        var better = false;
-        for (var i = 0; i < one.Count; i++)
-        {
-            if (Better(other[i], one[i])) return false;
-            better |= Better(one[i], other[i]);
-        }
-        return better;
+        var pairs = one.Zip(other, (left, right) => (left, right)).ToList();
+        if (pairs.Exists(pair => Better(pair.left, pair.right) || Better(pair.right, pair.left)))
+            return !pairs.Exists(pair => Better(pair.right, pair.left));
+        // Of two overloads with the same types, C# calls the one that writes a type over the one that infers it.
+        return pairs.TrueForAll(pair => pair is { left.Slot: { } a, right.Slot: { } b } && ModuleAnalysis.SameType(a, b))
+            && pairs.Exists(pair => Written(pair.left) && !Written(pair.right))
+            && !pairs.Exists(pair => Written(pair.right) && !Written(pair.left));
 
         // Of two parameters that an input converts to, the one that converts to the other is the closer.
-        bool Better((InputFit Fit, BoundType? Slot) left, (InputFit Fit, BoundType? Slot) right) =>
+        bool Better(FittedInput left, FittedInput right) =>
             left.Fit > right.Fit
             || left is { Fit: InputFit.Converts, Slot: { } near } && right is { Fit: InputFit.Converts, Slot: { } far }
-                && _analysis.ValueFitsSlot(near, far) && !_analysis.ValueFitsSlot(far, near);
+                && ConversionLattice.IsImplicit(near, far, _analysis) && !ConversionLattice.IsImplicit(far, near, _analysis);
+
+        static bool Written(FittedInput input) => input.Declared is { } declared && !Walker.MentionsTypeParameter(declared);
     }
 
     /// <summary><paramref name="root"/> with the scope of its claim, when only the input types select the claim's

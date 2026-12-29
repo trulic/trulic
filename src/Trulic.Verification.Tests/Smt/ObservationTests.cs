@@ -169,6 +169,31 @@ public sealed class ObservationTests
         Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "[redacted]"), shown.CrossCheck);
     }
 
+    [Theory]
+    [InlineData("where n > 0", "(n) == Pin", "[redacted]")]
+    [InlineData("where n == Pin", "(n) == 7", "[redacted]")]
+    [InlineData("where n > 0", "(n) == 7", "n = 8193761")]
+    public void ACounterexampleOfAClaimThatReadsAProtectedValueIsWithheld(string filter, string row, string shown)
+    {
+        var source = TrulicParser.Parse($$"""
+            module Test.Pins
+            tag Secret redacts
+            @Secret
+            const Pin: Integer = 8193761
+            pure Same(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+              verify "all" forall (n: Integer) {{filter}} { {{row}} }
+            }
+            """);
+        var claim = EngineModules.Bind(source).DeclarationsOf<BoundFunctionDecl>().Single().Forall.Single();
+        var result = new VerificationResult("forall_Same_all", "Pins.trulic", claim.Location.Line, claim.Location.Column,
+            VerificationState.Failed, "n = 8193761", TargetFunction: "Test.Pins.Same",
+            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall);
+        var withheld = FailedExample.WithheldClaims([source], [result]);
+        Assert.Equal(shown, (withheld.TryGetValue(result, out var text) ? text : result).Message);
+    }
+
     [Fact]
     public void ARejectedInputCanStillAnswerARejectionAssertion()
     {

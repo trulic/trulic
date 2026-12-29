@@ -52,11 +52,14 @@ internal sealed class DocRedaction
 
     /// <summary>The values of <paramref name="row"/>, a row of <paramref name="host"/>, that a page hides when it shows
     /// the row (<see cref="Disclose"/>). Text that quotes the row hides the same values.</summary>
-    public HashSet<SyntaxNode>? HiddenIn(BoundModule module, BoundDecl host, BoundVerifyRow row)
+    public HashSet<SyntaxNode>? HiddenIn(BoundModule module, BoundDecl host, BoundVerifyRow row) => Hidden(module, host, row).All;
+
+    private (HashSet<SyntaxNode>? Tagged, HashSet<SyntaxNode>? Shown, HashSet<SyntaxNode>? All, bool NamesProtected) Hidden(
+        BoundModule module, BoundDecl host, BoundVerifyRow row)
     {
         var function = row.ObservationIn(module) ?? host as BoundFunctionDecl;
         return DocRowDisclosure.Hidden(row, function,
-            transitionRows: function is null && host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields, Results).All;
+            transitionRows: function is null && host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields, Results);
     }
 
     private readonly Dictionary<(SyntaxNode Row, SyntaxNode Function), HashSet<int>> _commandArguments = [];
@@ -120,7 +123,7 @@ internal sealed class DocRedaction
                 if (from is not null)
                     seed.Add(from, inputs, block.TargetField);
             }
-            else if (block.EntryCalledBy(row) is not { IsCreation: true }
+            else if (!block.CallsCreation(row)
                 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall { Arguments.Length: > 0 } call)
                 seed.Add(call.Arguments[0], inputs);
             return seed.State;
@@ -385,10 +388,18 @@ internal sealed class DocRedaction
     }
 
     /// <summary>Whether a page hides the filter of <paramref name="claim"/>, a claim of <paramref name="host"/>. A number
-    /// that the filter compares with a protected value states that value.</summary>
+    /// that the filter compares with a protected value states that value. So does a number that the filter gives an input
+    /// when a row expects the protected value from that input.</summary>
     public bool HidesFilter(BoundModule module, BoundDecl host, BoundForall claim) =>
-        !Results.IsEmpty && claim.Where is { } filter && ReadsHidden(module, filter, DocRowDisclosure.ProtectedBinders(
-            claim, host as BoundFunctionDecl, transitionRows: host is not BoundFunctionDecl, module, Tags, Fields));
+        !Results.IsEmpty && claim.Where is { } filter
+        && (ReadsHidden(module, filter, DocRowDisclosure.ProtectedBinders(
+                claim, host as BoundFunctionDecl, transitionRows: host is not BoundFunctionDecl, module, Tags, Fields))
+            || claim.Rows.Any(row => Hidden(module, host, row).NamesProtected));
+
+    /// <summary>Whether a page hides what <paramref name="given"/>, a field of a named example, takes: a calculation that
+    /// reads a protected value can state it.</summary>
+    public bool HidesCalculation(BoundModule module, BoundFieldInit given) =>
+        !Results.IsEmpty && HirWalk.DescendantsAndSelf(given.Value).Any(node => node is BoundBinary && ReadsHidden(module, node, []));
 
     private bool ReadsHidden(BoundModule module, BoundNode expression, HashSet<string> parameters) =>
         HirWalk.DescendantsAndSelf(expression).Any(node =>
@@ -432,6 +443,9 @@ internal sealed class DocRedaction
         foreach (var check in HirWalk.DescendantsAndSelf(declaration).OfType<BoundCheck>())
             if (HidesCondition(module, declaration as BoundFunctionDecl, check))
                 (hidden ??= []).Add(check.Condition.Syntax);
+        if (declaration is BoundRecordDecl record)
+            foreach (var given in record.Examples.SelectMany(example => example.Fields).Where(given => HidesCalculation(module, given)))
+                (hidden ??= []).Add(given.Value.Syntax);
         return hidden;
     }
 
