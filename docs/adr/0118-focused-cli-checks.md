@@ -21,9 +21,11 @@ To target edits across separate CLI invocations, `trulic check` keeps a hash-key
 `trulic compile` seeds this snapshot after a build so an edit right after a full build is immediately warm, while `trulic compile` never reads the snapshot.
 
 - When no file, configuration, or host `impl` file changed since a clean complete snapshot and each file that a decision cites is still there, `trulic check` serves current cached results directly.
-- When a subset of files changed in a single-project build with no pending warnings and no module rename, `trulic check` analyzes only the modules linked to the edited files and leaves untouched modules outside the selection. An import links two modules. So does a [decision](0117-business-decisions.md) that one module defines and the other names, because a decision needs no import.
+- In a single project, `trulic check` can limit analysis to the modules linked to the edited files. An import links two modules. So does a [decision](0117-business-decisions.md) that one module defines and the other names, because a decision needs no import. A tag in an unlinked module can protect a field name in a diagnostic. When that affects a cached result, the check needs the whole project to decide what it can show.
 - When the snapshot is missing, unreadable, partial, or invalidated by a toolchain, globalization, configuration, host `impl`, or structural change, an affected run widens to all own examples and states why.
-- A narrow named run (`trulic check <target>`) updates only its freshly executed entries in the snapshot and clears the file-hash fast path when files differ, so an unrelated edit or failure always remains visible to both a later `trulic check` and `trulic compile`.
+- A narrow named run (`trulic check <target>`) updates the hashes of only the examples it runs. The rule summary uses each example’s own hashes because two examples can reflect different edits. A file change disables direct reuse of the snapshot until a full sweep.
+
+A protected row hides the shared block label. When protection ends, the check can reuse a pass but must recover any detail it withheld from a failure.
 
 Every run reports its selected scope, one dependency path per affected rule, fresh results, reused results, unselected rules, and omitted checks, and leaves source files, `docs/generated/`, and `mutation-baseline.json` untouched. With `--explain`, it also lists each selected example's reuse or invalidation reason.
 
