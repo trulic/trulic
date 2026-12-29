@@ -250,6 +250,20 @@ public sealed class DecisionCommandTests : IDisposable
     }
 
     [Fact]
+    public void ASwapOfParametersAfterAReviewedRenameEndsTheApproval()
+    {
+        var source = Source.Replace("(days: Integer)", "(days: Integer, limit: Integer)").Replace("(14)", "(14, 14)").Replace("(15)", "(15, 14)");
+        File.WriteAllText(FileName, source);
+        Approve("Orders.Window@Orders:3:5");
+        Approve("Orders.Window@Orders:5:9");
+        var renamed = source.Replace("Refund", "Accept");
+        File.WriteAllText(FileName, renamed);
+        Approve("Orders.Window@Orders:3:5");
+        File.WriteAllText(FileName, renamed.Replace("days: Integer, limit: Integer", "limit: Integer, days: Integer"));
+        Assert.Contains("Approval lost (one example). The parameters changed.", Text(0, "show", "Orders.Window"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AMarkedBlockStatesTheResultOfEachRow()
     {
         File.WriteAllText(FileName, Source.Replace("true [#Window]", "true").Replace("\"boundary\" {", "\"boundary\" [#Window] {").Replace("<= 14", "< 14"));

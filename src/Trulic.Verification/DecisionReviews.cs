@@ -280,13 +280,15 @@ internal static class DecisionReviews
             foreach (var duplicate in group) duplicate.Ambiguous = true;
 
         bool CanMove(DecisionComparison item, ReviewedTarget match) =>
-            item.Evidence is null || (match.Fingerprint.Declaration == item.Current.Declaration
-                ? match.Fingerprint.Section == item.Current.Section || match.Fingerprint.Content != item.Current.Content ||
-                    !Holds(match.Fingerprint.Peers, item.Current.Section) && !Holds(ledger.Fingerprints!.Peers(item.Target), match.Fingerprint.Section)
-                // Another function can have an equal example. Only a renamed function also has the same rule.
-                : item.Current.Subject is { } subject && subject == match.Fingerprint.Subject &&
-                    savedSubjects is not null && !savedSubjects.Contains(new(item.Current.Module, item.Current.Declaration)) &&
-                    !ledger.LiveSubjects.Contains(ReviewSubject.Of(match)));
+            item.Evidence is null || (match.Fingerprint.Declaration == item.Current.Declaration || Renamed(item, match)) &&
+                (match.Fingerprint.Section == item.Current.Section || match.Fingerprint.Content != item.Current.Content ||
+                    !Holds(match.Fingerprint.Peers, item.Current.Section) && !Holds(ledger.Fingerprints!.Peers(item.Target), match.Fingerprint.Section));
+
+        // Another function can have an equal example. Only a renamed function also has the same rule.
+        bool Renamed(DecisionComparison item, ReviewedTarget match) =>
+            item.Current.Subject is { } subject && subject == match.Fingerprint.Subject &&
+            savedSubjects is not null && !savedSubjects.Contains(new(item.Current.Module, item.Current.Declaration)) &&
+            !ledger.LiveSubjects.Contains(ReviewSubject.Of(match));
 
         static bool Holds(string[]? titles, string? title) => title is not null && titles?.Contains(title) == true;
 

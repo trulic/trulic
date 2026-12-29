@@ -272,6 +272,26 @@ public sealed class DecisionApprovalTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, "Approved Approved")]
+    [InlineData(false, "NotApproved Lost")]
+    public void ARenamedFunctionKeepsItsEqualBlocksApart(bool both, string approvals)
+    {
+        const string source = """
+            module Refunds
+            pure Refund(days: Integer): Boolean {
+                return days <= 14
+                verify "first" [#Window] { (14) == true }
+                verify "second" [#Window] { (14) == true }
+                verify "third" { (13) == true }
+            }
+            """;
+        Approve(source + Settlement, r => both || r.Target.Owner.Location.Line == 4);
+        var renamed = source.Replace("Refund(", "Accept(");
+        var run = Run((both ? renamed : renamed.Replace("\"first\" [#Window]", "\"first\"").Replace("\"third\"", "\"third\" [#Window]")) + Settlement);
+        Assert.Equal(approvals, string.Join(" ", Examples(run).Select(e => e.Approval.Status)));
+    }
+
+    [Theory]
     [InlineData("amount: Integer, tip: Integer", "tip: Integer, amount: Integer", false)]
     [InlineData("amount: Integer, tip: Integer", "extra: Integer, paid: Integer", false)]
     [InlineData("amount: Integer, tip: Integer", "paid: Integer, tip: Integer", true)]
@@ -302,6 +322,66 @@ public sealed class DecisionApprovalTests : IDisposable
             Assert.Equal(kept ? Approved : Lost, e.Approval.Status);
             Assert.Equal(kept ? [] : ["The parameters changed."], e.Approval.Reasons);
         });
+    }
+
+    [Theory]
+    [InlineData("Pay(amount: Integer, tip: Integer)", "Pay(tip: Integer, amount: Integer)", Approved)]
+    [InlineData("Pay(amount: Integer, fee: Integer, extra: Integer)", "Pay(fee: Integer, amount: Integer, extra: Integer)", Lost)]
+    public void OnlyTheCalledOverloadEndsTheApprovalOfAnExample(string from, string to, DocApprovalStatus status)
+    {
+        const string source = """
+            module Refunds
+            union Status { Draft, Paid, Sent }
+            entity Order {
+                Id: Integer
+                Status: Status
+                transitions on Status {
+                    init Draft
+                    Pay(amount: Integer, tip: Integer): Draft => Paid
+                    Pay(amount: Integer, fee: Integer, extra: Integer): Paid => Sent
+                    verify "pay" {
+                        Pay(Order.Draft, 7, 8) is { Status: Status.Paid }
+                        then Pay(20, 5, 1) is { Status: Status.Sent }
+                        Pay(Order.Paid, 20, 5, 1) is { Status: Status.Sent } [#Window]
+                    }
+                }
+                example Draft { Id: 1, Status: Status.Draft }
+                example Paid { Id: 1, Status: Status.Paid }
+            }
+            """;
+        Approve(source + Settlement);
+        Assert.Equal(status, Assert.Single(Examples(Run(source.Replace(from, to) + Settlement))).Approval.Status);
+        var history = source.Replace("then Pay(20, 5, 1) is { Status: Status.Sent }", "then Pay(20, 5, 1) is { Status: Status.Sent } [#Window]")
+            .Replace("Pay(Order.Paid, 20, 5, 1) is { Status: Status.Sent } [#Window]", "Pay(Order.Paid, 20, 5, 1) is { Status: Status.Sent }");
+        Approve(history + Settlement);
+        Assert.Equal(Lost, Assert.Single(Examples(Run(history.Replace(from, to) + Settlement))).Approval.Status);
+    }
+
+    [Fact]
+    public void ARepeatedParameterNameInAMarkedExampleGetsItsDiagnostic()
+    {
+        const string source = """
+            module Refunds
+            pure Fits(days: Integer, days: Integer): Boolean {
+                return days <= 14
+                verify "lab" { (12) == true [#Window] }
+            }
+            union Status { Draft, Paid }
+            entity Order {
+                Id: Integer
+                Status: Status
+                transitions on Status {
+                    init Draft
+                    Pay(amount: Integer, amount: Integer): Draft => Paid
+                    verify "pay" { Pay(Order.Draft, 20, 5) is { Status: Status.Paid } [#Window] }
+                }
+                example Draft { Id: 1, Status: Status.Draft }
+            }
+            """;
+        var path = Path.Combine(_root, "Refunds.trulic");
+        var run = VerifyRunner.RunParsed([ParsedSource.Parse(path, source + Settlement)], _root, config: null, configDirectory: _root,
+            proofClaimSink: null, CancellationToken.None, reviewFiles: []);
+        Assert.Equal([2, 12], run.Diagnostics.Where(d => d.Code == "TRULIC2003").Select(d => d.Location.Line).Order());
     }
 
     [Fact]

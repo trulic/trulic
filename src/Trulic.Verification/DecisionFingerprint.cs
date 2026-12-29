@@ -198,16 +198,15 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
                 BoundUnionDecl { Transitions: { } block } => Commands(block),
                 _ => [],
             };
-            var names = called.Where(c => c.Parameters.Length > 1)
-                .ToDictionary(c => Digest(c.Command), c => c.Parameters.Select(p => Digest(p.Name)).ToArray());
+            // The number of parameters tells the overloads of a command apart.
+            var names = called.Where(c => c.Parameters.Length > 1).DistinctBy(c => (c.Command, c.Parameters.Length))
+                .ToDictionary(c => Digest(new { c.Command, c.Parameters.Length }), c => c.Parameters.Select(p => Digest(p.Name)).ToArray());
             return names.Count == 0 ? null : names;
         }
 
-        (string, ImmutableArray<BoundParameter>)[] Commands(BoundTransitions block)
-        {
-            var named = parts.SelectMany(p => p.DescendantTokens()).Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value).ToHashSet();
-            return [.. block.Entries.Where(e => named.Contains(e.Name)).DistinctBy(e => e.Name).Select(e => (e.Name, e.Parameters))];
-        }
+        (string, ImmutableArray<BoundParameter>)[] Commands(BoundTransitions block) =>
+            [.. HirWalk.DescendantsAndSelf(block).OfType<BoundVerifyRow>().Where(row => parts.Any(p => Includes(p, row.Syntax)))
+                .Select(block.EntryCalledBy).OfType<BoundTransitionEntry>().Select(entry => (entry.Name, entry.Parameters))];
 
         bool Omit(SyntaxElement element) =>
             element == declaredName ||
