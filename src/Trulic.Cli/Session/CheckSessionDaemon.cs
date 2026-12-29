@@ -19,12 +19,14 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
 {
     private const int DefaultIdleTimeoutSeconds = 600;
     private const int DefaultTrimIdleSeconds = 15;
-    private static readonly TimeSpan CancelGracePeriod = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DefaultCancelGracePeriod = TimeSpan.FromSeconds(2);
 
     private readonly SessionEndpoint _endpoint;
     private readonly CheckSessionEngine _engine;
     private readonly int _idleTimeoutSeconds;
     private readonly int _trimIdleSeconds;
+    private readonly TimeSpan _cancelGracePeriod;
+    private readonly Action _onNonCooperativeCancelTimeout;
     private readonly long _startedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private readonly CancellationTokenSource _shutdownCts = new();
     private readonly List<Task> _activeClientTasks = [];
@@ -40,12 +42,16 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
         SessionEndpoint endpoint,
         CheckSessionEngine? engine = null,
         int? idleTimeoutSeconds = null,
-        int? trimIdleSeconds = null)
+        int? trimIdleSeconds = null,
+        TimeSpan? cancelGracePeriod = null,
+        Action? onNonCooperativeCancelTimeout = null)
     {
         _endpoint = endpoint;
         _engine = engine ?? new CheckSessionEngine();
         _idleTimeoutSeconds = ResolvePositiveSeconds(idleTimeoutSeconds, SessionEndpoint.IdleSecondsEnvVar, DefaultIdleTimeoutSeconds);
         _trimIdleSeconds = ResolvePositiveSeconds(trimIdleSeconds, SessionEndpoint.TrimSecondsEnvVar, DefaultTrimIdleSeconds);
+        _cancelGracePeriod = cancelGracePeriod ?? DefaultCancelGracePeriod;
+        _onNonCooperativeCancelTimeout = onNonCooperativeCancelTimeout ?? (() => Environment.Exit(0));
         if (_idleTimeoutSeconds < 300)
             _engine.ProjectIdleTimeout = TimeSpan.FromSeconds(Math.Max(1, _idleTimeoutSeconds / 2));
     }
@@ -356,12 +362,13 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
                 // if an extern loop ignores cancellation, terminate the daemon cleanly so CPU does not spin forever.
                 try
                 {
-                    await workTask.WaitAsync(CancelGracePeriod, CancellationToken.None).ConfigureAwait(false);
+                    await workTask.WaitAsync(_cancelGracePeriod, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (TimeoutException)
                 {
                     ReleaseEndpointAndLock();
-                    Environment.Exit(0);
+                    RequestShutdown();
+                    _onNonCooperativeCancelTimeout();
                 }
                 catch (Exception)
                 {

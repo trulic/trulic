@@ -655,61 +655,80 @@ public sealed class CheckSessionTests : IDisposable
     [Fact]
     public async Task StopAll_DuringActiveRequest_DoesNotDeleteReplacementDaemonSocket()
     {
-        var slowDir = Path.Combine(_root, "slow-extern-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(slowDir);
-        File.WriteAllText(Path.Combine(slowDir, "trulic.json"), """{"layout":"in-host"}""");
-        File.WriteAllText(Path.Combine(slowDir, "Slow.trulic"), """
-            extern module Demo.Slow impl "Slow.impl.cs"
-
-            public extern Spin(n: Integer): Integer
-              because "pure CPU-bound work to hold daemon drain open"
-              verify "spin" {
-                (600000000) == 600000000
-              }
-            """);
-        File.WriteAllText(Path.Combine(slowDir, "Slow.impl.cs"), """
-            namespace Demo.Slow;
-            public static partial class SlowFunctions
-            {
-                private static partial long Spin__Impl(long n)
-                {
-                    long acc = 0;
-                    for (long i = 0; i < n; i++)
-                        acc++;
-                    return acc;
-                }
-            }
-            """);
-
+        var slowDir = CreateShippingProject("slow-in-flight");
         var fastDir = CreateShippingProject("fast-successor");
-        var sessionId = NewSessionId("successor");
+        var socketDir = NewShortSocketDir("succ");
+        var endpoint = CreateTestEndpoint(socketDir, "successor");
 
-        // Warm Daemon 1 on fastDir so its PID is known.
-        var warm1 = RunCliProcess(fastDir, sessionId, args: ["check", "--explain"]);
-        Assert.True(warm1.ExitCode == 0, warm1.StdOut + warm1.StdErr);
-        var pid1 = ExtractPid(warm1.StdOut);
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
 
-        // Start a slow pure extern check in Daemon 1, wait briefly so it is in-flight, then stop --all.
-        var slowTask = Task.Run(() => RunCliProcess(slowDir, sessionId, timeoutMs: 30_000, "check", "--fresh"));
-        await Task.Delay(400);
+        var engine1 = new CheckSessionEngine
+        {
+            DefaultBeforeExecuteHook = (_, _) =>
+            {
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(10));
+            },
+        };
+        await using var daemon1 = new CheckSessionDaemon(endpoint, engine1, idleTimeoutSeconds: 60, trimIdleSeconds: 60);
+        var daemon1Task = Task.Run(() => daemon1.RunAsync());
 
-        var stop = RunCliProcess(fastDir, sessionId, args: ["session", "stop", "--all"]);
-        Assert.Equal(0, stop.ExitCode);
+        // Wait deterministically for Daemon 1 to start listening.
+        Assert.True(await WaitForDaemonReadyAsync(endpoint, fastDir), "Daemon 1 did not become ready.");
 
-        // Immediately start a replacement check while Daemon 1 is still draining.
-        var replacement = RunCliProcess(fastDir, sessionId, args: ["check", "--explain"]);
-        Assert.True(replacement.ExitCode == 0, replacement.StdOut + replacement.StdErr);
-        var pid2 = ExtractPid(replacement.StdOut);
-        Assert.NotEqual(pid1, pid2);
+        // Start an in-flight check on Daemon 1 and wait until it hits BeforeExecuteHook.
+        var inFlightReq = new SessionCheckRequest(
+            slowDir,
+            new ParsedCheckArgs([], false, null, null, false, false, Fresh: true, Explain: false, Verbose: false),
+            120, false, true, false);
+        var slowClientTask = CheckSessionClient.TrySendCheckAsync(endpoint, inFlightReq, autoStart: false, CancellationToken.None);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "In-flight check did not enter execution gate.");
 
-        // Wait for Daemon 1 to finish draining, then confirm Daemon 2's socket is still live and reachable.
-        var slowRes = await slowTask;
-        Assert.DoesNotContain("TRULIC3011", slowRes.StdOut, StringComparison.Ordinal);
-        await Task.Delay(500);
+        // Issue stop --all while the check is held open inside Daemon 1.
+        var stopRes = await CheckSessionClient.TryStopAsync(endpoint, fastDir, stopAll: true, CancellationToken.None);
+        Assert.NotNull(stopRes);
+        Assert.True(stopRes.Stopped);
 
-        var status = RunCliProcess(fastDir, sessionId, args: ["session", "status"]);
-        Assert.Equal(0, status.ExitCode);
-        Assert.Contains($"pid {pid2}", status.StdOut, StringComparison.Ordinal);
+        // Daemon 1 releases its socket and lifetime lock BEFORE draining, so Daemon 2 starts immediately on the same endpoint.
+        await using var daemon2 = new CheckSessionDaemon(endpoint, new CheckSessionEngine(), idleTimeoutSeconds: 60, trimIdleSeconds: 60);
+        Task? daemon2Task = null;
+        var started2 = false;
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            daemon2Task = Task.Run(() => daemon2.RunAsync());
+            if (await WaitForDaemonReadyAsync(endpoint, fastDir, TimeSpan.FromMilliseconds(500)))
+            {
+                started2 = true;
+                break;
+            }
+            await daemon2Task.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        Assert.True(started2, "Replacement daemon could not acquire endpoint while Daemon 1 was draining.");
+
+        // Verify Daemon 2 serves a warm check cleanly.
+        var fastReq = new SessionCheckRequest(
+            fastDir,
+            new ParsedCheckArgs([], false, null, null, false, false, Fresh: false, Explain: true, Verbose: false),
+            120, false, true, false);
+        var fastRes = await CheckSessionClient.TrySendCheckAsync(endpoint, fastReq, autoStart: false, CancellationToken.None);
+        Assert.NotNull(fastRes);
+        Assert.Equal(0, fastRes.ExitCode);
+
+        // Now release Daemon 1's in-flight request and wait for Daemon 1 to finish draining and exit completely.
+        release.Set();
+        await daemon1Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await slowClientTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Daemon 2's socket must still be intact and reachable after Daemon 1 exits.
+        var statusAfterDrain = await CheckSessionClient.TryQueryStatusAsync(endpoint, fastDir, CancellationToken.None);
+        Assert.NotNull(statusAfterDrain);
+        if (!OperatingSystem.IsWindows())
+            Assert.True(File.Exists(endpoint.EndpointAddress), "Daemon 1 deleted Daemon 2's active Unix socket.");
+
+        daemon2.RequestShutdown();
+        await daemon2Task!.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -833,6 +852,84 @@ public sealed class CheckSessionTests : IDisposable
         Assert.Equal(6, recheckBoth.ReusedResults.Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConcurrentNarrowChecks_AfterEdit_MergeInBothCompletionOrders(bool firstFinishesFirst)
+    {
+        var dir = CreateShippingProject("merge-after-edit-" + firstFinishesFirst);
+        var engine = new CheckSessionEngine();
+
+        // 1. Seed a complete passing snapshot first.
+        var seed = engine.RunProjectOnDisk(
+            TrulicRoot.Open(Path.Combine(dir, "trulic.json")),
+            new FocusedCheckRequest([]),
+            CancellationToken.None,
+            CliPolicyAdapter.TrustPolicy);
+        Assert.False(seed.HasAnyFailureOrError);
+
+        // 2. Edit BOTH Shipping and Tax so both now fail.
+        var shippingPath = Path.Combine(dir, "Shipping.trulic");
+        var taxPath = Path.Combine(dir, "Tax.trulic");
+        File.WriteAllText(shippingPath, File.ReadAllText(shippingPath).Replace("= 5000", "= 5001", StringComparison.Ordinal));
+        File.WriteAllText(taxPath, File.ReadAllText(taxPath).Replace("return 25", "return 26", StringComparison.Ordinal));
+
+        using var entered1 = new ManualResetEventSlim(false);
+        using var entered2 = new ManualResetEventSlim(false);
+        using var release1 = new ManualResetEventSlim(false);
+        using var release2 = new ManualResetEventSlim(false);
+
+        var task1 = Task.Run(() => engine.RunProjectOnDisk(
+            TrulicRoot.Open(Path.Combine(dir, "trulic.json")),
+            new FocusedCheckRequest(["Commerce.Shipping.ShippingFee"]),
+            CancellationToken.None,
+            CliPolicyAdapter.TrustPolicy,
+            beforeExecuteHook: (_, _) =>
+            {
+                entered1.Set();
+                release1.Wait(TimeSpan.FromSeconds(10));
+            }));
+        Assert.True(entered1.Wait(TimeSpan.FromSeconds(10)));
+
+        var task2 = Task.Run(() => engine.RunProjectOnDisk(
+            TrulicRoot.Open(Path.Combine(dir, "trulic.json")),
+            new FocusedCheckRequest(["Commerce.Tax.TaxRate"]),
+            CancellationToken.None,
+            CliPolicyAdapter.TrustPolicy,
+            beforeExecuteHook: (_, _) =>
+            {
+                entered2.Set();
+                release2.Wait(TimeSpan.FromSeconds(10));
+            }));
+        Assert.True(entered2.Wait(TimeSpan.FromSeconds(10)));
+
+        if (firstFinishesFirst)
+        {
+            release1.Set();
+            await task1.WaitAsync(TimeSpan.FromSeconds(10));
+            release2.Set();
+            await task2.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        else
+        {
+            release2.Set();
+            await task2.WaitAsync(TimeSpan.FromSeconds(10));
+            release1.Set();
+            await task1.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        // Subsequent check of both rules must reuse BOTH failures with 0 fresh runs.
+        var recheck = engine.RunProjectOnDisk(
+            TrulicRoot.Open(Path.Combine(dir, "trulic.json")),
+            new FocusedCheckRequest(["Commerce.Shipping.ShippingFee", "Commerce.Tax.TaxRate"]),
+            CancellationToken.None,
+            CliPolicyAdapter.TrustPolicy);
+        Assert.Empty(recheck.FreshResults);
+        Assert.Equal(6, recheck.ReusedResults.Count);
+        Assert.Contains(recheck.ReusedResults, r => r.OwnerDecl == "Commerce.Shipping.ShippingFee" && r.State == VerificationState.Failed);
+        Assert.Contains(recheck.ReusedResults, r => r.OwnerDecl == "Commerce.Tax.TaxRate" && r.State == VerificationState.Failed);
+    }
+
     [Fact]
     public void CallersExplain_AttributesInvalidationToEditedDeclaration_NotUnchangedCallerRoot()
     {
@@ -848,7 +945,50 @@ public sealed class CheckSessionTests : IDisposable
         var res = RunCliProcess(dir, sessionId, args: ["check", "Commerce.HelpersA.CapDiscount", "--callers", "--explain"]);
         Assert.Equal(1, res.ExitCode);
         Assert.Contains("Commerce.Shipping.FreeFrom -> Commerce.Shipping.ShippingFee", res.StdOut, StringComparison.Ordinal);
-        Assert.DoesNotContain("changed Logic Hash (Commerce.HelpersA.CapDiscount -> Commerce.Shipping.ShippingFee)", res.StdOut, StringComparison.Ordinal);
+        Assert.DoesNotContain("changed Logic Hash (via Commerce.HelpersA.CapDiscount -> Commerce.Shipping.ShippingFee)", res.StdOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Explain_SiblingRowsWithDistinctConstantDependencies_ReportPerRowPaths()
+    {
+        var dir = Path.Combine(_root, "row-deps-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+        var file = Path.Combine(dir, "Deps.trulic");
+        File.WriteAllText(file, """
+            module Demo.Deps
+
+            const Alpha: Integer = 1
+            const Beta: Integer = 2
+
+            pure Echo(x: Integer): Integer {
+              return x
+
+              verify "rows" {
+                (Alpha) == 1
+                (Beta) == 2
+              }
+            }
+            """);
+
+        var sessionId = NewSessionId("row-deps");
+        Assert.Equal(0, RunCliProcess(dir, sessionId, args: ["check"]).ExitCode);
+
+        // Edit both constants; each sibling row must attribute invalidation only to the constant it references.
+        File.WriteAllText(file, File.ReadAllText(file)
+            .Replace("const Alpha: Integer = 1", "const Alpha: Integer = 10", StringComparison.Ordinal)
+            .Replace("const Beta: Integer = 2", "const Beta: Integer = 20", StringComparison.Ordinal));
+
+        var res = RunCliProcess(dir, sessionId, args: ["check", "--explain"]);
+        Assert.Equal(1, res.ExitCode);
+        var recomputedLines = res.StdOut.Split('\n')
+            .Where(l => l.Contains("— changed Logic Hash", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(2, recomputedLines.Length);
+        Assert.Contains("via Demo.Deps.Alpha -> Demo.Deps.Echo", recomputedLines[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Demo.Deps.Beta", recomputedLines[0], StringComparison.Ordinal);
+        Assert.Contains("via Demo.Deps.Beta -> Demo.Deps.Echo", recomputedLines[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("Demo.Deps.Alpha", recomputedLines[1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -857,7 +997,11 @@ public sealed class CheckSessionTests : IDisposable
         Assert.False(CheckArgsParser.TryParseForSession(["--", "Good"], out _));
         Assert.False(CheckArgsParser.TryParseForSession(["--example", "--no-session"], out _));
         Assert.False(CheckArgsParser.TryParseForSession(["--example=--no-session"], out _));
+        Assert.False(CheckArgsParser.TryParseForSession(["--example="], out _));
+        Assert.False(CheckArgsParser.TryParseForSession(["--line="], out _));
         Assert.False(CheckArgsParser.TryParseForSession(["--line", "-1"], out _));
+        Assert.False(CheckArgsParser.TryParseForSession(["Good", "--callers", "false"], out _));
+        Assert.False(CheckArgsParser.TryParseForSession(["Good", "--fresh", "true"], out _));
         Assert.False(CheckArgsParser.TryParseForSession(["--no-session"], out _));
         Assert.False(CheckArgsParser.TryParseForSession(["--help"], out _));
         Assert.False(CheckArgsParser.TryParseForSession(["--unknown-flag"], out _));
@@ -867,7 +1011,7 @@ public sealed class CheckSessionTests : IDisposable
         Assert.True(ok.Callers);
         Assert.True(ok.Explain);
 
-        // End-to-end parity: passing Good + failing Bad; `check -- Good` must behave identically to `--no-session`.
+        // End-to-end parity: passing Good + failing Bad; every edge-case CLI invocation matches --no-session.
         var dir = Path.Combine(_root, "parser-parity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
@@ -886,15 +1030,24 @@ public sealed class CheckSessionTests : IDisposable
             """);
         var sessionId = NewSessionId("parser-parity");
 
-        var withSession = RunCliProcess(dir, sessionId, args: ["check", "--", "Good"]);
-        var withoutSession = RunCliProcess(dir, sessionId, args: ["check", "--no-session", "--", "Good"]);
-        Assert.Equal(withoutSession.ExitCode, withSession.ExitCode);
-        Assert.Equal(1, withSession.ExitCode);
+        var cases = new string[][]
+        {
+            ["--", "Good"],
+            ["--example", "--no-session"],
+            ["--fresh", "--example=", "--example=ok"],
+            ["--line=", "--line=5"],
+            ["Good", "--callers", "false"],
+        };
+        var noSessionEnv = new Dictionary<string, string> { [SessionEndpoint.NoSessionEnvVar] = "1" };
 
-        var optShapedSession = RunCliProcess(dir, sessionId, args: ["check", "--example", "--no-session"]);
-        var optShapedDirect = RunCliProcess(dir, sessionId, args: ["check", "--no-session", "--example", "--no-session"]);
-        Assert.Equal(optShapedDirect.ExitCode, optShapedSession.ExitCode);
-        Assert.NotEqual(0, optShapedSession.ExitCode);
+        foreach (var testArgs in cases)
+        {
+            var withSession = RunCliProcess(dir, sessionId, args: ["check", .. testArgs]);
+            var withoutSession = RunCliProcessWithEnv(dir, sessionId, noSessionEnv, timeoutMs: 30_000, ["check", .. testArgs]);
+            Assert.True(
+                withoutSession.ExitCode == withSession.ExitCode,
+                $"Exit mismatch for `check {string.Join(' ', testArgs)}`: session={withSession.ExitCode}, direct={withoutSession.ExitCode}");
+        }
     }
 
     [Fact]
@@ -904,7 +1057,7 @@ public sealed class CheckSessionTests : IDisposable
     }
 
     [Fact]
-    public void SymlinkedUnixSessionDirectory_FallsBackToInProcess()
+    public void SymlinkedOrNonPrivateUnixSessionDirectory_FallsBackToInProcess()
     {
         if (OperatingSystem.IsWindows())
             return;
@@ -915,11 +1068,106 @@ public sealed class CheckSessionTests : IDisposable
         var linkPath = NewShortSocketDir("link");
         Directory.CreateSymbolicLink(linkPath, realTarget);
 
-        var env = new Dictionary<string, string> { [SessionEndpoint.SessionDirEnvVar] = linkPath };
-        var res = RunCliProcessWithEnv(dir, NewSessionId("symlink"), env, timeoutMs: 30_000, "check", "--explain");
+        // Both symlink and symlink with trailing separator must be rejected without touching realTarget.
+        foreach (var candidate in new[] { linkPath, linkPath + "/" })
+        {
+            var env = new Dictionary<string, string> { [SessionEndpoint.SessionDirEnvVar] = candidate };
+            var res = RunCliProcessWithEnv(dir, NewSessionId("symlink"), env, timeoutMs: 30_000, "check", "--explain");
+            Assert.True(res.ExitCode == 0, res.StdOut + res.StdErr);
+            Assert.Contains("Session: direct (in-process)", res.StdOut, StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFiles(realTarget, "*.sock"));
+        }
+
+        // An existing 0755 directory must NOT be silently chmodded to 0700; client falls back in-process.
+        var sharedModeDir = NewShortSocketDir("mode755");
+#pragma warning disable CA1416
+        const UnixFileMode Mode755 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        Directory.CreateDirectory(sharedModeDir);
+        File.SetUnixFileMode(sharedModeDir, Mode755);
+        var env755 = new Dictionary<string, string> { [SessionEndpoint.SessionDirEnvVar] = sharedModeDir };
+        var res755 = RunCliProcessWithEnv(dir, NewSessionId("mode755"), env755, timeoutMs: 30_000, "check", "--explain");
+        Assert.True(res755.ExitCode == 0, res755.StdOut + res755.StdErr);
+        Assert.Contains("Session: direct (in-process)", res755.StdOut, StringComparison.Ordinal);
+        Assert.Equal(Mode755, File.GetUnixFileMode(sharedModeDir));
+#pragma warning restore CA1416
+    }
+
+    [Fact]
+    public void RelativeSessionDirectory_ResolvesConsistentlyBetweenClientAndDaemon()
+    {
+        var dir = CreateShippingProject("rel-dir");
+        var sessionId = NewSessionId("rel-dir");
+        // Run from a short base directory so the relative session folder stays under Unix sun_path limit.
+        var shortBase = NewShortSocketDir("relb");
+        Directory.CreateDirectory(shortBase);
+        var projectDir = Path.Combine(shortBase, "p");
+        Directory.CreateDirectory(projectDir);
+        foreach (var file in Directory.GetFiles(dir))
+            File.Copy(file, Path.Combine(projectDir, Path.GetFileName(file)));
+
+        var env = new Dictionary<string, string> { [SessionEndpoint.SessionDirEnvVar] = "sdir" };
+        var res = RunCliProcessWithEnv(projectDir, sessionId, env, timeoutMs: 30_000, "check", "--explain");
         Assert.True(res.ExitCode == 0, res.StdOut + res.StdErr);
-        Assert.Contains("Session: direct (in-process)", res.StdOut, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFiles(realTarget, "*.sock"));
+        Assert.Contains("Session: warm (pid ", res.StdOut, StringComparison.Ordinal);
+
+        var status = RunCliProcessWithEnv(projectDir, sessionId, env, timeoutMs: 10_000, "session", "status");
+        Assert.Contains("running (pid ", status.StdOut, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(projectDir, "sdir", "sdir")));
+
+        RunCliProcessWithEnv(projectDir, sessionId, env, timeoutMs: 10_000, "session", "stop", "--all");
+    }
+
+    [Fact]
+    public void DifferentCallerLocales_IsolateSessionsAndMatchDirectVerdicts()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var dir = Path.Combine(_root, "locale-iso-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), """{"layout":"in-host"}""");
+        File.WriteAllText(Path.Combine(dir, "Rates.trulic"), """
+            extern module Demo.Rates impl "Rates.impl.cs"
+
+            public extern FormatHalf(n: Integer): String
+              because "format decimal with current culture"
+              verify "half" {
+                (1) == "1.5"
+              }
+            """);
+        var implPath = Path.Combine(dir, "Rates.impl.cs");
+        File.WriteAllText(implPath, """
+            namespace Demo.Rates;
+            public static partial class RatesFunctions
+            {
+                private static partial string FormatHalf__Impl(long n) => (n + 0.5m).ToString();
+            }
+            """);
+
+        var sessionId = NewSessionId("locale-iso");
+        var enEnv = new Dictionary<string, string> { ["LANG"] = "en_US.UTF-8", ["LC_ALL"] = "en_US.UTF-8" };
+        var svEnv = new Dictionary<string, string> { ["LANG"] = "sv_SE.UTF-8", ["LC_ALL"] = "sv_SE.UTF-8" };
+        var svDirectEnv = new Dictionary<string, string>(svEnv) { [SessionEndpoint.NoSessionEnvVar] = "1" };
+
+        // Start warm session in en_US.UTF-8 (passes).
+        var enWarm = RunCliProcessWithEnv(dir, sessionId, enEnv, timeoutMs: 30_000, "check", "--explain");
+        Assert.True(enWarm.ExitCode == 0, enWarm.StdOut + enWarm.StdErr);
+        var enPid = ExtractPid(enWarm.StdOut);
+
+        // Edit .impl.cs so fresh execution runs under sv_SE.UTF-8; warm check MUST match direct --no-session.
+        File.WriteAllText(implPath, File.ReadAllText(implPath).Replace("0.5m", "0.50m", StringComparison.Ordinal));
+        var svDirect = RunCliProcessWithEnv(dir, sessionId, svDirectEnv, timeoutMs: 30_000, "check", "--fresh");
+        var svWarm = RunCliProcessWithEnv(dir, sessionId, svEnv, timeoutMs: 30_000, "check", "--fresh", "--explain");
+        Assert.Equal(svDirect.ExitCode, svWarm.ExitCode);
+        if (svDirect.ExitCode != 0)
+        {
+            // When sv_SE.UTF-8 is installed on the host, it uses a separate daemon PID from en_US.UTF-8.
+            Assert.NotEqual(enPid, ExtractPid(svWarm.StdOut));
+        }
+
+        RunCliProcessWithEnv(dir, sessionId, enEnv, timeoutMs: 10_000, "session", "stop", "--all");
+        RunCliProcessWithEnv(dir, sessionId, svEnv, timeoutMs: 10_000, "session", "stop", "--all");
     }
 
     [Fact]
@@ -946,94 +1194,96 @@ public sealed class CheckSessionTests : IDisposable
     }
 
     [Fact]
-    public void CancelledNonCooperativeExtern_ExitsDaemonAfterGracePeriod()
+    public async Task CancelledNonCooperativeRequest_TriggersDaemonExitAfterGracePeriod()
     {
-        var loopDir = Path.Combine(_root, "spin-extern-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(loopDir);
-        File.WriteAllText(Path.Combine(loopDir, "trulic.json"), """{"layout":"in-host"}""");
-        File.WriteAllText(Path.Combine(loopDir, "Hang.trulic"), """
-            extern module Demo.Hang impl "Hang.impl.cs"
+        var dir = CreateShippingProject("hang-cancel");
+        var socketDir = NewShortSocketDir("hang");
+        var endpoint = CreateTestEndpoint(socketDir, "hang");
 
-            public extern Loop(x: Integer): Integer
-              because "non-cooperative loop for cancellation grace-period test"
-              verify "hang" {
-                (1) == 1
-              }
-            """);
-        File.WriteAllText(Path.Combine(loopDir, "Hang.impl.cs"), """
-            namespace Demo.Hang;
-            public static partial class HangFunctions
-            {
-                private static partial long Loop__Impl(long x)
-                {
-                    while (x < 100)
-                        x = x * 1;
-                    return x;
-                }
-            }
-            """);
+        using var entered = new ManualResetEventSlim(false);
+        using var unblockWorker = new ManualResetEventSlim(false);
+        using var forcedExitTriggered = new ManualResetEventSlim(false);
 
-        var fastDir = CreateShippingProject("after-hang");
-        var sessionId = NewSessionId("hang-cancel");
-
-        // Warm Daemon 1 on fastDir so its PID is known.
-        var warm = RunCliProcess(fastDir, sessionId, args: ["check", "--explain"]);
-        Assert.True(warm.ExitCode == 0, warm.StdOut + warm.StdErr);
-        var pid1 = ExtractPid(warm.StdOut);
-
-        // Start a client against the infinite-loop extern, wait until it is executing, then kill the client.
-        var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-            ?? (OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
-        var psi = new ProcessStartInfo
+        var engine = new CheckSessionEngine
         {
-            FileName = dotnet,
-            WorkingDirectory = loopDir,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
+            DefaultBeforeExecuteHook = (_, _) =>
+            {
+                // Deliberately ignore the CancellationToken to simulate a non-cooperative extern loop.
+                entered.Set();
+                unblockWorker.Wait(TimeSpan.FromSeconds(10));
+            },
         };
-        psi.ArgumentList.Add(_trulicDllPath);
-        psi.ArgumentList.Add("check");
-        psi.Environment[SessionEndpoint.SessionIdEnvVar] = sessionId;
-        psi.Environment["NO_COLOR"] = "1";
 
-        using (var client = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start client."))
+        await using var daemon = new CheckSessionDaemon(
+            endpoint,
+            engine,
+            idleTimeoutSeconds: 60,
+            trimIdleSeconds: 60,
+            cancelGracePeriod: TimeSpan.FromMilliseconds(200),
+            onNonCooperativeCancelTimeout: () => forcedExitTriggered.Set());
+        var daemonTask = Task.Run(() => daemon.RunAsync());
+
+        Assert.True(await WaitForDaemonReadyAsync(endpoint, dir), "Daemon did not become ready.");
+
+        using var clientCts = new CancellationTokenSource();
+        var req = new SessionCheckRequest(
+            dir,
+            new ParsedCheckArgs([], false, null, null, false, false, Fresh: true, Explain: false, Verbose: false),
+            120, false, true, false);
+        var clientTask = CheckSessionClient.TrySendCheckAsync(endpoint, req, autoStart: false, clientCts.Token);
+
+        // Wait deterministically until the daemon has entered execution, then cancel the client.
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "Check did not enter execution gate.");
+        await clientCts.CancelAsync();
+
+        var clientRes = await clientTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotNull(clientRes);
+        Assert.Equal(130, clientRes.ExitCode);
+
+        // Because the worker ignores cancellation, the daemon must release its endpoint and trigger forced exit after 200ms.
+        Assert.True(forcedExitTriggered.Wait(TimeSpan.FromSeconds(5)), "Daemon did not trigger forced exit after cancel grace period.");
+        if (!OperatingSystem.IsWindows())
+            Assert.False(File.Exists(endpoint.EndpointAddress), "Daemon did not remove its Unix socket before forced exit.");
+
+        unblockWorker.Set();
+        await daemonTask.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private static SessionEndpoint CreateTestEndpoint(string socketDir, string tag)
+    {
+        var id = $"{tag}-{Guid.NewGuid().ToString("N")[..8]}";
+        if (OperatingSystem.IsWindows())
         {
-            Thread.Sleep(1200);
-            try { client.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            client.WaitForExit(5000);
+            return new SessionEndpoint(
+                id,
+                socketDir,
+                $"trulic-session-test-{id}",
+                Path.Combine(socketDir, $"s-{id}.spawn.lock"),
+                Path.Combine(socketDir, $"s-{id}.daemon.lock"),
+                IsUnixSocket: false);
         }
 
-        // Daemon 1 must terminate itself after the 2s cancel grace period instead of spinning CPU forever.
+        return new SessionEndpoint(
+            id,
+            socketDir,
+            Path.Combine(socketDir, $"s-{id}.sock"),
+            Path.Combine(socketDir, $"s-{id}.spawn.lock"),
+            Path.Combine(socketDir, $"s-{id}.daemon.lock"),
+            IsUnixSocket: true);
+    }
+
+    private static async Task<bool> WaitForDaemonReadyAsync(SessionEndpoint endpoint, string workDir, TimeSpan? timeout = null)
+    {
         var sw = Stopwatch.StartNew();
-        var daemonExited = false;
-        while (sw.Elapsed < TimeSpan.FromSeconds(10))
+        var limit = timeout ?? TimeSpan.FromSeconds(5);
+        while (sw.Elapsed < limit)
         {
-            try
-            {
-                using var p = Process.GetProcessById(pid1);
-                if (p.HasExited)
-                {
-                    daemonExited = true;
-                    break;
-                }
-            }
-            catch (ArgumentException)
-            {
-                daemonExited = true;
-                break;
-            }
-            Thread.Sleep(200);
+            var status = await CheckSessionClient.TryQueryStatusAsync(endpoint, workDir, CancellationToken.None);
+            if (status is not null)
+                return true;
+            await Task.Delay(25);
         }
-
-        Assert.True(daemonExited, $"Expected daemon pid {pid1} to exit after cancelled non-cooperative extern.");
-
-        // Next check transparently starts a healthy new daemon and passes.
-        var recovered = RunCliProcess(fastDir, sessionId, args: ["check", "--explain"]);
-        Assert.True(recovered.ExitCode == 0, recovered.StdOut + recovered.StdErr);
-        var pid2 = ExtractPid(recovered.StdOut);
-        Assert.NotEqual(pid1, pid2);
+        return false;
     }
 
     [Fact]

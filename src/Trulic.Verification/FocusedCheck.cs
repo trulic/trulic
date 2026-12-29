@@ -653,7 +653,14 @@ internal static class FocusedCheck
                 Entries = mergedEntries,
             };
             if (sessionHooks is not null)
-                sessionHooks.SaveSnapshot(system.Directory, mergedSnapshot, true);
+            {
+                var freshKeys = artifacts.FreshCached is not null
+                    ? new HashSet<string>(artifacts.FreshCached.Keys, StringComparer.Ordinal)
+                    : new HashSet<string>(StringComparer.Ordinal);
+                sessionHooks.SaveSnapshot(
+                    system.Directory,
+                    new SessionSnapshotCommit(mergedSnapshot, currentFileHashes, freshKeys, IsFullOrAffectedSweep: true));
+            }
             else
                 CheckSnapshotStore.Save(system.Directory, mergedSnapshot);
         }
@@ -1734,7 +1741,7 @@ internal static class FocusedCheck
                             {
                                 kind = classifyEntry(true, hasPriorTarget, targetChanged, rowOwnChanged, blockRenamed, rowHashChanged, false);
                                 if (kind == CheckInvalidationKind.ChangedLogicHash)
-                                    depPath = ResolveDependencyPath(item, ruleReasons, EnsureDiffPaths, () => directChangedDecls!, () => directChangedExamples!, () => changedPaths!);
+                                    depPath = ResolveDependencyPath(item, targetChanged, ruleReasons, EnsureDiffPaths, () => directChangedDecls!, () => directChangedExamples!, () => changedPaths!);
                             }
                             else
                             {
@@ -1777,7 +1784,7 @@ internal static class FocusedCheck
 
                     if (kind == CheckInvalidationKind.ChangedLogicHash)
                     {
-                        depPath = ResolveDependencyPath(item, ruleReasons, EnsureDiffPaths, () => directChangedDecls!, () => directChangedExamples!, () => changedPaths!);
+                        depPath = ResolveDependencyPath(item, targetChanged, ruleReasons, EnsureDiffPaths, () => directChangedDecls!, () => directChangedExamples!, () => changedPaths!);
                     }
                     else if (kind == CheckInvalidationKind.MissingResult)
                     {
@@ -1827,22 +1834,30 @@ internal static class FocusedCheck
 
         static IReadOnlyList<string> ResolveDependencyPath(
             CheckExampleDescriptor item,
+            bool targetChanged,
             Dictionary<string, (IReadOnlyList<string> Path, SelectionReasonKind Kind)> ruleReasons,
             Action ensureDiff,
             Func<HashSet<string>> getDirectDecls,
             Func<HashSet<string>> getDirectExamples,
             Func<Dictionary<string, IReadOnlyList<string>>> getChangedPaths)
         {
-            // Only reuse ruleReasons when it records an actual edit/dependency path (never a --callers selection path).
-            if (ruleReasons.TryGetValue(item.OwnerDecl, out var ruleInfo)
-                && ruleInfo.Kind is SelectionReasonKind.Dependency or SelectionReasonKind.ExampleDependency
-                && ruleInfo.Path.Count > 1)
+            if (targetChanged)
             {
-                return ruleInfo.Path;
+                // Declaration-wide dependency path affects every row of the rule (never reuse Caller or ExampleDependency).
+                if (ruleReasons.TryGetValue(item.OwnerDecl, out var ruleInfo)
+                    && ruleInfo.Kind == SelectionReasonKind.Dependency
+                    && ruleInfo.Path.Count > 1)
+                {
+                    return ruleInfo.Path;
+                }
+                ensureDiff();
+                if (getChangedPaths().TryGetValue(item.OwnerDecl, out var path) && path.Count > 1)
+                    return path;
             }
-            ensureDiff();
-            if (getChangedPaths().TryGetValue(item.OwnerDecl, out var path) && path.Count > 1)
-                return path;
+            else
+            {
+                ensureDiff();
+            }
             return FindRowDependencyPath(item, getDirectDecls(), getDirectExamples(), getChangedPaths()) ?? [];
         }
     }
@@ -2152,7 +2167,9 @@ internal static class FocusedCheck
                 Entries = mergedEntries,
             };
             if (sessionHooks is not null)
-                sessionHooks.SaveSnapshot(projectDirectory, snapshot, true);
+                sessionHooks.SaveSnapshot(
+                    projectDirectory,
+                    new SessionSnapshotCommit(snapshot, fileHashes, new HashSet<string>(freshCached.Keys, StringComparer.Ordinal), IsFullOrAffectedSweep: true));
             else
                 CheckSnapshotStore.Save(projectDirectory, snapshot);
             return;
@@ -2196,7 +2213,9 @@ internal static class FocusedCheck
                 Entries = mergedEntries,
             };
             if (sessionHooks is not null)
-                sessionHooks.SaveSnapshot(projectDirectory, updated, false);
+                sessionHooks.SaveSnapshot(
+                    projectDirectory,
+                    new SessionSnapshotCommit(updated, fileHashes, new HashSet<string>(freshCached.Keys, StringComparer.Ordinal), IsFullOrAffectedSweep: false));
             else
                 CheckSnapshotStore.Save(projectDirectory, updated);
         }
@@ -2234,7 +2253,9 @@ internal static class FocusedCheck
                 Entries = freshCached,
             };
             if (sessionHooks is not null)
-                sessionHooks.SaveSnapshot(projectDirectory, partial, false);
+                sessionHooks.SaveSnapshot(
+                    projectDirectory,
+                    new SessionSnapshotCommit(partial, fileHashes, new HashSet<string>(freshCached.Keys, StringComparer.Ordinal), IsFullOrAffectedSweep: false));
             else
                 CheckSnapshotStore.Save(projectDirectory, partial);
         }

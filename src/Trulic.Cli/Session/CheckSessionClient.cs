@@ -314,6 +314,8 @@ internal static class CheckSessionClient
             psi.Environment["DOTNET_gcServer"] = "0";
         if (Environment.GetEnvironmentVariable("DOTNET_GCConserveMemory") is null)
             psi.Environment["DOTNET_GCConserveMemory"] = "5";
+        if (Environment.GetEnvironmentVariable(SessionEndpoint.SessionDirEnvVar) is { Length: > 0 })
+            psi.Environment[SessionEndpoint.SessionDirEnvVar] = endpoint.DirectoryPath;
         psi.Environment.Remove("GITHUB_ACTIONS");
         psi.Environment.Remove("GITHUB_WORKSPACE");
 

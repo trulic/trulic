@@ -14,13 +14,19 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification;
 
+internal sealed record SessionSnapshotCommit(
+    CheckSnapshot PersistedSnapshot,
+    IReadOnlyDictionary<string, string> ActualFileHashes,
+    IReadOnlySet<string> FreshEntryKeys,
+    bool IsFullOrAffectedSweep);
+
 internal sealed class CheckSessionHooks
 {
     public required Func<string, SnapshotLoadResult> LoadSnapshot { get; init; }
 
     public required Func<string, string, string, byte[], ParsedSource> ParseFile { get; init; }
 
-    public required Action<string, CheckSnapshot, bool> SaveSnapshot { get; init; }
+    public required Action<string, SessionSnapshotCommit> SaveSnapshot { get; init; }
 
     public Action<string, CancellationToken>? BeforeExecute { get; init; }
 }
@@ -49,6 +55,8 @@ internal sealed class CheckSessionEngine
 
     public TimeSpan ProjectIdleTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
+    internal Action<string, CancellationToken>? DefaultBeforeExecuteHook { get; set; }
+
     public int ActiveRequests => Volatile.Read(ref _activeRequests);
 
     public DateTime LastActivityUtc => new(Volatile.Read(ref _lastActivityUtcTicks), DateTimeKind.Utc);
@@ -76,9 +84,9 @@ internal sealed class CheckSessionEngine
             {
                 LoadSnapshot = session.LoadSnapshot,
                 ParseFile = session.GetOrParse,
-                SaveSnapshot = (dir, snapshot, isFullOrAffectedSweep) =>
-                    session.TryCommitSnapshot(dir, requestGeneration, snapshot, isFullOrAffectedSweep),
-                BeforeExecute = beforeExecuteHook,
+                SaveSnapshot = (dir, commit) =>
+                    session.TryCommitSnapshot(dir, requestGeneration, commit),
+                BeforeExecute = beforeExecuteHook ?? DefaultBeforeExecuteHook,
             };
 
             return FocusedCheck.RunProjectOnDisk(
@@ -177,6 +185,8 @@ internal sealed class CheckSessionEngine
         private long _lastAccessUtcTicks = DateTime.UtcNow.Ticks;
         private CheckSnapshot? _lastSnapshot;
         private ulong? _lastSnapshotBytesHash;
+        private IReadOnlyDictionary<string, string>? _lastActualFileHashes;
+        private HashSet<string> _lastFreshKeysForInputs = new(StringComparer.Ordinal);
 
         public long NextGeneration() => Interlocked.Increment(ref _nextGeneration);
 
@@ -275,6 +285,8 @@ internal sealed class CheckSessionEngine
                     {
                         _lastSnapshot = null;
                         _lastSnapshotBytesHash = null;
+                        _lastActualFileHashes = null;
+                        _lastFreshKeysForInputs = new HashSet<string>(StringComparer.Ordinal);
                     }
                 }
                 return SnapshotLoadResult.Missing;
@@ -309,23 +321,31 @@ internal sealed class CheckSessionEngine
                     {
                         _lastSnapshot = loaded.Snapshot;
                         _lastSnapshotBytesHash = bytesHash;
+                        _lastActualFileHashes = loaded.Snapshot.FileHashes.Count > 0 ? loaded.Snapshot.FileHashes : null;
+                        _lastFreshKeysForInputs = loaded.Snapshot.FileHashes.Count > 0
+                            ? new HashSet<string>(loaded.Snapshot.Entries.Keys, StringComparer.Ordinal)
+                            : new HashSet<string>(StringComparer.Ordinal);
                     }
                     else
                     {
                         _lastSnapshot = null;
                         _lastSnapshotBytesHash = null;
+                        _lastActualFileHashes = null;
+                        _lastFreshKeysForInputs = new HashSet<string>(StringComparer.Ordinal);
                     }
                 }
             }
             return loaded;
         }
 
-        public void TryCommitSnapshot(string rootDir, long requestGeneration, CheckSnapshot candidate, bool isFullOrAffectedSweep)
+        public void TryCommitSnapshot(string rootDir, long requestGeneration, SessionSnapshotCommit commit)
         {
             lock (_commitLock)
             {
                 if (_evicted)
                     return;
+
+                var candidate = commit.PersistedSnapshot;
 
                 // Refresh external snapshot changes (e.g. trulic compile seeding or --no-session) so an older
                 // in-flight session check never clobbers a newer snapshot written outside this daemon.
@@ -335,23 +355,31 @@ internal sealed class CheckSessionEngine
                     || Volatile.Read(ref _nextGeneration) > requestGeneration
                     || requestGeneration < _committedGeneration;
 
-                if (hadConcurrency && candidate.FileHashes.Count > 0 && !DiskStillMatchesFileHashes(candidate.FileHashes))
+                if (hadConcurrency && commit.ActualFileHashes.Count > 0 && !DiskStillMatchesFileHashes(commit.ActualFileHashes))
                 {
                     // Disk has already moved past the bytes this request verified; drop the stale commit.
                     return;
                 }
 
-                if (_lastSnapshot is not null && HasIdenticalInputs(_lastSnapshot, candidate))
+                if (_lastSnapshot is not null
+                    && _lastActualFileHashes is not null
+                    && HasIdenticalInputs(_lastSnapshot, _lastActualFileHashes, candidate, commit.ActualFileHashes))
                 {
-                    // Concurrent checks on identical disk inputs merge in BOTH completion orders so disjoint
-                    // narrow checks (e.g. check RuleA + check RuleB) never discard each other's fresh entries.
+                    // Concurrent checks on identical disk inputs merge in BOTH completion orders — including narrow
+                    // checks after an edit whose persisted FileHashes are intentionally cleared to guard against reverts.
                     var incomingWins = requestGeneration >= _committedGeneration;
-                    var merged = MergeConcurrentEntries(_lastSnapshot, candidate, incomingWins, isFullOrAffectedSweep);
+                    var merged = MergeConcurrentEntries(
+                        _lastSnapshot, _lastFreshKeysForInputs, candidate, commit.FreshEntryKeys,
+                        incomingWins, commit.IsFullOrAffectedSweep);
                     var mergedHash = CheckSnapshotStore.SaveWithHash(rootDir, merged);
                     if (incomingWins)
                         _committedGeneration = requestGeneration;
                     _lastSnapshot = merged;
                     _lastSnapshotBytesHash = mergedHash;
+                    if (commit.IsFullOrAffectedSweep)
+                        _lastFreshKeysForInputs.UnionWith(candidate.Entries.Keys);
+                    else
+                        _lastFreshKeysForInputs.UnionWith(commit.FreshEntryKeys);
                     return;
                 }
 
@@ -362,6 +390,10 @@ internal sealed class CheckSessionEngine
                 _committedGeneration = requestGeneration;
                 _lastSnapshot = candidate;
                 _lastSnapshotBytesHash = savedHash;
+                _lastActualFileHashes = commit.ActualFileHashes.Count > 0 ? commit.ActualFileHashes : null;
+                _lastFreshKeysForInputs = commit.IsFullOrAffectedSweep
+                    ? new HashSet<string>(candidate.Entries.Keys, StringComparer.Ordinal)
+                    : new HashSet<string>(commit.FreshEntryKeys, StringComparer.Ordinal);
             }
         }
 
@@ -381,6 +413,10 @@ internal sealed class CheckSessionEngine
                 {
                     _lastSnapshot = loaded.Snapshot;
                     _lastSnapshotBytesHash = diskHash;
+                    _lastActualFileHashes = loaded.Snapshot.FileHashes.Count > 0 ? loaded.Snapshot.FileHashes : null;
+                    _lastFreshKeysForInputs = loaded.Snapshot.FileHashes.Count > 0
+                        ? new HashSet<string>(loaded.Snapshot.Entries.Keys, StringComparer.Ordinal)
+                        : new HashSet<string>(StringComparer.Ordinal);
                     return true;
                 }
             }
@@ -390,7 +426,7 @@ internal sealed class CheckSessionEngine
             return false;
         }
 
-        private static bool DiskStillMatchesFileHashes(Dictionary<string, string> expectedHashes)
+        private static bool DiskStillMatchesFileHashes(IReadOnlyDictionary<string, string> expectedHashes)
         {
             foreach (var (canonicalPath, expectedHash) in expectedHashes)
             {
@@ -410,7 +446,11 @@ internal sealed class CheckSessionEngine
             return true;
         }
 
-        private static bool HasIdenticalInputs(CheckSnapshot a, CheckSnapshot b)
+        private static bool HasIdenticalInputs(
+            CheckSnapshot a,
+            IReadOnlyDictionary<string, string> aFileHashes,
+            CheckSnapshot b,
+            IReadOnlyDictionary<string, string> bFileHashes)
         {
             if (a.Version != b.Version
                 || !string.Equals(a.ToolchainKey, b.ToolchainKey, StringComparison.Ordinal)
@@ -420,10 +460,10 @@ internal sealed class CheckSessionEngine
             {
                 return false;
             }
-            if (a.FileHashes.Count == 0 || b.FileHashes.Count == 0 || a.FileHashes.Count != b.FileHashes.Count)
+            if (aFileHashes.Count == 0 || bFileHashes.Count == 0 || aFileHashes.Count != bFileHashes.Count)
                 return false;
-            foreach (var (k, v) in a.FileHashes)
-                if (!b.FileHashes.TryGetValue(k, out var bv) || !string.Equals(v, bv, StringComparison.Ordinal))
+            foreach (var (k, v) in aFileHashes)
+                if (!bFileHashes.TryGetValue(k, out var bv) || !string.Equals(v, bv, StringComparison.Ordinal))
                     return false;
             if (a.ImplStamps.Count != b.ImplStamps.Count)
                 return false;
@@ -439,17 +479,29 @@ internal sealed class CheckSessionEngine
         }
 
         private static CheckSnapshot MergeConcurrentEntries(
-            CheckSnapshot current, CheckSnapshot incoming, bool incomingWins, bool incomingIsFull)
+            CheckSnapshot current,
+            HashSet<string> currentFreshKeys,
+            CheckSnapshot incoming,
+            IReadOnlySet<string> incomingFreshKeys,
+            bool incomingWins,
+            bool incomingIsFull)
         {
             var mergedEntries = new Dictionary<string, CachedCheckEntry>(current.Entries, StringComparer.Ordinal);
-            foreach (var (k, v) in incoming.Entries)
+            var keysToMerge = incomingIsFull ? (IEnumerable<string>)incoming.Entries.Keys : incomingFreshKeys;
+            foreach (var k in keysToMerge)
             {
-                if (incomingWins)
+                if (!incoming.Entries.TryGetValue(k, out var v))
+                    continue;
+                // Always take disjoint fresh entries from either completion order; break ties on the same key by generation.
+                if (incomingWins || !currentFreshKeys.Contains(k))
                     mergedEntries[k] = v;
-                else
-                    mergedEntries.TryAdd(k, v);
             }
-            var primary = incomingWins && incomingIsFull ? incoming : current;
+            var primary = incomingIsFull ? incoming : current;
+            var mergedFileHashes = incomingIsFull && incoming.FileHashes.Count > 0
+                ? incoming.FileHashes
+                : current.FileHashes.Count > 0
+                    ? current.FileHashes
+                    : new Dictionary<string, string>(StringComparer.Ordinal);
             return new CheckSnapshot
             {
                 Version = primary.Version,
@@ -462,7 +514,7 @@ internal sealed class CheckSessionEngine
                 ConfigFingerprint = primary.ConfigFingerprint,
                 LibraryCsFingerprint = primary.LibraryCsFingerprint,
                 ImplStamps = primary.ImplStamps,
-                FileHashes = primary.FileHashes,
+                FileHashes = mergedFileHashes,
                 FileToModule = primary.FileToModule,
                 ModuleLinks = primary.ModuleLinks,
                 CitedFiles = primary.CitedFiles,

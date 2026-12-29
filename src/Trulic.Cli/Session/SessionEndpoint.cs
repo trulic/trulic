@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -45,14 +46,33 @@ internal static class CheckArgsParser
 
             switch (arg)
             {
-                case "--callers": callers = true; break;
-                case "--errors-only": errorsOnly = true; break;
-                case "--all": all = true; break;
-                case "--fresh": fresh = true; break;
-                case "--explain": explain = true; break;
-                case "-v" or "--verbose": verbose = true; break;
+                case "--callers":
+                case "--errors-only":
+                case "--all":
+                case "--fresh":
+                case "--explain":
+                case "-v":
+                case "--verbose":
+                    // Spectre accepts an optional explicit boolean value (`--callers false`); fall back so parity holds.
+                    if (i + 1 < checkArgs.Length
+                        && (checkArgs[i + 1].Equals("true", StringComparison.OrdinalIgnoreCase)
+                            || checkArgs[i + 1].Equals("false", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        parsed = null;
+                        return false;
+                    }
+                    switch (arg)
+                    {
+                        case "--callers": callers = true; break;
+                        case "--errors-only": errorsOnly = true; break;
+                        case "--all": all = true; break;
+                        case "--fresh": fresh = true; break;
+                        case "--explain": explain = true; break;
+                        case "-v" or "--verbose": verbose = true; break;
+                    }
+                    break;
                 case "--example":
-                    if (i + 1 >= checkArgs.Length || checkArgs[i + 1].StartsWith('-'))
+                    if (i + 1 >= checkArgs.Length || checkArgs[i + 1].Length == 0 || checkArgs[i + 1].StartsWith('-'))
                     {
                         parsed = null;
                         return false;
@@ -60,7 +80,7 @@ internal static class CheckArgsParser
                     example = checkArgs[++i];
                     break;
                 case "--line":
-                    if (i + 1 >= checkArgs.Length || checkArgs[i + 1].StartsWith('-'))
+                    if (i + 1 >= checkArgs.Length || checkArgs[i + 1].Length == 0 || checkArgs[i + 1].StartsWith('-'))
                     {
                         parsed = null;
                         return false;
@@ -71,7 +91,7 @@ internal static class CheckArgsParser
                     if (arg.StartsWith("--example=", StringComparison.Ordinal))
                     {
                         var val = arg["--example=".Length..];
-                        if (val.StartsWith('-'))
+                        if (val.Length == 0 || val.StartsWith('-'))
                         {
                             parsed = null;
                             return false;
@@ -81,7 +101,7 @@ internal static class CheckArgsParser
                     else if (arg.StartsWith("--line=", StringComparison.Ordinal))
                     {
                         var val = arg["--line=".Length..];
-                        if (val.StartsWith('-'))
+                        if (val.Length == 0 || val.StartsWith('-'))
                         {
                             parsed = null;
                             return false;
@@ -189,25 +209,36 @@ internal sealed record SessionEndpoint(
 #pragma warning disable CA1416 // Guarded by !OperatingSystem.IsWindows() above; Unix file modes apply on macOS/Linux.
             const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
-            // Reject a regular file or dangling symlink at directoryPath before touching it.
-            if (File.Exists(directoryPath))
+            // Normalize and strip any trailing separator so lstat / LinkTarget sees symlinks (e.g. "/tmp/link/").
+            var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directoryPath));
+            if (path.Length == 0)
                 return false;
 
-            var dirInfo = new DirectoryInfo(directoryPath);
+            // Reject a regular file or dangling symlink at path before touching it.
+            if (File.Exists(path))
+                return false;
+
+            var dirInfo = new DirectoryInfo(path);
             if (dirInfo.Exists)
             {
                 if (dirInfo.LinkTarget is not null)
                     return false;
-                // On Unix, chmod (SetUnixFileMode) succeeds only when the current effective UID owns the directory.
-                File.SetUnixFileMode(directoryPath, OwnerOnly);
-                return File.GetUnixFileMode(directoryPath) == OwnerOnly;
+                // Require existing directories to already be strictly 0700 (never silently chmod an unrelated folder).
+                if (File.GetUnixFileMode(path) != OwnerOnly)
+                    return false;
+                // Under root (euid == 0), chmod succeeds even on another user's directory; fall back in-process.
+                if (GetEffectiveUnixUid() == 0)
+                    return false;
+                // For non-root users, chmod with the identical mode succeeds only when the effective UID owns path.
+                File.SetUnixFileMode(path, OwnerOnly);
+                return File.GetUnixFileMode(path) == OwnerOnly;
             }
 
-            Directory.CreateDirectory(directoryPath, OwnerOnly);
+            Directory.CreateDirectory(path, OwnerOnly);
             dirInfo.Refresh();
             if (dirInfo.LinkTarget is not null)
                 return false;
-            return File.GetUnixFileMode(directoryPath) == OwnerOnly;
+            return File.GetUnixFileMode(path) == OwnerOnly;
 #pragma warning restore CA1416
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -240,17 +271,30 @@ internal sealed record SessionEndpoint(
             Probe(() => CultureInfo.InvariantCulture.CompareInfo.Version is { } v ? $"{v.FullVersion}/{v.SortId}" : ""));
     }
 
+    private static uint GetEffectiveUnixUid()
+    {
+        try { return NativeUnix.GetEuid(); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 0; }
+    }
+
+    private static class NativeUnix
+    {
+        [DllImport("libc", EntryPoint = "geteuid")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static extern uint GetEuid();
+    }
+
     private static string ResolveSessionDirectory()
     {
         if (Environment.GetEnvironmentVariable(SessionDirEnvVar) is { Length: > 0 } explicitDir)
-            return explicitDir;
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(explicitDir));
 
         if (OperatingSystem.IsWindows())
             return Path.Combine(Path.GetTempPath(), "trulic-session");
 
         var xdg = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
         if (!string.IsNullOrWhiteSpace(xdg) && Directory.Exists(xdg))
-            return Path.Combine(xdg, "trulic");
+            return Path.Combine(Path.TrimEndingDirectorySeparator(Path.GetFullPath(xdg)), "trulic");
 
         return Path.Combine(Path.GetTempPath(), $"trulic-s-{SanitizeUser()}");
     }
@@ -314,6 +358,7 @@ internal sealed record SessionEndpoint(
         }
 
         sb.Append("glob=").Append(ProbeGlobalizationIdentity()).Append('\0');
+        sb.Append("culture=").Append(CultureInfo.CurrentCulture.Name).Append('|').Append(CultureInfo.CurrentUICulture.Name).Append('\0');
         sb.Append("user=").Append(Environment.UserName).Append('\0');
 
         if (Environment.GetEnvironmentVariable(SessionIdEnvVar) is { Length: > 0 } customId)
