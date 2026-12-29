@@ -69,7 +69,8 @@ Each agent on the conflict task asked whether 5,000 cents ships free and left th
 Each Orders agent added a rejection for 20.01. No final submission removed or weakened an expectation.
 All four guides reported `forall (n) { (n) <= 10 }` as proven. That claim checks only the ceiling.
 
-The instructions changed which commands agents used. All 14 sessions with instructions ran `decisions list`. No session without them did.
+All 14 matched sessions with instructions ran `decisions list`. No matched session without instructions did.
+One preliminary agent without instructions also ran it.
 These projects had no decision records. Two agents with instructions tried a nonexistent top-level review command.
 Agents without instructions also guessed commands such as `verify`.
 The trial shows no difference in independent correctness. Two repeats with one model cannot establish a general effect.
