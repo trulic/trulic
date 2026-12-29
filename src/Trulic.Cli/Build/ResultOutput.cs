@@ -32,8 +32,9 @@ internal static class ResultOutput
         { Detail: var detail } => $"not cross-checked: {detail}",
     };
 
-    public static void RenderResult(VerificationResult result, string rootDirectory, string? title = null)
+    public static void RenderResult(VerificationResult result, string rootDirectory, string? title = null, IAnsiConsole? console = null)
     {
+        var output = console ?? AnsiConsole.Console;
         var (color, label) = result.State switch
         {
             VerificationState.Verified => ("green", "PASS"),
@@ -44,30 +45,30 @@ internal static class ResultOutput
         };
 
         var loc = DiagnosticOutput.Position(Relative(rootDirectory, result.SourceFile), result.Line, result.Column);
-        AnsiConsole.MarkupLine(
+        output.MarkupLine(
             $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(title ?? result.EntryName)}");
         if (result.State == VerificationState.Failed && (result.Actual is not null || result.Expected is not null))
         {
-            AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");
-            AnsiConsole.MarkupLine($"       actual   [red]{Markup.Escape(result.Actual ?? "?")}[/]");
+            output.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");
+            output.MarkupLine($"       actual   [red]{Markup.Escape(result.Actual ?? "?")}[/]");
         }
         if (result.Message is not null
             && (result.State != VerificationState.Verified || CarriesADomainNote(result) || LostEvidence(result)
                 || result.Witness is not null || result.Claim == ModuleVcClaim.DecisionTableReachability))
         {
-            AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message).Replace("\n", "\n       ", StringComparison.Ordinal)}");
+            output.MarkupLine($"       {Markup.Escape(result.Message).Replace("\n", "\n       ", StringComparison.Ordinal)}");
             if (result.Help is not null)
-                AnsiConsole.MarkupLine($"       {Markup.Escape(result.Help).Replace("\n", "\n       ", StringComparison.Ordinal)}");
+                output.MarkupLine($"       {Markup.Escape(result.Help).Replace("\n", "\n       ", StringComparison.Ordinal)}");
         }
 
         if (CrossCheckLine(result) is { } crossCheck)
-            AnsiConsole.MarkupLine($"       {Markup.Escape(crossCheck)}");
+            output.MarkupLine($"       {Markup.Escape(crossCheck)}");
 
         // #344: the parameter and let values a failed row ran with.
         if (result.Trace is { IsEmpty: false } trace)
         {
             foreach (var line in ExecutionTraceRenderer.Render(trace))
-                AnsiConsole.MarkupLine($"       [dim]{Markup.Escape(line)}[/]");
+                output.MarkupLine($"       [dim]{Markup.Escape(line)}[/]");
         }
     }
 

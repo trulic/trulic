@@ -154,12 +154,17 @@ dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -
 | Live verification: `Shared` cross-file → settled | 46.84 | 67.81 | — |
 | `ExplorationStatus.AfterEdit` (budget 8) | 0.02 | 0.03 | 18.8 KB |
 
-### End-to-end CLI wall-clock (cold process invocation on a copy of `examples/`)
+### End-to-end CLI wall-clock (copy of `examples/` and `extern` host module)
 
 | Command | Median Wall-Clock |
 | --- | ---: |
 | `trulic --version` | 62.6 ms |
-| `trulic check` (warm, 20 modules) | 110.6 ms |
-| `trulic check` (after 1-file edit) | 467.3 ms |
+| `trulic check --no-session` (warm, 20 modules) | 127.0 ms |
+| `trulic check` (warm session, 20 modules) | 38.8 ms |
+| `trulic check --no-session` (after 1-file rule edit) | 540.7 ms |
+| `trulic check` (warm session, after 1-file rule edit) | 45.5 ms |
+| `trulic check` (warm session, after 1-example edit `--explain`) | 49.7 ms |
+| `trulic check --no-session` (`extern` `.impl.cs` edit, Roslyn fallback) | 1,039.0 ms |
+| `trulic check` (warm session, `extern` `.impl.cs` edit, Roslyn fallback) | 58.8 ms |
 | `trulic compile --no-explore` (warm) | 2.29 s |
 | `trulic compile` (warm, with 1,000-input exploration) | 2.76 s |

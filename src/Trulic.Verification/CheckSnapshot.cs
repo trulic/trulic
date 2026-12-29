@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Hashing;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -56,9 +57,37 @@ internal enum SnapshotTrustKind
     StructureUncertain,
 }
 
+internal enum CheckInvalidationKind
+{
+    Reused,
+    ChangedLogicHash,
+    EditedExample,
+    ChangedSettings,
+    NewToolchain,
+    MissingResult,
+    ForcedFresh,
+    Unknown,
+}
+
 internal sealed record CheckTrustPolicy(
     Func<SnapshotTrustKind, bool> MustWiden,
-    Func<SnapshotTrustKind, string> WideningReason);
+    Func<SnapshotTrustKind, string> WideningReason,
+    Func<SnapshotTrustKind, bool, CheckInvalidationKind>? ClassifyGlobalInvalidation = null,
+    Func<bool, bool, bool, bool, bool, bool, bool, CheckInvalidationKind>? ClassifyEntryInvalidation = null,
+    Func<CheckInvalidationKind, string>? InvalidationReasonText = null);
+
+internal sealed record CheckExampleExplanation(
+    string EntryKey,
+    string DisplayLabel,
+    string OwnerDecl,
+    string SourceFile,
+    int Line,
+    int Column,
+    VerificationState State,
+    CheckInvalidationKind Kind,
+    string Reason,
+    IReadOnlyList<string> DependencyPath,
+    bool IsProtected = false);
 
 internal sealed record CachedCheckEntry(
     [property: JsonRequired] string EntryName,
@@ -76,11 +105,12 @@ internal sealed record CachedCheckEntry(
     string? Actual = null,
     string? Expected = null,
     string? Help = null,
-    [property: JsonRequired] bool HasLandingDiagnostic = false);
+    [property: JsonRequired] bool HasLandingDiagnostic = false,
+    bool IsProtected = false);
 
 internal sealed class CheckSnapshot
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     [JsonRequired]
     public int Version { get; init; } = CurrentVersion;
@@ -298,7 +328,10 @@ internal static class CheckSnapshotStore
         }
     }
 
-    public static void Save(string rootDir, CheckSnapshot snapshot)
+    public static void Save(string rootDir, CheckSnapshot snapshot) =>
+        _ = SaveWithHash(rootDir, snapshot);
+
+    internal static ulong? SaveWithHash(string rootDir, CheckSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(rootDir);
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -312,10 +345,12 @@ internal static class CheckSnapshotStore
             var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions);
             File.WriteAllBytes(temp, bytes);
             File.Move(temp, path, overwrite: true);
+            return XxHash64.HashToUInt64(bytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // A snapshot that cannot write costs only warm speed on the next call, never this run's verdict.
+            return null;
         }
         finally
         {
@@ -326,6 +361,24 @@ internal static class CheckSnapshotStore
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
             }
+        }
+    }
+
+    internal static SnapshotLoadResult DeserializeBytes(byte[] bytes)
+    {
+        try
+        {
+            var snapshot = JsonSerializer.Deserialize<CheckSnapshot>(bytes, JsonOptions);
+            if (snapshot is null)
+                return SnapshotLoadResult.Corrupt;
+            if (IsOfThisToolchain(snapshot)
+                && !string.Equals(snapshot.IntegrityDigest, ComputeIntegrityDigest(snapshot), StringComparison.Ordinal))
+                return SnapshotLoadResult.Corrupt;
+            return SnapshotLoadResult.Loaded(snapshot);
+        }
+        catch (JsonException)
+        {
+            return SnapshotLoadResult.Corrupt;
         }
     }
 
@@ -519,6 +572,11 @@ internal static class CheckSnapshotStore
         bool hasLandingDiagnostic = false)
     {
         var protectsImpl = redaction.ProtectsImplementation(result.TargetFunction);
+        var isProtected = protectsImpl
+            || redaction.ProtectsResult(
+                descriptor.ModuleName,
+                new SourceLocation(descriptor.Line, descriptor.Column),
+                result.Message, result.Actual, result.Expected);
         if (result.State == VerificationState.Verified)
         {
             return new CachedCheckEntry(
@@ -533,7 +591,8 @@ internal static class CheckSnapshotStore
                 descriptor.RowOwnHash,
                 result.State,
                 DisplayTitle: protectsImpl ? result.TargetFunction : null,
-                HasLandingDiagnostic: hasLandingDiagnostic);
+                HasLandingDiagnostic: hasLandingDiagnostic,
+                IsProtected: isProtected);
         }
 
         if (failures.TryGetValue(result, out var failed))
@@ -554,7 +613,8 @@ internal static class CheckSnapshotStore
                 Actual: failed.Display.Actual,
                 Expected: failed.Display.Expected,
                 Help: failed.Display.Help,
-                HasLandingDiagnostic: hasLandingDiagnostic);
+                HasLandingDiagnostic: hasLandingDiagnostic,
+                IsProtected: isProtected);
         }
 
         if (protectsImpl)
@@ -571,7 +631,8 @@ internal static class CheckSnapshotStore
                 descriptor.RowOwnHash,
                 result.State,
                 DisplayTitle: result.TargetFunction,
-                HasLandingDiagnostic: hasLandingDiagnostic);
+                HasLandingDiagnostic: hasLandingDiagnostic,
+                IsProtected: true);
         }
 
         var safe = withheld.GetValueOrDefault(result, result);
@@ -590,6 +651,7 @@ internal static class CheckSnapshotStore
             Actual: safe.Actual,
             Expected: safe.Expected,
             Help: safe.Help,
-            HasLandingDiagnostic: hasLandingDiagnostic);
+            HasLandingDiagnostic: hasLandingDiagnostic,
+            IsProtected: isProtected);
     }
 }

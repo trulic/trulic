@@ -263,6 +263,12 @@ trulic check
 trulic check Commerce.Shipping.ShippingFee
 trulic check Commerce.Shipping.FreeShippingFrom --callers
 trulic check --errors-only
+trulic check --explain
+
+# Inspect or stop the warm background verification session reused across trulic check calls
+trulic session status
+trulic session stop
+trulic session stop --all
 
 # Build the system: analyze it, run every claim through the unified runtime
 # (ADR-0002), render its docs into docs/generated and check mutations
@@ -302,7 +308,7 @@ trulic guide traps
 
 <a id="focused-checks"></a>
 
-**`trulic check` gives fast edit-loop feedback without replacing the build.** It checks parse and semantic errors (`--errors-only`) and runs concrete `verify` examples through the shared verification runtime, using the Core-IR evaluator for pure rules with compiled fallback when needed ([ADR-0118](adr/0118-focused-cli-checks.md)). With no arguments, `trulic check` diffs Logic Hashes against `.trulic/check-cache/` (seeded by both `trulic check` and `trulic compile`), runs only the affected examples, prints one dependency path per affected rule, and widens to all own examples whenever the affected set is uncertain. Pass one or more rule, type, or module names to narrow manually, `--callers` to include transitive callers, `--example` or `--line` to select a specific block or row, `--all` or `--fresh` to run without narrowing or reuse, and `--explain` to list every dependency path and unselected rule. It reports fresh results, reused results, unselected rules, and omitted checks separately, and leaves source files, `docs/generated`, and `mutation-baseline.json` untouched. Run `trulic compile` for the full build.
+**`trulic check` gives fast edit-loop feedback without replacing the build.** It checks parse and semantic errors (`--errors-only`) and runs concrete `verify` examples through the shared verification runtime, using the Core-IR evaluator for pure rules with compiled fallback when needed ([ADR-0118](adr/0118-focused-cli-checks.md), [ADR-0120](adr/0120-cli-verification-session.md)). Across separate CLI calls, `trulic check` automatically reuses a local same-user background verification session isolated per canonical project folder (reading only disk files, never unsaved editor buffers) alongside `.trulic/check-cache/` (seeded by both `trulic check` and `trulic compile`). With no arguments, `trulic check` diffs Logic Hashes, runs only the affected examples, prints one dependency path per affected rule, and widens to all own examples whenever the affected set is uncertain. Pass one or more rule, type, or module names to narrow manually, `--callers` to include transitive callers, `--example` or `--line` to select a specific block or row, `--all` or `--fresh` to run without narrowing or reuse, `--no-session` (or `TRULIC_NO_SESSION=1`) to run directly in-process, and `--explain` to list every dependency path, unselected rule, and each reused or recomputed example with the reason it ran again (changed Logic Hash, edited example, changed settings, new toolchain, missing result, forced fresh, or unknown reason, with protected values omitted). Run `trulic session status` to check session memory and loaded projects, and `trulic session stop` (or `trulic session stop --all`) to stop it. It reports fresh results, reused results, unselected rules, and omitted checks separately, and leaves source files, `docs/generated`, and `mutation-baseline.json` untouched. Run `trulic compile` for the full build.
 
 **There is one build.** `trulic compile` always runs every claim — `verify` rows, `verify … forall` claims and module checks — and the proof cache under `.trulic/` is the one the language server reads, so a claim the editor discharged is not discharged again. A failed build — whether from a parse error, analysis error, failed claim, or unmet obligation — still refreshes `docs/generated` as a unit with the build failure, diagnostics, valid independent modules, and unavailable modules before exiting 1, so the pages never lag behind the current attempt (#939).
 

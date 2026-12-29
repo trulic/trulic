@@ -28,8 +28,9 @@ internal static class DiagnosticOutput
         return position.Length == 0 ? "" : " " + position;
     }
 
-    public static void WriteDiagnosticLine(Diagnostic diagnostic, string? sourceFile)
+    public static void WriteDiagnosticLine(Diagnostic diagnostic, string? sourceFile, IAnsiConsole? console = null)
     {
+        var output = console ?? AnsiConsole.Console;
         var (color, prefix) = diagnostic.Severity switch
         {
             DiagnosticSeverity.Error => ("red", "ERR"),
@@ -39,12 +40,12 @@ internal static class DiagnosticOutput
 
         var location = Markup.Escape(Location(diagnostic, sourceFile));
 
-        AnsiConsole.MarkupLine(
+        output.MarkupLine(
             $"  [{color}]{prefix} {diagnostic.Code}[/]{location}: {Markup.Escape(diagnostic.Message)}");
         if (diagnostic.Help is { Length: > 0 } help)
-            AnsiConsole.MarkupLine($"       {Markup.Escape(help).Replace("\n", "\n       ", StringComparison.Ordinal)}");
+            output.MarkupLine($"       {Markup.Escape(help).Replace("\n", "\n       ", StringComparison.Ordinal)}");
         if (Output.GitHubActions.Current is { } github)
-            Output.CliOutput.WriteUnwrapped(AnsiConsole.Console, github.Annotation(diagnostic, sourceFile, SourceRoot.Value));
+            Output.CliOutput.WriteUnwrapped(output, github.Annotation(diagnostic, sourceFile, SourceRoot.Value));
         Report.Value?.Add(diagnostic, sourceFile);
     }
 

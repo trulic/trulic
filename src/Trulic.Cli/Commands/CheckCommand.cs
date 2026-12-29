@@ -48,17 +48,34 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         public bool Fresh { get; init; }
 
         [CommandOption("--explain")]
-        [Description("Show full selection details, dependency paths and unselected rules")]
+        [Description("Show full selection details, dependency paths, invalidation reasons and unselected rules")]
         public bool Explain { get; init; }
 
         [CommandOption("-v|--verbose")]
         [Description("Show every passing and reused example along with selection details")]
         public bool Verbose { get; init; }
+
+        [CommandOption("--no-session")]
+        [Description("Run directly in this process without starting or using the background verification session")]
+        public bool NoSession { get; init; }
     }
 
     private const int DefaultPathPreviewLimit = 12;
 
-    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken) =>
+        ExecuteWithConsole(
+            settings,
+            AnsiConsole.Console,
+            cancellationToken,
+            sessionEngine: null,
+            sessionDescription: "direct (in-process)");
+
+    internal static int ExecuteWithConsole(
+        Settings settings,
+        IAnsiConsole console,
+        CancellationToken cancellationToken,
+        CheckSessionEngine? sessionEngine = null,
+        string? sessionDescription = null)
     {
         var sw = Stopwatch.StartNew();
 
@@ -93,42 +110,49 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 CheckOptionsIssue.Variants.AllWithTargets => "--all cannot be combined with named targets.",
                 _ => throw new InvalidOperationException($"Unexpected check options issue: {issue}."),
             };
-            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(errorText)}");
+            console.MarkupLine($"[red]Error:[/] {Markup.Escape(errorText)}");
             return 1;
         }
 
         try
         {
-            if (CommandInput.FindSystem(out var noRoot) is not { } system)
+            if (CommandInput.FindSystem(out var noRoot, console.MarkupLine) is not { } system)
                 return noRoot;
 
             int? lineFilter = hasLine ? parsedLine : null;
             if (system.IsWorkspace && !system.HasErrors)
-                return ExecuteWorkspace(system, settings, lineFilter, sw, cancellationToken);
+                return ExecuteWorkspace(system, settings, lineFilter, sw, console, sessionEngine, sessionDescription, cancellationToken);
 
-            return ExecuteSingleProject(system, settings, lineFilter, sw, cancellationToken);
+            return ExecuteSingleProject(system, settings, lineFilter, sw, console, sessionEngine, sessionDescription, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            AnsiConsole.MarkupLine("[yellow]Check cancelled.[/]");
+            console.MarkupLine("[yellow]Check cancelled.[/]");
             return CompileCommand.CancelledExitCode;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            AnsiConsole.MarkupLine($"[red]Check failed:[/] {Markup.Escape(ex.Message)}");
+            console.MarkupLine($"[red]Check failed:[/] {Markup.Escape(ex.Message)}");
             return 1;
         }
     }
 
     private static int ExecuteSingleProject(
-        TrulicRoot system, Settings settings, int? lineFilter, Stopwatch sw, CancellationToken cancellationToken)
+        TrulicRoot system,
+        Settings settings,
+        int? lineFilter,
+        Stopwatch sw,
+        IAnsiConsole console,
+        CheckSessionEngine? sessionEngine,
+        string? sessionDescription,
+        CancellationToken cancellationToken)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
         foreach (var diag in system.Diagnostics)
-            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null, console);
         if (system.HasErrors)
         {
-            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(CommandInput.ErrorCause(system))}; aborting the check.");
+            console.MarkupLine($"[red]Error:[/] {Markup.Escape(CommandInput.ErrorCause(system))}; aborting the check.");
             return 1;
         }
 
@@ -141,18 +165,26 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             SelectAll: settings.All,
             ForceFresh: settings.Fresh);
 
-        var result = FocusedCheck.RunProjectOnDisk(
-            system, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw);
+        var result = sessionEngine is not null
+            ? sessionEngine.RunProjectOnDisk(system, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw)
+            : FocusedCheck.RunProjectOnDisk(system, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw);
 
-        return RenderProjectResult(result, system.Directory, system.Config, settings);
+        return RenderProjectResult(result, system.Directory, system.Config, settings, console, sessionDescription);
     }
 
     private static int ExecuteWorkspace(
-        TrulicRoot workspace, Settings settings, int? lineFilter, Stopwatch sw, CancellationToken cancellationToken)
+        TrulicRoot workspace,
+        Settings settings,
+        int? lineFilter,
+        Stopwatch sw,
+        IAnsiConsole console,
+        CheckSessionEngine? sessionEngine,
+        string? sessionDescription,
+        CancellationToken cancellationToken)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(workspace.Directory);
         foreach (var diag in workspace.Diagnostics)
-            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null, console);
 
         var members = CompileCommand.InReferenceOrder(workspace.Members);
         var validMembers = new List<(TrulicRoot Member, string Folder)>(members.Count);
@@ -161,10 +193,10 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         {
             var folder = Path.GetRelativePath(workspace.Directory, member.Directory).Replace('\\', '/');
             foreach (var diag in member.Diagnostics)
-                DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+                DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null, console);
             if (member.HasErrors)
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(CommandInput.ErrorCause(member))} in member {Markup.Escape(folder)}.");
+                console.MarkupLine($"[red]Error:[/] {Markup.Escape(CommandInput.ErrorCause(member))} in member {Markup.Escape(folder)}.");
                 anyConfigError = true;
                 continue;
             }
@@ -179,10 +211,10 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         HashSet<string>? workspaceCallerRoots = null;
         if (settings.Targets.Length > 0)
         {
-            if (!TryRouteWorkspaceTargets(validMembers, settings.Targets, settings.Callers, cancellationToken,
+            if (!TryRouteWorkspaceTargets(validMembers, settings.Targets, settings.Callers, sessionEngine, cancellationToken,
                     out memberTargets, out workspaceCallerRoots, out var routeError))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(routeError!)}");
+                console.MarkupLine($"[red]Error:[/] {Markup.Escape(routeError!)}");
                 return 1;
             }
         }
@@ -215,8 +247,9 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 ForceFresh: settings.Fresh,
                 AdditionalCallerRoots: callerRoots);
 
-            var result = FocusedCheck.RunProjectOnDisk(
-                member, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw);
+            var result = sessionEngine is not null
+                ? sessionEngine.RunProjectOnDisk(member, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw)
+                : FocusedCheck.RunProjectOnDisk(member, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw);
 
             // Keep source errors (including warnings promoted to error by config) and target-resolution errors;
             // evaluate empty selections across the whole workspace only when the member has no effective errors.
@@ -249,15 +282,15 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             {
                 var firstError = emptySelections[0].Result.SelectionError
                     ?? $"No examples matched {string.Join(", ", settings.Targets)}.";
-                AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(firstError)}");
+                console.MarkupLine($"[red]Error:[/] {Markup.Escape(firstError)}");
                 return 1;
             }
             if (zeroExampleMembers.Count > 0)
             {
-                AnsiConsole.MarkupLine("[red]Error:[/] No examples found in this workspace.");
+                console.MarkupLine("[red]Error:[/] No examples found in this workspace.");
                 return 1;
             }
-            AnsiConsole.MarkupLine($"[red]Error:[/] No examples matched {Markup.Escape(string.Join(", ", settings.Targets))}.");
+            console.MarkupLine($"[red]Error:[/] No examples matched {Markup.Escape(string.Join(", ", settings.Targets))}.");
             return 1;
         }
 
@@ -274,7 +307,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         foreach (var folder in zeroExampleMembers)
         {
             if (settings.Explain || settings.Verbose)
-                AnsiConsole.MarkupLine($"[dim]Member {Markup.Escape(folder)}: 0 examples[/]");
+                console.MarkupLine($"[dim]Member {Markup.Escape(folder)}: 0 examples[/]");
         }
 
         foreach (var (folder, member, result) in outcomes)
@@ -289,12 +322,12 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 totalOutsideExamples += result.ReusedResults.Count + result.UnselectedExampleCount;
                 totalOutsideRules += result.SelectedRules.Count + result.UnselectedRules.Count;
                 if (settings.Explain || settings.Verbose)
-                    AnsiConsole.MarkupLine($"[dim]Member {Markup.Escape(folder)}: outside selection ({result.ReusedResults.Count} example(s) unchanged)[/]");
+                    console.MarkupLine($"[dim]Member {Markup.Escape(folder)}: outside selection ({result.ReusedResults.Count} example(s) unchanged)[/]");
                 continue;
             }
 
-            AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
-            var memberExit = RenderProjectResult(result, workspace.Directory, member.Config, settings, isWorkspaceMember: true);
+            console.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
+            var memberExit = RenderProjectResult(result, workspace.Directory, member.Config, settings, console, sessionDescription: null, isWorkspaceMember: true);
             if (memberExit != 0) anyFailed = true;
             if (result.FirstActionableFailureMs is { } ms)
                 earliestFailureMs = earliestFailureMs is null ? ms : Math.Min(earliestFailureMs.Value, ms);
@@ -309,10 +342,12 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             : $"{sw.ElapsedMilliseconds}ms";
         if (!settings.ErrorsOnly)
         {
-            AnsiConsole.WriteLine(
+            console.WriteLine(
                 $"Workspace summary: {totalFresh} fresh, {totalReused} reused, {totalOutsideExamples} outside selection ({totalOutsideRules} rule(s)). Time: {timing}.");
         }
-        AnsiConsole.MarkupLine(anyFailed
+        if ((settings.Explain || settings.Verbose) && sessionDescription is not null)
+            console.WriteLine($"Session: {sessionDescription}");
+        console.MarkupLine(anyFailed
             ? "[red]Workspace check failed.[/]"
             : "[green]Workspace check passed[/] (focused run; run 'trulic compile' for the full build).");
         return anyFailed ? 1 : 0;
@@ -322,6 +357,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         List<(TrulicRoot Member, string Folder)> members,
         string[] targets,
         bool includeCallers,
+        CheckSessionEngine? sessionEngine,
         CancellationToken cancellationToken,
         out Dictionary<TrulicRoot, List<string>>? assigned,
         out HashSet<string>? callerRoots,
@@ -367,7 +403,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         foreach (var (member, folder) in members)
         {
             var projects = ProjectBoundaries.For(member);
-            if (TryReadOwnDeclsFromWarmSnapshot(member, projects, out var cachedOwnDecls, out var cachedAllDecls, out var cachedExternalModuleProjects))
+            if (TryReadOwnDeclsFromWarmSnapshot(member, projects, sessionEngine, out var cachedOwnDecls, out var cachedAllDecls, out var cachedExternalModuleProjects))
             {
                 foreach (var (modName, decls) in cachedOwnDecls)
                 {
@@ -578,6 +614,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
     private static bool TryReadOwnDeclsFromWarmSnapshot(
         TrulicRoot member,
         ProjectBoundaries? projects,
+        CheckSessionEngine? sessionEngine,
         out Dictionary<string, List<string>> ownDecls,
         out Dictionary<string, List<string>> allDecls,
         out Dictionary<string, string> externalModuleProjects)
@@ -585,7 +622,9 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         ownDecls = [];
         allDecls = [];
         externalModuleProjects = new Dictionary<string, string>(StringComparer.Ordinal);
-        var loaded = CheckSnapshotStore.Load(member.Directory);
+        var loaded = sessionEngine is not null
+            ? sessionEngine.LoadSnapshotFor(member.Directory)
+            : CheckSnapshotStore.Load(member.Directory);
         if (loaded.Status != SnapshotLoadStatus.Ok || loaded.Snapshot is not { } snapshot)
             return false;
         if (!CheckSnapshotStore.IsOfThisToolchain(snapshot)
@@ -665,6 +704,8 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         string displayRoot,
         TrulicProjectConfig config,
         Settings settings,
+        IAnsiConsole console,
+        string? sessionDescription = null,
         bool isWorkspaceMember = false)
     {
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(result.ModuleDiagnostics, config)
@@ -680,7 +721,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             .ToList();
 
         foreach (var (diag, sourceFile) in attributed)
-            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile);
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile, console);
 
         var hasDiagnosticErrors = attributed.Any(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
 
@@ -690,26 +731,28 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 && result.SelectionErrorKind is SelectionErrorKind.EmptySelection or SelectionErrorKind.NoExamplesInProject)
             {
                 if (!isWorkspaceMember)
-                    AnsiConsole.MarkupLine("[red]Check failed[/] (source errors).");
+                    console.MarkupLine("[red]Check failed[/] (source errors).");
                 return 1;
             }
-            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(result.SelectionError ?? "invalid selection.")}");
+            console.MarkupLine($"[red]Error:[/] {Markup.Escape(result.SelectionError ?? "invalid selection.")}");
             return 1;
         }
 
-        AnsiConsole.MarkupLine($"Scope: [bold]{Markup.Escape(result.ScopeSummary)}[/]");
+        console.MarkupLine($"Scope: [bold]{Markup.Escape(result.ScopeSummary)}[/]");
 
         if (result.WasWidened && result.WidenedReason is not null && !result.ScopeSummary.Contains(result.WidenedReason, StringComparison.Ordinal))
-            AnsiConsole.MarkupLine($"  Widened: {Markup.Escape(result.WidenedReason)}");
+            console.MarkupLine($"  Widened: {Markup.Escape(result.WidenedReason)}");
 
         if (result.ErrorsOnly)
         {
             var failed = result.StoppedBySourceErrors || hasDiagnosticErrors;
-            WriteOmittedChecks(result.OmittedChecks);
-            WriteTiming(result.ElapsedMs, result.FirstActionableFailureMs);
+            WriteOmittedChecks(console, result.OmittedChecks);
+            if ((settings.Explain || settings.Verbose) && sessionDescription is not null)
+                console.WriteLine($"Session: {sessionDescription}");
+            WriteTiming(console, result.ElapsedMs, result.FirstActionableFailureMs);
             if (!isWorkspaceMember)
             {
-                AnsiConsole.MarkupLine(failed
+                console.MarkupLine(failed
                     ? "[red]Check failed[/] (source errors)."
                     : "[green]Check passed[/] (source errors only; run 'trulic compile' for the full build).");
             }
@@ -718,10 +761,12 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
 
         if (result.StoppedBySourceErrors)
         {
-            WriteOmittedChecks(result.OmittedChecks);
-            WriteTiming(result.ElapsedMs, result.FirstActionableFailureMs);
+            WriteOmittedChecks(console, result.OmittedChecks);
+            if ((settings.Explain || settings.Verbose) && sessionDescription is not null)
+                console.WriteLine($"Session: {sessionDescription}");
+            WriteTiming(console, result.ElapsedMs, result.FirstActionableFailureMs);
             if (!isWorkspaceMember)
-                AnsiConsole.MarkupLine("[red]Check failed[/] (source errors).");
+                console.MarkupLine("[red]Check failed[/] (source errors).");
             return 1;
         }
 
@@ -743,21 +788,45 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             {
                 var r = explainedRules[i];
                 var pathText = FormatSelectionReason(r);
-                AnsiConsole.MarkupLine($"  [dim]{Markup.Escape(pathText)}[/]");
+                console.MarkupLine($"  [dim]{Markup.Escape(pathText)}[/]");
             }
             if (explainedRules.Count > limit)
-                AnsiConsole.MarkupLine($"  [dim]... and {explainedRules.Count - limit} more rule(s) (pass --explain to list all)[/]");
+                console.MarkupLine($"  [dim]... and {explainedRules.Count - limit} more rule(s) (pass --explain to list all)[/]");
+        }
+
+        if (explainAll && result.ExampleExplanations.Count > 0)
+        {
+            var recomputed = result.ExampleExplanations.Where(e => e.Kind != Trulic.Verification.CheckInvalidationKind.Reused).ToList();
+            var reused = result.ExampleExplanations.Where(e => e.Kind == Trulic.Verification.CheckInvalidationKind.Reused).ToList();
+            if (recomputed.Count > 0)
+            {
+                console.MarkupLine($"  [dim]Recomputed ({recomputed.Count}):[/]");
+                foreach (var ex in recomputed)
+                {
+                    var loc = DiagnosticOutput.Position(ResultOutput.Relative(displayRoot, ex.SourceFile), ex.Line, ex.Column);
+                    console.MarkupLine($"    [dim]{Markup.Escape(loc)} {Markup.Escape(ex.DisplayLabel)} — {Markup.Escape(ex.Reason)}[/]");
+                }
+            }
+            if (reused.Count > 0)
+            {
+                console.MarkupLine($"  [dim]Reused ({reused.Count}):[/]");
+                foreach (var ex in reused)
+                {
+                    var loc = DiagnosticOutput.Position(ResultOutput.Relative(displayRoot, ex.SourceFile), ex.Line, ex.Column);
+                    console.MarkupLine($"    [dim]{Markup.Escape(loc)} {Markup.Escape(ex.DisplayLabel)} — {Markup.Escape(ex.Reason)}[/]");
+                }
+            }
         }
 
         if (explainAll && result.UnselectedRules.Count > 0)
         {
-            AnsiConsole.MarkupLine($"  [dim]Outside selection: {Markup.Escape(string.Join(", ", result.UnselectedRules))}[/]");
+            console.MarkupLine($"  [dim]Outside selection: {Markup.Escape(string.Join(", ", result.UnselectedRules))}[/]");
         }
 
         // Render fresh results (failures first, then any other non-passing or verbose passing results).
         var disclosure = new Lazy<DocDiagnosticRedaction>(() => new DocDiagnosticRedaction(result.Modules));
         foreach (var failure in result.FreshFailures.Values)
-            ResultOutput.RenderResult(failure.Display, displayRoot, failure.Title);
+            ResultOutput.RenderResult(failure.Display, displayRoot, failure.Title, console);
 
         foreach (var r in result.FreshResults)
         {
@@ -768,10 +837,10 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 ResultOutput.RenderResult(r with
                 {
                     Message = null, Help = null, Actual = null, Expected = null, Trace = null, CrossCheck = null,
-                }, displayRoot, r.TargetFunction);
+                }, displayRoot, r.TargetFunction, console);
                 continue;
             }
-            ResultOutput.RenderResult(result.WithheldFresh.GetValueOrDefault(r, r), displayRoot);
+            ResultOutput.RenderResult(result.WithheldFresh.GetValueOrDefault(r, r), displayRoot, console: console);
         }
 
         // Render reused failures always (so an unfixed failure is never hidden) and reused passes when -v is set.
@@ -779,18 +848,20 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         {
             if (reused.State == VerificationState.Verified && !settings.Verbose)
                 continue;
-            RenderReused(reused, displayRoot);
+            RenderReused(console, reused, displayRoot);
         }
 
         // Tally fresh vs reused vs outside selection.
         var (freshVerified, freshFailed, freshUnverified, freshRefused) = CountStates(result.FreshResults.Select(r => r.State));
         var (reusedVerified, reusedFailed, reusedUnverified, reusedRefused) = CountStates(result.ReusedResults.Select(r => r.State));
 
-        AnsiConsole.WriteLine($"Fresh: {result.FreshResults.Count} ran ({FormatStateCounts(freshVerified, freshFailed, freshUnverified, freshRefused)})");
-        AnsiConsole.WriteLine($"Reused: {result.ReusedResults.Count} current ({FormatStateCounts(reusedVerified, reusedFailed, reusedUnverified, reusedRefused)})");
-        AnsiConsole.WriteLine($"Outside selection: {result.UnselectedExampleCount} example(s) in {result.UnselectedRules.Count} rule(s)");
-        WriteOmittedChecks(result.OmittedChecks);
-        WriteTiming(result.ElapsedMs, result.FirstActionableFailureMs);
+        console.WriteLine($"Fresh: {result.FreshResults.Count} ran ({FormatStateCounts(freshVerified, freshFailed, freshUnverified, freshRefused)})");
+        console.WriteLine($"Reused: {result.ReusedResults.Count} current ({FormatStateCounts(reusedVerified, reusedFailed, reusedUnverified, reusedRefused)})");
+        console.WriteLine($"Outside selection: {result.UnselectedExampleCount} example(s) in {result.UnselectedRules.Count} rule(s)");
+        WriteOmittedChecks(console, result.OmittedChecks);
+        if (explainAll && sessionDescription is not null)
+            console.WriteLine($"Session: {sessionDescription}");
+        WriteTiming(console, result.ElapsedMs, result.FirstActionableFailureMs);
 
         var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
         var failOnRefused = failOnStates.Contains("refused");
@@ -810,11 +881,11 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 var excludedNote = totalRefused > 0 && !failOnRefused
                     ? "; refused rows excluded by verify.failOn"
                     : "";
-                AnsiConsole.MarkupLine($"[green]Check passed[/] (focused run{excludedNote}; run 'trulic compile' for the full build).");
+                console.MarkupLine($"[green]Check passed[/] (focused run{excludedNote}; run 'trulic compile' for the full build).");
             }
             else
             {
-                AnsiConsole.MarkupLine("[red]Check failed.[/]");
+                console.MarkupLine("[red]Check failed.[/]");
             }
         }
         return exitCode;
@@ -850,7 +921,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         return $"{r.Rule} ({tag}; {counts})";
     }
 
-    private static void RenderReused(CachedCheckEntry entry, string rootDirectory)
+    private static void RenderReused(IAnsiConsole console, CachedCheckEntry entry, string rootDirectory)
     {
         var (color, label) = entry.State switch
         {
@@ -862,18 +933,21 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         };
 
         var loc = DiagnosticOutput.Position(ResultOutput.Relative(rootDirectory, entry.SourceFile), entry.Line, entry.Column);
-        AnsiConsole.MarkupLine(
-            $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(entry.DisplayTitle ?? entry.EntryName)}");
+        var title = entry.IsProtected
+            ? $"{entry.TargetFunction} ({entry.Line},{entry.Column})"
+            : entry.DisplayTitle ?? entry.EntryName;
+        console.MarkupLine(
+            $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(title)}");
         if (entry.State == VerificationState.Failed && (entry.Actual is not null || entry.Expected is not null))
         {
-            AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(entry.Expected ?? "?")}[/]");
-            AnsiConsole.MarkupLine($"       actual   [red]{Markup.Escape(entry.Actual ?? "?")}[/]");
+            console.MarkupLine($"       expected [green]{Markup.Escape(entry.Expected ?? "?")}[/]");
+            console.MarkupLine($"       actual   [red]{Markup.Escape(entry.Actual ?? "?")}[/]");
         }
         if (entry.Message is not null && entry.State != VerificationState.Verified)
         {
-            AnsiConsole.MarkupLine($"       {Markup.Escape(entry.Message).Replace("\n", "\n       ", StringComparison.Ordinal)}");
+            console.MarkupLine($"       {Markup.Escape(entry.Message).Replace("\n", "\n       ", StringComparison.Ordinal)}");
             if (entry.Help is not null)
-                AnsiConsole.MarkupLine($"       {Markup.Escape(entry.Help).Replace("\n", "\n       ", StringComparison.Ordinal)}");
+                console.MarkupLine($"       {Markup.Escape(entry.Help).Replace("\n", "\n       ", StringComparison.Ordinal)}");
         }
     }
 
@@ -903,14 +977,14 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         return string.Join(", ", parts);
     }
 
-    private static void WriteOmittedChecks(IReadOnlyList<string> omitted) =>
-        AnsiConsole.WriteLine($"Omitted checks: {string.Join(", ", omitted)}");
+    private static void WriteOmittedChecks(IAnsiConsole console, IReadOnlyList<string> omitted) =>
+        console.WriteLine($"Omitted checks: {string.Join(", ", omitted)}");
 
-    private static void WriteTiming(long elapsedMs, long? firstFailureMs)
+    private static void WriteTiming(IAnsiConsole console, long elapsedMs, long? firstFailureMs)
     {
         if (firstFailureMs is { } first)
-            AnsiConsole.WriteLine($"Time: {elapsedMs}ms (first failure: {first}ms)");
+            console.WriteLine($"Time: {elapsedMs}ms (first failure: {first}ms)");
         else
-            AnsiConsole.WriteLine($"Time: {elapsedMs}ms");
+            console.WriteLine($"Time: {elapsedMs}ms");
     }
 }

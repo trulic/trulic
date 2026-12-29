@@ -25,6 +25,7 @@ public class FocusedCheckBenchmarks
     private string[] _smallFiles = null!;
     private string[] _multiFiles = null!;
     private string[] _multiEditedFiles = null!;
+    private CheckSessionEngine _sessionEngine = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -81,6 +82,12 @@ public class FocusedCheckBenchmarks
 
         // Verify exact parity between focused check's selected outcomes and the full build on the edited tree.
         VerifySelectedMatchesFullBuild(_multiEditedDir, _multiEditedFiles);
+
+        // Warm the in-memory verification session engine on the multi-module project.
+        _sessionEngine = new CheckSessionEngine();
+        var sessionSeed = RunSessionCheck(_sessionEngine, _multiWarmDir, new FocusedCheckRequest([], SaveSnapshot: false));
+        if (sessionSeed.HasAnyFailureOrError)
+            throw new InvalidOperationException("Multi warm session seed failed.");
     }
 
     [GlobalCleanup]
@@ -102,6 +109,12 @@ public class FocusedCheckBenchmarks
     {
         var root = TrulicRoot.Open(Path.Combine(dir, "trulic.json"));
         return FocusedCheck.RunProjectOnDisk(root, request, CancellationToken.None, sharedWatch: Stopwatch.StartNew());
+    }
+
+    private static FocusedCheckResult RunSessionCheck(CheckSessionEngine engine, string dir, FocusedCheckRequest request)
+    {
+        var root = TrulicRoot.Open(Path.Combine(dir, "trulic.json"));
+        return engine.RunProjectOnDisk(root, request, CancellationToken.None, sharedWatch: Stopwatch.StartNew());
     }
 
     private static void VerifySelectedMatchesFullBuild(string editedDir, string[] editedFiles)
@@ -155,6 +168,19 @@ public class FocusedCheckBenchmarks
     public int Multi_Warm_ThresholdEdit()
     {
         var result = RunCheck(_multiEditedDir, new FocusedCheckRequest([], SaveSnapshot: false));
+        if (result.FreshResults.Count != 4 || result.FirstActionableFailureMs is null)
+            throw new InvalidOperationException($"Expected 4 fresh rows with failure, got {result.FreshResults.Count} fresh.");
+        return result.FreshResults.Count;
+    }
+
+    [Benchmark(Description = "Multi (20 mods): warm unchanged (in-memory session)")]
+    public int Multi_Session_Warm_Unchanged() =>
+        RunSessionCheck(_sessionEngine, _multiWarmDir, new FocusedCheckRequest([], SaveSnapshot: false)).ReusedResults.Count;
+
+    [Benchmark(Description = "Multi (20 mods): single-rule threshold edit (in-memory session)")]
+    public int Multi_Session_Warm_ThresholdEdit()
+    {
+        var result = RunSessionCheck(_sessionEngine, _multiEditedDir, new FocusedCheckRequest([], SaveSnapshot: false));
         if (result.FreshResults.Count != 4 || result.FirstActionableFailureMs is null)
             throw new InvalidOperationException($"Expected 4 fresh rows with failure, got {result.FreshResults.Count} fresh.");
         return result.FreshResults.Count;

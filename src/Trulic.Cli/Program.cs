@@ -1,17 +1,5 @@
-using Spectre.Console;
-using Spectre.Console.Cli;
-using Trulic.Cli;
-using Trulic.Cli.Output;
-using Trulic.Cli.ProofChecking;
-
-if (InternalProofWorker.TryRun(args) is { } workerExitCode)
-    return workerExitCode;
-
-CliOutput.ConfigureRedirectedWidth(AnsiConsole.Console, System.Console.IsOutputRedirected);
-
-var app = new CommandApp();
-
-app.Configure(CliApp.Configure);
+using System.Runtime.CompilerServices;
+using Trulic.Cli.Session;
 
 using var cancellation = new CancellationTokenSource();
 var cancelRequested = 0;
@@ -23,4 +11,29 @@ Console.CancelKeyPress += (_, press) =>
     catch (ObjectDisposedException) { /* The command already returned. */ }
 };
 
-return await app.RunAsync(CliApp.Arguments(args), cancellation.Token).ConfigureAwait(false);
+// Fast-path `trulic check` through the warm background session BEFORE loading Spectre.Console,
+// Trulic.Compiler, or Trulic.Verification assemblies.
+if (await CheckSessionClient.TryFastRunCheckAsync(args, cancellation.Token).ConfigureAwait(false) is { } fastExitCode)
+    return fastExitCode;
+
+if (cancellation.IsCancellationRequested)
+    return 130;
+
+return await RunFullCliAsync(args, cancellation.Token).ConfigureAwait(false);
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static async Task<int> RunFullCliAsync(string[] args, CancellationToken cancellationToken)
+{
+    if (Trulic.Cli.ProofChecking.InternalProofWorker.TryRun(args) is { } workerExitCode)
+        return workerExitCode;
+    if (CheckSessionDaemon.TryRun(args) is { } daemonExitCode)
+        return daemonExitCode;
+
+    Trulic.Cli.Output.CliOutput.ConfigureRedirectedWidth(
+        Spectre.Console.AnsiConsole.Console, System.Console.IsOutputRedirected);
+
+    var app = new Spectre.Console.Cli.CommandApp();
+    app.Configure(Trulic.Cli.CliApp.Configure);
+
+    return await app.RunAsync(Trulic.Cli.CliApp.Arguments(args), cancellationToken).ConfigureAwait(false);
+}

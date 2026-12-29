@@ -99,6 +99,17 @@ public static class CliApp
             .WithExample("check")
             .WithExample("check", "Commerce.Shipping.ShippingFee");
 
+        config.AddBranch("session", session =>
+        {
+            session.SetDescription("Inspect or stop the background verification session reused across trulic check calls");
+            AddUnder<SessionStatusCommand>(session, ["session"], "status")
+                .WithDescription("Show whether the background verification session is running, its memory use and loaded projects");
+            AddUnder<SessionStopCommand>(session, ["session"], "stop")
+                .WithDescription("Stop the background verification session for the current project, or all projects with --all")
+                .WithExample("session", "stop")
+                .WithExample("session", "stop", "--all");
+        });
+
         AddRoot<CompareCommand>("compare")
             .WithDescription("Report the evidence that a new build lost against an old one, from the docs.json of each")
             .WithExample("compare", "accepted/docs.json", "docs/generated/docs.json");

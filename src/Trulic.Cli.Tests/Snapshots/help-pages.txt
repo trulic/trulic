@@ -18,6 +18,7 @@ COMMANDS:
     compile                Build the system the root trulic.json holds: verify every claim and render its docs
     decisions              Inspect business decisions and review individual targets
     check                  Check source errors and run only the examples affected by an edit or matching a named declaration
+    session                Inspect or stop the background verification session reused across trulic check calls
     compare <OLD> <NEW>    Report the evidence that a new build lost against an old one, from the docs.json of each
     release <PACKAGE>      Write a record that binds a package of a domain library to the evidence for its exact rules
     explain <CODE>         Print what a diagnostic code means, with an example that raises it and how to correct it
@@ -46,8 +47,9 @@ OPTIONS:
         --errors-only       Check parse and semantic errors only, omitting example execution
         --all               Select all own examples instead of narrowing to affected edits
         --fresh             Run selected examples fresh without reusing cached results
-        --explain           Show full selection details, dependency paths and unselected rules
+        --explain           Show full selection details, dependency paths, invalidation reasons and unselected rules
     -v, --verbose           Show every passing and reused example along with selection details
+        --no-session        Run directly in this process without starting or using the background verification session
 
 === trulic compare --help (exit 0) ===
 DESCRIPTION:
@@ -302,3 +304,46 @@ OPTIONS:
     -h, --help             Prints help information
         --docs <FOLDER>    The docs folder of the same build (default docs/generated of the project)
         --check            Compare the package and the docs with the release record beside the package, and write nothing
+
+=== trulic session --help (exit 0) ===
+DESCRIPTION:
+Inspect or stop the background verification session reused across trulic check calls
+
+USAGE:
+    trulic session [OPTIONS] <COMMAND>
+
+EXAMPLES:
+    trulic session stop
+    trulic session stop --all
+
+OPTIONS:
+    -h, --help    Prints help information
+
+COMMANDS:
+    status    Show whether the background verification session is running, its memory use and loaded projects
+    stop      Stop the background verification session for the current project, or all projects with --all
+
+=== trulic session status --help (exit 0) ===
+DESCRIPTION:
+Show whether the background verification session is running, its memory use and loaded projects
+
+USAGE:
+    trulic session status [OPTIONS]
+
+OPTIONS:
+    -h, --help    Prints help information
+
+=== trulic session stop --help (exit 0) ===
+DESCRIPTION:
+Stop the background verification session for the current project, or all projects with --all
+
+USAGE:
+    trulic session stop [OPTIONS]
+
+EXAMPLES:
+    trulic session stop
+    trulic session stop --all
+
+OPTIONS:
+    -h, --help    Prints help information
+        --all     Stop the background session process for all projects, not only the current root
