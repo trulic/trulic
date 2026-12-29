@@ -326,6 +326,8 @@ public sealed class HistoryStepsTests : IDisposable
         """;
         var (exit, output) = Compile(passes ? source : source.Replace("and Read() == 987654321", "and Read() == 123876549", StringComparison.Ordinal));
         Assert.Equal(passes ? 0 : 1, exit);
+        Assert.DoesNotContain("data-history=", Page("index.html"));
+        Assert.DoesNotContain("\"observation\"", Page("docs.json"));
         foreach (var text in new[] { output, Page("Secrets.md"), Page("docs.json"), Page("index.html") })
         {
             Assert.DoesNotContain("987654321", text);
@@ -350,6 +352,8 @@ public sealed class HistoryStepsTests : IDisposable
         Assert.Equal(facts ? ["verified", "failed", "unverified", "unverified", "unverified"]
             : new[] { "failed", "unverified", "unverified", "unverified", "unverified" }, results);
         Assert.Contains("expected a rejection", output);
+        Assert.Contains($"data-step=\"{(facts ? 2 : 1)}\"", Page("index.html"));
+        Assert.DoesNotContain("data-step=\"3\"", Page("index.html"));
     }
 
     [Fact]
@@ -399,6 +403,7 @@ public sealed class HistoryStepsTests : IDisposable
         using var docs = JsonDocument.Parse(Page("docs.json"));
         var rows = docs.RootElement.GetProperty("modules")[0].GetProperty("unions")[0]
             .GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("assertions");
+        Assert.Contains("lifecycle · row 1 · assumed start", Page("index.html"));
         Assert.Equal(["assumed", "assumed", null, "assumed", null],
             rows.EnumerateArray().Select(row => row.TryGetProperty("startKind", out var kind) ? kind.GetString() : null));
     }
@@ -422,13 +427,168 @@ public sealed class HistoryStepsTests : IDisposable
             }
             verify "recover" {
               [Event.Bad(1)] == State.Done
-              [Event.Bad(0)] rejects Err.Invalid
+              [Event.Good, Event.Bad(0)] rejects Err.Invalid
               then [Event.Good] == State.Done
             }
           }
         }
         """);
         Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var graph = docs.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
+            .Single(u => u.GetProperty("name").GetString() == "State").GetProperty("transitionGraph");
+        var attempts = graph.GetProperty("transitions").EnumerateArray()
+            .Where(e => e.TryGetProperty("examples", out _)).SelectMany(e => e.GetProperty("examples").EnumerateArray()
+                .Select(x => (e.GetProperty("name").GetString(), e.GetProperty("from").GetString(), x.GetProperty("kind").GetString())));
+        Assert.Equal([("Bad", "Idle", "verified"), ("Bad", "Done", "verifiedRejection"),
+            ("Good", "Idle", "rolledBack"), ("Good", "Idle", "verified")], attempts);
+    }
+
+    [Fact]
+    public void AnInheritedCommandLinksToItsOwnDecisionAtCoincidentLocations()
+    {
+        File.WriteAllText(Path.Combine(_root, "Lifecycle.trulic"), """
+            module Test.Lifecycle
+            union Status {
+              Open, Shut
+              transitions {
+                init Open
+                Close: Open => Shut [#Lock]
+                verify "close" { Close(Open) == Shut }
+              }
+            }
+            [#Lock]: "When does the door lock?"
+            """);
+        var (exit, output) = Compile("""
+            module Test.Door
+            import Test.Lifecycle { Status }
+            union Light {
+              On, Off
+              transitions {
+                Switch: On => Off [#Light]
+                verify "off" { Switch(On) == Off }
+              }
+            }
+            [#Light]: "When does the light go out?"
+            shape Door {
+              Status: Status
+              Number: Integer
+              transitions on Status {
+                Close(n: Integer)
+                  with { Number: n }
+                verify "close" { Close(Door { Status: Status.Open, Number: 1 }, 2) is { Status: Status.Shut, Number: 2 } }
+              }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var door = docs.RootElement.GetProperty("modules").EnumerateArray().Single(m => m.GetProperty("name").GetString() == "Test.Door");
+        string? DecisionModule(string kind) => Assert.Single(door.GetProperty(kind)[0].GetProperty("transitionGraph")
+            .GetProperty("transitions")[0].GetProperty("decisionTargets").EnumerateArray()).GetProperty("module").GetString();
+        Assert.Equal("Test.Lifecycle", DecisionModule("shapes"));
+        Assert.Equal("Test.Door", DecisionModule("unions"));
+    }
+
+    [Theory]
+    [InlineData("Number: 41", "Number", 40)]
+    [InlineData("Place: { Number: 41 }", "Place.Number", 40)]
+    [InlineData("Number: > 41", "Number > 41", 40)]
+    [InlineData("Label.Length: > 1", "Label.Length > 1", 1)]
+    public void AQueryComparesTheReturnedFieldAndKeepsTheReceiver(string check, string path, int observed)
+    {
+        var (exit, output) = Compile($$"""
+            module Test
+            union Status { Open, Shut }
+            shape Place { Number: Integer }
+            shape Quote { Number: Integer, Place: Place, Label: String }
+            shape Door {
+              Status: Status
+              Number: Integer
+              transitions on Status {
+                init Open
+                Close: Open => Shut [#Lock]
+                verify "closed" {
+                  Close(Door { Status: Status.Open, Number: 20 }) is { Status: Status.Shut }
+                  and Priced() is { {{check}} }
+                }
+              }
+            }
+            pure Priced(d: Door): Quote {
+              return Quote { Number: d.Number * 2, Place: Place { Number: d.Number * 2 }, Label: "👍" }
+              verify "zero" { (Door { Status: Status.Open, Number: 0 }) is { Number: 0 } }
+            }
+            [#Lock]: "When does the door lock?"
+            """);
+        Assert.True(exit == 1 && output.Contains("mismatch at " + path, StringComparison.Ordinal), output);
+        var expected = check.Contains('>') ? path : path + " · expected 41";
+        var mismatch = $"First mismatch · {expected} · observed {observed} · Before Shut · After Shut";
+        Assert.Contains(mismatch, Page("Test.md"));
+        var html = Page("index.html");
+        Assert.Contains(mismatch.Replace(">", "&gt;", StringComparison.Ordinal), html);
+        var detail = html.Split("data-detail=\"0\"")[1].Split("</section>")[0];
+        Assert.Contains("href=\"#decisions/decision/Test.Lock\"", detail);
+    }
+
+    [Fact]
+    public void TwoLoopsKeepTheMismatchOnTheUnchangedField()
+    {
+        var (exit, output) = Compile("""
+            module Test
+            union Status { Open, Shut }
+            shape Door {
+              Status: Status
+              Number: Integer
+              transitions on Status {
+                init Open
+                Close: Open => Shut
+                Ring: Shut => unchanged
+                Knock: Shut => unchanged
+                verify "closed" {
+                  Close(Door { Status: Status.Open, Number: 20 }) is { Status: Status.Shut }
+                  then Ring() is { Number: 21 }
+                  Knock(Door { Status: Status.Shut, Number: 20 }) is { Number: 20 }
+                }
+              }
+            }
+            """);
+        Assert.True(exit == 1 && output.Contains("mismatch at Number", StringComparison.Ordinal), output);
+        var html = Page("index.html");
+        Assert.Contains("First mismatch · Number · expected 21 · observed 20", html);
+        Assert.Contains("First mismatch · Number · expected 21 · observed 20", Page("Test.md"));
+        Assert.Contains("__bend1 route1@", html);
+        Assert.Contains("__bend2 route2@", html);
+    }
+
+    [Fact]
+    public void AThrownCommandHasNoRecordedDestination()
+    {
+        Compile("""
+            module Test
+            union Status { Draft, Paid, Shipped }
+            shape Order {
+              Total: Integer
+              Status: Status
+              transitions on Status {
+                init Draft
+                Pay: Draft => Paid
+                Ship: Paid => Shipped
+                  with { Total: Total * 2 }
+                verify "one" {
+                  Pay(Order.Small) is { Status: Status.Paid }
+                  then Ship() is { Status: Status.Shipped }
+                }
+              }
+              example Small { Total: 9223372036854775807, Status: Status.Draft }
+            }
+            """);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var step = docs.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0].GetProperty("transitionGraph")
+            .GetProperty("verifications")[0].GetProperty("assertions")[1];
+        Assert.Equal("threw", step.GetProperty("example").GetProperty("execution").GetString());
+        var observation = step.GetProperty("history").GetProperty("observation");
+        Assert.Equal("Paid", observation.GetProperty("before").GetString());
+        Assert.False(observation.TryGetProperty("after", out _));
+        Assert.Contains("Step 2 · unverified · threw an exception", Page("index.html"));
     }
 
     [Fact]

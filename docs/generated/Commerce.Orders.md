@@ -21,7 +21,7 @@ _Project: `examples`_
 - a rate is a share of the whole · `Rate` · verified
 - lifecycle · `Order` · verified
 
-**Evidence in this build** · source `4a67082dbcd0`
+**Evidence in this build** · source `89d99c434cdd`
 
 - **Build:** passed
 - **Examples:** 19 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 8)
@@ -224,6 +224,11 @@ flowchart LR
     linkStyle 5 stroke:red,stroke-dasharray:5 5
 ```
 
+- `Pay · Draft → Paid` · ✓ Verified transition · ↩ Verified rejection · ◇ Explored transition · ⤺ Explored rejection
+- `Ship · Paid → Shipped` · ✓ Verified transition · ◇ Explored transition
+- `Cancel · Draft → Cancelled` · ✓ Verified transition · ◇ Explored transition
+- `Cancel · Paid → Cancelled` · ◇ Explored transition
+
 **Starts as:** `Draft`
 
 **Final states:** `Shipped`, `Cancelled`
@@ -238,11 +243,16 @@ flowchart LR
   - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order` _(starts in `init`)_ _[verified]_ — returned a value
     - checks `result.Status`
   - <a id="/entities/Order/verify/1/row/2"></a>Step 1 · `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order` _(starts in `init`)_ _[verified]_ — rejected
+    - `Before Draft · After Draft · InvalidPayment { Expected: 20, Received: 1999/100 }`
   - <a id="/entities/Order/verify/1/row/3"></a>Step 2 · `then Pay(20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(20.00): Order` _[verified]_ — returned a value
+    - `Before Draft · After Paid · Status = Paid`
     - checks `result.Status`
   - <a id="/entities/Order/verify/1/row/4"></a>Step 3 · `and IsOverdue(Moment: "2026-03-02T00:00:00Z")` == false _[verified]_ — returned a value
+    - `Before Paid · After Paid · false`
   - <a id="/entities/Order/verify/1/row/5"></a>Step 4 · `and AmountDue(0.10)` == 18.00 _[verified]_ — returned a value
+    - `Before Paid · After Paid · 18`
   - <a id="/entities/Order/verify/1/row/6"></a>Step 5 · `then Ship()` is { Status: OrderStatus.Shipped } — inferred: `Ship(): Order` _[verified]_ — returned a value
+    - `Before Paid · After Shipped · Status = Shipped`
     - checks `result.Status`
   - `Ship(Order.Draft)` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/8"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value

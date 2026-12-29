@@ -61,7 +61,7 @@ public static partial class DocSystemBuilder
             transitions.WholeRecord,
             transitions.WholeRecord ? RecordCommands(scope, transitions, anchorBase) : [],
             transitions.CapabilitiesInForce.ToList(),
-            Edges(scope, drawn, shown, transitions, states, anchorBase, entered),
+            Edges(scope, drawn, shown, transitions, states, anchorBase, entered, target, owner),
             [.. shown.Entries
                 .Where(entry => entry.OtherwiseRejects is not null)
                 .SelectMany(entry => entry.OpenSources.Select(source => new DocOtherwise(
@@ -99,8 +99,26 @@ public static partial class DocSystemBuilder
 
     private static List<DocTransitionEdge> Edges(
         ModuleScope scope, BoundTransitions drawn, BoundTransitions shown, BoundTransitions transitions, IReadOnlyList<string> states, string anchorBase,
-        TransitionTargets.EnteredCases entered)
+        TransitionTargets.EnteredCases entered, string target, (BoundUnionDecl Decl, string Target)? owner)
     {
+        var run = scope.Context.Run;
+        var search = run.Work?.TryGetValue(scope.Name, out var work) == true
+            ? work.Searches.FirstOrDefault(s => s.Target == target && !s.Withheld && s.Focus == "History") : null;
+        DocTransitionEdge Evidence(DocTransitionEdge edge, BoundTransitionEntry entry, BoundTransitionArrow arrow, string command)
+        {
+            var site = new RouteSite(command, arrow.Location.Line, arrow.Location.Column, edge.From);
+            return edge with
+            {
+                DecisionTargets = [.. new[] { Attached(scope, entry.Syntax), Attached(scope, arrow.Syntax) }
+                    .OfType<DocDecisionLocation>().Distinct()],
+                Examples = run.Evidence?.Routes.TryGetValue(site, out var rows) == true ? rows : [],
+                Explored = search?.Routes.Contains((site, false)) == true,
+                ExploredRejection = search?.Routes.Contains((site, true)) == true,
+                ExplorationFailed = search is { OriginalHistory.Count: > 0 } && search.OriginalHistory[search.OriginalHistory.Count - 1].Site == site,
+                FailureSteps = search is null ? [] : [.. search.OriginalHistory.Select((step, i) => (step, i))
+                    .Where(pair => pair.step.Site == site).Select(pair => pair.i + 1)],
+            };
+        }
         var edges = new List<DocTransitionEdge>();
         foreach (var entry in drawn.Entries)
         {
@@ -110,7 +128,7 @@ public static partial class DocSystemBuilder
                 foreach (var source in sources)
                 {
                     var to = arrow.TargetState is not null ? EnteredState(arrow, entered) : source;
-                    edges.Add(new DocTransitionEdge(
+                    edges.Add(Evidence(new DocTransitionEdge(
                         source,
                         to,
                         arrow.IsUnchanged,
@@ -121,19 +139,22 @@ public static partial class DocSystemBuilder
                         arrow.Rationale,
                         entry.Rationale,
                         Checks(scope, arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to, entered)}", aliasName: null),
-                        arrow.Fulfills.ToList()) { Emits = EventsOf(scope, arrow.Events) });
+                        arrow.Fulfills.ToList()) { Emits = EventsOf(scope, arrow.Events) }, entry, arrow, drawn.ChainOwnerOf(target, entry, owner)));
                 }
             }
         }
+        var factNumbers = new Dictionary<(BoundHandlesGroup, string), int>();
         foreach (var (group, fact) in transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))))
         {
             foreach (var arrow in fact.Arrows)
             {
+                factNumbers.TryGetValue((group, fact.Name), out var index);
+                factNumbers[(group, fact.Name)] = index + 1;
                 if (arrow.TargetState is null)
                     continue;
                 foreach (var source in arrow.FromInit ? new[] { TransitionGraph.Entry } : group.FactArmSources(fact.Name, arrow, states))
                 {
-                    edges.Add(new DocTransitionEdge(
+                    edges.Add(Evidence(new DocTransitionEdge(
                         source,
                         EnteredState(arrow, entered),
                         false,
@@ -143,8 +164,8 @@ public static partial class DocSystemBuilder
                         null,
                         arrow.Rationale,
                         null,
-                        [],
-                        []));
+                        Checks(scope, arrow.Checks, $"{anchorBase}/handles/{group.Union.Head}/{fact.Name}/{index}", aliasName: null),
+                        []) { Emits = EventsOf(scope, arrow.Events) }, fact, arrow, BoundTransitions.FactTarget(target, group)));
                 }
             }
         }

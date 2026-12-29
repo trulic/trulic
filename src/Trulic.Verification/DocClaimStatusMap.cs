@@ -62,6 +62,7 @@ public static class DocClaimStatusMap
             var key = (reference, row.Line, row.Column);
             if (!rows.TryAdd(key, Example(row, bound) with
                 {
+                    Observation = row.Step is { } step ? HistoryObservations.Document(step) : null,
                     FlowTrace = row.FlowTrace,
                     Deliveries = [.. row.Deliveries.Select(d => new DocDelivery(d.Sender, d.Event, d.Recipient, d.Key))],
                 }))

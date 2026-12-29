@@ -88,5 +88,6 @@ public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Int
 /// <summary>The returned value of a <see cref="DomainOutcome{T}"/>, whatever its type argument.</summary>
 internal interface IDomainOutcome
 {
+    IEnumerable<IDomainEvent> Events { get; }
     object? Result { get; }
 }

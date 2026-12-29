@@ -84,6 +84,39 @@ public sealed class FailedBuildDocsTests : IDisposable
     private static string ReadGenerated(string root, string name) =>
         File.ReadAllText(Path.Combine(root, "docs", "generated", name));
 
+    [Fact]
+    public void FailedShipmentShowsTheFirstMismatchAndTheStateAfterEachStep()
+    {
+        var root = NewRoot();
+        var orders = File.ReadAllText(RepoFile("examples", "Orders.trulic"));
+        File.WriteAllText(Path.Combine(root, "Orders.trulic"), orders.Replace(
+            "then Ship() is { Status: OrderStatus.Shipped }", "then Ship() is { Status: OrderStatus.Paid }", StringComparison.Ordinal));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile",
+            "--explore-rule", "Commerce.Orders.Order", "--explore-budget", "50");
+        Assert.True(exit == 1 && output.Contains("Step 5 · Ship · failed", StringComparison.Ordinal), output);
+        var json = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(json);
+        using var docs = JsonDocument.Parse(json);
+        var graph = docs.RootElement.GetProperty("modules")[0].GetProperty("entities")[0].GetProperty("transitionGraph");
+        var steps = graph.GetProperty("verifications")[0].GetProperty("assertions").EnumerateArray()
+            .Where(a => a.TryGetProperty("history", out _)).Select(a => a.GetProperty("history").GetProperty("observation")).ToArray();
+        Assert.Equal(["Draft", "Paid", "Paid", "Paid", "Shipped"], steps.Select(s => s.GetProperty("after").GetString()));
+        Assert.Equal(["Draft", "Draft", "Paid", "Paid", "Paid"], steps.Select(s => s.GetProperty("before").GetString()));
+        Assert.Equal(["Status"], steps.Where(s => s.TryGetProperty("mismatch", out _)).Select(s => s.GetProperty("mismatch").GetString()));
+        Assert.Equal(["Status", "Status"], steps.SelectMany(s => s.TryGetProperty("changes", out var changes)
+            ? changes.EnumerateArray().Select(c => c.GetProperty("path").GetString()) : []));
+        var routes = graph.GetProperty("transitions").EnumerateArray().ToArray();
+        Assert.Equal(["Draft", "Paid", "Draft", "Paid"], routes.Select(r => r.GetProperty("from").GetString()));
+        Assert.Equal(["Pay", "Ship", "Cancel", "Cancel"], routes.Select(r => r.GetProperty("name").GetString()));
+        Assert.Equal(["verified,verifiedRejection,verified", "failed", "verified", ""], routes.Select(r =>
+            r.TryGetProperty("examples", out var examples) ? string.Join(",", examples.EnumerateArray()
+                .Select(e => e.GetProperty("kind").GetString())) : ""));
+        Assert.True(routes[0].GetProperty("explored").GetBoolean());
+        Assert.True(routes[0].GetProperty("exploredRejection").GetBoolean());
+        foreach (var page in new[] { "Commerce.Orders.md", "index.html" })
+            Assert.Contains("First mismatch · Status · expected OrderStatus.Paid · observed Shipped", ReadGenerated(root, page));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

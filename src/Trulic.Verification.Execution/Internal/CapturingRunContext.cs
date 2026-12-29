@@ -7,7 +7,7 @@ using Trulic.Runtime.Internal.Verification;
 namespace Trulic.Verification.Internal;
 
 internal sealed class CapturingRunContext
-    : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationAliasRecorder, IVerificationCheckRecorder, IVerificationExceptionRecorder, IVerificationFlowRecorder
+    : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationAliasRecorder, IVerificationCheckRecorder, IVerificationExceptionRecorder, IVerificationFlowRecorder, IVerificationEventRecorder
 {
     internal bool Evaluator { get; init; }
 
@@ -294,6 +294,10 @@ internal sealed class CapturingRunContext
         }
     }
 
+    private Dictionary<int, IEnumerable<Runtime.IDomainEvent>>? _events;
+    public void Events(int call, IEnumerable<Runtime.IDomainEvent> events) => (_events ??= [])[call] = events;
+    internal IEnumerable<Runtime.IDomainEvent> EventsAt(int call) => _events?.GetValueOrDefault(call) ?? [];
+
     internal object? ResultAt(int index) => _calls[index].Result;
 
     internal IReadOnlyList<object?> ArgumentsAt(int index) => _calls[index].Arguments;
@@ -382,6 +386,7 @@ internal sealed class CapturingRunContext
                 Parent: Parent)
             {
                 CheckClause = CheckClause,
+                AbsentReceiver = Arguments is [null, ..],
                 RejectionType = exit == CallExit.Rejected ? RejectedType(Result) : null,
                 ReceiverCase = receiverCase,
                 ReceiverFieldCases = receiverFieldCases,

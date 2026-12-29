@@ -7,14 +7,26 @@ public static class MermaidEmitter
 {
     internal const string StartNode = "__start";
 
-    public static string Emit(DocTransitionGraph graph)
+    public static string Emit(DocTransitionGraph graph) => Emit(graph, null);
+
+    internal static IReadOnlyList<string> Interactive(DocTransitionGraph graph)
     {
+        var diagrams = new List<string>();
+        var last = Emit(graph, diagrams);
+        if (last.Length > 0) diagrams.Add(last);
+        return diagrams;
+    }
+
+    private static string Emit(DocTransitionGraph graph, List<string>? diagrams)
+    {
+        var interactive = diagrams is not null;
         if (graph is null) throw new ArgumentNullException(nameof(graph));
         if (graph.WholeRecord || (graph.Transitions.Count == 0 && graph.Never.Count == 0 && graph.Handles.Count == 0))
             return string.Empty;
 
         var sb = new StringBuilder();
-        sb.Append("flowchart LR\n");
+        const string header = "flowchart LR\n";
+        sb.Append(header);
 
         // A bare id declares a node, so a state no edge names still appears.
         foreach (var state in graph.States)
@@ -23,8 +35,9 @@ public static class MermaidEmitter
         var edgeIndex = 0;
         var neverEdges = new List<int>();
 
-        if (graph.InitState is not null || graph.Transitions.Any(edge => edge.From == DocTransitionGraph.Entry))
-            sb.Append($"    {StartNode}((\" \"))\n");
+        const string startNode = $"    {StartNode}((\" \"))\n";
+        var hasStart = graph.InitState is not null || graph.Transitions.Any(edge => edge.From == DocTransitionGraph.Entry);
+        if (hasStart) sb.Append(startNode);
         if (graph.InitState is { } start)
         {
             sb.Append($"    {StartNode} --> {start}\n");
@@ -32,17 +45,28 @@ public static class MermaidEmitter
         }
 
         var drawn = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var transition in graph.Transitions.Where(edge => !edge.Unchanged || edge.Emits.Count > 0))
+        // Mermaid keeps only the last self-loop at a node. Give parallel loops distinct paths.
+        var parallel = interactive ? new HashSet<string>(graph.Transitions.Where(t => t.From == t.To)
+            .GroupBy(t => t.From).Where(g => g.Count() > 1).Select(g => g.Key)) : null;
+        for (var i = 0; i < graph.Transitions.Count; i++)
         {
+            var transition = graph.Transitions[i];
+            if (!interactive && transition.Unchanged && transition.Emits.Count == 0) continue;
             var source = transition.From == DocTransitionGraph.Entry ? StartNode : transition.From;
             // A source pattern (#744 with #1241, D16) names what the guard reads.
             var name = transition.Pattern is { } pattern ? $"{transition.Name} from {pattern}" : transition.Name;
             name += string.Concat(transition.Emits.Select(e => $", emits {e.Name}"));
-            var edge = $"    {source} -->|{EdgeLabel(name, transition.When)}| {transition.To}";
-            if (!drawn.Add(edge))
-                continue;
-            sb.Append(edge).Append('\n');
-            edgeIndex++;
+            var key = interactive ? $"route{i}@" : "";
+            if (interactive) name = RouteText.Symbols(transition) + " " + name;
+            var loop = source == transition.To && parallel?.Contains(source) == true;
+            var bend = loop ? $"    {source} bend{i}@--- __bend{i}@{{ shape: sm-circ }}\n" : "";
+            if (loop) source = $"__bend{i}";
+            var edge = $"    {source} {key}-->|{EdgeLabel(name, transition.When)}| {transition.To}";
+            if (!interactive && !drawn.Add(edge)) continue;
+            var count = loop ? 2 : 1;
+            Reserve(source, count, bend.Length + edge.Length + 1);
+            sb.Append(bend).Append(edge).Append('\n');
+            edgeIndex += count;
         }
 
         foreach (var claim in graph.Never)
@@ -52,15 +76,40 @@ public static class MermaidEmitter
                 var source = from == DocTransitionGraph.Entry ? StartNode : from;
                 var kind = claim.Ever ? "never, by any route" : "never";
                 var text = claim.Reason is null ? kind : $"{kind}: {claim.Reason}";
-                sb.Append($"    {source} -.->|{Label(text)}| {claim.To}\n");
+                var edge = $"    {source} -.->|{Label(text)}| {claim.To}\n";
+                Reserve(source, 1, edge.Length);
+                sb.Append(edge);
                 neverEdges.Add(edgeIndex++);
             }
         }
 
-        if (neverEdges.Count > 0)
-            sb.Append($"    linkStyle {string.Join(",", neverEdges)} stroke:red,stroke-dasharray:5 5\n");
+        return Finish();
 
-        return sb.ToString();
+        string Finish()
+        {
+            if (neverEdges.Count > 0)
+                sb.Append($"    linkStyle {string.Join(",", neverEdges)} stroke:red,stroke-dasharray:5 5\n");
+            return sb.ToString();
+        }
+
+        void Reserve(string source, int count, int length)
+        {
+            if (diagrams is null) return;
+            // Keep both halves of a loop together and leave room for linkStyle.
+            if (edgeIndex + count > 500 || sb.Length + length + 4 * neverEdges.Count > 49_900)
+            {
+                diagrams.Add(Finish());
+                sb.Clear().Append(header);
+                edgeIndex = 0;
+                neverEdges.Clear();
+                hasStart = false;
+            }
+            if (!hasStart && source == StartNode)
+            {
+                sb.Append(startNode);
+                hasStart = true;
+            }
+        }
 
         static string EdgeLabel(string name, string? when) =>
             DiagramLabel(when is null ? name : $"{name} when {when}");

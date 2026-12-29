@@ -27,6 +27,8 @@ public sealed record CallRecord(
     [System.Text.Json.Serialization.JsonIgnore]
     internal string? ReceiverCase { get; init; }
 
+    internal bool AbsentReceiver { get; init; }
+
     /// <summary>For a record receiver (first argument), runtime case names of its union/enum properties by property name (#1740).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     internal IReadOnlyDictionary<string, string>? ReceiverFieldCases { get; init; }

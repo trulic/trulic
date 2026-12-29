@@ -289,6 +289,8 @@ public static class VerifyRunner
         var references = VerificationPipeline.BuildReferences();
         if (collectInputs) inputs = new ExplorationInputs(Coverage.CallerRows.BindModules(parsedModules, analysisResult));
         Action<VerificationResult, CapturingRunContext>? observe = inputs is null ? null : inputs.Trace;
+        if (analysisResult is not null && !decisionsOnly)
+            observe += HistoryObservations.Recorder(analysisResult.Hir);
         if (analysisResult?.Decisions.Entries.Any(d => d.Settled &&
             d.Targets.Any(t => DecisionFingerprintBuilder.IsSpecification(t.Owner))) == true)
         {

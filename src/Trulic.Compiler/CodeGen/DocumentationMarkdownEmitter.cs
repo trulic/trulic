@@ -630,6 +630,9 @@ public static partial class DocumentationMarkdownEmitter
         public string BadgeMark { get; } = badgeMark;
 
         public string Module { get; } = module.Name;
+        public IReadOnlyList<DocDecision> Related => docs.Decisions;
+        public DocSearch? HistorySearch => module.Work?.Searches.FirstOrDefault(search =>
+            search.Focus == "History" && search.Target == Module + "." + Current?.Target.Name && !search.Withheld);
 
         private IReadOnlyDictionary<string, string> Trackers { get; } = docs.Trackers;
 
@@ -1481,6 +1484,8 @@ public static partial class DocumentationMarkdownEmitter
                 }
                 sb.Append(page.Decisions?.At(page, assertion.DecisionTarget));
                 sb.Append('\n');
+                if (page.Reader is null && assertion.History?.Observation is { } step)
+                    sb.Append("    - ").Append(InlineCode(RouteText.Description(step, assertion))).Append('\n');
                 AppendChecks(sb, assertion);
             }
         }
@@ -1763,6 +1768,8 @@ public static partial class DocumentationMarkdownEmitter
             }
             WriteTransitionStateDiagram(page, graph, anchorBase);
         }
+        else if (page.Reader is { } reader)
+            reader.Histories(sb.Length, graph, page.HistorySearch, page.Related, []);
 
         if (graph.Requirements.Count > 0)
         {
@@ -1939,8 +1946,8 @@ public static partial class DocumentationMarkdownEmitter
     private static void WriteTransitionStateDiagram(Page page, DocTransitionGraph graph, string anchorBase)
     {
         var sb = page.Builder;
-        var mermaid = MermaidEmitter.Emit(graph);
-        if (mermaid.Length == 0)
+        var diagrams = page.Reader is null ? [MermaidEmitter.Emit(graph)] : MermaidEmitter.Interactive(graph);
+        if (diagrams.Count == 0 || diagrams[0].Length == 0)
             return;
 
         sb.Append("**State transitions:**\n\n");
@@ -1963,7 +1970,16 @@ public static partial class DocumentationMarkdownEmitter
             page.Reader?.Fold(start, sb.Length, "Author’s transition notes", passage: ($"{anchorBase}/notes", "Transition notes"));
         }
 
-        sb.Append("```mermaid\n").Append(mermaid).Append("```\n\n");
+        if (page.Reader is { } reader)
+            reader.Histories(sb.Length, graph, page.HistorySearch, page.Related, diagrams);
+        else
+        {
+            sb.Append("```mermaid\n").Append(diagrams[0]).Append("```\n\n");
+            foreach (var edge in graph.Transitions)
+                sb.Append("- ").Append(InlineCode($"{edge.Name} · {edge.From} → {edge.To}")).Append(" · ")
+                    .Append(RouteText.Evidence(edge)).Append('\n');
+            sb.Append('\n');
+        }
 
         if (graph.StartStates.Count > 0)
             sb.Append("**Starts as:** ").Append(string.Join(", ", graph.StartStates.Select(s => $"`{s}`"))).Append("\n\n");

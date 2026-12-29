@@ -23,6 +23,9 @@ internal sealed record ReviewObservation(string Inputs, string Outputs)
     internal (Trulic.Runtime.Internal.Verification.CallExit? Exit, string? Shown)? Reused { get; init; }
 }
 
+internal sealed record RecordedStep(string? Before, string? After, string? Outcome,
+    IReadOnlyList<(string Path, string Value)> Changes, IReadOnlyList<string> Events, string? Mismatch, string? MismatchValue);
+
 public sealed record Delivery(string Sender, string Event, string Recipient, string Key);
 
 public enum VerificationState
@@ -109,6 +112,9 @@ public sealed record VerificationResult(
 {
     [System.Text.Json.Serialization.JsonIgnore]
     internal SampleMeasurement? Sample { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal RecordedStep? Step { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     internal ReviewObservation? ReviewObservation { get; set; }

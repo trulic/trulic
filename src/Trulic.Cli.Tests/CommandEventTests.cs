@@ -190,6 +190,11 @@ public sealed class CommandEventTests : IDisposable
             }
             """, "--no-explore");
         Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var route = docs.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
+            .GetProperty("transitionGraph").GetProperty("transitions")[0];
+        Assert.Equal(["verifiedRejection", "verified"], route.GetProperty("examples").EnumerateArray()
+            .Select(e => e.GetProperty("kind").GetString()));
     }
 
     [Fact]
@@ -458,6 +463,12 @@ public sealed class CommandEventTests : IDisposable
         Assert.True(exit == 0, output);
         using var docs = JsonDocument.Parse(Page("docs.json"));
         var graph = docs.RootElement.GetProperty("modules")[0].GetProperty("unions")[1].GetProperty("transitionGraph");
+        var records = graph.GetProperty("verifications")[0].GetProperty("assertions").EnumerateArray()
+            .Select(a => a.GetProperty("history").GetProperty("observation")).ToArray();
+        Assert.Equal(["Open", "Shut", "Open"], records.Select(s => s.GetProperty("before").GetString()));
+        Assert.Equal(["Shut", "Open", "Shut"], records.Select(s => s.GetProperty("after").GetString()));
+        Assert.Equal(["Added(2),Closed", "", "Added(3),Closed"], records.Select(s => s.TryGetProperty("events", out var events)
+            ? string.Join(",", events.EnumerateArray().Select(e => e.GetString())) : ""));
         var edges = graph.GetProperty("transitions");
         Assert.Equal(["Notice.Added(n)", "Notice.Closed"],
             edges[0].GetProperty("emits").EnumerateArray().Select(e => e.GetProperty("expression").GetString()));

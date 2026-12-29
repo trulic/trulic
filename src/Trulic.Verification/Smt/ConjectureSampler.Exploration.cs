@@ -40,6 +40,8 @@ public sealed partial class ConjectureSampler
     {
         internal SearchInput Input { get; } = input;
         internal string? Origin { get; set; }
+        internal List<(RouteSite Site, bool Rejected)>? Routes { get; set; }
+        internal IReadOnlyList<DocExplorationStep> FailureHistory { get; set; } = [];
         internal List<bool>? Rejections { get; set; }
         internal bool ProvenClaim { get; set; }
         internal SubjectOutcome? Result { get; set; }

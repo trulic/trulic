@@ -2218,6 +2218,163 @@
         }
       ]
     },
+    "Trulic.Verification.VerificationPolicy.RouteEvidence": {
+      "Logic": "8b3ddb77ada060fb",
+      "Rows": "9311cb45abdd6aa6",
+      "Verdicts": {
+        "Variants": 5,
+        "ByRow": 5,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.RouteEvidence"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "RouteResult.Failed -> RouteResult.Unverified",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.RouteEvidence"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "RouteResult.RolledBack -> RouteResult.Failed",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.RouteEvidence"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "RouteResult.Verified -> RouteResult.VerifiedRejection",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.RouteEvidence"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "RouteResult.VerifiedRejection -> RouteResult.RolledBack",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.RouteEvidence"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "RouteResult.Unverified -> RouteResult.Verified",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Verification.VerificationPolicy.RouteExit": {
+      "Logic": "63a4f6438e9773f2",
+      "Rows": "553085b132f7840d",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Verification.VerificationPolicy.RouteResult": {
+      "Logic": "af2877ffb81b6b74",
+      "Rows": "553085b132f7840d",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Verification.VerificationPolicy.SampledForallState": {
       "Logic": "077bdb5f073220b7",
       "Rows": "f52265786b689d8d",
@@ -2454,7 +2611,7 @@
     },
     "Trulic.Verification.VerificationPolicy.VerificationState": {
       "Logic": "776faf8672230742",
-      "Rows": "4cded3fcc29540d0",
+      "Rows": "4742e33d090e3021",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

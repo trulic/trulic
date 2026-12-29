@@ -315,6 +315,9 @@ flowchart LR
     linkStyle 2 stroke:red,stroke-dasharray:5 5
 ```
 
+- `Confirm · Draft → Confirmed` · ○ Declared · no recorded evidence
+- `Pay · Confirmed → Paid` · ○ Declared · no recorded evidence
+
 **Final states:** `Paid`
 
 **Never:**

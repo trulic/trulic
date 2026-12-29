@@ -126,6 +126,12 @@ public sealed class ExplorationHistoryTests
             """);
         var check = Explore(run, "Order");
         Assert.Equal(Finding.Defect, check.Finding);
+        var original = Assert.Single(DocWorkEntries.Searches([check], new(Engines: "both"), 42)).OriginalHistory;
+        Assert.Equal(["Draft", "Paid"], original.Select(step => step.Observation.Before));
+        Assert.Equal(["Paid", null], original.Select(step => step.Observation.After));
+        Assert.Null(original[0].Observation.Mismatch);
+        Assert.NotNull(original[1].Observation.Mismatch);
+        Assert.Equal(["Test.Shop.Order.Pay", "Test.Shop.Order.Ship"], original.Select(step => step.Site?.Target));
         var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
         var longer = ReplayValue.Unpack(saved.Input);
         longer["steps"] = new object[]
@@ -166,6 +172,29 @@ public sealed class ExplorationHistoryTests
         Assert.Equal(98, check.Search.Executions);
         Assert.Equal(98, check.Search.Emitted);
         Assert.All(check.Search.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines?.State));
+    }
+
+    [Fact]
+    public void OriginalFailureKeepsTheEventsOfAFactWithoutChecks()
+    {
+        var check = Explore(Parse("""
+            union Movement { In }
+            union Notice { Added(N: Integer) }
+            shape Tally {
+              Moves: Integer
+              transitions {
+                init { Moves: 9223372036854775806 }
+                Movement {
+                  In: _ => with { Moves: Moves + 1 } emits Notice.Added(Moves)
+                }
+                verify "fold" { [Movement.In] is { Moves: 9223372036854775807 } }
+              }
+            }
+            """), "Tally");
+        var steps = Assert.Single(DocWorkEntries.Searches([check], new(Engines: "both"), 42)).OriginalHistory;
+        Assert.Equal(2, steps.Count);
+        Assert.Equal(["Added(9223372036854775806)"], steps[0].Observation.Events);
+        Assert.Empty(steps[1].Observation.Events);
     }
 
     [Fact]

@@ -613,3 +613,5 @@ Trulic.Runtime.Internal.TrulicEntryStatesAttribute
 Trulic.Runtime.Internal.TrulicEntryStatesAttribute.Field.get -> string?
 Trulic.Runtime.Internal.TrulicEntryStatesAttribute.States.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Trulic.Runtime.Internal.TrulicEntryStatesAttribute.TrulicEntryStatesAttribute(string? field, params string![]! states) -> void
+Trulic.Runtime.Internal.Verification.IVerificationEventRecorder
+Trulic.Runtime.Internal.Verification.IVerificationEventRecorder.Events(int call, System.Collections.Generic.IEnumerable<Trulic.Runtime.IDomainEvent!>! events) -> void

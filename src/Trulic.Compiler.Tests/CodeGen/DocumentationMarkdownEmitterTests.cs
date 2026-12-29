@@ -430,6 +430,7 @@ public class DocumentationMarkdownEmitterTests
             + "    Active\n"
             + "    Draft -->|\"Activate\"| Active\n"
             + "```\n\n"
+            + "- `Activate · Draft → Active` · ○ Declared · no recorded evidence\n\n"
             + "**Final states:** `Active`\n\n",
             md[start..md.IndexOf("## Trust", start, StringComparison.Ordinal)].ReplaceLineEndings("\n"));
     }
@@ -481,6 +482,10 @@ public class DocumentationMarkdownEmitterTests
             + "    linkStyle 4,5 stroke:red,stroke-dasharray:5 5\n"
             + "```\n"
             + "\n"
+            + "- `Write · init → Draft` · ○ Declared · no recorded evidence\n"
+            + "- `Publish · Draft → Published` · ○ Declared · no recorded evidence\n"
+            + "- `Archive · Draft → Archived` · ○ Declared · no recorded evidence\n"
+            + "- `Archive · Published → Archived` · ○ Declared · no recorded evidence\n\n"
             + "**Starts as:** `Draft`\n"
             + "\n"
             + "**Final states:** `Archived`\n"

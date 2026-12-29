@@ -132,6 +132,8 @@ public static partial class DocumentationMarkdownEmitter
         if (s.Finding is { } finding) sb.Append(" · **").Append(finding).Append("**");
         if (s.Failure is { } failure) sb.Append(" · ").Append(EscapeInline(failure));
         if (s.Input is { Length: > 0 } input) sb.Append(" · ").Append(InlineCode(input));
+        foreach (var step in s.OriginalHistory)
+            sb.Append(" · ").Append(InlineCode(step.Input + " · " + RouteText.Description(step.Observation, null)));
         if (s.ProofControl) sb.Append(" · proof control on prior inputs only");
         else if (s.Stop != "Unavailable") sb.Append(" · ").Append(s.Focus switch
         {

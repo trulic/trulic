@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.78";
+    public const string ArtifactVersion = "0.79";
 
     [DocOptional]
     [Description("Business questions and decisions. A restricted entry discloses only its status.")]
@@ -816,7 +816,11 @@ public sealed record DocHistory(
     [property: Description("A command or fact sequence can advance the state. A query observes it.")]
     DocHistoryKind Kind,
     [property: DocOptional, Description("The command or query name. A fact sequence has no call name.")]
-    string? Name);
+    string? Name)
+{
+    [DocOptional, Description("The recorded step. Absent for a withheld history or a step without a run.")]
+    public DocStepObservation? Observation { get; init; }
+}
 
 [JsonConverter(typeof(DocEnumConverter<DocHistoryKind>))]
 public enum DocHistoryKind { Command, Facts, Query }

@@ -49,6 +49,7 @@ public static partial class DocSystemBuilder
                 Owners = report.Owners.ToDictionary(p => p.Key, p => Project(p.Value), StringComparer.Ordinal),
                 Modules = report.Modules.ToDictionary(p => p.Key, p => Project(p.Value), StringComparer.Ordinal),
                 Rows = report.Rows.Where(p => Visible(p.Key)).ToDictionary(p => p.Key, p => p.Value),
+                Routes = report.Routes.ToDictionary(p => p.Key, p => p.Value.Where(e => Visible(e.Reference)).ToList()),
                 TransitionSources = report.TransitionSources?.ToDictionary(p => p.Key,
                     p => Disclose(p.Value)),
             },

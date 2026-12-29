@@ -4,6 +4,12 @@ using System.ComponentModel;
 
 namespace Trulic.Runtime.Internal.Verification;
 
+[EditorBrowsable(EditorBrowsableState.Never)]
+public interface IVerificationEventRecorder
+{
+    void Events(int call, System.Collections.Generic.IEnumerable<IDomainEvent> events);
+}
+
 /// <summary>
 /// Wraps a check refusal thrown while computing an input to an expected value
 /// (such as a helper call) so the expectation's refusal frame does not catch it
@@ -346,11 +352,16 @@ public static class VerificationContext
     public static T Exited<T>(long call, long stage, long line, T value)
     {
         if (call >= 0)
-            Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, Returned(value));
+            Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, Returned((int)call, value));
         return value;
     }
 
-    private static object? Returned(object? value) => value is IDomainOutcome outcome ? outcome.Result : value;
+    private static object? Returned(int call, object? value)
+    {
+        if (value is not IDomainOutcome outcome) return value;
+        if (Active is IVerificationEventRecorder recorder) recorder.Events(call, outcome.Events);
+        return outcome.Result;
+    }
 
     /// <summary>
     /// Records how call <paramref name="call"/> of a rejecting function left,
@@ -367,7 +378,7 @@ public static class VerificationContext
             if (value.IsError)
                 Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Rejected, value.Error);
             else
-                Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, Returned(value.Value));
+                Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, Returned((int)call, value.Value));
         }
         return value;
     }

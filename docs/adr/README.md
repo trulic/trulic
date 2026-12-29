@@ -142,6 +142,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0064. Resolve source links from the project that owns the file](0064-local-source-links.md)
 - [0066. Separate tag arguments, propagation and redaction](0066-tag-arguments-and-redaction.md)
 - [0068. Keep the rule, its evidence and its source together](0068-one-guide.md)
+- [0121. Distinguish an attempted command from a completed transition](0121-route-evidence.md)
 - [0075. Search the text that the guide shows](0075-search-the-text-the-guide-shows.md)
 - [0076. Lead each module with what its build establishes](0076-lead-each-module-with-what-its-build-establishes.md)
 - [0077. Protect inputs that could reveal a private decision](0077-a-protected-decision-protects-the-inputs-of-its-function.md)

@@ -734,3 +734,47 @@ pure BuildOutcome(kind: BuildProblemKind): ReportOutcome {
     }
   }
 }
+
+union RouteResult {
+  Verified
+  VerifiedRejection
+  RolledBack
+  Failed
+  Unverified
+}
+
+union RouteExit {
+  RolledBack
+  Returned
+  Rejected
+  Unknown
+}
+
+pure RouteEvidence(state: VerificationState, exit: RouteExit): RouteResult {
+  return match (state, exit) {
+    (Failed, _) => RouteResult.Failed
+    (Verified, RolledBack) => RouteResult.RolledBack
+    (Verified, Returned) => RouteResult.Verified
+    (Verified, Rejected) => RouteResult.VerifiedRejection
+    (_, _) => RouteResult.Unverified
+  }
+
+  verify "a refusal can satisfy an example without a move" {
+    (VerificationState.Verified, RouteExit.RolledBack) == RouteResult.RolledBack
+    (VerificationState.Verified, RouteExit.Returned) == RouteResult.Verified
+    (VerificationState.Verified, RouteExit.Rejected) == RouteResult.VerifiedRejection
+    (VerificationState.Verified, RouteExit.Unknown) == RouteResult.Unverified
+    (VerificationState.Failed, RouteExit.RolledBack) == RouteResult.Failed
+    (VerificationState.Failed, RouteExit.Returned) == RouteResult.Failed
+    (VerificationState.Failed, RouteExit.Rejected) == RouteResult.Failed
+    (VerificationState.Failed, RouteExit.Unknown) == RouteResult.Failed
+    (VerificationState.Unverified, RouteExit.RolledBack) == RouteResult.Unverified
+    (VerificationState.Unverified, RouteExit.Returned) == RouteResult.Unverified
+    (VerificationState.Unverified, RouteExit.Rejected) == RouteResult.Unverified
+    (VerificationState.Unverified, RouteExit.Unknown) == RouteResult.Unverified
+    (VerificationState.Refused, RouteExit.RolledBack) == RouteResult.Unverified
+    (VerificationState.Refused, RouteExit.Returned) == RouteResult.Unverified
+    (VerificationState.Refused, RouteExit.Rejected) == RouteResult.Unverified
+    (VerificationState.Refused, RouteExit.Unknown) == RouteResult.Unverified
+  }
+}

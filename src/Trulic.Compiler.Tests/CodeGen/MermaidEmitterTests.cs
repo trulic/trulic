@@ -1,5 +1,6 @@
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -26,6 +27,32 @@ public class MermaidEmitterTests
     // =========================================================================
     // Basic Mermaid output: a flowchart (#790), pinned whole
     // =========================================================================
+
+    [Fact]
+    public void ParallelLoopsKeepTheirRouteNumbersAcrossDiagrams()
+    {
+        var states = string.Join(", ", Enumerable.Range(0, 16).Select(i => $"S{i}"));
+        var commands = Enumerable.Range(0, 16).Select(i => $"Touch{i}: [{states}] => unchanged");
+        var module = TrulicParser.Parse($$"""
+            module Test
+            union State {
+              {{states}}
+              transitions {
+                {{string.Join("\n", commands)}}
+                Make: init => S0
+                verify "begin" { Touch0(S0) == S0 }
+              }
+            }
+            """);
+        var graph = DocSystemBuilder.Build([module]).System.Modules.Single().Unions.Single().TransitionGraph!;
+        var diagrams = MermaidEmitter.Interactive(graph);
+        Assert.Equal(2, diagrams.Count);
+        Assert.All(diagrams, diagram => Assert.True(diagram.Split('\n').Count(line => line.Contains("--", StringComparison.Ordinal)) <= 500));
+        Assert.Contains("__start((\" \"))", diagrams[1]);
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => $"__bend{i} route{i}@").Append("__start route256@"),
+            diagrams.SelectMany(d => d.Split('\n')).Where(line => line.Contains(" route", StringComparison.Ordinal))
+                .Select(line => line.Trim().Split('-')[0]));
+    }
 
     [Fact]
     public void SimpleTransition_EmitsFlowchart()

@@ -67,6 +67,12 @@ internal static class DocWorkEntries
             Count(ComparisonState.SharedDefect), Count(ComparisonState.Disagreement), sources,
             Search.GeneratorVersion, seed, search.Withheld, check.Finding?.ToString(), check.Failed,
             witness is null ? null : ProjectExploration.Failure(witness),
-            witness is null ? null : ReplayValue.Display(witness.Input.Values)) { ClaimInputs = search.HistoryClaimInputs };
+            witness is null ? null : ReplayValue.Display(witness.Input.Values)) {
+                ClaimInputs = search.HistoryClaimInputs,
+                OriginalHistory = witness?.FailureHistory ?? [],
+                Routes = search.Withheld || check.Focus != Focus.History ? [] : trials
+                    .Where(t => !t.Lost && !t.Excluded && ProjectExploration.Failure(t) is null)
+                    .SelectMany(t => t.Routes ?? []).ToHashSet(),
+            };
     }
 }
