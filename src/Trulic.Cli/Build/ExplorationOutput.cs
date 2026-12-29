@@ -103,6 +103,7 @@ internal static class ExplorationOutput
                 return 0;
             }
             const string error = "Exploration failed: no rule or transition owner matches the selected name in this project.";
+            settings.Output?.Error(error);
             AnsiConsole.WriteLine(error);
             reports?.Error("Invalid exploration rule", project.ConfigPath, error);
             return 1;
@@ -122,8 +123,9 @@ internal static class ExplorationOutput
         foreach (var check in checks.Where(c => c.Failed))
         {
             token.ThrowIfCancellationRequested();
-            if (ReplayRecord.Capture(run, check, config.Engines) is { } record)
-                CompileReplayCommand.Save(project, record with { Seed = seed });
+            var file = ReplayRecord.Capture(run, check, config.Engines) is { } record
+                ? CompileReplayCommand.Save(project, record with { Seed = seed }) : null;
+            settings.Output?.Exploration(run, check, file);
         }
         return errors;
     }

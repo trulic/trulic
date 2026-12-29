@@ -1,6 +1,7 @@
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli;
+using Trulic.Cli.Build;
 using Trulic.Cli.Output;
 using Trulic.Cli.ProofChecking;
 
@@ -11,7 +12,24 @@ CliOutput.ConfigureRedirectedWidth(AnsiConsole.Console, System.Console.IsOutputR
 
 var app = new CommandApp();
 
-app.Configure(CliApp.Configure);
+app.Configure(config =>
+{
+    CliApp.Configure(config);
+    if (args is ["check", ..] or ["compile", ..] && args is not ["compile", "fix", ..]
+        && args.Contains("--json", StringComparer.Ordinal))
+    {
+        // Spectre can reject the command line before it constructs the command settings.
+        config.SetExceptionHandler((exception, _) =>
+        {
+            var command = args is ["compile", "replay", ..] ? "compile replay" : args[0];
+            using var output = new CompactReport(command, json: true);
+            output.Error(exception is CommandParseException
+                ? "Invalid arguments. See trulic " + command + " --help."
+                : "The command stopped before it could finish.");
+            return output.Write(1);
+        });
+    }
+});
 
 using var cancellation = new CancellationTokenSource();
 var cancelRequested = 0;

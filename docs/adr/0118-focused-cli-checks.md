@@ -38,6 +38,6 @@ Every run reports its selected scope, one dependency path per affected rule, fre
 ## Constraints and boundaries
 
 - This record depends on the [Logic Hash](../language-reference.md#67-logic-hash) and per-row hash capturing every semantic dependency of an example.
-- Compact structured JSON diagnostics and repeat-command generation remain in `#2114`.
+- [ADR-0125](0125-repeat-cli-failures.md) explains how to repeat a failure.
 - Persistent cross-call verification sessions were evaluated and declined in `#2116`.
 - Optional time limits remain in `#2108`.

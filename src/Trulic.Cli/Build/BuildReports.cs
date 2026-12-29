@@ -81,11 +81,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
                 && !(row.State == VerificationState.Refused && VerificationStatePolicy.IsForall(row)))
                 continue;
             var module = names[row.SourceFile].FirstOrDefault();
-            var hide = redaction.ProtectsImplementation(row.TargetFunction)
-                || redaction.ProtectsResult(module, new SourceLocation(row.Line, row.Column), row.Message, row.Actual, row.Expected,
-                    DocClaimStatusMap.SubjectRejected(row, bound),
-                    // A claim's text and what an unfinished row threw are generated; the author wrote neither.
-                    generated: row.State == VerificationState.Unverified || VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify);
+            var hide = HideResult(row, module, redaction, bound);
             var message = hide ? DocRedaction.Placeholder : row.Message;
             if (row.State is VerificationState.Failed or VerificationState.Unverified
                 && VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify)
@@ -112,6 +108,13 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
                 Reject(row, "sampled");
         }
     }
+
+    internal static bool HideResult(VerificationResult row, string? module, DocDiagnosticRedaction redaction,
+        IReadOnlyList<BoundModule> bound) =>
+        redaction.ProtectsImplementation(row.TargetFunction)
+        || redaction.ProtectsResult(module, new SourceLocation(row.Line, row.Column), row.Message, row.Actual, row.Expected,
+            DocClaimStatusMap.SubjectRejected(row, bound),
+            generated: row.State == VerificationState.Unverified || VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify);
 
     private static bool Infrastructure(VerificationResult? row) =>
         row?.Reason is VerificationFailureReason.OperationalResourceFailure or VerificationFailureReason.EncoderError
@@ -155,6 +158,8 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
                     $"Mutation analysis skipped because {redaction.Entry(row.TargetFunction, row.EntryName, row.Line, row.Column)} was {row.State}.", BuildProblemKind.Failure));
     }
 
+    internal Action<string>? ReportWriteFailure { get; set; }
+
     public int Write(string? protectedRoot = null)
     {
         var written = new List<ReportRequest>();
@@ -189,6 +194,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
+            ReportWriteFailure?.Invoke($"Cannot write {file.Name}. Check the report path and permissions.");
             Error($"Cannot write {file.Name}", file.Path);
             AnsiConsole.MarkupLine($"[red]Cannot write {file.Name}:[/] {Markup.Escape(ex.Message)}");
             return false;

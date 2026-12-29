@@ -53,8 +53,8 @@ public sealed class CompileOptionBindingTests
             .SelectMany(property => property.GetCustomAttributes<CommandOptionAttribute>())
             .SelectMany(option => option.LongNames.Select(name => "--" + name)
                 .Concat(option.ShortNames.Select(name => "-" + name)));
-        Assert.Equal(new[] { "--docs-source", "--explore", "--explore-budget", "--explore-claims",
-            "--explore-engines", "--explore-rule", "--explore-seed", "--no-explore", "--report", "--update-baseline", "--verbose", "-v" },
+        Assert.Equal(new[] { "--compact", "--docs-source", "--explore", "--explore-budget", "--explore-claims",
+            "--explore-engines", "--explore-rule", "--explore-seed", "--json", "--no-explore", "--report", "--update-baseline", "--verbose", "-v" },
             options.Order(StringComparer.Ordinal));
     }
 

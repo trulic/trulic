@@ -14,7 +14,7 @@ namespace Trulic.Cli.Commands;
 
 public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings>
 {
-    public sealed class Settings : CommandSettings
+    public sealed class Settings : DiagnosticSettings
     {
         [CommandArgument(0, "<FILE>")]
         [Description("The local case file from an exploration failure")]
@@ -30,7 +30,7 @@ public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    internal static void Save(TrulicRoot project, ReplayRecord record)
+    internal static string? Save(TrulicRoot project, ReplayRecord record)
     {
         try
         {
@@ -38,7 +38,7 @@ public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings
             if (bytes.Length > MaximumBytes)
             {
                 AnsiConsole.WriteLine("Replay unavailable. The case exceeds 1 MiB.");
-                return;
+                return null;
             }
             var directory = Directory.CreateDirectory(Path.Combine(project.Directory, ".trulic", "replays"));
             var path = Path.Combine(directory.FullName, ReplayRecord.Digest(record) + ".json");
@@ -52,15 +52,25 @@ public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings
             {
                 File.Delete(temporary);
             }
-            AnsiConsole.WriteLine($"Replay with trulic compile replay \"{Path.GetRelativePath(CommandInput.StartDirectory, path)}\"");
+            var file = Path.GetRelativePath(CommandInput.StartDirectory, path);
+            AnsiConsole.WriteLine($"Replay with trulic compile replay \"{file}\"");
+            return file;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             AnsiConsole.WriteLine("Replay unavailable. The build could not save the case.");
+            return null;
         }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        using var output = settings.Begin("compile replay");
+        var exit = Run(settings, cancellationToken);
+        return output?.Write(exit) ?? exit;
+    }
+
+    private static int Run(Settings settings, CancellationToken cancellationToken)
     {
         if (CommandInput.FindSystem(out var noRoot) is not { } system) return noRoot;
         try
@@ -68,11 +78,15 @@ public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings
             var path = Path.GetFullPath(settings.FileName, CommandInput.StartDirectory);
             using var stream = File.OpenRead(path);
             if (stream.Length > MaximumBytes || JsonSerializer.Deserialize<ReplayRecord>(stream, Options) is not { } saved)
-                return Report(new(Reproduction.Incomplete));
+                return Report(settings.Output, new(Reproduction.Incomplete));
 
-            var project = system.IsWorkspace ? ExplorationOutput.Owner(system.Members, saved.Target, cancellationToken) : system;
-            if (project is null) return Report(new(Reproduction.Stale));
-            if (project.HasErrors || system.HasErrors) return Report(new(Reproduction.Incomplete));
+            // A workspace can have several members with the same module. A copied case has no owner path.
+            var project = !system.IsWorkspace ? system
+                : system.Members.FirstOrDefault(m => ProjectFolders.SamePath(
+                    Path.Combine(m.Directory, ".trulic", "replays"), Path.GetDirectoryName(path)!))
+                    ?? ExplorationOutput.Owner(system.Members, saved.Target, cancellationToken);
+            if (project is null) return Report(settings.Output, new(Reproduction.Stale));
+            if (project.HasErrors || system.HasErrors) return Report(settings.Output, new(Reproduction.Incomplete));
             var projects = ProjectBoundaries.For(project);
             var sources = project.Sources.Concat(projects?.ReferenceFiles ?? []).Select(file =>
             {
@@ -82,7 +96,7 @@ public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings
             var run = VerifyRunner.RunParsed(sources, null, project.Config, project.Directory, null, cancellationToken,
                 execute: false, projects, project.ClaimedSubdirectories);
             var result = ProjectExploration.Replay(run, saved, cancellationToken);
-            return Report(result, saved);
+            return Report(settings.Output, result, saved);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -92,19 +106,21 @@ public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException
             or ArgumentException or ArithmeticException)
         {
-            return Report(new(Reproduction.Incomplete));
+            return Report(settings.Output, new(Reproduction.Incomplete));
         }
     }
 
-    private static int Report(ReplayedCase result, ReplayRecord? saved = null)
+    private static int Report(CompactReport? output, ReplayedCase result, ReplayRecord? saved = null)
     {
         if (saved is not null && result.Best is { } best)
         {
+            output?.Replayed("reproduced", saved.Target);
             AnsiConsole.WriteLine($"Replay confirmed {saved.Target}, {saved.Observation.Failure}, case {saved.Case}.");
             AnsiConsole.WriteLine("Original input: " + ReplayValue.Display(ReplayValue.Unpack(saved.Input)));
             AnsiConsole.WriteLine($"Best input after {result.Attempts} attempts: " + ReplayValue.Display(best.Values));
             return 0;
         }
+        output?.Replayed(result.Status.ToString().ToLowerInvariant(), null);
         AnsiConsole.WriteLine(result.Status switch
         {
             Reproduction.Stale => "Replay stale. The project or toolchain has changed.",

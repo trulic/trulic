@@ -10676,6 +10676,7 @@ The best input can still have a smaller reproduction. Replay leaves the source, 
 | Incomplete | 1 | The file or the project could not supply a complete check. |
 | Irreproducible | 1 | The original input no longer shows the recorded failure. |
 
+[Compact text and JSON](getting-started.md#repeat-a-failure) call a confirmed failure `reproduced`.
 See [ADR-0099](adr/0099-replay-original-input.md) for the choice of evidence.
 
 ### 6.10.3 Choose an example
