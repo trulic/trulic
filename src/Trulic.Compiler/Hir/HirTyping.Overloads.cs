@@ -198,6 +198,8 @@ internal sealed partial class HirTyping
                 return Container("Option", [held]);
             case ListExpressionSyntax list:
                 return Container("List", list.Elements);
+            case CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat):
+                return Container("List", [repeated]);
             case ConstructExpressionSyntax map when Walker.OpenMap(map):
                 return Container("Map", map.Assignments.Select(entry => entry.Key), map.Assignments.Select(entry => entry.Value));
         }
@@ -259,10 +261,14 @@ internal sealed partial class HirTyping
             var worst = parts.Select(part => FitOf(part.Value, part.Type, names)).DefaultIfEmpty(InputFit.Exact).Min();
             return worst == InputFit.Converts ? InputFit.Lands : worst;
         }
-        if (TypeOf(value, wanted, names) is not { } type)
-            return ResultFlow.ResultChildren(value) is { } branches
-                ? branches.Select(branch => FitOf(branch, wanted, names)).DefaultIfEmpty(InputFit.Open).Min()
-                : value is ListExpressionSyntax or SomeExpressionSyntax or NoneExpressionSyntax
+        var given = TypeOf(value, wanted, names);
+        // A branch can fit where the common type of the branches does not, such as `1.5`, which is a `Decimal` alone. A
+        // branch that reads a binding of its pattern has no type here, so the common type counts there.
+        if (ResultFlow.ResultChildren(value)?.ToList() is { Count: > 0 } branches
+            && (given is null || branches.TrueForAll(branch => TypeOf(branch, wanted, names) is not null)))
+            return branches.Min(branch => FitOf(branch, wanted, names));
+        if (given is not { } type)
+            return value is ListExpressionSyntax or SomeExpressionSyntax or NoneExpressionSyntax
                 && _analysis.VariantDomainOf(wanted, InjectionScope) is not { HasTypeCases: true }
                     ? InputFit.None : InputFit.Open;
         if (ModuleAnalysis.SameType(type, wanted))
@@ -301,6 +307,9 @@ internal sealed partial class HirTyping
         {
             case ListExpressionSyntax list when generic.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }:
                 return [.. list.Elements.Select(item => (item, element))];
+            case CallExpressionSyntax { Arguments: [var repeated, _] } repeat
+                when ListBuilders.IsRepeat(repeat) && generic.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }:
+                return [(repeated, element)];
             case NoneExpressionSyntax when generic.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }:
                 return [];
             case SomeExpressionSyntax { Value: { } some } when generic.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }:
