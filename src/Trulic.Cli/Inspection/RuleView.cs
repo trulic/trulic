@@ -9,6 +9,7 @@ namespace Trulic.Cli.Inspection;
 
 internal sealed record Guide(string State, string? Reason, string? Link);
 internal sealed record Example(string Name, int Row, string Input, string Expected, string? Result, string? Execution, string? Observed);
+internal sealed record Claim(string Name, string Scope, string[] Assertions, string? Result);
 internal sealed record Question(string QuestionText, string Input, string Execution, string Observed, string? Link);
 internal sealed record Expectation(string? Text, string? Execution, string? Observed, string? Approval, string? ApprovedText);
 internal sealed record Decision(string? Id, string? Question, string Status, string? Answer, string? Review,
@@ -16,7 +17,7 @@ internal sealed record Decision(string? Id, string? Question, string Status, str
 internal sealed record Obligations(DocObligations? Authored, string[] Required, string[]? Missing, DocCoverageCounts? Coverage);
 
 internal sealed record RuleView(int Version, Target Target, BuildStamp Revision, Contract Contract, Guide Guide,
-    Target[]? Callers, HostScope? Host, RulePaths? Paths, Example[]? Examples, int? ProtectedExamples,
+    Target[]? Callers, HostScope? Host, RulePaths? Paths, Example[]? Examples, Claim[]? Claims, int? ProtectedExamples,
     Obligations? Obligations, DocMutationCounts? Mutation, Decision[]? Decisions, Question[]? Questions)
 {
     internal static RuleView Read(TrulicRoot root, SourceMap map, Declaration item, ShowOptions options, HostScope? host)
@@ -37,37 +38,50 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
             var page = Items(artifact, "modules").SingleOrDefault(m => (string?)m["name"] == module.Name);
             if (artifact is not null && page is null) throw new JsonException();
             var outcome = map.Index.EvidenceTarget(target);
-            var measured = outcome is null ? null : Items(page, "outcomeOwners")
-                .SingleOrDefault(o => (string?)o["target"] == outcome)?["evidence"];
+            var members = target.Kind is "entity" or "shape" or "union";
+            var measured = Items(page, "outcomeOwners")
+                .Where(o => members ? (string?)o["declaration"] == target.Name && (string?)o["kind"] != "function" :
+                    outcome is not null && (string?)o["target"] == outcome)
+                .Select(o => o["evidence"]).OfType<JsonObject>().ToList();
             JsonNode? section = source.Section is null ? null : Items(page, source.Section)
                 .SingleOrDefault(s => (string?)s["name"] == (target.Owner ?? target.Key));
-            if (target.Owner is not null) section = section?["transitionGraph"];
+            if (target.Owner is not null || members) section = section?["transitionGraph"];
             var examples = source.Examples.Select(row =>
             {
                 var result = section?["verifications"]?[row.Block - 1]?["assertions"]?[row.Row - 1]?["example"];
                 return new Example(row.Name, row.Row, row.Input, row.Expected, (string?)result?["result"]?["kind"],
-                    (string?)result?["execution"], (string?)result?["observed"]);
+                    (string?)result?["execution"], (string?)result?["observed"]?["text"]);
             }).ToArray();
+            var claims = source.Claims.Select(c => new Claim(c.Name, c.Scope, c.Assertions,
+                (string?)section?["forallClaims"]?[c.Index]?["result"]?["kind"])).ToArray();
             var view = options.Review;
+            var showExamples = (view || options.Examples) && target.Kind != "module";
+            var showEvidence = target.Kind is "function" or "transition" or "alias" || members;
             var callers = options.Callers || view || host is not null;
             Obligations? obligations = null;
-            if (options.Obligations || view)
+            DocMutationCounts? mutation = null;
+            if (showEvidence && (options.Obligations || options.Mutation || view))
             {
-                var outcomes = measured?["outcomes"]?.Deserialize<DocOutcomeEvidence[]>(DocJson.Options);
-                if (outcomes?.Any(o => o?.Id is null) == true) throw new JsonException();
-                obligations = new(source.Obligations, source.Required,
-                    outcomes?.Where(o => o.Owed).Select(o => $"{o.Id.Kind} #{o.Id.Ordinal + 1} ({o.Obligation})").ToArray(),
-                    measured?["coverage"]?.Deserialize<DocCoverageCounts>(DocJson.Options));
+                var owners = measured.Select(node => node.Deserialize<DocOwnerEvidence>(DocJson.Options)
+                    ?? throw new JsonException()).ToArray();
+                if (options.Obligations || view)
+                {
+                    var outcomes = owners.Length == 0 ? null : owners.SelectMany(o => o.Outcomes ?? throw new JsonException()).ToArray();
+                    if (outcomes?.Any(o => o?.Id is null) == true) throw new JsonException();
+                    obligations = new(source.Obligations, source.Required,
+                        outcomes?.Where(o => o.Owed).Select(o => $"{o.Id.Kind} #{o.Id.Ordinal + 1} ({o.Obligation})").ToArray(),
+                        outcomes is null ? null : DocCoverageCounts.Of(outcomes));
+                }
+                if ((options.Mutation || view) && owners.Length > 0) mutation = DocMutationCounts.Total(owners);
             }
-            var link = target.Kind == "module" ? "" : source.CommandIndex is { } number
-                ? $"/{source.Section}/{target.Owner}/command/{target.Key.Split('(')[0]}/{number}"
-                : target.Owner is not null ? $"/{source.Section}/{target.Owner}/command/{ReaderPage.CommandId(target.Key)}"
+            var link = target.Kind == "module" ? "" : target.Owner is not null
+                ? source.CommandAnchor ?? $"/{source.Section}/{target.Owner}/command/{ReaderPage.CommandId(target.Key)}"
                 : module.DeclarationLinks.FirstOrDefault(l => l.Target.Kind == target.Kind && l.Target.Name == target.Key)?.Target.Anchor;
             string? Link(string? anchor) => anchor is null || item.Paths?.Production.Reason is not null ? null :
                 evidence.Link(module.Name + ".md", anchor) ?? evidence.Link("index.html", "m-" + module.Name + anchor);
             var decisions = map.Docs.Decisions.Where(d => !d.Restricted && d.Targets.Any(t =>
                 source.Locations.Contains(t.Location) || (target.Owner is null && t.Location.Module == target.Module &&
-                    (target.Kind == "module" || t.Declaration == target.Key))));
+                    (target.Kind == "module" || t.Declaration == target.Key && t.OnValue == (target.Kind is "function" or "const")))));
             var questions = Items(page, "policyQuestions").Where(q =>
                 (string?)q["rule"]?["kind"] == (target.Owner is null ? target.Kind : source.Section switch
                 {
@@ -78,9 +92,9 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
                 (string?)q["command"] == (target.Owner is null ? null : target.Key) &&
                 (string?)q["rule"]?["module"] == target.Module);
             return new(1, target, item.Revision, source.Contract, new(evidence.State, evidence.Reason, Link(link)),
-                callers ? map.Index.Callers(target) : null, host, item.Paths,
-                options.Examples || view ? examples : null, source.Protected ? item.VerificationExamples : null,
-                obligations, options.Mutation || view ? measured?["mutation"]?.Deserialize<DocMutationCounts>(DocJson.Options) : null,
+                callers && target.Kind != "module" ? map.Index.Callers(target) : null, host, item.Paths,
+                showExamples ? examples : null, showExamples ? claims : null, source.Protected ? item.VerificationExamples : null,
+                obligations, mutation,
                 view ? [.. decisions.Select(d => DecisionFor(d, artifact))] : null,
                 view ? [.. questions.Select(q => new Question(Required(q, "question"), Required(q, "input"),
                     Required(q, "execution"), Required(q, "observed"), Link((string?)q["anchor"])))] : null);

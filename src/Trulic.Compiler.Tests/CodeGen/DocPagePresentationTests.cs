@@ -345,8 +345,8 @@ public class DocPagePresentationTests
 
             **State commands:**
 
-            - `Pay`
-            - `Pay(note: String)`
+            - <a id="/entities/Order/command/Pay()"></a>`Pay`
+            - <a id="/entities/Order/command/Pay(String)"></a>`Pay(note: String)`
 
             **Commands by state:**
 
@@ -731,6 +731,7 @@ public class DocPagePresentationTests
             "<a id=\"/declarations/alias/52617465\"></a>",
             "  - <a id=\"/types/Rate/verify/1/row/2\"></a>`0.5` == 0.5",
             "<a id=\"/declarations/union/4c69676874\"></a>",
+            "- <a id=\"/unions/Light/command/Flip\"></a>`Flip`",
             "  - <a id=\"/unions/Light/verify/1/row/1\"></a>`Flip(Off)` == Light.On _(assumed start)_",
             "  - <a id=\"/unions/Light/verify/1/row/2\"></a>`Flip(On)` == Light.Off _(assumed start)_",
             "<a id=\"/declarations/error/4661756c74\"></a>",

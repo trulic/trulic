@@ -82,6 +82,8 @@ public sealed class ShowCommandTests : IDisposable
         Assert.Equal("verified", (string?)built["examples"]![1]!["result"]);
         Assert.Equal("notApproved", (string?)built["decisions"]![0]!["expectations"]![0]!["approval"]);
         Assert.Empty(built["obligations"]!["missing"]!.AsArray());
+        File.AppendAllText(In("docs/generated/Commerce.Orders.md"), "edited");
+        Assert.Null(Show(query)["guide"]!["link"]);
         void Stale()
         {
             var stale = Show(query, "--review");
@@ -138,13 +140,14 @@ public sealed class ShowCommandTests : IDisposable
               return Price(x)
               verify "discount" { (2) == 2 }
             }
+            const Total: Integer = Price(7)
             pure Constant(): Integer {
               return 2
               verify "comparison" { () == Price(2) }
             }
             """);
         var callers = Show("Price", "--callers")["callers"]!.AsArray();
-        Assert.Equal(["function:Shop.Checkout.Discount"], callers.Select(c => (string?)c!["selector"]));
+        Assert.Equal(["const:Shop.Checkout.Total", "function:Shop.Checkout.Discount"], callers.Select(c => (string?)c!["selector"]));
     }
 
     [Fact]
@@ -197,5 +200,129 @@ public sealed class ShowCommandTests : IDisposable
             """, text.Output.Trim().ReplaceLineEndings("\n"));
         Assert.Equal(["pure Shop.Cost(): Integer", "pure Shop.Fee(): Integer"],
             Show("module:Shop")["contract"]!["members"]!.AsArray().Select(s => (string?)s));
+        Compile();
+        var report = Show("Fee", "--examples");
+        Assert.Equal("current", (string?)report["guide"]!["state"]);
+        Assert.Equal("7", (string?)report["examples"]![0]!["observed"]);
+    }
+
+    [Fact]
+    public void The_declaration_kind_disambiguates_decisions()
+    {
+        File.WriteAllText(In("Owners.trulic"), """
+            module Probe.Owners
+            shape Code {
+              N: Integer [#Digits]
+            }
+            pure Code(): Integer {
+              return 7
+              verify "value" { () == 7 }
+            }
+            [#Digits]: "How many digits?"
+            """);
+        Assert.Single(Show("shape:Probe.Owners.Code", "--review")["decisions"]!.AsArray());
+        Assert.Empty(Show("function:Probe.Owners.Code", "--review")["decisions"]!.AsArray());
+    }
+
+    [Fact]
+    public void A_command_shows_its_own_claim_and_updates()
+    {
+        File.WriteAllText(In("Lamp.trulic"), """
+            module Orders
+            union Light { Off, On }
+            shape Lamp {
+              State: Light
+              Level: Integer
+              transitions on State {
+                init Off
+                Go(x: Integer): Off => On with { Level: x }
+                Go(x: String): On => Off
+                verify "always" forall (l: Lamp, x: Integer) where l.State == Light.Off [#Window] {
+                  Go(l, x) is { State: Light.On }
+                }
+              }
+            }
+            [#Window]: "Which level?"
+            """);
+        var selected = Show("Go(Integer)", "--review");
+        Assert.Empty(Show("Go(String)", "--review")["decisions"]!.AsArray());
+        Assert.Single(selected["decisions"]!.AsArray());
+        Assert.Equal("On with { Level: x }", (string?)selected["contract"]!["routes"]![0]!["to"]);
+    }
+
+    [Fact]
+    public void A_whole_record_command_states_the_guard_and_rejection_once()
+    {
+        File.WriteAllText(In("Box.trulic"), """
+            module Shop
+            error Fault { Bad }
+            shape Box {
+              N: Integer
+              transitions {
+                init { N: 0 }
+                Go(n: Integer) [#Limit] {
+                  _ => with { N: n } when n != 7
+                  otherwise rejects Fault.Bad
+                }
+              }
+            }
+            [#Limit]: "What limit applies?"
+            """);
+        var view = Show("Go", "--review");
+        Assert.Single(view["decisions"]!.AsArray());
+        var contract = view["contract"]!;
+        Assert.Equal("""[{"from":"_","to":"with { N: n }","when":"n != 7","checks":[],"emits":[]}]""",
+            contract["routes"]!.ToJsonString());
+        Assert.Equal("""["otherwise rejects Fault.Bad"]""", contract["otherwise"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void A_failed_claim_stays_visible_beside_a_verified_example()
+    {
+        File.WriteAllText(In("Fees.trulic"), """
+            module Shop
+            pure Off(price: Integer, off: Integer): Integer {
+              return off > 5 ? price - off : price
+              verify "discount" { (10, 6) == 4 }
+              verify "never negative" forall (price, off) where price >= 0 {
+                (price, off) >= 0
+              }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 1, output);
+        var report = Show("Off", "--review");
+        Assert.Equal("verified", (string?)report["examples"]![0]!["result"]);
+        Assert.Equal("failed", (string?)report["claims"]?[0]?["result"]);
+    }
+
+    [Fact]
+    public void The_decorating_check_has_only_the_two_bound_overloads_as_callers()
+    {
+        File.WriteAllText(In("Lamp.trulic"), """
+            module Shop
+            error Fault { Bad }
+            pure Ok(x: Integer): Boolean {
+              return x > 0
+              verify "ok" { (1) == true }
+            }
+            union Light {
+              Off
+              On
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: String): On => Off
+              }
+            }
+            shape Lamp {
+              State: Light
+              transitions on State {
+                Go(n: Integer) check Ok(n) rejects Fault.Bad
+              }
+            }
+            """);
+        var callers = Show("Ok", "--callers")["callers"]!.AsArray();
+        Assert.Equal(["transition:Shop.Lamp.Go(Integer, Integer)", "transition:Shop.Lamp.Go(String, Integer)"],
+            callers.Select(c => (string?)c!["selector"]));
     }
 }

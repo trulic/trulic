@@ -1884,9 +1884,9 @@ public static partial class DocumentationMarkdownEmitter
             {
                 sb.Append("| ");
                 if (first && page.Reader is not null)
-                    sb.Append(page.Reader.Command($"{anchorBase}/command/{command.Name}/{index + 1}", name));
+                    sb.Append(page.Reader.Command(command.Anchor(anchorBase, index), name));
                 if (first && page.Reader is null)
-                    sb.Append($"<a id=\"{anchorBase}/command/{command.Name}/{index + 1}\"></a>");
+                    sb.Append($"<a id=\"{command.Anchor(anchorBase, index)}\"></a>");
                 first = false;
                 if (page.Reader is not null && arrow.Anchor.Length > 0)
                     sb.Append(page.Reader.Passage(arrow.Anchor, "Arrow"));

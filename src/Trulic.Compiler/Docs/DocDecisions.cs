@@ -113,6 +113,7 @@ public sealed record DocDecisionLocation(string Module, int Line, int Column);
 public sealed record DocDecisionTarget(DocDecisionLocation Location, string Kind,
     [property: DocOptional] string? Declaration)
 {
+    internal bool OnValue { get; init; }
     [DocOptional] public DocDecisionReview? Review { get; init; }
 
     [DocOptional]
@@ -175,7 +176,7 @@ public static partial class DocSystemBuilder
                 Targets = [.. decision.Targets.Where(t => documented is null || documented.Contains(t.Module))
                     .OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Owner.Span.Start)
                     .Select(t => new DocDecisionTarget(new(t.Module, t.Owner.Location.Line, t.Owner.Location.Column),
-                        t.Owner.Kind.ToString(), t.Declaration) { Review = t.Review, Example = t.Example })],
+                        t.Owner.Kind.ToString(), t.Declaration) { OnValue = t.OnValue, Review = t.Review, Example = t.Example })],
                 LostApprovals = [.. decision.LostApprovals],
                 MissingExpectation = decision.Settled && !decision.Targets.Any(t => t.StatesExpectation) &&
                     decision.LostApprovals.Count == 0 ? true : null,

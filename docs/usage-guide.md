@@ -525,13 +525,13 @@ trulic show Commerce.Orders.Order.Pay
 trulic show Commerce.Orders.Order.Pay --review --json
 ```
 
-Use a module name for its signatures. Use a short name such as `Pay` when only one declaration matches.
+Use a module name for its signatures and select a declaration for its evidence. Use a short name such as `Pay` when only one declaration matches.
 For an ambiguous name, copy one of the selectors in the error. Quote a selector with parentheses, such as `'transition:Shop.Light.Go(Integer)'`.
 
 | Option | What to look for |
 |---|---|
 | `--callers` | Direct calls in Trulic, separate from verification examples. Add the [application options](#trace-calls-from-a-net-application) to see possible .NET paths. |
-| `--examples` | Authored inputs and expectations, with results when available. |
+| `--examples` | Authored examples and `forall` claims, with results when available. |
 | `--obligations` | Required examples or routes and measured gaps in the evidence. |
 | `--mutation` | How many changes the examples and other checks caught. |
 | `--review` | All four views, linked decisions, open questions, reviews and approved expectations. |

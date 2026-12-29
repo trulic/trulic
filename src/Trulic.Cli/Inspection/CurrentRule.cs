@@ -4,6 +4,7 @@ using Trulic.Compiler.Docs;
 namespace Trulic.Cli.Inspection;
 
 internal sealed record SourceExample(string Name, int Block, int Row, string Input, string Expected);
+internal sealed record SourceClaim(int Index, string Name, string Scope, string[] Assertions);
 internal sealed record Check(string Condition, string Rejects);
 internal sealed record Route(string From, string To, string? When, Check[] Checks, string[] Emits);
 internal sealed record Contract(string Signature, string? Description, string[] Body, Check[] Checks, Route[] Routes, string[] Otherwise, string[] Members);
@@ -12,10 +13,11 @@ internal sealed class CurrentRule
 {
     internal Contract Contract { get; }
     internal List<SourceExample> Examples { get; } = [];
+    internal List<SourceClaim> Claims { get; } = [];
     internal HashSet<DocDecisionLocation> Locations { get; } = [];
     internal DocObligations? Obligations { get; }
     internal string? Section { get; }
-    internal int? CommandIndex { get; }
+    internal string? CommandAnchor { get; }
     internal string[] Required { get; } = [];
     internal bool Protected { get; }
 
@@ -30,30 +32,35 @@ internal sealed class CurrentRule
         var union = target.Kind is "union" or "transition" ? module.Unions.FirstOrDefault(e => e.Name == name) : null;
         Section = entity is not null ? "entities" : shape is not null ? "shapes" : union is not null ? "unions"
             : function is not null ? "functions" : alias is not null ? "types" : null;
-        var graph = target.Owner is null ? null : entity?.TransitionGraph ?? shape?.TransitionGraph ?? union?.TransitionGraph;
+        var graph = entity?.TransitionGraph ?? shape?.TransitionGraph ?? union?.TransitionGraph;
         Obligations = function?.Obligations;
         Protected = function?.Protected is not null;
         var routes = new List<Route>();
         string? description = function?.Docs ?? alias?.Docs ?? entity?.Docs ?? shape?.Docs ?? union?.Docs;
         var otherwise = new List<string>();
-        if (graph is not null)
+        if (graph is not null && target.Owner is not null)
         {
             description = graph.Notes.FirstOrDefault(n => n.Command == target.Key)?.Docs;
-            foreach (var edge in graph.Transitions.Where(e => e.Name == target.Key))
+            foreach (var edge in graph.Transitions.Where(e => e.Name == target.Key && e.Destination is not null))
             {
                 Locations.UnionWith(edge.DecisionTargets);
-                routes.Add(new(edge.From, edge.To, edge.When, Checks(edge.Checks), [.. edge.Emits.Select(e => e.Expression)]));
+                routes.Add(new(edge.Pattern ?? edge.From, edge.Destination!, edge.When, Checks(edge.Checks), [.. edge.Emits.Select(e => e.Expression)]));
             }
             foreach (var (command, index) in graph.Commands.Select((c, i) => (c, i)).Where(x => x.c.Key == target.Key))
             {
-                CommandIndex = index + 1;
+                CommandAnchor = command.Anchor($"/{Section}/{name}", index);
                 description = command.Docs;
                 foreach (var arrow in command.Arrows)
-                    routes.Add(new(arrow.Any ? "*" : string.Join(", ", arrow.From), arrow.Text, arrow.When, Checks(arrow.Checks),
-                        [.. arrow.Emits.Select(e => e.Expression)]));
-                if (command.Otherwise is { } rejection) otherwise.Add(rejection);
+                {
+                    Locations.UnionWith(arrow.DecisionTargets);
+                    var destination = arrow.Unchanged ? "unchanged" :
+                        "with { " + string.Join(", ", arrow.With.Select(v => $"{v.Path}: {v.Value}")) + " }";
+                    routes.Add(new(arrow.Any ? "_" : string.Join(", ", arrow.From), destination, arrow.When, Checks(arrow.Checks), [.. arrow.Emits.Select(e => e.Expression)]));
+                }
+                if (command.Otherwise is { } rejection) otherwise.Add($"otherwise rejects {rejection}");
             }
-            otherwise.AddRange(graph.Otherwise.Where(o => o.Name == target.Key).Select(o => $"{o.From} rejects {o.Rejects}"));
+            if (!graph.WholeRecord)
+                otherwise.AddRange(graph.Otherwise.Where(o => o.Name == target.Key).Select(o => $"{o.From} rejects {o.Rejects}"));
             var coverage = entity?.TransitionCoverage ?? shape?.TransitionCoverage ?? union?.TransitionCoverage;
             var cells = coverage?.Cells.Where(c => c.Command == target.Key).ToArray() ?? [];
             Required = [.. cells.SelectMany(c => c.Arrows.Where(a => a.RequiresEvidence)
@@ -64,8 +71,12 @@ internal sealed class CurrentRule
         }
         var members = all.Where(d => d.Target.Module == module.Name &&
             (target.Kind == "module" || (target.Kind is "entity" or "shape" or "union" && d.Target.Owner == name)));
-        Contract = new(item.Signature, description, Body(function?.Rule),
-            graph is null ? Checks(function?.Checks ?? alias?.Checks ?? entity?.Checks ?? shape?.Checks ?? []) : [],
+        var body = graph is not null && target.Owner is null
+            ? graph.Handles.SelectMany(group => group.Members.SelectMany(fact =>
+                fact.Arrows.Select(arrow => $"handles {group.Union}.{fact.Text}  {arrow.Text}"))).ToArray()
+            : Body(function?.Rule);
+        Contract = new(item.Signature, description, body,
+            target.Owner is null ? Checks(function?.Checks ?? alias?.Checks ?? entity?.Checks ?? shape?.Checks ?? []) : [],
             [.. routes], [.. otherwise], [.. members.Select(d => d.Signature)]);
         var blocks = graph?.Verifications ?? function?.Verifications ?? alias?.Verifications ?? [];
         for (var b = 0; b < blocks.Count; b++)
@@ -74,12 +85,25 @@ internal sealed class CurrentRule
             for (var r = 0; r < block.Assertions.Count; r++)
             {
                 var row = block.Assertions[r];
-                if (graph is not null && row.CommandKey != target.Key) continue;
+                if (target.Owner is not null && row.CommandKey != target.Key) continue;
                 if (block.DecisionTarget is { } claimLocation) Locations.Add(claimLocation);
                 if (row.DecisionTarget is { } location) Locations.Add(location);
                 Examples.Add(new(block.Name, b + 1, r + 1, DocumentationMarkdownEmitter.InputBlock(row),
                     DocumentationMarkdownEmitter.FormatExpected(row.Expected)));
             }
+        }
+
+        var claims = graph?.ForallClaims ?? function?.ForallClaims ?? [];
+        for (var index = 0; index < claims.Count; index++)
+        {
+            var claim = claims[index];
+            var rows = claim.Assertions.Where(r => target.Owner is null || r.CommandKey == target.Key).ToArray();
+            if (rows.Length == 0) continue;
+            if (claim.DecisionTarget is { } location) Locations.Add(location);
+            foreach (var row in rows)
+                if (row.DecisionTarget is { } at) Locations.Add(at);
+            Claims.Add(new(index, claim.Name, claim.Scope, [.. rows.Select(r => DocumentationMarkdownEmitter.InputBlock(r) +
+                " " + DocumentationMarkdownEmitter.FormatExpected(r.Expected))]));
         }
 
         Check[] Checks(IReadOnlyList<DocCheck> checks)

@@ -37,6 +37,14 @@ internal sealed class RuleIndex
             }
         }
 
+        foreach (var owner in BoundTransitionOwner.Of(module))
+        {
+            var key = owner.Lent is { } lent ? owner.Block.CommandKey(lent) :
+                owner.Command is { } entry ? owner.Block.CommandKey(entry) : null;
+            if (key is not null)
+                _owners[new(module.Name, "transition", owner.Host[(module.Name.Length + 1)..], key)] = owner.Target;
+        }
+
         foreach (var declaration in module.Declarations)
         {
             Target Named(string kind) => new(module.Name, kind, null, declaration.Name);
@@ -47,6 +55,9 @@ internal sealed class RuleIndex
                     _owners[Named("function")] = name;
                     Calls(Named("function"), function.Checks);
                     if (function.Body is not null) Calls(Named("function"), [function.Body]);
+                    break;
+                case BoundConstDecl constant:
+                    Calls(Named("const"), [constant.Value]);
                     break;
                 case BoundTypeAliasDecl alias:
                     _owners[Named("alias")] = "check:" + name;
@@ -69,13 +80,12 @@ internal sealed class RuleIndex
                 var host = Named(record is null ? "union" : record is BoundShapeDecl ? "shape" : "entity");
                 Calls(host, block.Handles);
                 if (block.InitRecord is { } initial) Calls(host, initial);
-                foreach (var entry in block.Entries)
+                if (!block.Decorating)
                 {
-                    var caller = Command(block.CommandKey(entry));
-                    _owners[caller] = block.CommandTarget(name, entry);
-                    Calls(caller, [entry]);
+                    foreach (var entry in block.Entries) Calls(Command(block.CommandKey(entry)), [entry]);
+                    return;
                 }
-                if (!block.Decorating || record is null ||
+                if (record is null ||
                     record.Fields.FirstOrDefault(field => field.Name == block.TargetField)?.Type.Type is not { } state ||
                     module.Analysis.ResolvedDeclarationOf(state) is not { Declaration.Name: { } decorated } union ||
                     module.GovernedUnion(record)?.Transitions is not { } original) return;

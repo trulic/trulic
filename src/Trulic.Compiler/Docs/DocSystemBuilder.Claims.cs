@@ -163,6 +163,12 @@ public static partial class DocSystemBuilder
         ModuleScope scope, BoundForall block, string target, BoundDecl host)
     {
         var function = host as BoundFunctionDecl;
+        var transitions = host switch
+        {
+            BoundRecordDecl record => record.Transitions,
+            BoundUnionDecl union => union.Transitions,
+            _ => null,
+        };
         var where = block.Where is not { } filter ? null
             : scope.Context.Redaction.HidesFilter(scope.Hir, host, block) ? DocRedaction.Placeholder : scope.Disclose(filter);
         return new(block.Name,
@@ -170,7 +176,8 @@ public static partial class DocSystemBuilder
             ResultOf(scope, target, DocVerificationStatus.Forall, block.Location),
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.TypeSpelling))],
             where,
-            [.. block.Rows.Select(row => Assertion(scope, row, function, notAllowed: null, taken: null, transitionRows: function is null))],
+            [.. block.Rows.Select(row => Assertion(scope, row, function, notAllowed: null, taken: null, transitionRows: function is null)
+                with { CommandKey = transitions?.CommandKeyOf(row) })],
             block.Fulfills.ToList())
         {
             DecisionTarget = Attached(scope, block.Syntax),

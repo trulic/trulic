@@ -46,7 +46,7 @@
 
 **State commands:**
 
-- `Take(n: Integer)`
+- <a id="/unions/Seat/command/Take"></a>`Take(n: Integer)`
 
 **Commands by state:**
 

@@ -434,13 +434,19 @@ public sealed class MapCommandTests : IDisposable
             Assert.True(result.ExitCode == 0, result.Output);
             return JsonNode.Parse(result.Output)!;
         }
+        File.WriteAllText(In("trulic.json"), """{"docs":{"formats":["markdown","json"]}}""");
+        var build = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(build.ExitCode == 0, build.Output);
         var light = Review("transition:Shop.Prices.Light.Go(Integer)");
         Assert.Equal(["transition:Shop.Prices.Lamp.Go(Integer)"],
             light["callers"]!.AsArray().Select(c => (string?)c!["selector"]));
         Assert.Empty(light["examples"]!.AsArray());
         var lamp = Review("Shop.Prices.Lamp.Go(Integer)");
         Assert.Single(lamp["examples"]!.AsArray());
-        Assert.Empty(Review("Shop.Prices.Lamp.Go(String)")["examples"]!.AsArray());
+        Assert.Equal(1, (int?)lamp["obligations"]!["coverage"]!["byExample"]);
+        var other = Review("Shop.Prices.Lamp.Go(String)");
+        Assert.Empty(other["examples"]!.AsArray());
+        Assert.Equal(0, (int?)other["obligations"]!["coverage"]!["byExample"]);
         Assert.True(JsonNode.DeepEquals(map["declarations"]!.AsArray().Single(d => (string?)d!["target"]!["selector"] == "transition:Shop.Prices.Lamp.Go(Integer)")!["paths"], lamp["paths"]));
         var paths = map["declarations"]!.AsArray().Where(d => (string?)d!["target"]!["key"] == "Go(Integer)")
             .Select(d => d!["paths"]!["production"]!).ToArray();

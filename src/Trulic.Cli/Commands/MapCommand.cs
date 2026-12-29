@@ -127,6 +127,11 @@ internal static class InspectionCommand
                 Console.WriteLine($"  {example.Name} ({example.Row})  {example.Input} {example.Expected}" +
                     (example.Result is null ? "" : $" — {example.Result}"));
         }
+        foreach (var claim in view.Claims ?? [])
+        {
+            Console.WriteLine($"Claim — {claim.Name}  {claim.Scope}" + (claim.Result is null ? "" : $" — {claim.Result}"));
+            foreach (var assertion in claim.Assertions) Console.WriteLine($"  {assertion}");
+        }
         if (view.Obligations is { } obligations)
         {
             if (obligations.Authored is { } authored)
@@ -135,7 +140,7 @@ internal static class InspectionCommand
             foreach (var missing in obligations.Missing ?? []) Console.WriteLine($"Missing evidence — {missing}");
             Console.WriteLine("Coverage — " + (obligations.Coverage?.Summary ?? "unavailable"));
         }
-        if (options.Mutation || options.Review) Console.WriteLine("Mutation — " + DocMutationCounts.Describe(view.Mutation));
+        if ((options.Mutation || options.Review) && view.Target.Kind != "module") Console.WriteLine("Mutation — " + DocMutationCounts.Describe(view.Mutation));
         foreach (var decision in view.Decisions ?? [])
         {
             Console.WriteLine($"Decision {decision.Id} ({decision.Status}) — {decision.Question}");

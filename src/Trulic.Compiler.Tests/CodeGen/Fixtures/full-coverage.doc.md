@@ -287,8 +287,8 @@ Items: [LineItem.Standard]
 
 **State commands:**
 
-- `Confirm`
-- `Pay`
+- <a id="/entities/Order/command/Confirm"></a>`Confirm`
+- <a id="/entities/Order/command/Pay"></a>`Pay`
 
 **Commands by state:**
 

@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-29
 ---
 
-# ADR-0125. Inspect a rule before an edit
+# ADR-0126. Inspect a rule before an edit
 
 An author can change the payment check before the next build ([#2113](https://github.com/trulic/trulic/issues/2113)).
 An old guide can still show a result for the previous check.
