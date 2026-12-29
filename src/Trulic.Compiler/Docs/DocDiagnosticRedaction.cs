@@ -15,6 +15,7 @@ public sealed class DocDiagnosticRedaction
     private readonly HashSet<(string Module, SourceLocation At)> _protectedRejections = [];
     private readonly DocRedaction? _redaction;
     private readonly DocTaggedFields? _taggedFields;
+    private readonly Lazy<string[]>? _allPrintedPatterns;
     private readonly Dictionary<string, List<ProtectedDecl>> _protectedByModule = new(StringComparer.Ordinal);
     private readonly HashSet<(string Module, SourceLocation At)> _protectedRows = [];
 
@@ -37,6 +38,7 @@ public sealed class DocDiagnosticRedaction
         var redaction = _redaction = new DocRedaction(bound);
         _implementations = redaction.Implementations;
         _taggedFields = redaction.Fields;
+        _allPrintedPatterns = new(() => _taggedFields.AllPrintedPatterns(bound));
         _hiddenParts = new(() => bound.SelectMany(module => module.Declarations
             .SelectMany(declaration => redaction.HiddenInRule(module, declaration) ?? [])
             .Select(node => (module.Name, Part: new HiddenPart(
@@ -98,9 +100,18 @@ public sealed class DocDiagnosticRedaction
         (module is not null && (_protectedRows.Contains((module, at)) || _protectedCounterexamples.Contains((module, at))
             || rejected && _protectedRejections.Contains((module, at))))
         || (module is not null && ProtectsEvidenceAt(module, at, generated))
-        || (message is not null && _taggedFields?.Renders(message) == true)
-        || (actual is not null && _taggedFields?.Renders(actual) == true)
-        || (expected is not null && _taggedFields?.Renders(expected) == true);
+        || RendersProtected(message) || RendersProtected(actual) || RendersProtected(expected);
+
+    internal string PrintedTagKey => string.Join("\n", (_taggedFields?.PrintedPatterns ?? []).OrderBy(p => p, StringComparer.Ordinal));
+
+    internal bool RendersProtected(string? text) => text is not null && _taggedFields?.Renders(text) == true;
+
+    // A filtered check can revisit a sibling's matching field or variant without retaining its value.
+    internal string[] MatchingPatterns(string? message, string? actual, string? expected) =>
+        [.. (_allPrintedPatterns?.Value ?? []).Where(pattern =>
+            message?.Contains(pattern, StringComparison.Ordinal) == true
+            || actual?.Contains(pattern, StringComparison.Ordinal) == true
+            || expected?.Contains(pattern, StringComparison.Ordinal) == true)];
 
     internal bool ProtectsEvidenceAt(string module, SourceLocation at, bool generated) =>
         _protectedByModule.TryGetValue(module, out var declarations)

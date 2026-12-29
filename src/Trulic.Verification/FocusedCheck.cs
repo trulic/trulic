@@ -427,7 +427,7 @@ internal static class FocusedCheck
         CancellationToken cancellationToken)
     {
         // A tag in an unlinked module can change which field names a diagnostic may print.
-        if (snapshot.Entries.Values.Any(e => e.ProtectedByResult))
+        if (snapshot.PrintedTagKey is null)
             return null;
 
         // Parse only the changed files first to inspect their module names and links.
@@ -441,8 +441,7 @@ internal static class FocusedCheck
             var src = ParseOne(allPaths[idx], fileBytes[idx]);
             if (src.Module is null || src.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 return null;
-            if (DocDiagnosticRedaction.HoldsTag(src.Module.SyntaxTree)
-                && snapshot.Entries.Values.Any(e => e.State != VerificationState.Verified))
+            if (CheckSnapshotStore.HasTags(src.Module))
                 return null;
             if (src.Module.IsExtern || src.Module.ImplPaths.Count > 0)
                 return null; // Extern edit needs full-project boundary validation.
@@ -507,6 +506,9 @@ internal static class FocusedCheck
         if (componentIndices.Count == 0 || componentIndices.Count >= allPaths.Length)
             return null;
 
+        if (snapshot.TaggedModules.Any(componentModules.Contains))
+            return null;
+
         // If any module in the changed component previously participated in flows,
         // fall back to full-project analysis so project-wide Flow.Run routes stay consistent.
         if (snapshot.FlowModules.Count > 0 && snapshot.FlowModules.Any(componentModules.Contains))
@@ -556,6 +558,16 @@ internal static class FocusedCheck
             return null;
         if (result.StoppedBySourceErrors || result.SelectionErrorKind != SelectionErrorKind.None)
             return result;
+
+        // The component cannot tell whether a matching tag in another module still applies.
+        if (snapshot.PrintedTagKey.Length > 0)
+        {
+            var patterns = snapshot.PrintedTagKey.Split('\n');
+            bool Matches(string? text) => text is not null && patterns.Any(p => text.Contains(p, StringComparison.Ordinal));
+            if (result.FreshResults.Any(r => Matches(r.Message) || Matches(r.Actual) || Matches(r.Expected)
+                || r.Calls?.Any(c => Matches(c.Result) || c.Arguments.Any(Matches)) == true))
+                return null;
+        }
 
         var componentGraph = artifacts.Graph!;
         var componentAllExamples = artifacts.AllExamples!;
@@ -636,6 +648,8 @@ internal static class FocusedCheck
             {
                 Version = CheckSnapshot.CurrentVersion,
                 Complete = mergedEntries.Count == expectedTotal,
+                PrintedTagKey = snapshot.PrintedTagKey,
+                TaggedModules = snapshot.TaggedModules,
                 HasOwnDiagnostics = effectiveDiags.Count > 0,
                 HasFlowParticipations = snapshot.HasFlowParticipations,
                 FlowModules = snapshot.FlowModules,
@@ -916,13 +930,16 @@ internal static class FocusedCheck
                 loaded, requireComplete, configFingerprint, libraryCs, implStamps, structureUncertain);
 
         var redaction = DocDiagnosticRedaction.ForBoundModules(boundModules);
+        var printedTagKey = priorSnapshotOverride?.PrintedTagKey ?? redaction.PrintedTagKey;
         var priorEntries = trust is SnapshotTrustKind.Trusted or SnapshotTrustKind.PartialCoverage ? snapshot?.Entries : null;
-        var protectedBlocks = CheckSnapshotStore.FindProtectedBlocks(allExamples, redaction);
+        var samePrintedTags = snapshot?.PrintedTagKey == printedTagKey;
+        var protectedBlocks = CheckSnapshotStore.FindProtectedBlocks(allExamples, redaction,
+            priorEntries: !request.ForceFresh && samePrintedTags ? priorEntries : null);
         var changes = new EntryChanges(graph, inventory, ownExampleHashes);
 
         bool CanReuse(CachedCheckEntry entry, CheckExampleDescriptor item) =>
             CanReuseEntry(entry, item, protectedBlocks)
-            && !CheckSnapshotStore.NeedsResultProtection(entry, redaction);
+            && (entry.State == VerificationState.Verified || samePrintedTags);
 
         var selectedExamples = new List<CheckExampleDescriptor>();
         var ruleReasons = new Dictionary<string, (IReadOnlyList<string> Path, SelectionReasonKind Kind)>(StringComparer.Ordinal);
@@ -1034,7 +1051,7 @@ internal static class FocusedCheck
             && snapshot is not null
             && trust is SnapshotTrustKind.Trusted or SnapshotTrustKind.PartialCoverage;
 
-        if (priorEntries is not null && request.LineFilter is not null)
+        if (priorEntries is not null && request.LineFilter is not null && (request.ForceFresh || !samePrintedTags))
             protectedBlocks.UnionWith(CheckSnapshotStore.FindProtectedBlocks(unselectedExamples, redaction, priorEntries: priorEntries));
 
         var freshDescriptors = new List<CheckExampleDescriptor>();
@@ -1183,6 +1200,7 @@ internal static class FocusedCheck
                 projectDirectory,
                 loaded,
                 trust,
+                printedTagKey,
                 isFullOrAffectedSweep: !hasNamedTargets && request.ExampleFilter is null && request.LineFilter is null,
                 hasOwnDiagnostics: effectiveDiags.Count > 0,
                 configFingerprint,
@@ -1229,6 +1247,7 @@ internal static class FocusedCheck
                 trust,
                 canReuse,
                 request.ForceFresh,
+                samePrintedTags,
                 changes,
                 protectedBlocks,
                 trustPolicy)
@@ -1639,6 +1658,7 @@ internal static class FocusedCheck
         SnapshotTrustKind trust,
         bool canReuse,
         bool forceFresh,
+        bool samePrintedTags,
         EntryChanges changes,
         HashSet<(string TargetFunction, string BlockName)> protectedBlocks,
         CheckTrustPolicy? trustPolicy)
@@ -1738,6 +1758,8 @@ internal static class FocusedCheck
                             detailSuffix = "prior snapshot lacked full inputs";
                         else if (!hasPriorTarget)
                             detailSuffix = "prior Logic Hash unavailable";
+                        else if (!rowHashChanged && !samePrintedTags && cached?.State != VerificationState.Verified)
+                            detailSuffix = "result protection rechecked";
                         else if (rowHashChanged && item.DependsOnExtern)
                             detailSuffix = "extern-dependent source changed";
                         else if (rowHashChanged && item.IsFlowRow)
@@ -1991,6 +2013,7 @@ internal static class FocusedCheck
         string projectDirectory,
         SnapshotLoadResult loaded,
         SnapshotTrustKind priorTrust,
+        string printedTagKey,
         bool isFullOrAffectedSweep,
         bool hasOwnDiagnostics,
         string configFingerprint,
@@ -2066,6 +2089,8 @@ internal static class FocusedCheck
             {
                 Version = CheckSnapshot.CurrentVersion,
                 Complete = mergedEntries.Count == allExamples.Count,
+                PrintedTagKey = printedTagKey,
+                TaggedModules = CheckSnapshotStore.TaggedModules(parsedModules),
                 HasOwnDiagnostics = hasOwnDiagnostics,
                 HasFlowParticipations = hasFlowParticipations,
                 FlowModules = flowModules,
@@ -2106,6 +2131,8 @@ internal static class FocusedCheck
             {
                 Version = prior.Version,
                 Complete = prior.Complete,
+                PrintedTagKey = prior.PrintedTagKey == printedTagKey ? printedTagKey : null,
+                TaggedModules = prior.TaggedModules,
                 HasOwnDiagnostics = prior.HasOwnDiagnostics,
                 HasFlowParticipations = prior.HasFlowParticipations,
                 FlowModules = prior.FlowModules,
@@ -2138,6 +2165,8 @@ internal static class FocusedCheck
             {
                 Version = CheckSnapshot.CurrentVersion,
                 Complete = false,
+                PrintedTagKey = printedTagKey,
+                TaggedModules = CheckSnapshotStore.TaggedModules(parsedModules),
                 HasOwnDiagnostics = hasOwnDiagnostics,
                 HasFlowParticipations = hasFlowParticipations,
                 FlowModules = flowModules,

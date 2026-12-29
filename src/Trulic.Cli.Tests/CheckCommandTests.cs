@@ -1802,12 +1802,12 @@ public sealed class CheckCommandTests : IDisposable
         WriteFile(dir, "Tags.trulic", tags);
         WriteFile(dir, "Position.trulic", """
             module Demo.Costs
-            shape Position { Pin: Integer }
+            shape Position { Pin: Integer, Code: Integer }
             pure Square(n: Integer): Position {
-              return Position { Pin: n * n }
+              return Position { Pin: n * n, Code: 1 }
               verify "display" {
-                (2) == Position { Pin: 3 }
-                (-5000000000) == Position { Pin: 0 }
+                (2) == Position { Pin: 3, Code: 1 }
+                (-5000000000) == Position { Pin: 0, Code: 1 }
               }
             }
             """);
@@ -1835,6 +1835,122 @@ public sealed class CheckCommandTests : IDisposable
         Assert.DoesNotContain("overflow", filtered.Output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("display", filtered.Output, StringComparison.Ordinal);
         ExpectProtected();
+
+        (int Exit, string Output) CheckSibling(string field)
+        {
+            WriteFile(dir, "Tags.trulic", tags.Replace("Pin:", field + ":"));
+            return forceFresh
+                ? RunIn(dir, "check", "--line", "7", "--explain", "--fresh")
+                : RunIn(dir, "check", "--line", "7", "--explain");
+        }
+
+        var stillProtected = CheckSibling("Code");
+        Assert.Equal(1, stillProtected.Exit);
+        Assert.DoesNotContain("display", stillProtected.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("overflow", stillProtected.Output, StringComparison.OrdinalIgnoreCase);
+        var publicRow = CheckSibling("OtherPin");
+        Assert.Equal(1, publicRow.Exit);
+        Assert.Contains("Square_display_Case2", publicRow.Output, StringComparison.Ordinal);
+        Assert.Contains("overflow", publicRow.Output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IndirectTagEdit_ProtectsCachedFailureAndKeepsItCurrentAcrossComments(bool viaTrait)
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", "{}");
+        const string tags = "module Demo.Tags\ntag Private propagates";
+        WriteFile(dir, "Tags.trulic", viaTrait
+            ? tags + " redacts\ntrait HasPin {\n  @Private\n  Pin: Integer\n}"
+            : tags);
+        const string locker = """
+            module Demo.Locker
+            import Demo.Tags { Private }
+            shape Locker {
+              @Private
+              Pin: Integer
+            }
+            pure Check(n: Integer): Integer {
+              return n
+              verify "identity" { (1) == 1 }
+            }
+            """;
+        WriteFile(dir, "Locker.trulic", viaTrait
+            ? locker.Replace("import Demo.Tags { Private }", "").Replace("@Private", "")
+            : locker);
+        WriteFile(dir, "Other.trulic", "module Demo.Other\nconst Value: Integer = 1");
+        WriteFile(dir, "Position.trulic", """
+            module Demo.Costs
+            shape Position { Pin: Integer }
+            pure Square(n: Integer): Position {
+              return Position { Pin: n * n }
+              verify "display" { (2) == Position { Pin: 3 } }
+            }
+            """);
+        var before = RunIn(dir, "check");
+        Assert.Equal(1, before.Exit);
+        Assert.Contains("actual   Position { Pin = 4 }", before.Output, StringComparison.Ordinal);
+
+        if (viaTrait)
+            WriteFile(dir, "Locker.trulic", locker.Replace("{ Private }", "{ HasPin }")
+                .Replace("shape Locker {", "shape Locker : HasPin {").Replace("@Private", ""));
+        else
+            WriteFile(dir, "Tags.trulic", tags + " redacts");
+        var hidden = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, hidden.Exit);
+        Assert.Contains("actual   [redacted]", hidden.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("display", hidden.Output, StringComparison.Ordinal);
+        Assert.Contains("result protection rechecked", hidden.Output, StringComparison.Ordinal);
+
+        WriteFile(dir, "Other.trulic", "module Demo.Other\nconst Value: Integer = 1\n// note");
+        var unchanged = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, unchanged.Exit);
+        Assert.Contains("Fresh: 0 ran (0 passed)", unchanged.Output, StringComparison.Ordinal);
+        Assert.Contains("actual   [redacted]", unchanged.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("display", unchanged.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PrintedFieldInArgument_UsesCurrentTagsOutsideTheEditedModule(bool editExample)
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", "{}");
+        const string tags = """
+            module Demo.Tags
+            tag Secret propagates redacts
+            shape Locker {
+              @Secret
+              Pin: Integer
+            }
+            """;
+        const string source = """
+            module Demo.Costs
+            shape Position { Pin: Integer }
+            pure Read(p: Position): Integer {
+              return p.Pin
+              verify "read" { (Position { Pin: 3 }) == 2 }
+            }
+            """;
+        for (var i = 1; i <= 2; i++)
+            WriteFile(dir, $"Other{i}.trulic", $"module Demo.Other{i}\nconst Value: Integer = {i}\n");
+        WriteFile(dir, "Tags.trulic", editExample ? tags : tags.Replace("@Secret", ""));
+        WriteFile(dir, "Position.trulic", editExample ? source.Replace("== 2", "== 3") : source);
+        Assert.Equal(editExample ? 0 : 1, RunIn(dir, "check").Exit);
+
+        WriteFile(dir, "Tags.trulic", tags);
+        WriteFile(dir, "Position.trulic", source);
+        var hidden = RunIn(dir, "check");
+        Assert.Equal(1, hidden.Exit);
+        Assert.Contains("Read \"read\" row 1 ([redacted])", hidden.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pin = 3", hidden.Output, StringComparison.Ordinal);
+        WriteFile(dir, "Tags.trulic", tags.Replace("@Secret", ""));
+        var visible = RunIn(dir, "check");
+        Assert.Equal(1, visible.Exit);
+        Assert.Contains("Read \"read\" row 1 (p = Position { Pin = 3 })", visible.Output, StringComparison.Ordinal);
     }
 
     [Fact]

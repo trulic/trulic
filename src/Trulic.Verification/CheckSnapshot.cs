@@ -107,7 +107,8 @@ internal sealed record CachedCheckEntry(
     string? Help = null,
     [property: JsonRequired] bool HasLandingDiagnostic = false,
     bool IsProtected = false,
-    bool ProtectedByResult = false,
+    bool SubjectRejected = false,
+    string[]? ProtectedPatterns = null,
     ulong? TargetHash = null,
     ulong? DirectRowOwnHash = null,
     Dictionary<string, ulong>? DependencyOwnHashes = null,
@@ -128,6 +129,11 @@ internal sealed class CheckSnapshot
 
     [JsonRequired]
     public bool HasOwnDiagnostics { get; init; }
+
+    // A narrow check can leave failures from different sets of tags in the same snapshot.
+    public string? PrintedTagKey { get; init; }
+
+    public string[] TaggedModules { get; init; } = [];
 
     [JsonRequired]
     public bool HasFlowParticipations { get; init; }
@@ -496,6 +502,8 @@ internal static class CheckSnapshotStore
         {
             Version = CheckSnapshot.CurrentVersion,
             Complete = entries.Count == inventory.Count,
+            PrintedTagKey = redaction.PrintedTagKey,
+            TaggedModules = TaggedModules(run.Modules),
             HasOwnDiagnostics = effectiveDiags.Count > 0,
             HasFlowParticipations = hasFlowParticipations,
             FlowModules = flowModules,
@@ -534,6 +542,12 @@ internal static class CheckSnapshotStore
     internal static List<string> ExtractLinks(ParsedModule module) =>
         [.. ExtractImports(module).Union(DecisionIndex.LinkedModules(module), StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal)];
 
+    internal static bool HasTags(ParsedModule module) =>
+        DocDiagnosticRedaction.HoldsTag(module.SyntaxTree) || module.Declarations.OfType<TagDeclarationSyntax>().Any();
+
+    internal static string[] TaggedModules(IEnumerable<ParsedModule> modules) =>
+        [.. modules.Where(HasTags).Select(m => m.Name)];
+
     internal static HashSet<(string TargetFunction, string BlockName)> FindProtectedBlocks(
         IReadOnlyList<CheckExampleDescriptor> allExamples,
         DocDiagnosticRedaction redaction,
@@ -551,16 +565,20 @@ internal static class CheckSnapshotStore
             if (IsOwnProtected(desc, result, redaction, boundModules)
                 || (result is null && priorEntries is not null
                     && priorEntries.TryGetValue(desc.EntryKey, out var cached)
-                    && cached.RowHash == desc.RowHash && NeedsResultProtection(cached, redaction)))
+                    && cached.RowHash == desc.RowHash && NeedsResultProtection(cached, desc, redaction)))
                 blocks.Add((desc.TargetFunction, desc.BlockName));
         }
         return blocks;
     }
 
-    internal static bool NeedsResultProtection(CachedCheckEntry entry, DocDiagnosticRedaction redaction) =>
-        entry.ProtectedByResult || (entry.State != VerificationState.Verified
-            && redaction.ProtectsResult(null, new SourceLocation(entry.Line, entry.Column),
-                entry.Message, entry.Actual, entry.Expected));
+    private static bool NeedsResultProtection(
+        CachedCheckEntry entry, CheckExampleDescriptor desc, DocDiagnosticRedaction redaction) =>
+        (entry.SubjectRejected && redaction.ProtectsResult(desc.ModuleName,
+            new SourceLocation(desc.Line, desc.Column), null, null, null, rejected: true))
+        || entry.ProtectedPatterns?.Any(redaction.RendersProtected) == true
+        || (entry.State != VerificationState.Verified
+            && (redaction.RendersProtected(entry.Message) || redaction.RendersProtected(entry.Actual)
+                || redaction.RendersProtected(entry.Expected)));
 
     internal static CachedCheckEntry ApplyBlockProtection(
         CachedCheckEntry entry,
@@ -647,9 +665,8 @@ internal static class CheckSnapshotStore
         bool hasLandingDiagnostic = false)
     {
         var isProtected = protectedBlocks.Contains((descriptor.TargetFunction, descriptor.BlockName));
-        // Source protection is recomputed before selection. Only a result can supply the other evidence.
-        var protectedByResult = isProtected && !IsOwnProtected(descriptor, null, redaction, boundModules)
-            && IsOwnProtected(descriptor, result, redaction, boundModules);
+        var patterns = isProtected && (result.Message ?? result.Actual ?? result.Expected) is not null
+            ? redaction.MatchingPatterns(result.Message, result.Actual, result.Expected) : null;
         failures.TryGetValue(result, out var failed);
         var title = isProtected
             ? redaction.ProtectsImplementation(result.TargetFunction)
@@ -678,7 +695,8 @@ internal static class CheckSnapshotStore
             Help: safe?.Help,
             HasLandingDiagnostic: hasLandingDiagnostic,
             IsProtected: isProtected,
-            ProtectedByResult: protectedByResult,
+            SubjectRejected: isProtected && DocClaimStatusMap.SubjectRejected(result, boundModules),
+            ProtectedPatterns: patterns is { Length: > 0 } ? patterns : null,
             TargetHash: graph.TargetHashes.TryGetValue(descriptor.OwnerDecl, out var targetHash) ? targetHash : null,
             DirectRowOwnHash: descriptor.ContinuesHistory ? descriptor.DirectRowOwnHash : null,
             DependencyOwnHashes: CaptureDependencyOwnHashes(descriptor, graph),
