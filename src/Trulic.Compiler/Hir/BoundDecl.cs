@@ -754,6 +754,19 @@ internal sealed record BoundTransitions(
     /// that <paramref name="row"/> calls, or -1 when the row calls no transition of this block.</summary>
     public int IndexCalledBy(BoundVerifyRow row) => IndexCalledBy(row, fallback: true);
 
+    internal string CommandKey(BoundTransitionEntry entry) => TransitionChains.CommandKey(entry.Name,
+        Entries.Count(other => other.Name == entry.Name) > 1, entry.IsCreation, entry.Parameters.Select(p => p.Type.Spelling));
+
+    internal string CommandKey(BoundLentTransition entry) => TransitionChains.CommandKey(entry.Name,
+        Lent.Count(other => other.Name == entry.Name) > 1, false, entry.BoundParameters.Select(p => p.Type.Spelling));
+
+    internal string? CommandKeyOf(BoundVerifyRow row)
+    {
+        var index = IndexCalledBy(row, fallback: false);
+        if (index < 0) return null;
+        return Decorating ? CommandKey(Lent[index]) : CommandKey(Entries[index]);
+    }
+
     internal int IndexCalledBy(BoundVerifyRow row, bool fallback)
     {
         var called = IndexesCalledBy(row);

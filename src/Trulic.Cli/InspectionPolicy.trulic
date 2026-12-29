@@ -1,0 +1,27 @@
+module Trulic.Cli.InspectionPolicy
+
+/// A path is possible in the selected assemblies. Only an observation can say which calls ran.
+enum Reach {
+  Possible
+  Unknown
+  NoPathFound
+}
+
+/// A resolved path still counts if the search cannot follow another call.
+pure ReachOf(current: Boolean, found: Boolean, complete: Boolean): Reach {
+  if (!current) {
+    return Reach.Unknown
+  }
+  if (found) {
+    return Reach.Possible
+  }
+  return complete ? Reach.NoPathFound : Reach.Unknown
+
+  verify "a path belongs to the revision that the application uses" {
+    (current: false, found: true, complete: true) == Reach.Unknown
+    (current: true, found: true, complete: false) == Reach.Possible
+    (current: true, found: true, complete: true) == Reach.Possible
+    (current: true, found: false, complete: false) == Reach.Unknown
+    (current: true, found: false, complete: true) == Reach.NoPathFound
+  }
+}

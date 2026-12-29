@@ -21,10 +21,7 @@ internal static class TransitionCoverage
 
     internal static string CommandKey(BoundTransitions block, BoundTransitionEntry entry)
     {
-        if (block.Entries.Count(other => other.Name == entry.Name) < 2)
-            return entry.Name;
-        var prefix = entry.IsCreation ? "init " : "";
-        return $"{prefix}{entry.Name}({string.Join(", ", entry.Parameters.Select(p => p.Type.Spelling))})";
+        return block.CommandKey(entry);
     }
 
     internal static IReadOnlyList<string> Rows(BoundTransitions block, IReadOnlyList<string> states) =>

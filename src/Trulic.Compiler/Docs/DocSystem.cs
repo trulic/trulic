@@ -873,6 +873,8 @@ public sealed record DocAssertion(
     [Description("The step of a multi-step example. An independent row has no history.")]
     public DocHistory? History { get; init; }
 
+    internal string? CommandKey { get; init; }
+
     [DocOptional]
     [Description("The routed example on the initiating command.")]
     public DocFlow? Flow { get; init; }

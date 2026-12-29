@@ -515,6 +515,36 @@ Exit 0 means the preview or edit succeeded. Exit 1 indicates an unsupported rele
 After you resolve the questions, build the host with the new packages, run its tests and run `trulic compile`.
 If either build lacks a verified guide, evidence comparison is unavailable. Otherwise compare the two guides as described below.
 
+### Trace calls from a .NET application
+
+Run `trulic map` in the domain project or workspace to list declarations and signatures from the current source.
+The command needs no build and writes no files.
+
+To see which discount checkout can call, select the managed application and the domain library from its output folder.
+For example, with a Release build of `Checkout`, `Domain` and `Shop.Tests`, run:
+
+```sh
+trulic map --app Checkout.dll --assembly Domain.dll \
+  --test Shop.Tests.dll --test-entry DiscountTests.Premium
+```
+
+- The production search starts at the executable entry point. Add a method with `--entry Shop.Checkout.Buy` for a library or a framework callback.
+- Repeat `--assembly` for each helper library. Only the files you select participate. Use one file per assembly identity.
+- The test search can also reach the production assemblies. Give each test assembly a `--test-entry`. A test runner can supply an empty `Main`, so the search starts only at the tests you name. Use a signature such as `'Shop.Checkout.Buy(System.Int64)'` to select an overload.
+- Read one shortest path per rule in each search. A check such as `CanPay` has a separate path. The count of verification examples comes from the source.
+- Use `--json` for version 1 of the report. It names each assembly and its digest, the roots, the rule revision and the exact target.
+  The application revision covers all selected production assemblies. A test file has no effect on it.
+
+A path is possible. Only an observation can tell you which branch ran.
+`noPathFound` covers direct calls in the selected code. The search includes initializers and possible callbacks from method references. For an instance entry point, it includes each constructor of the type. Another consumer can call a library.
+The search leaves framework and Trulic runtime internals outside its scope.
+It reports `unknown` when it lacks a root or cannot resolve a path through dispatch, reflection or a missing assembly.
+A known path stays visible even when another call is unknown.
+
+Use a production domain library from the same source, settings, `impl` files and toolchain.
+A comment edit can invalidate that match. An older library without method metadata or an `in-host` build gives no confirmed path.
+The report is advisory. Run `trulic compile` to verify the rules.
+
 ### Compare the evidence of two builds
 
 A build can pass with less evidence than before. In this rule for a shipping fee, the threshold moved to an imported function:

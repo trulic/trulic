@@ -70,7 +70,7 @@ internal sealed record PackageFile(string Id, string Version, string Sha256, str
         return copy.ToArray();
     }
 
-    private static BuildStamp? StampOf(byte[] library)
+    internal static BuildStamp? StampOf(byte[] library)
     {
         try
         {

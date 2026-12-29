@@ -13,6 +13,7 @@ public static class TemporalRejectionPolicyFunctions
     /// <summary>
     /// Whether a built-in constructor rules out all kinds of a temporal rejection.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.TemporalRejectionPolicy", null, "RulesOutRejection", false)]
     public static bool RulesOutRejection(string channel, string constructor, bool zeroMonthCounts)
     {
         if (channel is null) throw new global::System.ArgumentNullException(nameof(channel));
@@ -20,6 +21,7 @@ public static class TemporalRejectionPolicyFunctions
         return RulesOutRejection__Body(channel, constructor, zeroMonthCounts);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.TemporalRejectionPolicy", null, "RulesOutRejection", false)]
     internal static bool RulesOutRejection__Body(string channel, string constructor, bool zeroMonthCounts)
     {
         #line default

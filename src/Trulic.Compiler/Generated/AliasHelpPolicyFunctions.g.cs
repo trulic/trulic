@@ -26,6 +26,7 @@ public static class AliasHelpPolicyFunctions
     /// or inside them. Unwrapping helps only where the raw values have an
     /// equality, and it must reach the aliases the unwrapped values still hold.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.AliasHelpPolicy", null, "SiblingAdvice", false)]
     public static AliasAdvice SiblingAdvice(bool inside, bool elements, bool comparable)
     {
         #line default
@@ -50,6 +51,7 @@ public static class AliasHelpPolicyFunctions
     /// The advice for an alias beside its own base: inside the operands, at a
     /// container the alias renames, or at the operands.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.AliasHelpPolicy", null, "BaseAdvice", false)]
     public static AliasAdvice BaseAdvice(bool inside, bool container)
     {
         #line default
@@ -69,6 +71,7 @@ public static class AliasHelpPolicyFunctions
     /// widen to. Validating the source helps only where its raw value converts
     /// to the target alias.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.AliasHelpPolicy", null, "BuilderAdvice", false)]
     public static AliasAdvice BuilderAdvice(bool sourceAlias, bool converts)
     {
         #line default
@@ -88,6 +91,7 @@ public static class AliasHelpPolicyFunctions
     /// Revalidating helps only where the argument&apos;s raw value converts to the
     /// parameter&apos;s alias, and must reach the alias elements the argument holds.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.AliasHelpPolicy", null, "ArgumentAdvice", false)]
     public static AliasAdvice ArgumentAdvice(bool elements, bool converts)
     {
         #line default
@@ -107,6 +111,7 @@ public static class AliasHelpPolicyFunctions
     /// two raw values for NoEquality, the refused conversion for UseExpected and
     /// PassExpected. Every other advice reads no reason.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.AliasHelpPolicy", null, "Text", false)]
     public static string Text(this AliasAdvice advice, string reason)
     {
         if (advice is not (global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperands or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperandsAndElements or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContained or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainedAndElements or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.NoEquality or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapBase or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainedBase or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainerAlias or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapBuilderSource or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseOrValidate or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseOrRevalidate or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseExpected or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidate or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidateElements or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassExpected)) throw new global::System.ArgumentOutOfRangeException(nameof(advice));
@@ -114,6 +119,7 @@ public static class AliasHelpPolicyFunctions
         return Text__Body(advice, reason);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.AliasHelpPolicy", null, "Text", false)]
     internal static string Text__Body(AliasAdvice advice, string reason)
     {
         #line default

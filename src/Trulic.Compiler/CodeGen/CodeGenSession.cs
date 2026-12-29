@@ -80,6 +80,13 @@ internal sealed class CodeGenSession
         && ((config.ReferenceBoundaries is not null && config.ReferenceBoundaries.ContainsKey(moduleName))
             || (config.ReferencePrefixes is not null && config.ReferencePrefixes.ContainsKey(moduleName)));
 
+    internal void MarkRule(IndentedCodeWriter writer, string? owner, string key, bool question = false)
+    {
+        if (!IsProductionEmit) return;
+        var host = owner is null ? "null" : $"\"{owner}\"";
+        writer.WriteLine($"[{EmittedTypeNames.TrulicRuleAttribute}(\"{Core!.Source.Name}\", {host}, \"{key}\", {(question ? "true" : "false")})]");
+    }
+
     public bool IsProductionEmit { get; set; }
 
     /// <summary>Whether verification-only construction bridges (<c>__VerifyNew</c>, <c>__VerifyWith</c>,

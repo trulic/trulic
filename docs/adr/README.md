@@ -114,6 +114,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0113. Generate the examples of a domain library into its test projects](0113-examples-in-test-projects.md)
 - [0114. Bind ASP.NET Core requests in a package of its own](0114-aspnetcore-adapter.md)
 - [0116. Check a host in the test framework of its team](0116-check-a-host-in-its-own-tests.md)
+- [0124. Trace calls from the selected .NET application](0124-trace-calls-from-managed-assemblies.md)
 
 ## Compiler and verification runtime
 

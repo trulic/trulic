@@ -17,12 +17,14 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class IntrinsicCallPolicyFunctions
 {
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "Lookup", false)]
     public static SignatureLookup Lookup(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return Lookup__Body(name);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "Lookup", false)]
     internal static SignatureLookup Lookup__Body(string name)
     {
         #line default
@@ -100,12 +102,14 @@ public static class IntrinsicCallPolicyFunctions
         #line default
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "CollectionOperationOf", false)]
     public static CollectionOperationLookup CollectionOperationOf(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return CollectionOperationOf__Body(name);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "CollectionOperationOf", false)]
     internal static CollectionOperationLookup CollectionOperationOf__Body(string name)
     {
         #line default
@@ -202,12 +206,14 @@ public static class IntrinsicCallPolicyFunctions
     /// <summary>
     /// Whether this call shape is the contextual linguistic sort overload.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "IsCollatedSort", false)]
     public static bool IsCollatedSort(string name, long arity)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return IsCollatedSort__Body(name, arity);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "IsCollatedSort", false)]
     internal static bool IsCollatedSort__Body(string name, long arity)
     {
         #line default
@@ -221,6 +227,7 @@ public static class IntrinsicCallPolicyFunctions
     /// member: every member that takes an argument and no callback. A member a
     /// kind does not carry, or one whose argument is a callback, is Unknown.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "ArgumentsOf", false)]
     public static ArgumentLookup ArgumentsOf(string kind, string member)
     {
         if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
@@ -228,6 +235,7 @@ public static class IntrinsicCallPolicyFunctions
         return ArgumentsOf__Body(kind, member);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "ArgumentsOf", false)]
     internal static ArgumentLookup ArgumentsOf__Body(string kind, string member)
     {
         #line default
@@ -391,6 +399,7 @@ public static class IntrinsicCallPolicyFunctions
     /// by the receiver kind and the member, where no named signature and no
     /// collection operation states one. A member a kind does not carry is Unknown.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "ResultOf", false)]
     public static ResultLookup ResultOf(string kind, string member)
     {
         if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
@@ -398,6 +407,7 @@ public static class IntrinsicCallPolicyFunctions
         return ResultOf__Body(kind, member);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "ResultOf", false)]
     internal static ResultLookup ResultOf__Body(string kind, string member)
     {
         #line default
@@ -498,6 +508,7 @@ public static class IntrinsicCallPolicyFunctions
     /// the Trulic member&apos;s job: <c>Replace</c> is ordinal and case-sensitive, and
     /// <c>Join</c> is the separator join, static or with one argument.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "HostSpelling", false)]
     public static HostSpellingLookup HostSpelling(string name, string comparison, long arguments, bool onString)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
@@ -505,6 +516,7 @@ public static class IntrinsicCallPolicyFunctions
         return HostSpelling__Body(name, comparison, arguments, onString);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "HostSpelling", false)]
     internal static HostSpellingLookup HostSpelling__Body(string name, string comparison, long arguments, bool onString)
     {
         #line default

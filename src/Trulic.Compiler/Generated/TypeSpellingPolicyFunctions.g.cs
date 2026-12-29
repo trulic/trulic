@@ -26,12 +26,14 @@ public static class TypeSpellingPolicyFunctions
     /// The advice the pointing error gives for a foreign spelling of a
     /// built-in. Empty for a name that is no known foreign spelling.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.TypeSpellingPolicy", null, "ForeignSpellingAdvice", false)]
     public static string ForeignSpellingAdvice(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return ForeignSpellingAdvice__Body(name);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.TypeSpellingPolicy", null, "ForeignSpellingAdvice", false)]
     internal static string ForeignSpellingAdvice__Body(string name)
     {
         #line default
@@ -105,12 +107,14 @@ public static class TypeSpellingPolicyFunctions
         #line default
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.TypeSpellingPolicy", null, "ArticleOf", false)]
     public static string ArticleOf(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return ArticleOf__Body(name);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.TypeSpellingPolicy", null, "ArticleOf", false)]
     internal static string ArticleOf__Body(string name)
     {
         #line default
@@ -184,12 +188,14 @@ public static class TypeSpellingPolicyFunctions
         #line default
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.TypeSpellingPolicy", null, "ExactRepresentationMember", false)]
     public static string ExactRepresentationMember(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return ExactRepresentationMember__Body(name);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.TypeSpellingPolicy", null, "ExactRepresentationMember", false)]
     internal static string ExactRepresentationMember__Body(string name)
     {
         #line default
@@ -214,12 +220,14 @@ public static class TypeSpellingPolicyFunctions
     /// <summary>
     /// The type of an uncaptured literal. Empty means the literal needs a slot.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.TypeSpellingPolicy", null, "DefaultLiteralType", false)]
     public static string DefaultLiteralType(string kind)
     {
         if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
         return DefaultLiteralType__Body(kind);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.TypeSpellingPolicy", null, "DefaultLiteralType", false)]
     internal static string DefaultLiteralType__Body(string kind)
     {
         #line default

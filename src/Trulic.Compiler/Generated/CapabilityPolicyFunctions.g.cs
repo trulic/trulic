@@ -26,6 +26,7 @@ public static class CapabilityPolicyFunctions
     /// <summary>
     /// Every capability a <c>using [...]</c> clause may declare.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "DeclaredCapabilities", false)]
     public static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
     {
         #line default
@@ -37,12 +38,14 @@ public static class CapabilityPolicyFunctions
     /// <summary>
     /// The declared capability a written spelling names, or &quot;&quot; when it names none.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "DeclaredCapability", false)]
     public static string DeclaredCapability(string spelling)
     {
         if (spelling is null) throw new global::System.ArgumentNullException(nameof(spelling));
         return DeclaredCapability__Body(spelling);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "DeclaredCapability", false)]
     internal static string DeclaredCapability__Body(string spelling)
     {
         #line default
@@ -73,12 +76,14 @@ public static class CapabilityPolicyFunctions
     /// capability. <c>Instant</c> is a zoned point in time, which is what the emitted
     /// parameter&apos;s host type is the mapping of.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "SlotType", false)]
     public static string SlotType(string spelling)
     {
         if (spelling is null) throw new global::System.ArgumentNullException(nameof(spelling));
         return SlotType__Body(spelling);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "SlotType", false)]
     internal static string SlotType__Body(string spelling)
     {
         #line default
@@ -107,12 +112,14 @@ public static class CapabilityPolicyFunctions
     /// <summary>
     /// Whether a built-in type exists only as a synthesized capability slot.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "IsCapabilityOnlyType", false)]
     public static bool IsCapabilityOnlyType(string typeName)
     {
         if (typeName is null) throw new global::System.ArgumentNullException(nameof(typeName));
         return IsCapabilityOnlyType__Body(typeName);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "IsCapabilityOnlyType", false)]
     internal static bool IsCapabilityOnlyType__Body(string typeName)
     {
         #line default

@@ -95,3 +95,14 @@ Keep the tests of a rule in its `verify` block, where the build checks that they
 a change. Test the code around the rule in C#. The package `Trulic.HostTesting` runs the
 same commands against the rule and the application, and names the first command after
 which the answer, the saved state or the events differ.
+
+## Which rule can the application call?
+
+In the domain project, use `trulic map --app Shop.dll --assembly Domain.dll` with
+the paths to the built application and its Release domain library. Repeat
+`--assembly` for each helper library. Use `--entry Payments.Pay` to add an entry
+point. A test has its own path with `--test Tests.dll --test-entry Cases.Pay`.
+
+A path shows a possible call. A library without its consumer can have callers
+outside the search. An unresolved call or a different rule revision can leave the
+answer unknown. Add `--json` for the assembly digests and rule targets.

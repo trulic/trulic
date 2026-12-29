@@ -28,6 +28,7 @@ public static class ObligationPolicyFunctions
     /// The verify rows a function owes of its own: one for a public function,
     /// none for a private one.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "OwnRowsOwed", false)]
     public static long OwnRowsOwed(bool isPublic)
     {
         #line default
@@ -40,6 +41,7 @@ public static class ObligationPolicyFunctions
     /// The judgement before any row runs: a function with fewer happy-path
     /// rows of its own than it owes has nothing guarding it.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "JudgeOwnRows", false)]
     public static HappyPathObligation JudgeOwnRows(bool isPublic, long ownHappyPaths)
     {
         #line default
@@ -58,6 +60,7 @@ public static class ObligationPolicyFunctions
     /// The judgement after the rows ran: every outcome requires evidence,
     /// regardless of visibility or the number of rows that ran the body.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "JudgeRun", false)]
     public static HappyPathObligation JudgeRun(long untakenOutcomes)
     {
         #line default
@@ -75,6 +78,7 @@ public static class ObligationPolicyFunctions
     /// <summary>
     /// An alias or record rejection outside a function&apos;s clause is not a false claim.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "RefuseForeignOwnedRow", false)]
     public static bool RefuseForeignOwnedRow(bool isFunction, bool isForeign, bool isOwned)
     {
         #line default
@@ -86,6 +90,7 @@ public static class ObligationPolicyFunctions
     /// <summary>
     /// A rejection value must be an error whose members the clause carries.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "CarriesRejectionValue", false)]
     public static bool CarriesRejectionValue(bool isError, bool carriesEveryMember)
     {
         #line default
@@ -97,6 +102,7 @@ public static class ObligationPolicyFunctions
     /// <summary>
     /// Function checks read members of bound values without admitting bare parameter heads.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "FunctionCheckReadsMemberValue", false)]
     public static bool FunctionCheckReadsMemberValue(bool isMemberAccess, bool isBoundValuePath)
     {
         #line default

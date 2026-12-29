@@ -259,6 +259,7 @@ Every command acts on one **system**: the folder of the first `trulic.json` at o
 ```bash
 # Quick feedback during an edit: check source errors and run only the examples
 # affected by your edit (or a named rule/module), without modifying docs or baselines
+trulic map
 trulic check
 trulic check Commerce.Shipping.ShippingFee
 trulic check Commerce.Shipping.FreeShippingFrom --callers
@@ -304,6 +305,8 @@ trulic guide traps
 **`compile fix --check` runs no verify row.** It checks the canonical format and the automatic fixes, and fails when either would change a file. A row `trulic compile fix` would add for an untaken outcome is the exception: `trulic compile` reports that outcome as `TRULIC3005` and names the row, so a CI that runs `compile fix --check` and then `compile` runs the rows once.
 
 <a id="focused-checks"></a>
+
+`trulic map` lists the current declarations. [Trace calls from a .NET application](usage-guide.md#trace-calls-from-a-net-application) to see which rules checkout can reach.
 
 **`trulic check` gives fast edit-loop feedback without replacing the build.** It checks parse and semantic errors (`--errors-only`) and runs concrete `verify` examples through the shared verification runtime, using the Core-IR evaluator for pure rules with compiled fallback when needed ([ADR-0118](adr/0118-focused-cli-checks.md)). With no arguments, `trulic check` diffs Logic Hashes against `.trulic/check-cache/` (seeded by both `trulic check` and `trulic compile`), runs only the affected examples, prints one dependency path per affected rule, and widens to all own examples whenever the affected set is uncertain. Pass one or more rule, type, or module names to narrow manually, `--callers` to include transitive callers, `--example` or `--line` to select a specific block or row, `--all` or `--fresh` to run without narrowing or reuse, and `--explain` to list every dependency path, unselected rule, and each reused or recomputed example with the reason it ran again (changed Logic Hash, edited example, changed settings, new toolchain, missing result, forced fresh, or unknown reason, with protected values and labels omitted). It reports fresh results, reused results, unselected rules, and omitted checks separately, and leaves source files, `docs/generated`, and `mutation-baseline.json` untouched. Run `trulic compile` for the full build.
 

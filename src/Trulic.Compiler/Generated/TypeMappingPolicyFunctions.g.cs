@@ -30,12 +30,14 @@ public static class TypeMappingPolicyFunctions
     /// <summary>
     /// The C# type a Trulic scalar type name emits as.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "CsType", false)]
     public static string CsType(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return CsType__Body(name);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "CsType", false)]
     internal static string CsType__Body(string name)
     {
         #line default
@@ -121,12 +123,14 @@ public static class TypeMappingPolicyFunctions
     /// Whether the runtime type for a built-in scalar implements IComparable.
     /// Bytes stays orderless although its host wrapper could gain unrelated members.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "IsOrderable", false)]
     public static bool IsOrderable(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return IsOrderable__Body(name);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "IsOrderable", false)]
     internal static bool IsOrderable__Body(string name)
     {
         #line default
@@ -188,12 +192,14 @@ public static class TypeMappingPolicyFunctions
     /// Field types that need Trulic wire handling, exact numeric validation, or
     /// the boundary text rule of a time scalar (IsTimeScalar).
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "NeedsFieldConverter", false)]
     public static bool NeedsFieldConverter(string name, bool opaque)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return NeedsFieldConverter__Body(name, opaque);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "NeedsFieldConverter", false)]
     internal static bool NeedsFieldConverter__Body(string name, bool opaque)
     {
         #line default
@@ -223,12 +229,14 @@ public static class TypeMappingPolicyFunctions
     /// Fields whose wire form needs the boundary parser in a shape or entity,
     /// or in a generic union case.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "NeedsBoundaryFieldConverter", false)]
     public static bool NeedsBoundaryFieldConverter(string name, bool genericCase)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return NeedsBoundaryFieldConverter__Body(name, genericCase);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "NeedsBoundaryFieldConverter", false)]
     internal static bool NeedsBoundaryFieldConverter__Body(string name, bool genericCase)
     {
         #line default
@@ -275,12 +283,14 @@ public static class TypeMappingPolicyFunctions
     /// offset, a LocalDateTime only without one, an ISO 8601 Duration) the
     /// host&apos;s own JSON converter does not follow.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "IsTimeScalar", false)]
     public static bool IsTimeScalar(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return IsTimeScalar__Body(name);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "IsTimeScalar", false)]
     internal static bool IsTimeScalar__Body(string name)
     {
         #line default
