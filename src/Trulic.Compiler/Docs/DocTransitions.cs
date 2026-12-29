@@ -159,6 +159,7 @@ public sealed record DocCommand(
     string? Otherwise)
 {
     internal string Key { get; init; } = Name;
+    internal string Anchor(string anchorBase, int index) => $"{anchorBase}/command/{Name}/{index + 1}";
 }
 
 public sealed record DocCommandArrow(
@@ -194,6 +195,7 @@ public sealed record DocCommandArrow(
 
     /// <summary>The arrow's page anchor: the scope of its check anchors, under the command's overload name.</summary>
     internal string Anchor { get; init; } = "";
+    internal IReadOnlyList<DocDecisionLocation> DecisionTargets { get; init; } = [];
 }
 
 public sealed record DocTransitionEdge(
@@ -229,6 +231,8 @@ public sealed record DocTransitionEdge(
     [DocOptional]
     [Description("The events on success, in order, including duplicates. Omitted when the arrow emits none.")]
     public IReadOnlyList<DocArrowEvent> Emits { get; init; } = [];
+
+    internal string? Destination { get; init; }
 
     [DocOptional, Description("Public decision targets on the command or fact and on the arrow.")]
     public IReadOnlyList<DocDecisionLocation> DecisionTargets { get; init; } = [];

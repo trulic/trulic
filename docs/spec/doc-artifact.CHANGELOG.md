@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.81 — Match the review inputs for local inspection (#2113)
+
+The optional `revision.reviewDigest` covers the source paths, disclosure settings,
+review records and references. A change to these inputs can invalidate a review
+without a change to the domain library.
+
 ## 0.80 — Generated questions beside examples (#1821)
 
 A module can list `policyQuestions`. Each entry gives the rule, optional command key, comparison location and a reference (`sourceExample`) to the row that supplied the fixed inputs.

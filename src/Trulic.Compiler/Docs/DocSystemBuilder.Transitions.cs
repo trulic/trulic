@@ -139,7 +139,11 @@ public static partial class DocSystemBuilder
                         arrow.Rationale,
                         entry.Rationale,
                         Checks(scope, arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to, entered)}", aliasName: null),
-                        arrow.Fulfills.ToList()) { Emits = EventsOf(scope, arrow.Events) }, entry, arrow, drawn.ChainOwnerOf(target, entry, owner)));
+                        arrow.Fulfills.ToList())
+                    {
+                        Destination = ArrowDestination(scope, arrow),
+                        Emits = EventsOf(scope, arrow.Events),
+                    }, entry, arrow, drawn.ChainOwnerOf(target, entry, owner)));
                 }
             }
         }
@@ -248,14 +252,19 @@ public static partial class DocSystemBuilder
         var source = arrow.FromInit ? TransitionGraph.Entry : arrow.FromAny || listed.Count == 0 ? "_"
             : listed.Count == 1 ? listed[0]
             : $"[{string.Join(", ", listed)}]";
+        var target = ArrowDestination(scope, arrow);
+        var guard = arrow.Guard is { } condition ? " when " + scope.Disclose(condition) : "";
+        return $"{source} => {target}{guard}" + string.Concat(EventsOf(scope, arrow.Events).Select(e => $" emits {e.Name}"));
+    }
+
+    private static string ArrowDestination(ModuleScope scope, BoundTransitionArrow arrow)
+    {
         var updates = arrow.Updates.Length == 0 ? null
             : "with { " + string.Join(", ", arrow.Updates.Select(update =>
                 $"{string.Join(".", update.Path)}: {scope.Disclose(update.Value)}")) + " }";
-        var target = arrow.Target is { } written
+        return arrow.Target is { } written
             ? scope.Disclose(written) + (updates is null ? "" : " " + updates)
             : updates ?? "unchanged";
-        var guard = arrow.Guard is { } condition ? " when " + scope.Disclose(condition) : "";
-        return $"{source} => {target}{guard}" + string.Concat(EventsOf(scope, arrow.Events).Select(e => $" emits {e.Name}"));
     }
 
     private static List<DocCommand> RecordCommands(ModuleScope scope, BoundTransitions transitions, string anchorBase) =>
@@ -280,6 +289,8 @@ public static partial class DocSystemBuilder
                     ArrowText(scope, arrow, null))
                 {
                     Anchor = $"{anchor}/{index}",
+                    DecisionTargets = [.. new[] { Attached(scope, entry.Syntax), Attached(scope, arrow.Syntax) }
+                        .OfType<DocDecisionLocation>().Distinct()],
                     Emits = EventsOf(scope, arrow.Events),
                 });
             }

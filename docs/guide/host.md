@@ -98,6 +98,11 @@ which the answer, the saved state or the events differ.
 
 ## Which rule can the application call?
 
+For one rule, run `trulic show Commerce.Orders.Order.Pay --callers`.
+Add the same application options as for `map`. Use `--review` for the
+authored examples, decisions and results from a current JSON guide.
+Neither command runs the application or the examples.
+
 In the domain project, use `trulic map --app Shop.dll --assembly Domain.dll` with
 the paths to the built application and its Release domain library. Repeat
 `--assembly` for each helper library. Use `--entry Payments.Pay` to add an entry

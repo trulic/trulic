@@ -283,6 +283,7 @@ cd Orders.Domain
 trulic compile
 ```
 
+Run [`trulic show Commerce.Orders.Order.Pay --review`](docs/usage-guide.md#inspect-one-rule-before-an-edit) to see the payment rule, its callers and the evidence for it.
 Use [`trulic map`](docs/usage-guide.md#trace-calls-from-a-net-application) to list rules and see which ones a .NET application can reach.
 
 For the editor, install [Trulic from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trulic.trulic). It uses the `trulic` CLI on your PATH.

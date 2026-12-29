@@ -305,10 +305,10 @@ not list.
 
 **State commands:**
 
-- `MarkForReview`
-- `Succeed`
-- `Fail(reason: FailureReason, attempts: Integer)`
-- `Retry(attempts: Integer)`
+- <a id="/unions/DeletionStatus/command/MarkForReview"></a>`MarkForReview`
+- <a id="/unions/DeletionStatus/command/Succeed"></a>`Succeed`
+- <a id="/unions/DeletionStatus/command/Fail"></a>`Fail(reason: FailureReason, attempts: Integer)`
+- <a id="/unions/DeletionStatus/command/Retry"></a>`Retry(attempts: Integer)`
 
 **Commands by state:**
 
@@ -578,12 +578,12 @@ Audit: Audit.Initial
 
 **State commands:**
 
-- `AddItem(item: LineItem)`
-- `MarkPriority`
-- `Confirm`
-- `Pay(amount: Money)`
-- `Ship`
-- `Cancel(reason: String)`
+- <a id="/entities/Order/command/AddItem"></a>`AddItem(item: LineItem)`
+- <a id="/entities/Order/command/MarkPriority"></a>`MarkPriority`
+- <a id="/entities/Order/command/Confirm"></a>`Confirm`
+- <a id="/entities/Order/command/Pay"></a>`Pay(amount: Money)`
+- <a id="/entities/Order/command/Ship"></a>`Ship`
+- <a id="/entities/Order/command/Cancel"></a>`Cancel(reason: String)`
 
 **Commands by state:**
 

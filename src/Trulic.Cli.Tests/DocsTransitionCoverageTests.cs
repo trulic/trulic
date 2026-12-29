@@ -213,7 +213,10 @@ public sealed class DocsTransitionCoverageTests
               }
             }
             """, "Shop.Move");
-        Assert.Equal("- `init Move(n: Integer)`\n- `Move(n: Integer)`", md.Split("**State commands:**\n\n")[1].Split("\n\n")[0]);
+        Assert.Equal("""
+            - <a id="/unions/State/command/init-Move(Integer)"></a>`init Move(n: Integer)`
+            - <a id="/unions/State/command/Move(Integer)"></a>`Move(n: Integer)`
+            """, md.Split("**State commands:**\n\n")[1].Split("\n\n")[0]);
         Assert.Equal(["init Move(n: Integer)", "Move(n: Integer)"],
             Regex.Matches(html, "<pre class=\"contract\">([^<]+)</pre>").Select(m => m.Groups[1].Value));
         var cells = module.GetProperty("unions")[0].GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray();

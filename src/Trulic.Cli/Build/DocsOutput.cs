@@ -309,6 +309,21 @@ internal static class DocsOutput
         return Write(workspace.Directory, workspace.Config.Docs, docs, errors, CurrentHooks.Value, cancellationToken);
     }
 
+    // Reviews can change without a library rebuild. Use the records and citations that this run read.
+    internal static string ReviewDigest(TrulicRoot project, VerifyRun run) =>
+        Digest.Of(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            source = project.Config.Docs.Source ?? DocsConfig.None,
+            trackers = project.Config.Trackers.OrderBy(t => t.Key, StringComparer.Ordinal),
+            files = SourceFiles(project, run).OrderBy(f => f.Key, StringComparer.Ordinal),
+            reviews = run.Ledger.Files.Select(f => new
+            {
+                path = Path.GetRelativePath(project.Directory, f.Key).Replace('\\', '/'),
+                file = f.Value,
+            }).OrderBy(f => f.path, StringComparer.Ordinal),
+            references = run.DecisionReviews.Select(r => r.Current.References),
+        }));
+
     internal static IReadOnlyDictionary<string, string> SourceFiles(TrulicRoot project, VerifyRun run)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -369,6 +384,7 @@ internal static class DocsOutput
             new DocRunFacts
             {
                 SourceFiles = SourceFiles(project, run),
+                ReviewDigest = ReviewDigest(project, run),
                 EvidenceRevision = revision,
                 PolicyQuestions = revision is null ? null : new PolicyQuestions(run, revision).For,
                 Toolchain = TrulicVersion.Current,

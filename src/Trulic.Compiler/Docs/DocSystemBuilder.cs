@@ -49,6 +49,7 @@ public sealed record DocRunFacts
 
     /// <summary>The <see cref="DocRevision.ImplDigest"/> of the build.</summary>
     public string? ImplDigest { get; init; }
+    public string? ReviewDigest { get; init; }
 
     /// <summary>The <see cref="DocRevision.Toolchain"/> of the build.</summary>
     public string Toolchain { get; init; } = DocRevision.DevelopmentBuild;
@@ -113,6 +114,7 @@ public static partial class DocSystemBuilder
         var revision = ComputeRevision(modules, rawRun.EvidenceRevision, rawRun.HasEvidence, rawRun.Toolchain, analysed.Analyses) with
         {
             ImplDigest = rawRun.ImplDigest,
+            ReviewDigest = rawRun.ReviewDigest,
             Settings = [.. (rawRun.Settings ?? EffectiveSetting.Of(config ?? TrulicProjectConfig.Empty)).Select(setting => new DocSetting(null, setting.Name, setting.Value))],
         };
         var effectiveRun = revision.StaleEvidence

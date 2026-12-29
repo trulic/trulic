@@ -1,5 +1,5 @@
 {
-  "version": "0.80",
+  "version": "0.81",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 1116,
@@ -473493,8 +473493,9 @@
   "revision": {
     "sourceDigest": "59a5badf151212307b5e42374a676d320ac84e20b3bee1b862fd3ec9fba135af",
     "logicDigest": "af38487b992d452d2a1b684fedc5b08914627089366f218b7549f7f62ca8e3bb",
-    "toolchain": "0.5.0-alpha.0.98",
+    "toolchain": "0.5.0-alpha.0.96",
     "evidenceRevision": "59a5badf151212307b5e42374a676d320ac84e20b3bee1b862fd3ec9fba135af",
+    "reviewDigest": "bde5d75f550c1352c435861a4450d3b7670e5ea41750a75573189faba2e5cfae",
     "settings": [
       {
         "project": "src/Trulic.Compiler",
@@ -477729,11 +477730,11 @@
   "files": [
     {
       "name": "Commerce.Fulfilment.md",
-      "sha256": "f333cff0277499623f7b43cb24c80a827d072c2e850a466a3733fac6d52c4d62"
+      "sha256": "4042d6157e73e0b6f9b452c3cb32dd5a497304afee9b4fbf4a0bf5decefd0bb4"
     },
     {
       "name": "Commerce.Orders.md",
-      "sha256": "b4771daf6641129a41af63df0cfc339c174f73a3fa21da25429b0e0a1e01c1ce"
+      "sha256": "064906ce015e6fbfa9254435038fa7727c9faddaedbb4028633e617837693bdb"
     },
     {
       "name": "Commerce.Shipping.md",
@@ -477761,7 +477762,7 @@
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "bea51c3695b9acc8eaf2ef42553732e3eb2f341cb1fc3ee24354c7590612bf11"
+      "sha256": "9c65af6923d4eba479d3307c603a81d9576d320f77d8bf9ee51535ef7d1fcc11"
     },
     {
       "name": "Examples.CourierDispatch.md",

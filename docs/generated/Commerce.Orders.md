@@ -193,9 +193,9 @@ Status: OrderStatus.Draft
 
 **State commands:**
 
-- `Pay(amount: Money)`
-- `Ship`
-- `Cancel(reason: String)`
+- <a id="/entities/Order/command/Pay"></a>`Pay(amount: Money)`
+- <a id="/entities/Order/command/Ship"></a>`Ship`
+- <a id="/entities/Order/command/Cancel"></a>`Cancel(reason: String)`
 
 **Commands by state:**
 

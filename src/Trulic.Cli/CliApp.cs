@@ -94,6 +94,11 @@ public static class CliApp
             AddUnder<AcknowledgeDecisionCommand>(branch, ["decisions"], "acknowledge").WithDescription("Acknowledge a removal, detachment or reopening");
         });
 
+        AddRoot<ShowCommand>("show")
+            .WithDescription("Inspect one module or declaration and its evidence")
+            .WithExample("show", "Commerce.Orders.Order.Pay")
+            .WithExample("show", "Commerce.Orders.Order.Pay", "--review");
+
         AddRoot<MapCommand>("map")
             .WithDescription("List declarations and trace possible .NET calls to rules")
             .WithExample("map")

@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.80";
+    public const string ArtifactVersion = "0.81";
 
     [DocOptional]
     [Description("Business questions and decisions. A restricted entry discloses only its status.")]
@@ -83,6 +83,10 @@ public sealed record DocRevision(
     [property: Description("True when evidence lacks the matching source digest. The artifact withholds those results.")]
     bool StaleEvidence)
 {
+    [DocOptional]
+    [Description("Digest of source disclosure, source paths, review records and cited files for local inspection.")]
+    public string? ReviewDigest { get; init; }
+
     internal const string DevelopmentBuild = "development build";
 
     /// <summary>The <see cref="Toolchain"/> as a page shows it. A build between two releases gets a new version with each

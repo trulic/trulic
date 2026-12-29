@@ -106,7 +106,7 @@ Status: PayState.Authorized
 
 **State commands:**
 
-- `Capture`
+- <a id="/entities/Payment/command/Capture"></a>`Capture`
 
 **Commands by state:**
 

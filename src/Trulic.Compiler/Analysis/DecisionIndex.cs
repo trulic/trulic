@@ -15,6 +15,7 @@ internal sealed record DecisionTarget(string Module, string? Declaration, Syntax
 {
     public DocDecisionReview? Review { get; internal set; }
     public DocDecisionExample? Example { get; internal set; }
+    internal bool OnValue { get; init; }
 
     /// <summary>A named example supplies a value. Only a row, a block or a claim says what the rule must give.</summary>
     public bool StatesExpectation => Owner.Kind is SyntaxKind.VerifyRow or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock;
@@ -145,7 +146,8 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
                     duplicates.Add((decision, module.Name, marker, "Use a numbered decision once and a named decision once per target."));
                     continue;
                 }
-                decision.Targets.Add(new DecisionTarget(module.Name, declaration?.Name, owner, marker, restricted));
+                decision.Targets.Add(new DecisionTarget(module.Name, declaration?.Name, owner, marker, restricted)
+                    { OnValue = declaration is BoundFunctionDecl or BoundConstDecl });
             }
         }
 

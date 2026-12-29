@@ -1772,7 +1772,8 @@ public static partial class DocumentationMarkdownEmitter
         {
             sb.Append("**State commands:**\n\n");
             foreach (var command in graph.StateCommands)
-                sb.Append("- ").Append(InlineCode(Signature(command))).Append('\n');
+                sb.Append("- <a id=\"").Append(anchorBase).Append("/command/").Append(ReaderPage.CommandId(command.Key))
+                    .Append("\"></a>").Append(InlineCode(Signature(command))).Append('\n');
             sb.Append('\n');
         }
         page.Reader?.Commands(sb.Length, anchorBase, graph, coverage);
@@ -1883,7 +1884,9 @@ public static partial class DocumentationMarkdownEmitter
             {
                 sb.Append("| ");
                 if (first && page.Reader is not null)
-                    sb.Append(page.Reader.Command($"{anchorBase}/command/{command.Name}/{index + 1}", name));
+                    sb.Append(page.Reader.Command(command.Anchor(anchorBase, index), name));
+                if (first && page.Reader is null)
+                    sb.Append($"<a id=\"{command.Anchor(anchorBase, index)}\"></a>");
                 first = false;
                 if (page.Reader is not null && arrow.Anchor.Length > 0)
                     sb.Append(page.Reader.Passage(arrow.Anchor, "Arrow"));

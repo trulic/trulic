@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.80",
+      "const": "0.81",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -4117,6 +4117,10 @@
         "staleEvidence": {
           "type": "boolean",
           "description": "True when evidence lacks the matching source digest. The artifact withholds those results."
+        },
+        "reviewDigest": {
+          "type": "string",
+          "description": "Digest of source disclosure, source paths, review records and cited files for local inspection."
         },
         "settings": {
           "type": "array",
