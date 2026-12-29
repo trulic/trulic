@@ -229,6 +229,58 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
             Assert.DoesNotContain("KEY555", text, StringComparison.Ordinal);
     }
 
+    /// <summary>A trait can give a protected value under another name, such as <c>Id</c>. A quote hides the value, and a
+    /// public field with that name stays visible in a quote and in a failed row.</summary>
+    [Fact]
+    public void ARenamedTraitField_HidesItsValue_AndNoFieldWithItsName()
+    {
+        File.WriteAllText(Path.Combine(_root, "Probe.trulic"), """
+            module Probe.Quotes
+            tag Secret
+
+            trait Identified { Id: Integer }
+            shape Pass : Identified {
+              @Secret Serial: Integer
+              implement Identified { Id = Serial }
+            }
+            shape Line { Id: Integer }
+
+            private pure Step(n: Integer): Integer { return n + 1 }
+
+            pure OfPass(pass: Identified): Integer {
+              return Step(pass.Id)
+              verify "pass" { (Pass { Serial: 5550001 }) == 5550002 }
+            }
+            pure OfPattern(pass: Identified): Integer {
+              return match pass { { Id: k } => Step(k) }
+              verify "pattern" { (Pass { Serial: 5550003 }) == 5550004 }
+            }
+            pure OfLine(line: Line): Integer {
+              return Step(line.Id)
+              verify "line" { (Line { Id: 101 }) == 102 }
+            }
+            pure Failing(n: Integer): Line {
+              return Line { Id: n }
+              verify "wrong" { (103) == Line { Id: 104 } }
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--no-explore", "--report", "junit=cases.xml");
+        Assert.Equal(1, exit);
+        var docs = Path.Combine(_root, "docs", "generated");
+        var markdown = File.ReadAllText(Path.Combine(docs, "Probe.Quotes.md")).ReplaceLineEndings("\n");
+        Assert.Equal([
+            "- `Step([redacted]) → [redacted] (via OfPass \"pass\": (Pass { Serial: [redacted] }) == [redacted])`",
+            "- `Step([redacted]) → [redacted] (via OfPattern \"pattern\": (Pass { Serial: [redacted] }) == [redacted])`",
+            "- `Step(101) → 102 (via OfLine \"line\": (Line { Id: 101 }) == 102)`",
+        ], markdown.Split('\n').Where(line => line.StartsWith("- `Step(", StringComparison.Ordinal)));
+        Assert.Contains("expected Line { Id = 104 }", output, StringComparison.Ordinal);
+        Assert.Contains("Actual:   Line { Id = 103 }", File.ReadAllText(Path.Combine(_root, "cases.xml")), StringComparison.Ordinal);
+        foreach (var text in new[] { output, markdown, File.ReadAllText(Path.Combine(docs, "docs.json")),
+            File.ReadAllText(Path.Combine(docs, "index.html")), File.ReadAllText(Path.Combine(_root, "cases.xml")) })
+            Assert.DoesNotContain("55500", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ACallerQuote_RedactsATaggedReturnsExpectedResult_InEveryFormat()
     {

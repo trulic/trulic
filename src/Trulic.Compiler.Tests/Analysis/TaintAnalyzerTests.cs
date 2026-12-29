@@ -2618,6 +2618,29 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
+    /// <summary>A parameter reads the element that it takes, not an outer value with its name.</summary>
+    [Theory]
+    [InlineData("card => card.Number")]
+    [InlineData("card => { return card.Number }")]
+    public void Lambda_ParameterWithTheNameOfAPublicValue_CarriesTheTagOfTheField(string lambda)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape Card { @PII Number: Integer }
+            shape Line { Number: Integer }
+
+            pure Numbers(cards: List<Card>): @Public List<Integer> {
+              let card = Line { Number: 1 }
+              return cards.map({{lambda}}).add(card.Number)
+            }
+            """);
+        Assert.Equal(11, Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation).Location.Line);
+    }
+
     [Fact]
     public void Lambda_ParameterShadowsTaintedOuterParameter_NoDiagnostic()
     {

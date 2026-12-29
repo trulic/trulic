@@ -247,7 +247,7 @@ internal sealed class CallSiteSecrets
                     case BoundIt:
                         names.Add("it");
                         break;
-                    case BoundMemberAccess member when owner._redaction.Fields.Contains(member.Member):
+                    case BoundMemberAccess member when owner.TaggedFields.Protects(module, member.Object.Type, member.Member):
                         names.Add(Tagged);
                         break;
                     case BoundCall call when CalleeName(call) is { } callee && owner._taggedReturns.Contains(callee):

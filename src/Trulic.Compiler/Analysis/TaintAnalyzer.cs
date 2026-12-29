@@ -1012,14 +1012,20 @@ public static partial class TaintAnalyzer
         HashSet<string>? declaredReturnTags,
         List<Diagnostic> diagnostics)
     {
+        // A `return` in a block body gives the lambda's value, not the function's.
+        WalkExpression(lambda.Body, func, ctx, LambdaScope(lambda, parameterTags, locals), lambda.HasBlockBody ? null : declaredReturnTags, diagnostics);
+    }
+
+    /// <summary>The scope of the body of <paramref name="lambda"/>. A parameter hides an outer name that it shares.</summary>
+    private static LocalScope LambdaScope(BoundLambda lambda, HashSet<string> parameterTags, LocalScope locals)
+    {
         var scope = new LocalScope(locals);
         // One set serves both maps — LocalScope never mutates stored sets.
         var tags = new HashSet<string>(parameterTags);
         // A single `_` can be read, so it carries the tags as any parameter does.
         foreach (var parameter in lambda.ParameterNames)
             scope.Bind(parameter, tags, tags, null);
-        // A `return` in a block body gives the lambda's value, not the function's.
-        WalkExpression(lambda.Body, func, ctx, scope, lambda.HasBlockBody ? null : declaredReturnTags, diagnostics);
+        return scope;
     }
 
     private static void CheckReturnPath(
@@ -1283,11 +1289,11 @@ public static partial class TaintAnalyzer
 
             case BoundLambda { HasBlockBody: true } blockLambda:
                 CollectReturnPathTags((BoundBlock)HirBinder.Unwrap(blockLambda.Body), isReturnPosition: true,
-                    func, ctx, new LocalScope(locals), tags);
+                    func, ctx, LambdaScope(blockLambda, [], locals), tags);
                 break;
 
             case BoundLambda lambda:
-                tags.UnionWith(InferExpressionTags(lambda.Body, func, ctx, locals));
+                tags.UnionWith(InferExpressionTags(lambda.Body, func, ctx, LambdaScope(lambda, [], locals)));
                 break;
 
             case BoundWith with:

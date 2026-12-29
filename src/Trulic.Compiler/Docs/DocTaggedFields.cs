@@ -9,6 +9,9 @@ namespace Trulic.Compiler.Docs;
 internal sealed class DocTaggedFields
 {
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+
+    // A printed value names the fields of its own type, never a field of a trait.
+    private readonly HashSet<string> _printed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> _positions = new(StringComparer.Ordinal);
 
     private readonly HashSet<SyntaxNode> _hiddenValues = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
@@ -158,6 +161,7 @@ internal sealed class DocTaggedFields
         {
             if (!DocRedaction.ShouldRedact(fields[i].Tags, redacting)) continue;
             _names.Add(fields[i].Name);
+            _printed.Add(fields[i].Name);
             if (variant is null) continue;
             if (!_positions.TryGetValue(variant, out var at)) _positions[variant] = at = [];
             at.Add(i);
@@ -170,7 +174,7 @@ internal sealed class DocTaggedFields
 
     public bool Renders(string rendered)
     {
-        foreach (var name in _names)
+        foreach (var name in _printed)
             if (rendered.Contains("{ " + name + " = ", StringComparison.Ordinal)
                 || rendered.Contains(", " + name + " = ", StringComparison.Ordinal)
                 || rendered.Contains("{ " + name + ": ", StringComparison.Ordinal)

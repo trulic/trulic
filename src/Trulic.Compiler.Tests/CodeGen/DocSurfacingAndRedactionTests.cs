@@ -1061,6 +1061,21 @@ public class DocSurfacingAndRedactionTests
               return Line { Number: built.Right }
               verify "rows" { (Card { Number: 666026, Level: 1 }) == Line { Number: 666026 } }
             }
+            pure Shadowed(cards: List<Card>): List<Integer> {
+              let item = Line { Number: 1 }
+              return cards.map(item => item.Number).add(item.Number)
+              verify "rows" { ([Card { Number: 666029, Level: 1 }]) == [666029, 1] }
+            }
+            pure ShadowedPair(cards: List<Card>, pin: @Secret Integer): List<Integer> {
+              let item = Holder { Card: Card { Number: 1, Level: 1 }, Level: pin }
+              let pair = Pair { Number: 1, Left: 2, Right: 3 }
+              return cards.map(pair => { return pair.Number }).add(item.Card.Level).add(pair.Left)
+              verify "rows" { ([Card { Number: 666030, Level: 1 }], 666031) == [666030, 1, 2] }
+            }
+            pure ShadowedParameter(line: Line, cards: List<Card>): List<Integer> {
+              return cards.map(line => line.Number).add(line.Number)
+              verify "rows" { (Line { Number: 1 }, [Card { Number: 666032, Level: 1 }]) == [666032, 1] }
+            }
             pure Decided(part: Part): Line {
               return Line { Number: ThroughTrait(part).Number == 666020 ? 1 : 0 }
               verify "rows" { (Part { Number: 1 }) == Line { Number: 0 } }
