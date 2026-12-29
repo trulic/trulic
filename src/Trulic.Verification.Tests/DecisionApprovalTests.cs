@@ -215,11 +215,13 @@ public sealed class DecisionApprovalTests : IDisposable
         Assert.Equal(kept ? 0 : 3, Assert.Single(Docs(run).Decisions).LostApprovals.Count);
     }
 
-    [Fact]
-    public void AnEqualExampleElsewhereDoesNotTakeAnApproval()
+    [Theory]
+    [InlineData("days <= 14")]
+    [InlineData("days <= 30")]
+    public void AnEqualExampleElsewhereDoesNotTakeAnApproval(string before)
     {
         const string rule = "(days: Integer): Boolean {\n    return days <= 14\n    verify \"window\" { (14) == true [#Window] }\n}\n";
-        Approve("module Refunds\npure Refund" + rule + "pure Exchange" + rule + Settlement, r => r.Target.Example!.Text == "Refund(14) == true");
+        Approve("module Refunds\npure Refund" + rule + "pure Exchange" + rule.Replace("days <= 14", before) + Settlement, r => r.Target.Example!.Text == "Refund(14) == true");
         var run = Run("module Refunds\npure Exchange" + rule + Settlement);
         Assert.Equal(NotApproved, Assert.Single(Examples(run)).Approval.Status);
         Assert.Equal("Refund(14) == true", Assert.Single(Assert.Single(Docs(run).Decisions).LostApprovals).Text);
@@ -241,8 +243,38 @@ public sealed class DecisionApprovalTests : IDisposable
     }
 
     [Theory]
+    [InlineData("a new title", true)]
+    [InlineData("the marker moves", false)]
+    [InlineData("the marker moves and the title changes", false)]
+    [InlineData("the approved block goes", false)]
+    public void AnEqualBlockWithoutAMarkerDoesNotTakeAnApproval(string edit, bool kept)
+    {
+        const string source = """
+            module Refunds
+            pure Refund(days: Integer): Boolean {
+                return days <= 14
+                verify "first" [#Window] { (14) == true }
+                verify "second" { (14) == true }
+            }
+            """;
+        const string first = "    verify \"first\" [#Window] { (14) == true }\n";
+        Approve(source + Settlement);
+        var moved = source.Replace("\"second\"", "\"second\" [#Window]");
+        var run = Run(edit switch
+        {
+            "a new title" => source.Replace("first", "last day"),
+            "the marker moves" => moved.Replace("\"first\" [#Window]", "\"first\""),
+            "the marker moves and the title changes" => moved.Replace("\"first\" [#Window]", "\"first\"").Replace("second", "third"),
+            _ => moved.Replace(first, ""),
+        } + Settlement);
+        Assert.Equal(kept ? Approved : NotApproved, Assert.Single(Examples(run)).Approval.Status);
+        Assert.Equal(kept ? 0 : 1, Assert.Single(Docs(run).Decisions).LostApprovals.Count);
+    }
+
+    [Theory]
     [InlineData("amount: Integer, tip: Integer", "tip: Integer, amount: Integer", false)]
-    [InlineData("amount: Integer, tip: Integer", "paid: Integer, extra: Integer", true)]
+    [InlineData("amount: Integer, tip: Integer", "extra: Integer, paid: Integer", false)]
+    [InlineData("amount: Integer, tip: Integer", "paid: Integer, tip: Integer", true)]
     public void AParameterThatMovesEndsTheApprovalOfAnExample(string from, string to, bool kept)
     {
         const string source = """
@@ -268,7 +300,7 @@ public sealed class DecisionApprovalTests : IDisposable
         Assert.All(Examples(Run(source.Replace(from, to) + Settlement)), e =>
         {
             Assert.Equal(kept ? Approved : Lost, e.Approval.Status);
-            Assert.Equal(kept ? [] : ["The inputs changed."], e.Approval.Reasons);
+            Assert.Equal(kept ? [] : ["The parameters changed."], e.Approval.Reasons);
         });
     }
 

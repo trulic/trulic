@@ -33,10 +33,11 @@ internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
 
     internal ReviewFile WithReviews(ReviewedTarget[] reviews, DecisionLedger project)
     {
-        // An existing function must not look like a rename, after an acknowledgement or beside an equal rule.
-        var retained = Subjects().Where(project.LiveSubjects.Contains)
-            .Concat(reviews.SelectMany(r => project.Fingerprints?.SameRule(r.Fingerprint) ?? [])).Except(reviews.Select(ReviewSubject.Of));
-        return this with { Reviews = reviews, OtherSubjects = [.. retained] };
+        // A function that exists at the review must not look like a rename later, whatever its rule becomes.
+        var modules = reviews.Where(r => r.Fingerprint.Evidence is not null).Select(r => r.Fingerprint.Module).ToHashSet();
+        var existing = project.LiveSubjects.Where(s => modules.Contains(s.Module)).Except(project.Renamed);
+        var others = Subjects().Where(project.LiveSubjects.Contains).Union(existing).Except(reviews.Select(ReviewSubject.Of));
+        return this with { Reviews = reviews, OtherSubjects = [.. others.OrderBy(s => s.Module, StringComparer.Ordinal).ThenBy(s => s.Declaration, StringComparer.Ordinal)] };
     }
 
     internal static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -110,9 +111,6 @@ internal static class DecisionReviews
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
             }
-            var titles = current.Where(c => c.Evidence is not null).ToLookup(Example, c => c.Current.Section);
-            current = [.. current.Select(c => titles[Example(c)].Where(title => title != c.Current.Section).Distinct().ToArray() is { Length: > 0 } peers
-                ? c with { Current = c.Current with { Peers = peers } } : c)];
             if (ledger.Files.TryGetValue(path, out var file))
             {
                 Match(current, file.Reviews, analysis, ledger, complete ? savedSubjects : null);
@@ -154,9 +152,6 @@ internal static class DecisionReviews
             all.AddRange(current);
         }
         return all;
-
-        static (string, string, string, string, string) Example(DecisionComparison c) =>
-            (c.Current.Decision, c.Current.Module, c.Current.Kind, c.Current.Declaration, c.Current.Content);
 
         DocApproval Approval(DecisionComparison item, string[] lost, string? text)
         {
@@ -226,8 +221,10 @@ internal static class DecisionReviews
         if (now.Evidence is null || old.Evidence is null) yield break;
         var observed = now.Evidence.Zip(old.Evidence).Where(pair => pair.First is not null).ToArray();
         var comparable = observed.Where(pair => pair.First!.Strength == pair.Second?.Strength);
-        var moved = now.Parameters?.Any(p => old.Parameters?.TryGetValue(p.Key, out var index) == true && index != p.Value) == true;
-        if (moved || comparable.Any(pair => pair.First!.Inputs != pair.Second?.Inputs)) yield return "The inputs changed.";
+        // One new name is a rename. From two on, nothing tells a rename from an exchange of places.
+        if (now.Parameters?.Any(p => old.Parameters?.TryGetValue(p.Key, out var names) == true && names.Zip(p.Value).Count(n => n.First != n.Second) > 1) == true)
+            yield return "The parameters changed.";
+        if (comparable.Any(pair => pair.First!.Inputs != pair.Second?.Inputs)) yield return "The inputs changed.";
         if (comparable.Any(pair => pair.First!.Observations != pair.Second?.Observations)) yield return "The result changed.";
         if (observed.Any(pair => pair.First!.Strength != pair.Second?.Strength)) yield return "The evidence strength changed.";
     }
@@ -284,11 +281,14 @@ internal static class DecisionReviews
 
         bool CanMove(DecisionComparison item, ReviewedTarget match) =>
             item.Evidence is null || (match.Fingerprint.Declaration == item.Current.Declaration
-                ? match.Fingerprint.Peers?.Contains(item.Current.Section) != true
+                ? match.Fingerprint.Section == item.Current.Section || match.Fingerprint.Content != item.Current.Content ||
+                    !Holds(match.Fingerprint.Peers, item.Current.Section) && !Holds(ledger.Fingerprints!.Peers(item.Target), match.Fingerprint.Section)
                 // Another function can have an equal example. Only a renamed function also has the same rule.
                 : item.Current.Subject is { } subject && subject == match.Fingerprint.Subject &&
                     savedSubjects is not null && !savedSubjects.Contains(new(item.Current.Module, item.Current.Declaration)) &&
                     !ledger.LiveSubjects.Contains(ReviewSubject.Of(match)));
+
+        static bool Holds(string[]? titles, string? title) => title is not null && titles?.Contains(title) == true;
 
         static string? Inputs(DecisionFingerprint f) => f.Evidence is { Length: > 0 } rows && rows.All(row => row?.Strength == "example")
             ? string.Concat(rows.Select(row => row!.Inputs)) : null;

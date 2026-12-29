@@ -24,14 +24,20 @@ internal sealed record PendingReview(string Path, ReviewedTarget Previous, strin
 internal sealed class DecisionLedger
 {
     internal HashSet<ReviewSubject> LiveSubjects { get; } = [];
+
+    /// <summary>The new names of functions whose examples a review still knows by the old name.</summary>
+    internal HashSet<ReviewSubject> Renamed { get; } = [];
     internal DecisionFingerprintBuilder? Fingerprints { get; set; }
     internal DecisionExamples? Examples { get; set; }
 
     /// <summary>The review of a target as the file keeps it.</summary>
-    internal ReviewedTarget Reviewed(DecisionComparison item, string reviewer, DateOnly date, string? comment = null) =>
-        item.Target.Example?.Text is { } text
-            ? new(item.Current with { Protection = Examples?.Protection }, reviewer, date, comment) { Example = text }
-            : new(item.Current, reviewer, date, comment);
+    internal ReviewedTarget Reviewed(DecisionComparison item, string reviewer, DateOnly date, string? comment = null)
+    {
+        var text = item.Target.Example?.Text;
+        var fingerprint = item.Current with { Peers = Fingerprints?.Peers(item.Target), Protection = text is null ? null : Examples?.Protection };
+        return new(fingerprint, reviewer, date, comment) { Example = text };
+    }
+
     internal Dictionary<string, ReviewFile> Files { get; } = new(ProjectFolders.Comparer);
     private readonly HashSet<ReviewedTarget> _ambiguous = new(ReferenceEqualityComparer.Instance);
     internal List<PendingReview> Pending { get; } = [];
@@ -47,6 +53,8 @@ internal sealed class DecisionLedger
                 _matched.Add(item.Previous);
                 // A target that stays shows the new name of the decision to one that is gone.
                 if (old.Decision != item.Current.Decision) _renamed.TryAdd((old.Definition, old.Decision), item.Decision);
+                if (item.Evidence is not null && old.Declaration != item.Current.Declaration)
+                    Renamed.Add(new(item.Current.Module, item.Current.Declaration));
             }
             else if (item.Ambiguous) _ambiguous.UnionWith(item.AmbiguousMatches);
         }

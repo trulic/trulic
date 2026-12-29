@@ -51,9 +51,12 @@ A false match can hide the need for review. A missed match costs another review.
 An example with the same inputs in the same block is the same case, even when an edit expects another result. That match can only report a lost approval.
 Two functions can have an equal example. A new name alone therefore cannot carry an approval: the rest of the function must be the same.
 This asks for another review after a rename together with an edit of the rule.
-The review file also records where an equal example already stood. That place is not a new name for the approved one.
-A function can lose its last review while it remains in the project.
-Keep its identity as a digest so that a later comparison cannot mistake it for a renamed function and transfer approval.
+The review file also records where an equal example already stood, with a marker or not. That place is not a new name for the approved one.
+An existing function can lose its last review, or get the rule of a function that goes.
+Keep a digest of each declaration name in the module so that a later comparison cannot mistake it for a renamed function and transfer approval.
+A function that someone adds after the review with the rule of a removed one still looks like a rename.
+An input without a label takes its meaning from its parameter. One new name is a rename.
+When two parameters change, nothing tells a rename from an exchange of places, so the approval ends.
 
 The editor and CLI use the same preview. A reviewer can spend time on a decision while the source changes.
 Confirmation must still describe the reviewed target and evidence. A yes or no prompt alone cannot establish that.

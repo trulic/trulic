@@ -938,7 +938,7 @@ When the evidence returns, a match restores **Current** automatically.
 - Formatting, comments and the title of a verification block or a claim do not affect review.
   An unambiguous rename or move within a module can retain a review.
   An example of a renamed function keeps its review only if the rest of that function stays the same.
-  An equal example that already stood in another function, or under another title, needs its own review.
+  An equal example that already stood in another function, or under another title, needs its own review, even if it had no marker.
   A move to another module needs a new review.
 
 #### Approval of an example
@@ -964,6 +964,7 @@ Eligible · verify row · Approval lost (one example) — The specification chan
 ```
 
 - If only the rule changes, the example for day 14 fails. It still states the approved result and stays unconfirmed until the rule gives it again.
+- A new name for one parameter keeps the approval. If two or more parameters change their name or place, the approval is lost, because the same inputs can mean another case.
 - If the example disappears or loses its marker, the log shows the approved text with **No current result**.
 - For a marked block or history, the log gives the result of each row, so that you can see which one disagrees.
 - A new wording of the answer asks for a review of each target. The approvals stay.
@@ -1004,7 +1005,8 @@ The warning persists while the change remains unacknowledged, even if only the r
 Use the opaque selector from the pending changes in `trulic decisions list`.
 Preview `trulic decisions acknowledge <selector> --reviewer "River" --reason "Contract ended"`.
 Repeat with `--confirm` and the token to retire the selected review and record the acknowledgement.
-If the function still exists, Trulic keeps a digest of its identity to prevent a transfer of approval from another function.
+The review file keeps a digest of each function and type name in a module with an approved example.
+An approval therefore cannot move to a function that already existed at the review.
 When several targets fit an old review, the pending list shows **Ambiguous match**.
 Give identical examples distinct block titles. Restore one edit at a time to recover a unique match.
 If you cannot restore it, acknowledge the ambiguous entries with a reason before you review the current targets.

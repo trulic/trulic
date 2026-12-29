@@ -419,16 +419,25 @@ public static class DecisionCommands
             var declaration = old.Declaration != now.Declaration && !other.Project.LiveSubjects.Contains(ReviewSubject.Of(prior)) &&
                 choices.Any(c => c.Project == other.Project &&
                     c.Item.Current.Module == now.Module && c.Item.Current.Declaration == now.Declaration);
-            // The rule of the function and the equal examples help to find an example. They are not a part of its approval.
-            var moved = old.Subject != now.Subject && old.Declaration == now.Declaration && files.ContainsKey(other.Path);
-            if (!decision && !declaration && !moved) continue;
+            if (!decision && !declaration) continue;
             files[other.Path] = (other.File, other.Project);
             retained[prior] = old with
             {
                 Decision = decision ? now.Decision : old.Decision,
                 Declaration = declaration ? now.Declaration : old.Declaration,
+            };
+        }
+        // The rule of the function and the equal examples only help to find an example. Its approval does not cover them.
+        foreach (var other in report.Choices)
+        {
+            if (other.Item.Previous is not { } prior || other.Item.Evidence is null || choices.Contains(other) || !files.ContainsKey(other.Path)) continue;
+            var old = retained.GetValueOrDefault(prior, prior.Fingerprint);
+            var now = other.Item.Current;
+            if (old.Declaration != now.Declaration) continue;
+            retained[prior] = old with
+            {
                 Subject = now.Subject,
-                Peers = now.Peers,
+                Peers = old.Content == now.Content ? other.Project.Fingerprints!.Peers(other.Item.Target) : old.Peers,
             };
         }
         // A detached peer still belongs to the renamed decision until the reviewer acknowledges it.

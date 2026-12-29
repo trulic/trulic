@@ -228,6 +228,27 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Equal("Current", Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("status").GetString());
     }
 
+    [Theory]
+    [InlineData("Refund", "Accept", "Current")]
+    [InlineData("\"spare\"", "\"extra\"", "NeedsReview")]
+    public void AReviewElsewhereKeepsWhatFindsAnApprovedExample(string from, string to, string status)
+    {
+        const string spare = "    verify \"spare\" { (14) == true }\n";
+        var source = Source.ReplaceLineEndings("\n").Replace("[#Window]:", "pure Exchange(days: Integer): Boolean {\n    return days <= 30 [#Window]\n    verify \"exchange\" { (20) == true }\n}\n[#Window]:")
+            .Replace("    verify \"boundary\"", spare + "    verify \"boundary\"");
+        File.WriteAllText(FileName, source);
+        foreach (var target in new[] { "3:5", "6:9", "11:5" }) Approve("Orders.Window@Orders:" + target);
+        var edited = source.Replace(from, to);
+        File.WriteAllText(FileName, edited.Replace("days <= 30", "days < 31"));
+        Approve("Orders.Window@Orders:11:5");
+        // The equal block now takes the marker, and the approved block goes.
+        if (from != "Refund") edited = edited.Remove(edited.IndexOf("    verify \"boundary\"", StringComparison.Ordinal),
+            edited.IndexOf("pure Exchange", StringComparison.Ordinal) - edited.IndexOf("    verify \"boundary\"", StringComparison.Ordinal))
+            .Replace("(14) == true }\n", "(14) == true [#Window] }\n}\n");
+        File.WriteAllText(FileName, edited.Replace("days <= 30", "days < 31"));
+        Assert.Equal(status, Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("status").GetString());
+    }
+
     [Fact]
     public void AMarkedBlockStatesTheResultOfEachRow()
     {
