@@ -6,6 +6,7 @@ This guide walks through Trulic's features in the order you will typically use t
 
 ## Table of Contents
 
+- [Upgrade from 0.4 to 0.5](#upgrade-from-04-to-05)
 - [1. Modules & Imports](#1-modules--imports)
 - [2. Constrained Types](#2-constrained-types)
 - [3. Unions](#3-unions)
@@ -480,17 +481,26 @@ Exploration found [overflows in five rules](https://github.com/trulic/trulic/iss
 
 ### Upgrade from 0.4 to 0.5
 
-First build the application with the old packages. Include `"json"` in `docs.formats` and run the old `trulic compile`.
-Keep the verified `docs.json` in a separate folder.
-Run the 0.5 CLI in the Trulic project. For a workspace, run it in each member.
-Include `--host` if the C# application lives outside the project.
+**Keep the 0.4 results.** Build and test the application with the old packages.
+Include `"json"` in `docs.formats` and run the 0.4 CLI's `compile` command.
+For a workspace, compile at the root. After a successful build, copy `docs/generated/docs.json` to `accepted/docs.json` outside the generated folder.
+Keep the old source and settings too.
+
+**Preview with 0.5.** Leave the project on 0.4. [Install the new CLI separately](getting-started.md#standalone-cli).
+Before publication, use the build from source or a [nightly](getting-started.md#previews-and-nightlies) that lists `migrate` in `--help`.
+After publication, run `dotnet tool install Trulic.Cli --tool-path ./tools --version 0.5.0` from the parent of the project folder.
+Call that executable directly. In a project that still pins 0.4, `dotnet trulic` runs the old CLI.
+
+Run the preview in the Trulic project. For a workspace, repeat it in each member.
+This example assumes the CLI is in `../tools` and the C# application is in `../Host`. Omit `--host ../Host` for callers inside the project.
 
 ```sh
-trulic migrate --from 0.4 --to 0.5 --host ../Host
+../tools/trulic --version
+../tools/trulic migrate --from 0.4 --to 0.5 --host ../Host
 ```
 
 The preview works offline and writes nothing. It lists C# locations and the related Trulic declarations, type references and calls.
-This release covers two changes.
+The scan covers two C# changes.
 
 | In 0.4 | In 0.5 | Action |
 |---|---|---|
@@ -500,7 +510,7 @@ This release covers two changes.
 A comparison can still compile and give a different result. In 0.4, `days == -1L` can put the number into `ElapsedDays` and throw.
 In 0.5, C# can compare the underlying numbers without that check. Decide whether the application must reject the input first.
 
-Review the proposed edits. Repeat the command with `--apply` and the token it prints.
+Review the proposed edits. If the preview offers a token, repeat the same command with `--apply` and that token to accept the edits.
 If an input changes, preview again. The CLI leaves questions open and preserves examples, baselines, package versions and layout.
 A new preview after the edit can still show questions.
 
@@ -512,8 +522,28 @@ The scan cannot see inactive branches or model every overload.
 Use one host at a time. Review the diff before you update the packages.
 
 Exit 0 means the preview or edit succeeded. Exit 1 indicates an unsupported release pair, an expired preview or a scan or write failure.
-After you resolve the questions, build the host with the new packages, run its tests and run `trulic compile`.
-If either build lacks a verified guide, evidence comparison is unavailable. Otherwise compare the two guides as described below.
+
+**Update the project.** Resolve the questions. Set the CLI version in each `.config/dotnet-tools.json` and all Trulic package references to the same 0.5 version.
+For a standalone library, use the [generator and runtime references](#156-release-a-domain-library-as-a-package) that a new library uses.
+Run `dotnet tool restore` beside each manifest. For a local feed, [supply it to both restores](getting-started.md#local-feed).
+Check `dotnet trulic --version`, rebuild the application and run its tests. Update the CLI that CI and the editor use too.
+
+**Check the rules.** Run `dotnet trulic compile` in the project. For a workspace, use the 0.5 executable at the root.
+Check these changes even when the preview finds no edits.
+
+- [Exploration](#explore-beyond-a-proven-claim) now runs by default. The 0.4 starter passes its example for `Double(3)`, but doubling a large `Integer` can overflow.
+  Follow the replay command in the report. The 0.5 starter uses `Rational`. Choose the range and type your rule requires.
+- Use [ISO dates and times](language-reference.md#31-primitives) in source and at the application boundary.
+  Check stored keys and snapshots that use [`.Text`](language-reference.md#312-string-semantics) for nested values.
+- Split expressions that exceed the [nesting limit](language-reference.md#24-nesting-limit). Replace [forbidden text characters](language-reference.md#311-literals) in strings with escapes.
+- Review the guide before you share it. [Source listings and links](getting-started.md#what-a-build-writes-and-what-it-overwrites) now require an explicit choice.
+  Formulas, checks and examples can still reveal a rule. Check [schema changes](spec/doc-artifact.CHANGELOG.md) if a tool reads `docs.json`.
+
+**Compare the results.** After a successful build, run `dotnet trulic compare accepted/docs.json docs/generated/docs.json` beside the updated manifest.
+For a workspace without a root manifest, use the same 0.5 executable at the root.
+Review [lost evidence, changed behavior and unmatched claims](#compare-the-evidence-of-two-builds) before you accept a new baseline.
+The 0.4 file lacks dependency information. If the comparison cannot match claims, compile the old source separately with 0.5 and compare again.
+If that build fails, keep the original evidence and review the differences by hand.
 
 ### Inspect one rule before an edit
 

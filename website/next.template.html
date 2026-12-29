@@ -1,16 +1,16 @@
 <div class="intro">
   <p class="eyebrow">Development build</p>
   <h2>What’s next in <em>v0.5</em></h2>
-  <p>These features are already on <code>main</code>. Try them in a recent nightly build.</p>
+  <p>Try these features in a recent nightly build. Its <code>commit.txt</code> identifies the matching source and guides.</p>
 </div>
 <div class="packages">
   <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/getting-started.md#focused-checks">
     <strong>Check only the examples an edit affects</strong>
-    <span>Run <code>trulic check</code> after a threshold or helper change to see failing callers in milliseconds, with dependency paths and exact invalidation reasons under <code>--explain</code>, while keeping <code>trulic compile</code> as the full build.</span>
+    <span>Change a threshold and run <code>trulic check</code> to see which callers fail. Add <code>--explain</code> to trace the dependencies. Run <code>trulic compile</code> for the full build.</span>
   </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/language-reference.md#approval-of-an-example">
-    <strong>Keep the case your reviewer approved</strong>
-    <span>Refunds end after day 14. An edit moves the limit to day 13 and changes the example with it, so the build passes. The guide shows the approved day 14 beside the new result.</span>
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/language-reference.md#review-a-settled-decision">
+    <strong>Spot a change to a rule your reviewer approved</strong>
+    <span>Refunds end after day 14. An edit moves the limit to day 13 and changes the example too. The examples pass, but the build flags the reviewed rule and example for another review.</span>
   </a>
   <a class="card" href="https://github.com/trulic/trulic/blob/main/samples/subscription-billing/README.md">
     <strong>Start from a complete application</strong>
