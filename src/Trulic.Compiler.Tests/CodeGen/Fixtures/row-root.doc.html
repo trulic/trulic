@@ -318,6 +318,9 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 .journey-view svg [data-arrow] { cursor: pointer; pointer-events: auto; }
 .journey-view path[data-arrow] { pointer-events: stroke; }
 .journey-view [data-arrow]:focus-visible, .journey button:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.journey [data-verdict=failed] { color: var(--bad); }
+.journey [data-verdict=verified] { color: var(--ok); }
+.journey-view svg path[data-verdict] { stroke: currentColor !important; }
 .journey-view svg path.chosen, .journey-view svg .current-state .label-container { stroke: var(--link) !important; stroke-width: 4px !important; }
 .journey-view svg g.chosen span { text-decoration: underline; font-weight: bold; }
 .journey table { width: 100%; }
@@ -1014,28 +1017,28 @@ document.querySelectorAll(".journey").forEach(function (view) {
   }
   function details(key) {
     all("[data-detail]").forEach(section => section.hidden = section.dataset.detail !== key);
-    if (one(".choose-route")) one(".choose-route").hidden = true;
+    if (one(".choose-route")) one(".choose-route").hidden = key !== undefined || !!current;
   }
-  function show(n) {
+  function show(n, preferred) {
     const steps = current.querySelectorAll("[data-step]");
     index = n;
     steps.forEach((item, i) => item.hidden = i !== index);
     const step = steps[index];
     state = step.dataset.state;
     active = step.dataset.routes.split(" ").filter(Boolean);
-    details(active[0]);
+    details(active.includes(preferred) ? preferred : active[0]);
     one("[data-prev]").disabled = index === 0;
     one("[data-next]").disabled = index === steps.length - 1;
     one("[data-first]").hidden = !current.querySelector("[data-failure]");
     mark();
   }
-  function openHistory(key, n) {
+  function openHistory(key, n, preferred) {
     pick.value = key;
     current = histories[key];
     histories.forEach(item => item.hidden = item !== current);
     walk.hidden = !current;
-    if (current) show(n);
-    else { state = ""; active = []; mark(); }
+    if (current) show(n, preferred);
+    else { state = ""; active = []; details(); mark(); }
   }
   function reveal() {
     const heading = one(".walk:not([hidden]) [data-history]:not([hidden]) [data-step]:not([hidden]) strong") || one("[data-detail]:not([hidden]) h5");
@@ -1052,7 +1055,7 @@ document.querySelectorAll(".journey").forEach(function (view) {
     const detail = one('[data-detail="' + key + '"]');
     const failure = detail.querySelector("[data-failed]");
     if (failure) {
-      openHistory(failure.dataset.open, firstFailure(histories[failure.dataset.open]));
+      openHistory(failure.dataset.open, firstFailure(histories[failure.dataset.open]), key);
     } else {
       if (pick) openHistory("", 0);
       details(key);
@@ -1066,7 +1069,7 @@ document.querySelectorAll(".journey").forEach(function (view) {
   if (pick) {
     pick.addEventListener("change", () => openHistory(pick.value, 0));
     all("[data-open]").forEach(b => b.addEventListener("click", () => {
-      openHistory(b.dataset.open, Number(b.dataset.at) - 1);
+      openHistory(b.dataset.open, Number(b.dataset.at) - 1, b.closest("[data-detail]").dataset.detail);
       reveal();
     }));
     one("[data-prev]").addEventListener("click", () => show(index - 1));
@@ -1086,7 +1089,9 @@ document.querySelectorAll(".journey").forEach(function (view) {
       const path = svg.querySelector('path[data-id="route' + key + '"]');
       const label = svg.querySelector('g.label[data-id="route' + key + '"]')?.closest("g.edgeLabel");
       if (!path || !label) return;
-      [path,label].forEach(node => {
+      const bend = svg.querySelector('path[data-id="bend' + key + '"]');
+      [path,label,bend].filter(Boolean).forEach(node => {
+        if (button.dataset.verdict) node.dataset.verdict = button.dataset.verdict;
         node.dataset.arrow = key;
         node.addEventListener("click", () => select(key));
       });

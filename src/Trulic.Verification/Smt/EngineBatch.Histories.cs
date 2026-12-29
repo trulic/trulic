@@ -105,8 +105,12 @@ internal sealed partial class EngineBatch
             {
                 if (Site is { } site) routes.Add((site, Rejected));
                 Refusal = Rejected ? ((Result<object?, object?>)left.Value!).Error : null;
-                Events = left.Value is Result<object?, object?> { IsOk: true, Value: DomainOutcome<object?> outcome }
-                    ? outcome.Events : [];
+                Events = left.Value switch
+                {
+                    Result<object?, object?> { IsOk: true, Value: DomainOutcome<object?> outcome } => outcome.Events,
+                    DomainOutcome<object?> outcome => outcome.Events,
+                    _ => [],
+                };
             }
             if (!Rejected)
             {

@@ -128,6 +128,7 @@ internal static class DocEvidenceEntries
             foreach (var (row, calls) in owner.Runs)
             {
                 var reference = new DocEvidenceReference(row.TargetFunction, row.EntryName, DocEvidenceReferenceKind.Row);
+                var subject = DocClaimStatusMap.SubjectCall(row, null);
                 foreach (var (call, took) in calls)
                 {
                     string? sourceState;
@@ -159,8 +160,13 @@ internal static class DocEvidenceEntries
                         set.Add(reference);
                         var site = new RouteSite(target, key.Line, key.Column, sourceState);
                         if (!routes.TryGetValue(site, out var examples)) routes[site] = examples = [];
-                        var exit = call.Exit switch
+                        // The union selects the arrow before the shape checks the command.
+                        var command = call.Parent >= 0 && subject?.Function.EndsWith(target[lastDot..], StringComparison.Ordinal) == true
+                            ? subject : call;
+                        var exit = command.Exit switch
                         {
+                            CallExit.Returned when subject?.Exit == CallExit.Rejected && call.Parent < 0
+                                && target.Contains(".handles:", StringComparison.Ordinal) => RouteExit.RolledBack,
                             CallExit.Returned => RouteExit.Returned,
                             CallExit.Rejected => RouteExit.Rejected,
                             _ => RouteExit.Unknown,
@@ -169,6 +175,7 @@ internal static class DocEvidenceEntries
                         {
                             RouteVerdict.Verified => DocRouteResult.Verified,
                             RouteVerdict.VerifiedRejection => DocRouteResult.VerifiedRejection,
+                            RouteVerdict.RolledBack => DocRouteResult.RolledBack,
                             RouteVerdict.Failed => DocRouteResult.Failed,
                             RouteVerdict.Unverified => DocRouteResult.Unverified,
                             _ => throw new InvalidOperationException(),

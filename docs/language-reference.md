@@ -841,6 +841,7 @@ Use Tab and Enter or Space with the keyboard. A failed arrow opens the first mis
 Use **Previous**, **Next** and **First failure** to inspect the recorded steps. Choose another example under **History**.
 
 A verified rejection keeps the previous state. A verified transition completed and met the example’s expectation.
+If a fact list rejects, the guide marks the earlier moves in that list as **Rolled back**.
 Exploration can observe either result without an example. A route without evidence can still be possible.
 A dashed `never` arrow states a prohibition. A rejected command records an attempt.
 

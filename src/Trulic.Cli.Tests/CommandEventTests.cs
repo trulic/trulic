@@ -190,6 +190,11 @@ public sealed class CommandEventTests : IDisposable
             }
             """, "--no-explore");
         Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var route = docs.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
+            .GetProperty("transitionGraph").GetProperty("transitions")[0];
+        Assert.Equal(["verifiedRejection", "verified"], route.GetProperty("examples").EnumerateArray()
+            .Select(e => e.GetProperty("kind").GetString()));
     }
 
     [Fact]

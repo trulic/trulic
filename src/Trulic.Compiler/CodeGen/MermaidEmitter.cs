@@ -34,6 +34,9 @@ public static class MermaidEmitter
         }
 
         var drawn = new HashSet<string>(StringComparer.Ordinal);
+        // Mermaid keeps only the last self-loop at a node. Give parallel loops distinct paths.
+        var parallel = interactive ? new HashSet<string>(graph.Transitions.Where(t => t.From == t.To)
+            .GroupBy(t => t.From).Where(g => g.Count() > 1).Select(g => g.Key)) : null;
         for (var i = 0; i < graph.Transitions.Count; i++)
         {
             var transition = graph.Transitions[i];
@@ -44,6 +47,12 @@ public static class MermaidEmitter
             name += string.Concat(transition.Emits.Select(e => $", emits {e.Name}"));
             var key = interactive ? $"route{i}@" : "";
             if (interactive) name = RouteText.Symbols(transition) + " " + name;
+            if (source == transition.To && parallel?.Contains(source) == true)
+            {
+                sb.Append($"    {source} bend{i}@--- __bend{i}@{{ shape: sm-circ }}\n");
+                source = $"__bend{i}";
+                edgeIndex++;
+            }
             var edge = $"    {source} {key}-->|{EdgeLabel(name, transition.When)}| {transition.To}";
             if (!drawn.Add(edge))
                 continue;

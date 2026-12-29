@@ -10,6 +10,7 @@ internal static class RouteText
     {
         DocRouteResult.Verified => "✓ Verified transition",
         DocRouteResult.VerifiedRejection => "↩ Verified rejection",
+        DocRouteResult.RolledBack => "↶ Rolled back",
         DocRouteResult.Failed => "! Failed check",
         DocRouteResult.Unverified => "? Unverified example",
         _ => throw new ArgumentOutOfRangeException(nameof(result)),
@@ -35,12 +36,11 @@ internal static class RouteText
         var parts = new List<string>();
         if (step.Mismatch is { } path)
         {
-            var mismatch = "First mismatch · " + path;
+            var mismatch = (row is null ? "Exploration failure · " : "First mismatch · ") + path;
             if (row?.Expected is DocExpected.Matches matches &&
                 matches.Items.OfType<DocPatternItem.Field>().FirstOrDefault(f => f.Path == path)?.Value is DocValue.Shown expected)
                 mismatch += " · expected " + expected.Text;
-            if (step.Changes.FirstOrDefault(c => c.Path == path) is { } change)
-                mismatch += " · observed " + change.Value;
+            if (step.MismatchValue is { } observed) mismatch += " · observed " + observed;
             parts.Add(mismatch);
         }
         if (step.Before is { } before) parts.Add("Before " + before);
@@ -86,14 +86,19 @@ internal sealed partial class ReaderPage
         {
             var recorded = group.TakeWhile(a => a.History?.Observation is not null && a.Example is not null).ToList();
             if (recorded.Count == 0) continue;
-            Begin($"{block.Name} · row {group.Key}");
+            Begin($"{block.Name} · row {group.Key}" + (recorded[0].StartKind == "assumed" ? " · assumed start" : ""));
             foreach (var row in recorded)
             {
                 var history = row.History!;
                 var example = row.Example!;
                 steps[example.Reference] = (number, history.Step);
                 Step(history.Step, DocumentationMarkdownEmitter.InputBlock(row), example.Result.Label()
-                    + (example.Execution == DocExecution.Rejected ? " · rejected" : ""),
+                    + (example.Execution switch
+                    {
+                        DocExecution.Rejected => " · rejected",
+                        DocExecution.Threw => " · threw an exception",
+                        _ => "",
+                    }),
                     example.Result is ClaimResult.Failed, history.Observation!, row, routes[example.Reference]);
             }
             histories.Append("</section>");
@@ -103,11 +108,12 @@ internal sealed partial class ReaderPage
         if (search is { OriginalHistory.Count: > 0 })
         {
             Begin("Original exploration failure");
+            if (search.Input is { } input) histories.Append("<p><code>").Append(Text(input)).Append("</code></p>");
             for (var i = 0; i < search.OriginalHistory.Count; i++)
             {
                 var step = search.OriginalHistory[i];
                 var failed = i + 1 == search.OriginalHistory.Count;
-                Step(i + 1, step.Input, (failed ? "Failed check" : "Explored") + (step.Rejected ? " · rejected" : ""),
+                Step(i + 1, step.Input, (failed ? "Exploration failure" : "Explored") + (step.Rejected ? " · rejected" : ""),
                     failed, step.Observation, null, Enumerable.Range(0, edges.Count).Where(n => edges[n].FailureSteps.Contains(i + 1)));
             }
             histories.Append("</section>");
@@ -122,15 +128,18 @@ internal sealed partial class ReaderPage
         for (var i = 0; i < edges.Count; i++)
         {
             var edge = edges[i];
-            var title = edge.Name + " · " + edge.From + " → " + edge.To;
-            table.Append($"<tr><td><button type=\"button\" data-route=\"{i}\" aria-label=\"").Append(Attribute(title)).Append("\">")
-                .Append(Text(edge.Name)).Append("</button></td><td>").Append(Text(edge.From + " → " + edge.To))
+            var label = edge.Name + (edge.Pattern is null ? "" : " from " + edge.Pattern)
+                + (edge.When is null ? "" : " when " + edge.When);
+            var title = label + " · " + edge.From + " → " + edge.To;
+            var verdict = edge.ExplorationFailed || edge.Examples.Any(e => e.Kind == DocRouteResult.Failed) ? "failed"
+                : edge.Examples.Any(e => e.Kind is DocRouteResult.Verified or DocRouteResult.VerifiedRejection) ? "verified" : null;
+            table.Append($"<tr><td><button type=\"button\" data-route=\"{i}\"")
+                .Append(verdict is null ? "" : $" data-verdict=\"{verdict}\"").Append(" aria-label=\"").Append(Attribute(title)).Append("\">")
+                .Append(Text(label)).Append("</button></td><td>").Append(Text(edge.From + " → " + edge.To))
                 .Append("</td><td>").Append(Text(RouteText.Evidence(edge))).Append("</td></tr>");
             html.Append($"<section hidden data-detail=\"{i}\"><h5>").Append(Text(title)).Append("</h5><p>")
                 .Append(Text(RouteText.Evidence(edge))).Append("</p>");
             if ((edge.Because ?? edge.TransitionBecause) is { } reason) html.Append("<p>").Append(Text(reason)).Append("</p>");
-            if (edge.Pattern is { } pattern) html.Append("<p>From ").Append(Text(pattern)).Append("</p>");
-            if (edge.When is { } when) html.Append("<p>When ").Append(Text(when)).Append("</p>");
             var locations = new HashSet<DocDecisionLocation>();
             foreach (var check in edge.Checks)
             {

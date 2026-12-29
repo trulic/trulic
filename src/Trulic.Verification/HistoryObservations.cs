@@ -39,37 +39,42 @@ internal static class HistoryObservations
         {
             if (!rows.TryGetValue((result.TargetFunction, result.Line, result.Column), out var at)
                 || result.Subject is not { } span || result.Calls is not { } calls
-                || DocClaimStatusMap.SubjectCall(result, modules) is not { Exit: CallExit.Returned or CallExit.Rejected } call) return;
+                || DocClaimStatusMap.SubjectCall(result, modules) is not { Exit: not null } call) return;
             var roots = Enumerable.Range(span.From, span.To - span.From).Where(i => calls[i].Parent < 0).ToArray();
             var creation = at.Block.EntryCalledBy(at.Row)?.IsCreation == true;
             var before = !creation && context.ArgumentsAt(roots[0]) is [var receiver, ..] ? receiver : null;
             var rejected = call.Exit == CallExit.Rejected;
             var query = at.Row.Query is not null;
-            var after = rejected || query ? before : context.ResultAt(roots[^1]);
+            var after = call.Exit == CallExit.Threw ? null : rejected || query ? before : context.ResultAt(roots[^1]);
             const string prefix = "mismatch at ";
             var mismatch = result.State == VerificationState.Failed && result.Expected == "<pattern>"
                 && result.Actual?.StartsWith(prefix, StringComparison.Ordinal) == true ? result.Actual[prefix.Length..] : null;
-            result.Step = Capture(at.Owner, at.Block, before, after, rejected || query ? call.Result : null,
-                rejected ? [] : roots.SelectMany(context.EventsAt), mismatch);
+            result.Step = Capture(at.Owner, at.Block, before, after, rejected || query && call.Exit == CallExit.Returned ? call.Result : null,
+                call.Exit == CallExit.Returned ? roots.SelectMany(context.EventsAt) : [], mismatch);
         }
     }
 
     internal static DocStepObservation Document(RecordedStep step) => new(step.Before, step.After, step.Outcome,
-        [.. step.Changes.Select(c => new DocPathValue(c.Path, c.Value))], step.Events, step.Mismatch);
+        [.. step.Changes.Select(c => new DocPathValue(c.Path, c.Value))], step.Events, step.Mismatch, step.MismatchValue);
 
     internal static RecordedStep Capture(BoundDecl owner, BoundTransitions block, object? before, object? after,
         string? outcome, IEnumerable<IDomainEvent> events, string? mismatch)
     {
         var changes = new List<(string, string)>();
-        if (owner is BoundRecordDecl record && after is not null && !ReferenceEquals(before, after))
+        string? mismatchValue = null;
+        if (owner is BoundRecordDecl record && after is not null)
             foreach (var field in record.Fields)
             {
                 var value = Field(after, field.Name);
-                if (before is null || !Equals(Field(before, field.Name), value))
+                if (mismatch == field.Name) mismatchValue = Show(value);
+                if (ReferenceEquals(before, after)) continue;
+                var old = Field(before, field.Name);
+                // Entity equality compares identity alone, even if a nested field changed.
+                if (before is null || !ReferenceEquals(old, value) && (!Equals(old, value) || Show(old) != Show(value)))
                     changes.Add((field.Name, Show(value)));
             }
         return new(State(block, before), State(block, after), outcome is null ? null : ShownText.Value(outcome),
-            changes, [.. events.Select(Show)], mismatch);
+            changes, [.. events.Select(Show)], mismatch, mismatchValue);
     }
 
     internal static string? State(BoundTransitions block, object? value)
@@ -78,6 +83,8 @@ internal static class HistoryObservations
         var state = block.TargetField is { } name ? Field(value, name) : value;
         return state switch
         {
+            EvaluatedEnum e => e.Member,
+            Enum e => e.ToString(),
             EvaluatedCase c => c.CaseName,
             EvaluatedTypeUnion u => u.CaseTag,
             IDeclaredVariant variant => variant.GetType().Name,

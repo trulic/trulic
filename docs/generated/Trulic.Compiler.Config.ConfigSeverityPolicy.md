@@ -22,7 +22,7 @@ _Project: `src/Trulic.Compiler`_
 - Override effect · `ApplyOverride` · verified
 - Override bands · `IsOverridable` · verified
 
-**Evidence in this build** · source `df3ad2b630d3`
+**Evidence in this build** · source `77745ae17f06`
 
 - **Build:** passed
 - **Examples:** 53 passed ([ParseSeverityToken](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/50617273655365766572697479546f6b656e) 5, [RenderSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/52656e6465725365766572697479) 4, [ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465) 4, [IsOverridable](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/49734f76657272696461626c65) 40)

@@ -175,6 +175,29 @@ public sealed class ExplorationHistoryTests
     }
 
     [Fact]
+    public void OriginalFailureKeepsTheEventsOfAFactWithoutChecks()
+    {
+        var check = Explore(Parse("""
+            union Movement { In }
+            union Notice { Added(N: Integer) }
+            shape Tally {
+              Moves: Integer
+              transitions {
+                init { Moves: 9223372036854775806 }
+                Movement {
+                  In: _ => with { Moves: Moves + 1 } emits Notice.Added(Moves)
+                }
+                verify "fold" { [Movement.In] is { Moves: 9223372036854775807 } }
+              }
+            }
+            """), "Tally");
+        var steps = Assert.Single(DocWorkEntries.Searches([check], new(Engines: "both"), 42)).OriginalHistory;
+        Assert.Equal(2, steps.Count);
+        Assert.Equal(["Added(9223372036854775806)"], steps[0].Observation.Events);
+        Assert.Empty(steps[1].Observation.Events);
+    }
+
+    [Fact]
     public void TheUnionStartsAtInitAndComparesBothEvents()
     {
         var check = Explore(Parse("""

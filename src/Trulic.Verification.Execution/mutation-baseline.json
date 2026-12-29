@@ -2219,11 +2219,11 @@
       ]
     },
     "Trulic.Verification.VerificationPolicy.RouteEvidence": {
-      "Logic": "e9213fea137f6f4b",
-      "Rows": "79917f9084071b3c",
+      "Logic": "8b3ddb77ada060fb",
+      "Rows": "9311cb45abdd6aa6",
       "Verdicts": {
-        "Variants": 4,
-        "ByRow": 4,
+        "Variants": 5,
+        "ByRow": 5,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -2249,9 +2249,30 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 12,
+          "OracleRows": 16,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 3,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.RouteEvidence",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.RouteEvidence"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "RouteResult.RolledBack -> RouteResult.Failed",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -2270,7 +2291,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 12,
+          "OracleRows": 16,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2282,7 +2303,7 @@
             "Trulic.Verification.VerificationPolicy.RouteEvidence"
           ],
           "Op": "TableCellFlip",
-          "Edit": "RouteResult.VerifiedRejection -> RouteResult.Failed",
+          "Edit": "RouteResult.VerifiedRejection -> RouteResult.RolledBack",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -2291,7 +2312,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 12,
+          "OracleRows": 16,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2312,17 +2333,17 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 12,
+          "OracleRows": 16,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 7,
+          "ExecutedRows": 9,
           "SiteReached": true,
           "InDenominator": true
         }
       ]
     },
     "Trulic.Verification.VerificationPolicy.RouteExit": {
-      "Logic": "d053d91db8e8f5ce",
-      "Rows": "b66da6cb3df44820",
+      "Logic": "63a4f6438e9773f2",
+      "Rows": "553085b132f7840d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2338,8 +2359,8 @@
       "Variants": []
     },
     "Trulic.Verification.VerificationPolicy.RouteResult": {
-      "Logic": "3575974b9dc0a912",
-      "Rows": "b66da6cb3df44820",
+      "Logic": "af2877ffb81b6b74",
+      "Rows": "553085b132f7840d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2590,7 +2611,7 @@
     },
     "Trulic.Verification.VerificationPolicy.VerificationState": {
       "Logic": "776faf8672230742",
-      "Rows": "fb27da0bc4f52df1",
+      "Rows": "4742e33d090e3021",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

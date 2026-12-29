@@ -403,6 +403,7 @@ public sealed class HistoryStepsTests : IDisposable
         using var docs = JsonDocument.Parse(Page("docs.json"));
         var rows = docs.RootElement.GetProperty("modules")[0].GetProperty("unions")[0]
             .GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("assertions");
+        Assert.Contains("lifecycle · row 1 · assumed start", Page("index.html"));
         Assert.Equal(["assumed", "assumed", null, "assumed", null],
             rows.EnumerateArray().Select(row => row.TryGetProperty("startKind", out var kind) ? kind.GetString() : null));
     }
@@ -426,13 +427,83 @@ public sealed class HistoryStepsTests : IDisposable
             }
             verify "recover" {
               [Event.Bad(1)] == State.Done
-              [Event.Bad(0)] rejects Err.Invalid
+              [Event.Good, Event.Bad(0)] rejects Err.Invalid
               then [Event.Good] == State.Done
             }
           }
         }
         """);
         Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var graph = docs.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
+            .Single(u => u.GetProperty("name").GetString() == "State").GetProperty("transitionGraph");
+        var attempts = graph.GetProperty("transitions").EnumerateArray()
+            .Where(e => e.TryGetProperty("examples", out _)).SelectMany(e => e.GetProperty("examples").EnumerateArray()
+                .Select(x => (e.GetProperty("name").GetString(), e.GetProperty("from").GetString(), x.GetProperty("kind").GetString())));
+        Assert.Equal([("Bad", "Idle", "verified"), ("Bad", "Done", "verifiedRejection"),
+            ("Good", "Idle", "rolledBack"), ("Good", "Idle", "verified")], attempts);
+    }
+
+    [Fact]
+    public void TwoLoopsKeepTheMismatchOnTheUnchangedField()
+    {
+        var (exit, output) = Compile("""
+            module Test
+            union Status { Open, Shut }
+            shape Door {
+              Status: Status
+              Number: Integer
+              transitions on Status {
+                init Open
+                Close: Open => Shut
+                Ring: Shut => unchanged
+                Knock: Shut => unchanged
+                verify "closed" {
+                  Close(Door { Status: Status.Open, Number: 20 }) is { Status: Status.Shut }
+                  then Ring() is { Number: 21 }
+                  Knock(Door { Status: Status.Shut, Number: 20 }) is { Number: 20 }
+                }
+              }
+            }
+            """);
+        Assert.True(exit == 1 && output.Contains("mismatch at Number", StringComparison.Ordinal), output);
+        var html = Page("index.html");
+        Assert.Contains("First mismatch · Number · expected 21 · observed 20", html);
+        Assert.Contains("First mismatch · Number · expected 21 · observed 20", Page("Test.md"));
+        Assert.Contains("__bend1 route1@", html);
+        Assert.Contains("__bend2 route2@", html);
+    }
+
+    [Fact]
+    public void AThrownCommandHasNoRecordedDestination()
+    {
+        Compile("""
+            module Test
+            union Status { Draft, Paid, Shipped }
+            shape Order {
+              Total: Integer
+              Status: Status
+              transitions on Status {
+                init Draft
+                Pay: Draft => Paid
+                Ship: Paid => Shipped
+                  with { Total: Total * 2 }
+                verify "one" {
+                  Pay(Order.Small) is { Status: Status.Paid }
+                  then Ship() is { Status: Status.Shipped }
+                }
+              }
+              example Small { Total: 9223372036854775807, Status: Status.Draft }
+            }
+            """);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var step = docs.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0].GetProperty("transitionGraph")
+            .GetProperty("verifications")[0].GetProperty("assertions")[1];
+        Assert.Equal("threw", step.GetProperty("example").GetProperty("execution").GetString());
+        var observation = step.GetProperty("history").GetProperty("observation");
+        Assert.Equal("Paid", observation.GetProperty("before").GetString());
+        Assert.False(observation.TryGetProperty("after", out _));
+        Assert.Contains("Step 2 · unverified · threw an exception", Page("index.html"));
     }
 
     [Fact]

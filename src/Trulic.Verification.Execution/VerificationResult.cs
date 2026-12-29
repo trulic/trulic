@@ -24,7 +24,7 @@ internal sealed record ReviewObservation(string Inputs, string Outputs)
 }
 
 internal sealed record RecordedStep(string? Before, string? After, string? Outcome,
-    IReadOnlyList<(string Path, string Value)> Changes, IReadOnlyList<string> Events, string? Mismatch);
+    IReadOnlyList<(string Path, string Value)> Changes, IReadOnlyList<string> Events, string? Mismatch, string? MismatchValue);
 
 public sealed record Delivery(string Sender, string Event, string Recipient, string Key);
 
