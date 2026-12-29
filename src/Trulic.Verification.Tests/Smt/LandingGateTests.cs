@@ -911,52 +911,63 @@ public class LandingGateTests
             UnprovenAt(365, 18).Message, StringComparison.Ordinal);
     }
 
-    /// <summary>Z3 does not read <c>contains</c>. The build computes the field the check reads, so the call in the other
-    /// field leaves the seed no proof to owe.</summary>
-    [Fact]
-    public void AGenericSeed_OwesNoProofOfAnOwnCheckTheBuildDecides()
+    [Theory]
+    [InlineData("Name.contains(\"@\")", "\"a@b\"", "Huge(1)", null)]
+    [InlineData("Name.contains(\"@\")", "\"a@b\"", "Huge(2)", VerificationFailureReason.DefectFreedomUnproven)]
+    [InlineData("Name.contains(\"@\")", "\"a@b\"", "Size(\"x\")", VerificationFailureReason.RefusedOperator)]
+    [InlineData("Name.contains(\"@\")", "Named()", "Huge(1)", VerificationFailureReason.RefusedOperator)]
+    [InlineData("Name.contains(\"@\") rejects NoAt\n  check Count > 0", "\"a@b\"", "Huge(1)", null)]
+    [InlineData("Count > 0 rejects BadCount\n  check Name.contains(\"@\")", "\"a@b\"", "Huge(1)", null)]
+    [InlineData("Count > 0", "\"a@b\"", "Huge(1)", null)]
+    [InlineData("Count > 0", "\"a@b\"", "Huge(0)", VerificationFailureReason.RefusedOperator)]
+    public void AGenericSeed_MustProveFieldsAndOutstandingChecks(
+        string check, string name, string count, VerificationFailureReason? failure)
     {
-        static bool OwesAProof(string name)
+        var root = Path.Combine(Path.GetTempPath(), "trulic-landing-seed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
         {
-            var root = Path.Combine(Path.GetTempPath(), "trulic-landing-seed-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(root);
-            try
-            {
-                File.WriteAllText(Path.Combine(root, "Slot.trulic"), $$"""
-                    module Slot
-                    pure Five(): Integer {
-                      return 5
-                      verify "five" { () == 5 }
-                    }
-                    pure Named(): String {
-                      return "a@b"
-                      verify "named" { () == "a@b" }
-                    }
-                    shape Slot<T> {
-                      Held: Option<T>
-                      Name: String
-                      Count: Integer
-                      check Name.contains("@") rejects NoAt
-                      transitions {
-                        init { Held: None, Name: {{name}}, Count: Five() }
-                        Keep: _ => unchanged
-                        verify "keep" { Keep(Slot<Integer> { Held: None, Name: "a@b", Count: 3 }) is { Count: 3 } }
-                      }
-                    }
-                    """);
-                return VerifyRunner.Run(root).Diagnostics
-                    .Any(d => (d.Code, d.Location.Line) == (Unproven, 16));
-            }
-            finally
-            {
-                try { Directory.Delete(root, recursive: true); }
-                catch (IOException) { /* best-effort */ }
-                catch (UnauthorizedAccessException) { /* best-effort */ }
-            }
+            File.WriteAllText(Path.Combine(root, "Slot.trulic"), $$"""
+                module Slot
+                pure Huge(n: Integer): Integer {
+                  return n * 9223372036854775807
+                  verify "huge" { (1) == 9223372036854775807 }
+                }
+                pure Size(s: String): Integer {
+                  return s.contains("x") ? 1 : 0
+                  verify "size" {
+                    ("x") == 1
+                    ("a") == 0
+                  }
+                }
+                pure Named(): String {
+                  return "a@b"
+                  verify "named" { () == "a@b" }
+                }
+                shape Slot<T> {
+                  Held: Option<T>
+                  Name: String
+                  Count: Integer
+                  check {{check}} rejects InvalidSeed
+                  transitions {
+                    init { Held: None, Name: {{name}}, Count: {{count}} }
+                    Keep: _ => unchanged
+                    verify "keep" { Keep(Slot<Integer> { Held: None, Name: "a@b", Count: 3 }) is { Count: 3 } }
+                  }
+                }
+                """);
+            var run = VerifyRunner.Run(root);
+            var seedLine = 23 + check.Count(c => c == '\n');
+            var errors = run.Diagnostics.Where(d => d.Location.Line == seedLine).Select(d => (d.Code, d.Location.Column));
+            Assert.Equal(failure is null ? [] : new[] { (Unproven, 12) }, errors);
+            var proof = Assert.Single(run.Results, r => r.EntryName == "vc.seed.Slot.Slot");
+            Assert.Equal(failure is null ? VerificationState.Verified : VerificationState.Unverified, proof.State);
+            Assert.Equal(failure, proof.Reason);
         }
-
-        Assert.False(OwesAProof("\"a@b\""));
-        Assert.True(OwesAProof("Named()"));
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

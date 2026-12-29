@@ -253,6 +253,30 @@ public sealed class GovernanceAndIsolationTests
     }
 
     [Fact]
+    public void AGenericRecordSeed_HasNoInitialForDirectConstruction()
+    {
+        var error = Assert.Single(Errors("""
+            module Probe.GenericSeed
+
+            shape Slot<T> {
+              Held: Option<T>
+              transitions {
+                init { Held: None }
+                Clear: _ => with { Held: None }
+              }
+            }
+
+            pure Make(): Slot<Integer> {
+              return Slot<Integer> { Held: None }
+              verify "empty" { () is { Held: None } }
+            }
+            """));
+
+        Assert.Equal(("TRULIC2201", 12, 10), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("pass an existing 'Slot' as a parameter. A generic record has no 'Initial' property", error.Help);
+    }
+
+    [Fact]
     public void GovernedRecordWithoutInit_AndReadModel_RejectDirectConstructionWithTRULIC2201()
     {
         var noInitErrors = Errors("""

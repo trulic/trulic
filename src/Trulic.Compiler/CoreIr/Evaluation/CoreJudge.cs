@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
@@ -109,17 +110,42 @@ internal sealed class CoreJudge
         {
             return Decide(() =>
             {
-                // Each field is a constant on its own: one that is not, or that fails its own type, is unknown, and a
-                // check that reads it gives no answer.
-                var known = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (var field in fields)
-                    if (field.Path.Length == 1 && Decide(() => ConstantOf(field.Value, module, landed: true), out var constant) && constant.Known)
-                        known[field.Path[0]] = constant.Value;
-                var at = fields.Count > 0 ? Placeholder(fields[0]) : Placeholder(module);
-                var programModule = _program.Module(module.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
-                return new CoreRecordJudgement(_interpreter.FirstFailedRecordCheck(type, known, programModule, at), known.Count == fields.Count);
+                var known = ConstantFields(fields, module);
+                return new CoreRecordJudgement(CheckRecord(type, fields, module, known), known.Count == fields.Count);
             }, out var result) ? result : null;
         }
+    }
+
+    /// <summary>A generic seed cannot run. Keep each check that the constants settle, even if another check
+    /// reads a field that needs proof.</summary>
+    public (IReadOnlyCollection<string> Constants, ImmutableArray<BoundCheck> Checks) SeedObligations(
+        BoundRecordDecl record, IReadOnlyList<BoundFieldInit> fields, BoundModule module)
+    {
+        lock (_gate)
+        {
+            var known = ConstantFields(fields, module);
+            var type = TypeOf(record, module);
+            var checks = record.Checks.Where((_, index) =>
+                !Decide(() => CheckRecord(type, fields, module, known, index), out var failed) || failed is not null);
+            return (known.Keys, [.. checks]);
+        }
+    }
+
+    private Dictionary<string, object?> ConstantFields(IReadOnlyList<BoundFieldInit> fields, BoundModule module)
+    {
+        var known = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var field in fields)
+            if (field.Path.Length == 1 && Decide(() => ConstantOf(field.Value, module, landed: true), out var constant) && constant.Known)
+                known[field.Path[0]] = constant.Value;
+        return known;
+    }
+
+    private CoreFailedCheck? CheckRecord(BoundType type, IReadOnlyList<BoundFieldInit> fields, BoundModule module,
+        IReadOnlyDictionary<string, object?> known, int? only = null)
+    {
+        var at = fields.Count > 0 ? Placeholder(fields[0]) : Placeholder(module);
+        var programModule = _program.Module(module.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
+        return _interpreter.FirstFailedRecordCheck(type, known, programModule, at, only);
     }
 
     /// <summary>The first check of the record <paramref name="declaration"/>, a shape or an entity of a module of the
