@@ -310,6 +310,31 @@ trulic guide traps
 
 **`trulic check` gives fast edit-loop feedback without replacing the build.** It checks parse and semantic errors (`--errors-only`) and runs concrete `verify` examples through the shared verification runtime, using the Core-IR evaluator for pure rules with compiled fallback when needed ([ADR-0118](adr/0118-focused-cli-checks.md)). With no arguments, `trulic check` diffs Logic Hashes against `.trulic/check-cache/` (seeded by both `trulic check` and `trulic compile`), runs only the affected examples, prints one dependency path per affected rule, and widens to all own examples whenever the affected set is uncertain. Pass one or more rule, type, or module names to narrow manually, `--callers` to include transitive callers, `--example` or `--line` to select a specific block or row, `--all` or `--fresh` to run without narrowing or reuse, and `--explain` to list every dependency path, unselected rule, and each reused or recomputed example with the reason it ran again (changed Logic Hash, edited example, changed settings, new toolchain, missing result, forced fresh, or unknown reason, with protected values and labels omitted). It reports fresh results, reused results, unselected rules, and omitted checks separately, and leaves source files, `docs/generated`, and `mutation-baseline.json` untouched. Run `trulic compile` for the full build.
 
+<a id="repeat-a-failure"></a>
+
+**Repeat a failure.** Use `trulic check --compact` for text or `trulic check --json` for a tool.
+Both options also work with `trulic compile` and `trulic compile replay <file>`.
+They change only the output. If you give both, `--json` takes precedence.
+
+For example, the fee at 5,000 cents changes from 0 to 490. The report shows the expected and actual fees.
+It gives the selected branch or rejection and public decision IDs when available.
+The repeat command can be `trulic check Commerce.Shipping.Fee --line 10 --fresh`.
+It runs all examples of that rule on line 10, even if another rule uses the same example name.
+Finish with `trulic compile` for the full build.
+
+The [JSON report](spec/compact-diagnostics.schema.json) is one document on standard output, without progress.
+Read `result` and `exitCode` together. A [replay](language-reference.md#6102-replay-a-failure) with `reproduced` and exit 0 confirms the failure.
+A focused pass covers only the selected examples. See `omitted` for the checks it skips.
+
+- `totals` counts findings by severity and verification results by state. A diagnostic can explain a failed result. Do not add these counts.
+  The verified count includes samples. The build counts skipped claims and exploration failures separately.
+  Only `check` divides examples into fresh, reused and outside the selection.
+- Each finding gives available details. Files are relative to the project or workspace. Lines, columns and rows start at 1.
+  A row number counts from the start of its block. Length counts UTF-16 code units.
+- Run `rerun.command` with `rerun.arguments` as separate arguments from the same directory on the same source.
+  Check `rerun.scope` first. The command can cover a whole line or the full build.
+  Trulic omits protected evidence. If it cannot supply a command, `unavailable` explains why.
+
 **There is one build.** `trulic compile` checks the `verify` rows, `verify … forall` claims and module checks. It shares the proof cache under `.trulic/` with the language server.
 
 After a parse error, analysis error, failed claim or unmet obligation, the build tries to replace `docs/generated` as a unit. The index reports the failure, diagnostics, valid independent modules and unavailable modules. See [publication](#publication) before you share the guide.

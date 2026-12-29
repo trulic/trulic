@@ -17,7 +17,7 @@ namespace Trulic.Cli.Commands;
 
 public sealed class CheckCommand : Command<CheckCommand.Settings>
 {
-    public sealed class Settings : CommandSettings
+    public sealed class Settings : DiagnosticSettings
     {
         [CommandArgument(0, "[TARGETS]")]
         [Description("Optional declaration or module name(s) to check instead of affected examples")]
@@ -60,6 +60,14 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        using var output = settings.Begin("check");
+        var exit = Run(settings, cancellationToken);
+        return output?.Write(exit) ?? exit;
+    }
+
+    private static int Run(Settings settings, CancellationToken cancellationToken)
+    {
+        using var collected = DiagnosticOutput.WithReport(settings.Output?.Diagnostics);
         var sw = Stopwatch.StartNew();
 
         var hasLine = settings.Line is not null;
@@ -93,6 +101,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 CheckOptionsIssue.Variants.AllWithTargets => "--all cannot be combined with named targets.",
                 _ => throw new InvalidOperationException($"Unexpected check options issue: {issue}."),
             };
+            settings.Output?.Error(errorText);
             AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(errorText)}");
             return 1;
         }
@@ -100,7 +109,10 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         try
         {
             if (CommandInput.FindSystem(out var noRoot) is not { } system)
+            {
+                settings.Output?.Error("No trulic.json found.");
                 return noRoot;
+            }
 
             int? lineFilter = hasLine ? parsedLine : null;
             if (system.IsWorkspace && !system.HasErrors)
@@ -124,6 +136,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         TrulicRoot system, Settings settings, int? lineFilter, Stopwatch sw, CancellationToken cancellationToken)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
+        settings.Output?.Diagnostics.Enter(system.Directory, system.ConfigPath);
         foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
         if (system.HasErrors)
@@ -140,6 +153,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             ErrorsOnly: settings.ErrorsOnly,
             SelectAll: settings.All,
             ForceFresh: settings.Fresh,
+            LocateFailures: settings.Output is not null,
             CollectExplanations: settings.Explain || settings.Verbose);
 
         var result = FocusedCheck.RunProjectOnDisk(
@@ -152,6 +166,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         TrulicRoot workspace, Settings settings, int? lineFilter, Stopwatch sw, CancellationToken cancellationToken)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(workspace.Directory);
+        settings.Output?.Diagnostics.Enter(workspace.Directory, workspace.ConfigPath);
         foreach (var diag in workspace.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
@@ -161,6 +176,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         foreach (var member in members)
         {
             var folder = Path.GetRelativePath(workspace.Directory, member.Directory).Replace('\\', '/');
+            settings.Output?.Diagnostics.Enter(workspace.Directory, member.ConfigPath);
             foreach (var diag in member.Diagnostics)
                 DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
             if (member.HasErrors)
@@ -183,6 +199,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             if (!TryRouteWorkspaceTargets(validMembers, settings.Targets, settings.Callers, cancellationToken,
                     out memberTargets, out workspaceCallerRoots, out var routeError))
             {
+                settings.Output?.Error("The workspace cannot resolve the requested target.");
                 AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(routeError!)}");
                 return 1;
             }
@@ -215,6 +232,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 SelectAll: settings.All,
                 ForceFresh: settings.Fresh,
                 AdditionalCallerRoots: callerRoots,
+                LocateFailures: settings.Output is not null,
                 CollectExplanations: settings.Explain || settings.Verbose);
 
             var result = FocusedCheck.RunProjectOnDisk(
@@ -247,6 +265,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
 
         if (outcomes.Count == 0)
         {
+            settings.Output?.Error("No examples matched in this workspace.");
             if (emptySelections.Count > 0)
             {
                 var firstError = emptySelections[0].Result.SelectionError
@@ -288,6 +307,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
 
             if (memberIsUntouchedOther)
             {
+                settings.Output?.Outside += result.ReusedResults.Count + result.UnselectedExampleCount;
                 totalOutsideExamples += result.ReusedResults.Count + result.UnselectedExampleCount;
                 totalOutsideRules += result.SelectedRules.Count + result.UnselectedRules.Count;
                 if (settings.Explain || settings.Verbose)
@@ -296,6 +316,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             }
 
             AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
+            settings.Output?.Member(folder);
             var memberExit = RenderProjectResult(result, workspace.Directory, member.Config, settings, isWorkspaceMember: true);
             if (memberExit != 0) anyFailed = true;
             if (result.FirstActionableFailureMs is { } ms)
@@ -669,6 +690,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         Settings settings,
         bool isWorkspaceMember = false)
     {
+        settings.Output?.Check(result, displayRoot, config);
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(result.ModuleDiagnostics, config)
             .Select(m =>
             {

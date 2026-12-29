@@ -43,6 +43,8 @@ ARGUMENTS:
 
 OPTIONS:
     -h, --help              Prints help information
+        --compact           Print findings, repeat commands and totals without progress
+        --json              Print one versioned JSON report without progress
         --callers           Include examples of rules that transitively depend on the named target(s)
         --example <NAME>    Run only examples whose verify block or attached example has this exact name
         --line <LINE>       Run only the example at this source line number
@@ -82,6 +84,8 @@ EXAMPLES:
 
 OPTIONS:
     -h, --help                      Prints help information
+        --compact                   Print findings, repeat commands and totals without progress
+        --json                      Print one versioned JSON report without progress
     -v, --verbose                   Show every claim, exploration plan and result
         --report <KIND=PATH>        Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage), proofs=<dir> (checked Z3 proof artifacts) or diagnostics=<file>
                                     (JSON of each diagnostic and its fixes). Repeat for several kinds
@@ -129,7 +133,9 @@ ARGUMENTS:
     <FILE>    The local case file from an exploration failure
 
 OPTIONS:
-    -h, --help    Prints help information
+    -h, --help       Prints help information
+        --compact    Print findings, repeat commands and totals without progress
+        --json       Print one versioned JSON report without progress
 
 === trulic decisions --help (exit 0) ===
 DESCRIPTION:

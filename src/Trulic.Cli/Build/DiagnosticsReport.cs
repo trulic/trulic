@@ -33,6 +33,7 @@ internal sealed class DiagnosticsReport
     private sealed record Printed(Diagnostic Diagnostic, string? File)
     {
         public ReportedDiagnostic? Reported { get; set; }
+        public string? Rule { get; set; }
     }
 
     private sealed record ReportFile(string SchemaVersion, string Toolchain, IReadOnlyList<ReportedDiagnostic> Diagnostics);
@@ -60,7 +61,23 @@ internal sealed class DiagnosticsReport
     public string ToJson() => JsonSerializer.Serialize(
         new ReportFile(SchemaVersion, TrulicVersion.Current, [.. _printed.Select(p => p.Reported ??= Report(p))]), JsonOptions) + "\n";
 
-    private ReportedDiagnostic Report(Printed printed)
+    internal sealed record Finding(string Code, string Severity, string Message, string? File,
+        int? Line, int? Column, int? Length, string? Rule, bool Hidden);
+
+    internal IEnumerable<Finding> Findings()
+    {
+        foreach (var printed in _printed)
+        {
+            var d = printed.Reported ?? Report(printed, includeFixes: false);
+            var restricted = printed.Diagnostic.RestrictedDecision;
+            var hidden = restricted || d.Message == DocRedaction.Placeholder;
+            yield return new(d.Code, d.Severity, d.Message, restricted ? null : d.File,
+                restricted ? null : d.Line, restricted ? null : d.Column,
+                hidden || d.Line is null ? null : printed.Diagnostic.Length, hidden ? null : printed.Rule, hidden);
+        }
+    }
+
+    private ReportedDiagnostic Report(Printed printed, bool includeFixes = true)
     {
         var diagnostic = printed.Diagnostic;
         var file = printed.File is { } path ? Shown(path) : null;
@@ -76,6 +93,8 @@ internal sealed class DiagnosticsReport
             : [.. (owner is null ? _projects : [owner]).Select(project => project.Redaction.ToDocDiagnostic(diagnostic, owner?.NameOf(module), file))];
         var message = shown.FirstOrDefault(d => d.Message != diagnostic.Message)?.Message ?? diagnostic.Message;
         var help = shown.Any(d => d.Help != diagnostic.Help) ? null : diagnostic.Help;
+        if (owner is not null && diagnostic.Location.Line > 0)
+            printed.Rule = owner.RuleAt(module, diagnostic.Location);
         return new ReportedDiagnostic(
             diagnostic.Code,
             diagnostic.Severity switch
@@ -91,7 +110,7 @@ internal sealed class DiagnosticsReport
             diagnostic.Location.Line > 0 ? diagnostic.Location.Line : null,
             diagnostic.Location.Column > 0 ? diagnostic.Location.Column : null,
             DiagnosticLinks.For(diagnostic.Code),
-            owner is null || message != diagnostic.Message ? [] : [.. owner.FixesFor(module, diagnostic, $"{message}\n{help}").Select(fix => new ReportedFix(
+            !includeFixes || owner is null || message != diagnostic.Message ? [] : [.. owner.FixesFor(module, diagnostic, $"{message}\n{help}").Select(fix => new ReportedFix(
                 fix.Title, fix.Automatic ? "automatic" : "choice", [.. fix.Edits.Select(edit => Edit(owner, edit))]))]);
     }
 
@@ -150,6 +169,15 @@ internal sealed class DiagnosticsReport
                 if (ProjectFolders.SamePath(_files[i], file) && !_run.ReferenceModules.Contains(NameOf(i)))
                     return i;
             return -1;
+        }
+
+        public string? RuleAt(int index, SourceLocation location)
+        {
+            if (_run.Analysis is not { } analysis) return null;
+            var module = analysis.Hir[index];
+            var offset = module.SyntaxTree?.GetOffset(location) ?? -1;
+            var declaration = module.Declarations.FirstOrDefault(d => !d.Synthesized && d.Syntax.Span.Contains(offset));
+            return declaration is null ? null : module.Name + "." + declaration.Name;
         }
 
         public string NameOf(int module) => _run.Modules[module].Name;

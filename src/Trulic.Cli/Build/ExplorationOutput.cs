@@ -122,8 +122,9 @@ internal static class ExplorationOutput
         foreach (var check in checks.Where(c => c.Failed))
         {
             token.ThrowIfCancellationRequested();
-            if (ReplayRecord.Capture(run, check, config.Engines) is { } record)
-                CompileReplayCommand.Save(project, record with { Seed = seed });
+            var file = ReplayRecord.Capture(run, check, config.Engines) is { } record
+                ? CompileReplayCommand.Save(project, record with { Seed = seed }) : null;
+            settings.Output?.Exploration(run, check, file);
         }
         return errors;
     }

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/compact-diagnostics.schema.json",
+  "title": "Trulic CLI findings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "command", "result", "exitCode", "totals", "omitted", "findings"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "command": { "enum": ["check", "compile", "compile replay"] },
+    "result": { "enum": ["passed", "failed", "cancelled", "reproduced", "stale", "irreproducible", "incomplete"] },
+    "exitCode": { "enum": [0, 1, 130] },
+    "rule": { "type": "string" },
+    "totals": {
+      "type": "object",
+      "required": ["errors", "warnings", "info", "verified", "failed", "unverified", "refused", "sampled", "skipped", "fresh", "reused", "outside", "explorationFailures"],
+      "maxProperties": 13,
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "omitted": { "$ref": "#/$defs/strings" },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+  },
+  "$defs": {
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "position": { "type": "integer", "minimum": 1 },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "severity", "message"],
+      "oneOf": [{ "required": ["rerun"] }, { "required": ["unavailable"] }],
+      "properties": {
+        "kind": { "enum": ["diagnostic", "example", "claim", "exploration", "command"] },
+        "severity": { "enum": ["error", "warning", "info"] },
+        "message": { "type": "string" },
+        "code": { "type": "string" },
+        "file": { "type": "string" },
+        "line": { "$ref": "#/$defs/position" },
+        "column": { "$ref": "#/$defs/position" },
+        "length": { "type": "integer", "minimum": 0 },
+        "rule": { "type": "string" },
+        "row": { "$ref": "#/$defs/position" },
+        "state": { "enum": ["failed", "unverified", "refused", "sampled"] },
+        "expected": { "type": "string" },
+        "actual": { "type": "string" },
+        "decisionIds": { "$ref": "#/$defs/strings" },
+        "unavailable": { "type": "string" },
+        "rerun": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command", "arguments", "scope"],
+          "properties": {
+            "command": { "const": "trulic" },
+            "arguments": { "$ref": "#/$defs/strings", "minItems": 1 },
+            "scope": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

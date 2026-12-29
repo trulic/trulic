@@ -85,7 +85,8 @@ internal sealed record FocusedCheckRequest(
     bool ForceFresh = false,
     bool SaveSnapshot = true,
     IReadOnlySet<string>? AdditionalCallerRoots = null,
-    bool CollectExplanations = false);
+    bool CollectExplanations = false,
+    bool LocateFailures = false);
 
 internal sealed record FocusedCheckResult(
     IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
@@ -95,6 +96,9 @@ internal sealed record FocusedCheckResult(
     IReadOnlySet<string> ReferenceModules,
     TrulicProjectConfig? EffectiveConfig)
 {
+    public AnalysisResult? Analysis { get; init; }
+    public IReadOnlyList<ParsedSource> Sources { get; init; } = [];
+
     public bool StoppedBySourceErrors { get; init; }
 
     public bool ErrorsOnly { get; init; }
@@ -234,7 +238,9 @@ internal static class FocusedCheck
             && HostSourceStamps.MatchesOnDisk(snapshot.ImplStamps)
             && snapshot.CitedFiles.Values.All(files => files.All(cited => cited.Exists));
 
-        if (snapshotMatchesBasic && SameKeySet(loaded.Snapshot!.FileHashes, currentFileHashes))
+        // A cached verdict has no bound row or decision targets. Keep result reuse on the analyzed path.
+        if (snapshotMatchesBasic && SameKeySet(loaded.Snapshot!.FileHashes, currentFileHashes)
+            && !(request.LocateFailures && loaded.Snapshot.Entries.Values.Any(e => e.State != VerificationState.Verified)))
         {
             var cachedSnapshot = loaded.Snapshot!;
             var changedIndices = new List<int>();
@@ -874,6 +880,8 @@ internal static class FocusedCheck
         {
             return new FocusedCheckResult(moduleDiagnostics, moduleFiles, parsedModules, modulePaths, referenceModules, config)
             {
+                Analysis = analysisResult,
+                Sources = sources,
                 StoppedBySourceErrors = buildRejects,
                 ErrorsOnly = true,
                 ScopeSummary = "source errors only",
@@ -887,6 +895,8 @@ internal static class FocusedCheck
         {
             return new FocusedCheckResult(moduleDiagnostics, moduleFiles, parsedModules, modulePaths, referenceModules, config)
             {
+                Analysis = analysisResult,
+                Sources = sources,
                 StoppedBySourceErrors = true,
                 ScopeSummary = "stopped by source errors",
                 OmittedChecks = ErrorsOnlyOmittedChecks,
@@ -1126,6 +1136,8 @@ internal static class FocusedCheck
                 {
                     return new FocusedCheckResult(moduleDiagnostics, moduleFiles, parsedModules, modulePaths, referenceModules, config)
                     {
+                        Analysis = analysisResult,
+                        Sources = sources,
                         StoppedBySourceErrors = true,
                         SnapshotTrust = trust,
                         WasWidened = wasWidened,
@@ -1255,6 +1267,8 @@ internal static class FocusedCheck
 
         return new FocusedCheckResult(moduleDiagnostics, moduleFiles, parsedModules, modulePaths, referenceModules, config)
         {
+            Analysis = analysisResult,
+            Sources = sources,
             SnapshotTrust = trust,
             WasWidened = wasWidened,
             WidenedReason = widenedReason,
@@ -1277,6 +1291,8 @@ internal static class FocusedCheck
         FocusedCheckResult SelectionErrorResult(SelectionErrorKind kind, string message) =>
             new(moduleDiagnostics, moduleFiles, parsedModules, modulePaths, referenceModules, config)
             {
+                Analysis = analysisResult,
+                Sources = sources,
                 SelectionErrorKind = kind,
                 SelectionError = message,
                 OmittedChecks = StandardOmittedChecks,
@@ -2651,7 +2667,7 @@ internal static class FocusedCheck
         return best;
     }
 
-    private static VerificationResult ToMinimalResult(CachedCheckEntry entry) =>
+    internal static VerificationResult ToMinimalResult(CachedCheckEntry entry) =>
         new(entry.EntryName, entry.SourceFile, entry.Line, entry.Column, entry.State,
             Message: entry.Message, Actual: entry.Actual, Expected: entry.Expected,
             TargetFunction: entry.TargetFunction, Help: entry.Help);

@@ -25,7 +25,7 @@ namespace Trulic.Cli.Commands;
 
 public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 {
-    public sealed class Settings : CommandSettings
+    public sealed class Settings : DiagnosticSettings
     {
         [CommandOption("-v|--verbose")]
         [Description("Show every claim, exploration plan and result")]
@@ -86,8 +86,16 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     protected override async Task<int> ExecuteAsync(
         CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        using var output = settings.Begin("compile");
+        var exit = await RunAsync(settings, cancellationToken).ConfigureAwait(false);
+        return output?.Write(exit) ?? exit;
+    }
+
+    private static async Task<int> RunAsync(Settings settings, CancellationToken cancellationToken)
+    {
         if (ExplorationOutput.Invalid(settings) is { } message)
         {
+            settings.Output?.Error(message);
             AnsiConsole.WriteLine(message);
             return 1;
         }
@@ -102,7 +110,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             return 1;
         }
 
-        using var collected = DiagnosticOutput.WithReport(reports.Results?.Diagnostics);
+        if (settings.Output is { } output && reports.Results?.Diagnostics is { } diagnostics)
+            output.Diagnostics = diagnostics;
+        using var collected = DiagnosticOutput.WithReport(reports.Results?.Diagnostics ?? settings.Output?.Diagnostics);
         try
         {
             return await BuildAsync(settings, reports, cancellationToken).ConfigureAwait(false);
@@ -143,6 +153,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         if (CommandInput.FindSystem(out var noRoot) is not { } system)
         {
+            settings.Output?.Error("No trulic.json found.");
             reports.Results?.Abort("no trulic.json found", CommandInput.StartDirectory, []);
             reports.Results?.Write(proofs is null ? null : ProjectFolders.Canonical(proofs.Root));
             return noRoot;
@@ -200,7 +211,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         TrulicRoot workspace, Settings settings, ReportRequests reports, ProofArtifactWriter? proofs, CancellationToken cancellationToken)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(workspace.Directory);
-        reports.Results?.Diagnostics?.Enter(workspace.Directory, workspace.ConfigPath);
+        (reports.Results?.Diagnostics ?? settings.Output?.Diagnostics)?.Enter(workspace.Directory, workspace.ConfigPath);
         foreach (var diag in workspace.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
@@ -235,7 +246,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             outcomes.Add(await BuildProjectAsync(member.WithDocs(workspace.Config.Docs.Formats, source), settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
         }
 
-        reports.Results?.Diagnostics?.Enter(workspace.Directory, workspace.ConfigPath);
+        (reports.Results?.Diagnostics ?? settings.Output?.Diagnostics)?.Enter(workspace.Directory, workspace.ConfigPath);
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
         var errors = 0;
         var proofErrors = 0;
@@ -403,7 +414,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         ExplorationFeedback.Clear(system.Directory);
         var displayRoot = member?.DisplayRoot ?? system.Directory;
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(displayRoot);
-        reports.Results?.Diagnostics?.Enter(displayRoot, system.ConfigPath);
+        (reports.Results?.Diagnostics ?? settings.Output?.Diagnostics)?.Enter(displayRoot, system.ConfigPath);
 
         foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
@@ -567,7 +578,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             collectInputs: explore, reviewFiles: system.ReviewFiles);
         sw.Stop();
         proofs?.AddProject(run);
-        reports.Results?.Diagnostics?.Analyzed(run, sources, projects);
+        (reports.Results?.Diagnostics ?? settings.Output?.Diagnostics)?.Analyzed(run, sources, projects);
 
         var withheld = FailedExample.WithheldClaims(run.Modules, run.Results);
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)
@@ -585,6 +596,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             })
             .ToList();
         var failures = FailedExample.Describe(run.Modules, run.Results, run.BranchTables);
+        settings.Output?.Member(member?.MemberFolder);
+        settings.Output?.Build(run, displayRoot, config, failures, withheld);
         if (verifies && !run.StoppedBeforeRunning)
         {
             CheckSnapshotStore.SeedFromCompile(

@@ -26,6 +26,7 @@ pure ShippingFee(subtotal: Decimal): Decimal {
 | `trulic instructions` | Previews optional project instructions for a coding agent |
 | `trulic map` | Lists declarations and signatures in the current source. See `trulic guide host` for .NET callers |
 | `trulic check` | Checks the source and runs only the examples that an edit affects. Finish with `trulic compile` |
+| `trulic check --compact` | Shows failures and how to repeat them. Use `--json` for a tool |
 | `trulic compile` | Runs the examples, answers the claims, looks for rules that no example pins, and writes the documentation |
 | `trulic migrate --from 0.4 --to 0.5` | Previews C# edits and questions about alias conversions offline |
 | `trulic compile fix` | Applies the automatic fixes and formats the files |
