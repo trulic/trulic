@@ -267,13 +267,11 @@ internal sealed partial class TreeDocBuilder
     private Doc BuildBinary(SyntaxNode b)
     {
         // A comparison pattern in a field or payload position, `Width: > 3`.
-        if (_patternDepth > 0 && IsLeadingOperatorPattern(b))
+        if (b.Kind == SyntaxKind.ComparisonPattern || _patternDepth > 0 && IsLeadingOperatorPattern(b))
             return BuildPattern(b);
         var (left, op, right) = BinaryParts(b);
         var p = OpPrec(op);
-        var leftDoc = left is null
-            ? T("_")
-            : ParenIf(left, Prec(left) < p || IsBlockBodied(left) || IsAdditiveRoundedOperand(op, left));
+        var leftDoc = ParenIf(left!, Prec(left!) < p || IsBlockBodied(left!) || IsAdditiveRoundedOperand(op, left!));
         var rightDoc = ParenIf(right, Prec(right) <= p || IsBlockBodied(right) || IsAdditiveRoundedOperand(op, right));
         return Doc.Concat(leftDoc, T(" " + op + " "), rightDoc);
     }

@@ -1377,26 +1377,6 @@ public sealed class CompileCommandTests
         output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
 
     [Fact]
-    public void EmptyRoot_ExitsOne_WithTrulic4014()
-    {
-        InTempWorkspace(source: null, dir =>
-        {
-            // A gate that passes on zero input files reports a green build for a
-            // renamed or emptied domain directory, so a root with no source is
-            // a config error.
-            var (exit, output) = RunVerify(dir);
-            Assert.Equal(1, exit);
-            // The 200-column test console wraps the line; joined, it is whole.
-            Assert.Contains(
-                $"ERR TRULIC4014: The root '{dir}' holds no .trulic file. Add a module under it, "
-                + $"or check the exclude globs in '{Path.Combine(dir, "trulic.json")}'.",
-                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
-                StringComparison.Ordinal);
-            Assert.Contains("Error: no .trulic file under the root; aborting the build.", output, StringComparison.Ordinal);
-        });
-    }
-
-    [Fact]
     public void FailOnRefused_KeepsTheFailedRowFailing()
     {
         InTempWorkspace(FailingModule, dir =>

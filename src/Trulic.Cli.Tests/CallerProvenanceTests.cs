@@ -11,6 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Cli.Commands;
+using Trulic.Compiler.Config;
 using Xunit;
 using Trulic.Compiler.Lowering;
 
@@ -38,7 +39,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             AssertClampHighMessage(Assert.Single(Messages(before.Output)));
             var edited = app.Replace("(-3) == 0", "(500) == 100", StringComparison.Ordinal);
             File.WriteAllText(appPath, edited);
-            long? lowWitness = null;
+            string? lowWitness = null;
             for (var i = 0; i < 2; i++)
             {
                 var after = await RunAsync(root, "compile");
@@ -116,7 +117,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             var renamed = File.Exists(historyPath) ? File.ReadAllText(historyPath) : null;
             var edited = latest.Replace("(-3) == 0", "(500) == 100", StringComparison.Ordinal);
             File.WriteAllText(appPath, edited);
-            long? lowWitness = null;
+            string? lowWitness = null;
             for (var i = 0; i < 2; i++)
             {
                 await CheckAsync(m =>
@@ -213,8 +214,8 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
     [InlineData(true)]
     public async Task Messages_ActualProcessPresentation(bool color)
     {
-        var root = Path.Combine(Path.GetTempPath(), "trulic-presentation-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        // On macOS the temporary folder is behind a link, and the child process names its folder past the link.
+        var root = ProjectFolders.Canonical(Directory.CreateTempSubdirectory("trulic-presentation-").FullName);
         try
         {
             File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
@@ -244,14 +245,14 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         Assert.True(value > 100, $"Expected n > 100 witness, got {value}");
     }
 
-    private static long AssertClampLowMessage(string actual, string previousClause)
+    private static string AssertClampLowMessage(string actual, string previousClause)
     {
         var prefix = Regex.Escape($"ERR TRULIC3005 lib.trulic(4,13): Clamp: then branch of `if (n < 0)` (line 4) is reached by no verify row. {previousClause}");
         var match = Regex.Match(actual, $@"^{prefix}The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
         Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
         var value = long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(value < 0, $"Expected n < 0 witness, got {value}");
-        return value;
+        return match.Groups[1].Value;
     }
 
     private static string[] Messages(string output)
