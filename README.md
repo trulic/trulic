@@ -274,23 +274,27 @@ private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Trans
 
 ## Try it
 
-Install the CLI from NuGet and create a domain library. It needs the .NET 11 SDK (C# 15).
+With the .NET 11 SDK (C# 15), install the stable CLI from NuGet. Start in an empty folder.
 
 ```bash
 dotnet tool install --global Trulic.Cli
 trulic init Orders.Domain
 cd Orders.Domain
-trulic compile
+dotnet tool restore
+dotnet build
+dotnet trulic compile
 ```
 
-Run [`trulic show Commerce.Orders.Order.Pay --review`](docs/usage-guide.md#inspect-one-rule-before-an-edit) to see the payment rule, its callers and the evidence for it.
-Use [`trulic map`](docs/usage-guide.md#trace-calls-from-a-net-application) to list rules and see which ones a .NET application can reach.
+The project pins the CLI and packages to the same version. The build generates C#. The last command checks `Double` in `domain/Sample.trulic`.
+To try the order rule, replace that file with the [stable order example](https://trulic.io/examples/Orders.trulic) and repeat both builds.
+Read `docs/generated/Commerce.Orders.md`.
 
 For the editor, install [Trulic from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trulic.trulic). It uses the `trulic` CLI on your PATH.
 
-To try changes before the next stable release, [install a preview or nightly](docs/getting-started.md#previews-and-nightlies).
+### Try the development version
 
-With a recent nightly, [preview project instructions for a coding agent](docs/getting-started.md#project-instructions-for-coding-agents).
+The guides on `main` describe the development version. [Previews and nightlies](docs/getting-started.md#previews-and-nightlies) can lag behind it.
+For 0.4.0, use the [matching setup guide](https://github.com/trulic/trulic/blob/v0.4.0/docs/getting-started.md).
 
 To build the toolchain from this repository instead, run these commands. The first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
 
@@ -299,7 +303,11 @@ git clone https://github.com/trulic/trulic.git
 cd trulic
 dotnet build src/Trulic.sln -c Release
 dotnet run --project src/Trulic.Cli -c Release --no-build -- compile
+dotnet run --project src/Trulic.Cli -c Release --no-build -- show Commerce.Orders.Order.Pay --review
 ```
+
+The last command shows [the payment rule, its callers and its evidence](docs/usage-guide.md#inspect-one-rule-before-an-edit) in this checkout.
+The development CLI can also [trace calls from a .NET application](docs/usage-guide.md#trace-calls-from-a-net-application) and [preview instructions for a coding agent](docs/getting-started.md#project-instructions-for-coding-agents).
 
 [Getting Started](docs/getting-started.md) covers the source generator setup for your own project, the CLI, and the VS Code extension.
 

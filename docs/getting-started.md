@@ -2,6 +2,9 @@
 
 > [Back to README](../README.md)
 
+On `main`, this guide describes the development version. Start with the [stable installation](../README.md#try-it) or [build from source](#standalone-cli).
+For 0.4.0, use the [0.4.0 guide](https://github.com/trulic/trulic/blob/v0.4.0/docs/getting-started.md) or [plan the upgrade to 0.5](usage-guide.md#upgrade-from-04-to-05).
+
 ## What is Trulic?
 
 **Trulic** (from _Truth + Logic_) is a **domain-focused specification language** for expressing business rules and invariants as executable, verifiable logic.
@@ -16,67 +19,57 @@ Most business logic is expressed as `pure` functions. When controlled access to 
 module Commerce.Orders
 
 rationale {
-  Order submission follows a strict state machine to ensure
-  payment is collected before fulfillment. Draft orders can
-  be submitted once all validation passes.
+    Only a draft order can be submitted. A second submission must fail.
 }
 
 type Email: String
-  check value.contains("@")
-  rejects InvalidEmail
-  verify "valid and invalid addresses" {
-    ("test@example.com") == "test@example.com"
-    ("invalid") rejects InvalidEmail
-  }
+    check value.contains("@") rejects InvalidEmail
+    verify "valid and invalid addresses" {
+        ("test@example.com") == "test@example.com"
+        ("invalid") rejects InvalidEmail
+    }
 
 union OrderStatus {
-  Draft
-  Submitted
-  Paid
+    Draft
+    Submitted
+    Paid
 }
 
 error OrderError {
-  InvalidStateTransition
+    InvalidStateTransition
 }
 
 shape Order {
-  Id: Uuid
-  Email: Email
-  Status: OrderStatus
+    Id: Uuid
+    Email: Email
+    Status: OrderStatus
 
-  example Standard {
-    Id: "11111111-1111-1111-1111-111111111111"
-    Email: "test@example.com"
-    Status: OrderStatus.Draft
-  }
+    example Standard {
+        Id: "11111111-1111-1111-1111-111111111111"
+        Email: "test@example.com"
+        Status: OrderStatus.Draft
+    }
 }
 
-shape User {
-  Id: Uuid
-  Role: String
-
-  example Standard {
-    Id: "22222222-2222-2222-2222-222222222222"
-    Role: "Customer"
-  }
-}
-
-pure Submit(order: Order, actor: User): Order rejects OrderError
+pure Submit(order: Order): Order
+    rejects OrderError
 {
-  match order.Status {
-    Draft => return order with { Status: OrderStatus.Submitted }
-    _     => reject OrderError.InvalidStateTransition
-  }
+    match order.Status {
+        Draft => return order with { Status: OrderStatus.Submitted }
+        _ => reject OrderError.InvalidStateTransition
+    }
 
-  verify "Order Submission" {
-    // Check the returned order.
-    (Order.Standard, User.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
-
-    // Error case - using rejects operator
-    (Order.Standard with { Status: OrderStatus.Submitted }, User.Standard) rejects OrderError.InvalidStateTransition
-  }
+    verify "Order Submission" {
+        (Order.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
+        (Order.Standard with {
+            Status: OrderStatus.Submitted
+        }) rejects OrderError.InvalidStateTransition
+    }
 }
 ```
+
+The examples pass. The separate check for whether any email can meet the constraint reports `Refused`.
+The prover cannot interpret `contains` for that check. The default build allows this [refusal](guide/verification.md).
 
 **Key concepts shown:**
 
@@ -96,9 +89,14 @@ Run `trulic init` in a new library folder:
 
 ```bash
 trulic init src/Orders.Domain --name Orders.Domain
+cd src/Orders.Domain
+dotnet tool restore
+dotnet build
+dotnet trulic compile
 ```
 
-Run `trulic compile` in the project folder. Open the generated guide and compare the examples with your policy.
+`dotnet build` generates C#. `dotnet trulic compile` runs the examples with the CLI version that the project pins.
+Read `docs/generated/Orders.Domain.md` for the starter rule. To try the quick example above, replace `domain/Sample.trulic` and repeat both builds.
 [Mutation analysis](guide/mutation.md) tries a change to the rule. Would the checks notice it?
 [Exploration](language-reference.md#6101-explore-extra-inputs) tries extra inputs with the original rule. Run `trulic compile --explore` for details.
 Only a [proof](guide/verification.md) covers every input in the claim’s scope.
@@ -238,23 +236,34 @@ Use the standalone CLI to compile `.trulic` files outside a .NET project.
 The toolchain and generated code require the .NET 11 SDK and C# 15. The runtime,
 source generator and analyzers target `netstandard2.0` for Roslyn host compatibility.
 
-Install the CLI from NuGet as a global tool.
+Install the stable CLI from NuGet as a global tool. Make sure the global tools folder is on your PATH.
 
 ```bash
 dotnet tool install --global Trulic.Cli
+trulic --version
 ```
 
-To install the CLI from source instead, pack it locally and install the package as a global tool.
+To try the commands on `main` without a global install, build the CLI and the two packages for a new library.
+Run these commands from an empty folder with a POSIX shell.
 
 ```bash
 git clone https://github.com/trulic/trulic.git
-dotnet pack trulic/src/Trulic.Cli -c Release -o trulic/artifacts/packages
-dotnet tool install --global Trulic.Cli --add-source trulic/artifacts/packages --prerelease
+feed="$PWD/packages"
+for project in Runtime SourceGenerator Cli; do
+  dotnet pack "trulic/src/Trulic.$project" -c Release -o "$feed"
+done
+version=$(dotnet msbuild trulic/src/Trulic.Cli/Trulic.Cli.csproj -t:MinVer -getProperty:MinVerVersion)
+dotnet tool install Trulic.Cli --tool-path ./tools --source "$feed" --version "$version"
+./tools/trulic --version
 ```
 
-`trulic` is then on your PATH. To run it without installing, replace `trulic <command>` below with `dotnet run --project trulic/src/Trulic.Cli -c Release -- <command>`.
+Use the [same project steps as for a nightly](#local-feed) with this `feed`.
+For an existing project, run the executable in `tools` by its full path. A global install or a project manifest can select another version.
+Use `trulic --help` to see which commands your version supports.
 
-Every command acts on one **system**: the folder of the first `trulic.json` at or above the folder you run it in (the search stops at a folder that holds `.git`), and every `.trulic` file under that folder. Files inside `bin/`, `obj/`, `.git/` and `node_modules/` are not sources, and neither are the files an `exclude` glob in `trulic.json` matches (see [Where `trulic.json` fits](#where-trulicjson-fits)). With no `trulic.json`, a command exits 1 and asks you to run `trulic init`. No command takes a path to narrow the system. `trulic guide` and `trulic explain` need no `trulic.json`.
+`trulic compile` builds one **system**. It finds the first `trulic.json` at or above the current folder and stops at `.git`.
+It reads the `.trulic` files below that root, except for `bin/`, `obj/`, `.git/`, `node_modules/` and [excluded paths](#where-trulicjson-fits).
+Without a root, the build exits 1 and asks you to run `trulic init`. The commands `guide`, `explain` and `compare` need no project.
 
 ```bash
 # Quick feedback during an edit: check source errors and run only the examples
@@ -444,15 +453,27 @@ Run these commands from its parent to try the build in a new project.
 feed="$PWD/nightly"
 version=$(cat "$feed/version.txt")
 dotnet tool install Trulic.Cli --tool-path ./tools --source "$feed" --version "$version"
+./tools/trulic --help
+```
+
+Check `commit.txt` before you use instructions from `main`. A successful run can reuse an earlier build.
+For the matching guide, open that commit on GitHub and select `docs/getting-started.md`.
+
+<a id="local-feed"></a>
+
+For a nightly or a local build, keep the same shell and folder. Use the package folder for both restores.
+
+```bash
 ./tools/trulic init Shipping.Domain
 cd Shipping.Domain
 dotnet tool restore --add-source "$feed"
 dotnet build --source "$feed" --source https://api.nuget.org/v3/index.json
+dotnet trulic compile
 ```
 
 For later restores, [add the folder as a package source](#pin-the-cli-version-with-dotnet-toolsjson).
-Install the included VSIX with **Extensions: Install from VSIX** and set `trulic.lspPath` to the nightly executable.
-The archive includes the documentation and agent skill. `commit.txt` identifies the source commit. Keep a copy if you need it beyond 30 days.
+For a nightly, install the included VSIX with **Extensions: Install from VSIX** and set `trulic.lspPath` to the nightly executable.
+The nightly archive includes the documentation and agent skill. Keep a copy if you need it beyond 30 days.
 
 ## Solution-Wide Documentation Generation
 
@@ -498,7 +519,8 @@ For a large guide, [measure how long readers wait to open the file and find a ru
 
 ### Pin the CLI version with `dotnet-tools.json`
 
-The packed `.nupkg` also works through a tool manifest, which pins one version for every machine. Add the folder that holds the package as a NuGet source in your repo's `nuget.config`:
+`trulic init` creates a tool manifest. For a local build or nightly, keep all the packages together, including the CLI packages for each platform you use.
+Add that folder as a NuGet source in your repo's `nuget.config`:
 
 ```xml
 <configuration>
@@ -508,7 +530,7 @@ The packed `.nupkg` also works through a tool manifest, which pins one version f
 </configuration>
 ```
 
-Then commit `.config/dotnet-tools.json` with the version `dotnet pack` printed:
+If you have no manifest, create `.config/dotnet-tools.json` with the exact package version:
 
 ```json
 {
@@ -598,10 +620,11 @@ Neither `trulic init` nor a tool restore adds instructions.
 
 Each release attaches one skill for AI coding agents, `trulic-skill-v<version>.zip`. The skill tells an agent how to model a rule, choose rows that tell policies apart, read the build output, name the evidence for a claim and call the generated C#. It describes one release, so install the archive whose version `dotnet trulic --version` prints. `trulic init` does not install it.
 
-At the root of your repository, unpack the archive into the folder where your agent reads skills, such as `.claude/skills` for Claude Code or `.agents/skills` for Codex. Set `version` to the output of `dotnet trulic --version`, which you run in the folder that holds the tool manifest:
+Run these commands at the repository root. Replace `src/Orders.Domain` with the project folder where you ran `dotnet tool restore`.
+Use `.claude/skills` for Claude Code or `.agents/skills` for Codex.
 
 ```bash
-version=0.4.0
+version=$(cd src/Orders.Domain && dotnet trulic --version)
 mkdir -p .claude/skills
 curl -fLO "https://github.com/trulic/trulic/releases/download/v$version/trulic-skill-v$version.zip"
 unzip "trulic-skill-v$version.zip" -d .claude/skills
