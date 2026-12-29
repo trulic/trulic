@@ -28,6 +28,10 @@ public class DocClaimAndExampleDisclosureTests
             Second: Box
             example Mixed { First: Box.Closed, Second: Box.Open }
         }
+        shape Shelf {
+            Codes: List<Integer>
+            example Two { Codes: [1, 2] }
+        }
         shape Note {
             Box: Box
             Match: Boolean
@@ -35,6 +39,7 @@ public class DocClaimAndExampleDisclosureTests
             example Miss { Box: Box.Open, Match: Plain == 5551212 }
             example Called { Box: Box.Closed, Match: Equal(Pin, 8193761) }
             example Listed { Box: Box.Closed, Match: [8193761].contains(Pin) }
+            example Mapped { Box: Box.Closed, Match: Map<Integer, Integer> { 8193761: Pin }.containsKey(Pin) }
             example Matched { Box: Box.Closed, Match: match Pin { 8193761 => true, _ => false } }
         }
         shape Card {
@@ -156,6 +161,9 @@ public class DocClaimAndExampleDisclosureTests
     [InlineData("NOT", "([8193761].any(x => x == Pin)) == false", "`[redacted].any(x => [redacted] == Pin)` == [redacted]")]
     [InlineData("NOT", "(Equal(Pin, 8193761)) == false", "`Equal(Pin, [redacted])` == [redacted]")]
     [InlineData("NOT", "(Equal(Plain, 5551212)) == false", "`Equal(Plain, 5551212)` == false")]
+    [InlineData("NOT", "(Map<Integer, Integer> { 5551212: Plain }.containsKey(Plain)) == false", "Map<Integer, Integer> { 5551212: Plain }.containsKey(Plain)")]
+    [InlineData("NOT", "((Shelf.Two with { Codes[8193761 - 8193760]: Pin }) == Shelf.Two) == true", "with { Codes[[redacted]]: Pin }")]
+    [InlineData("NOT", "((Shelf.Two with { Codes[5551212 - 5551211]: Plain }) == Shelf.Two) == true", "`(Shelf.Two with { Codes[5551212 - 5551211]: Plain }) == Shelf.Two` == true")]
     [InlineData("SALE", "Close(Sale.Big) is { Total: > Pin - 1 && < 8193762 }", "`Close(Sale.Big)` is { [redacted] }")]
     [InlineData("SALE", "Close(Sale.Small) is { Total: > 5551211, Id: 1 }", "`Close(Sale.Small)` is { Total > 5551211, Id: 1 }")]
     [InlineData("ORDER", "Pay(Order.Draft, 8193761) == Order.Paid(Pin)", "`Pay(Order.Draft, [redacted])` == Order.Paid(Pin)")]
@@ -201,6 +209,7 @@ public class DocClaimAndExampleDisclosureTests
         foreach (var shown in new[]
         {
             "Match: Pin == [redacted]", "Match: Equal(Pin, [redacted])", "Match: [redacted].contains(Pin)",
+            "Match: Map<Integer, Integer> { [redacted]: Pin }.containsKey(Pin)",
             "Match: [redacted]\n", "Match: Plain == 5551212",
         })
             Assert.Contains(shown, text, StringComparison.Ordinal);

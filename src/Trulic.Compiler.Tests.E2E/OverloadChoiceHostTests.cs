@@ -45,31 +45,41 @@ public sealed class OverloadChoiceHostTests
         ("Way.Card", "Way.Card"), ("Crate { Size: 1 }", "new Crate(1L)"),
         ("Box<Integer> { V: 1 }", "new Box<long>(1L)"), ("Box<Decimal> { V: 1 }", "new Box<decimal>(1m)"),
         ("Some(1)", "Option.Some(1L)"), ("Some(1.5)", "Option.Some(1.5m)"),
-        ("[1]", "TrulicList.From([1L])"), ("[\"a\"]", "TrulicList.From([\"a\"])"),
+        ("[1]", "TrulicList.From([1L])"), ("[1.5]", "TrulicList.From([1.5m])"), ("[\"a\"]", "TrulicList.From([\"a\"])"),
     ];
 
-    private static readonly string[] GenericParameters = ["T", "Integer", "Decimal", "String", "Cents", "Option<T>", "List<T>"];
+    private static readonly string[] GenericParameters =
+        ["T", "Integer", "Decimal", "String", "Cents", "Option<T>", "List<T>", "Option<Decimal>", "List<Decimal>", "Box<Decimal>"];
+
+    /// <summary>Each state that gives a generic union its instance, and the type argument of the state in the host.</summary>
+    private static readonly (string Row, string Host)[] Instances =
+    [
+        ("<Integer>.Held(1)", "long"), (".Held(1)", "long"), (".Held(\"a\")", "string"), (".Held(Fee)", "Cents"),
+        (".Held(Some(1))", "Option<long>"), (".Held([1])", "TrulicList<long>"), (".Held(Box { V: 1 })", "Box<long>"),
+    ];
 
     [Fact]
     public void ARowOfAUnion_RunsTheOverloadThatTheHostCallRuns() =>
-        AssertSameChoice("", Parameters, Inputs);
+        AssertSameChoice(Parameters, Inputs);
 
     [Fact]
     public void ARowOfAGenericUnion_RunsTheOverloadThatTheHostCallRuns() =>
-        AssertSameChoice("<T>", GenericParameters, Inputs);
+        AssertSameChoice(GenericParameters, Inputs, Instances);
 
     [Fact]
     public void ARowWithTwoInputs_RunsTheOverloadThatTheHostCallRuns()
     {
         string[] types = ["Integer", "Decimal", "Cents", "String"];
         var inputs = Inputs.Where(input => input.Row is "1" or "1.5" or "Fee" or "\"a\"").ToList();
-        AssertSameChoice("",
+        AssertSameChoice(
             [.. types.SelectMany(first => types.Select(other => $"{first}, other: {other}"))],
             [.. inputs.SelectMany(first => inputs.Select(other => ($"{first.Row}, {other.Row}", $"{first.Host}, {other.Host}")))]);
     }
 
-    private static void AssertSameChoice(string typeParameter, string[] parameters, (string Row, string Host)[] inputs)
+    private static void AssertSameChoice(
+        string[] parameters, (string Row, string Host)[] inputs, (string Row, string Host)[]? instances = null)
     {
+        var calls = (instances ?? [(".Off", "")]).SelectMany(state => inputs.Select(input => (State: state, Input: input))).ToList();
         var pairs = parameters.SelectMany((_, i) => parameters.Skip(i + 1).Select(second => (First: parameters[i], Second: second)))
             .Select((pair, i) => i % 2 == 0 ? pair : (First: pair.Second, Second: pair.First)).ToList();
         string Source(bool rows)
@@ -79,8 +89,8 @@ public sealed class OverloadChoiceHostTests
             {
                 source.Append($$"""
 
-                    union Host{{i}}{{typeParameter}} {
-                      {{(typeParameter == "" ? "Off" : "Held(V: T)")}}
+                    union Host{{i}}{{(instances is null ? "" : "<T>")}} {
+                      {{(instances is null ? "Off" : "Held(V: T)")}}
                       On
                       Dim
                       transitions {
@@ -90,15 +100,15 @@ public sealed class OverloadChoiceHostTests
                     """);
                 if (rows)
                     source.AppendLine("    verify \"go\" {")
-                        .AppendJoin("", inputs.Select(input => $"      Go(Host{i}{(typeParameter == "" ? ".Off" : "<Integer>.Held(1)")}, {input.Row}) rejects NotAllowed\n"))
+                        .AppendJoin("", calls.Select(call => $"      Go(Host{i}{call.State.Row}, {call.Input.Row}) rejects NotAllowed\n"))
                         .AppendLine("    }");
                 source.AppendLine("  }").AppendLine("}");
             }
             return source.ToString();
         }
 
-        var chosen = ChosenByTheHost(Source(rows: false), [.. Enumerable.Range(0, pairs.Count).SelectMany(host => inputs.Select(input =>
-            $"Host{host}Transitions.Go(default(Host{host}{(typeParameter == "" ? "" : "<long>")})!, {input.Host});"))]);
+        var chosen = ChosenByTheHost(Source(rows: false), [.. Enumerable.Range(0, pairs.Count).SelectMany(host => calls.Select(call =>
+            $"Host{host}Transitions.Go(default(Host{host}{(instances is null ? "" : $"<{call.State.Host}>")})!, {call.Input.Host});"))]);
         var module = TrulicParser.Parse(Source(rows: true));
         var facts = ModuleAnalysis.Build(module, [module]).Facts;
         var rows = module.Declarations.OfType<UnionDeclarationSyntax>().Where(union => union.Transitions is not null)
@@ -106,7 +116,7 @@ public sealed class OverloadChoiceHostTests
         Assert.Equal(chosen.Count, rows.Count);
         var selected = chosen.Zip(rows)
             .Select((call, i) => (Expected: call.First, Actual: facts.RowSlotsOf(call.Second).ElementAtOrDefault(1)?.Name,
-                Pair: pairs[i / inputs.Length], inputs[i % inputs.Length].Row))
+                Pair: pairs[i / calls.Count], Row: $"{calls[i % calls.Count].State.Row}, {calls[i % calls.Count].Input.Row}"))
             .Where(call => call.Expected is not null).ToList();
         Assert.Equal("", string.Join(", ", parameters.Except(
             selected.Select(call => call.Expected == "first" ? call.Pair.First : call.Pair.Second))));

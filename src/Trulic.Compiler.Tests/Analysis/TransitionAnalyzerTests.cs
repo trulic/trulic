@@ -4660,6 +4660,9 @@ public class TransitionAnalyzerTests
           Held(V: T)
         }
         union Pay(Cents, Decimal)
+        shape Parcel { To: String }
+        union Post { Wire(To: String), Parcel(To: String), Other }
+        union Sent(Parcel, Integer)
         union Method {
           Wire(To: String)
           Cash
@@ -4738,6 +4741,12 @@ public class TransitionAnalyzerTests
     [InlineData("numbers: Box<Integer>", "decimals: Box<Decimal>", "Box<Decimal> { V: 1 }", "decimals")]
     [InlineData("numbers: Holder<Integer>", "texts: Holder<String>", "Held(\"a\")", "texts")]
     [InlineData("n: Integer", "method: Method", "Method.Wire { To: \"a\" }", "method")]
+    [InlineData("method: Method", "post: Post", "Post.Wire { To: \"a\" }", "post")]
+    [InlineData("method: Method", "parcel: Parcel", "Parcel { To: \"a\" }", "parcel")]
+    [InlineData("n: Integer", "parcel: Parcel", "Parcel { To: \"a\" }", "parcel")]
+    [InlineData("parcel: Parcel", "sent: Sent", "Parcel { To: \"a\" }", "parcel")]
+    [InlineData("found: Boolean", "side: Side", "1 == 1 ? Left : Card", "side")]
+    [InlineData("numbers: Option<Integer>", "texts: Option<String>", "1 == 1 ? Some(\"a\") : None", "texts")]
     [InlineData("text: String", "method: Method", "Wire(\"a\")", "method")]
     [InlineData("text: String", "found: Boolean", "Codes.contains(1)", "found")]
     [InlineData("text: String", "codes: List<Integer>", "Codes.map(c => c + 1)", "codes")]
@@ -4830,20 +4839,29 @@ public class TransitionAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Part", "1", "n")]
-    [InlineData("1.5", "1", "n")]
-    [InlineData("\"a\"", "1", "n")]
-    [InlineData("\"a\"", "\"b\"", "item")]
-    [InlineData("Fee", "Fee", "n")]
-    [InlineData("1", "1", "item")]
-    public void AStepOfAGenericHost_TakesTheInstanceOfTheStepBefore(string start, string input, string selected)
+    [InlineData("Part", "1", "Decimal", "n")]
+    [InlineData("1.5", "1", "Decimal", "n")]
+    [InlineData("\"a\"", "1", "Decimal", "n")]
+    [InlineData("\"a\"", "\"b\"", "Decimal", "item")]
+    [InlineData("Fee", "Fee", "Decimal", "n")]
+    [InlineData("1", "1", "Decimal", "item")]
+    [InlineData("Some(1)", "Some(1)", "Option<Decimal>", "item")]
+    [InlineData("[None, Some(-1)]", "[Some(1)]", "List<Option<Decimal>>", "item")]
+    [InlineData("[1, 0.5]", "[Part]", "List<Decimal>", "item")]
+    [InlineData("Map { \"a\": Some(1) }", "Map { \"a\": Some(1) }", "Map<String, Option<Decimal>>", "item")]
+    [InlineData("Bag { V: 1 }", "Bag<Integer> { V: 2 }", "Bag<Decimal>", "item")]
+    [InlineData("Wrap.On(1)", "Whole", "Wrap<Decimal>", "item")]
+    public void AStepOfAGenericHost_TakesTheInstanceOfTheStepBefore(string start, string input, string type, string selected)
     {
-        foreach (var (one, other) in new[] { ("item: T", "n: Decimal"), ("n: Decimal", "item: T") })
+        foreach (var (one, other) in new[] { ("item: T", $"n: {type}"), ($"n: {type}", "item: T") })
         {
             var module = TrulicParser.Parse($$"""
                 module Test.Crates
                 const Part: Rational = 0.5
                 const Fee: Decimal = 1.5
+                const Whole: Wrap<Integer> = Wrap.On(2)
+                shape Bag<V> { V: V }
+                union Wrap<V> { On(V: V), Off }
                 union Crate<T> {
                   Nothing
                   Held(V: T)
@@ -4860,7 +4878,7 @@ public class TransitionAnalyzerTests
                 }
                 """);
             Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Message));
-            var step = module.Declarations.OfType<UnionDeclarationSyntax>().Single().Transitions!.VerifyBlocks[0].Assertions[1];
+            var step = module.Declarations.OfType<UnionDeclarationSyntax>().Single(union => union.Transitions is not null).Transitions!.VerifyBlocks[0].Assertions[1];
             Assert.Equal(selected, ModuleAnalysis.Build(module, [module]).Facts.RowSlotsOf(step)[1].Name);
         }
     }

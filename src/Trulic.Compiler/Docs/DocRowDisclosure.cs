@@ -138,10 +138,14 @@ internal static class DocRowDisclosure
         {
             if (!reads(expression) || expression is BoundMatch or BoundTable or BoundBlock)
                 return expression.Synthesized ? [] : [expression];
-            var operands = (expression is BoundCall call ? call.AllArguments : HirWalk.Children(expression).OfType<BoundExpr>())
-                .Select(operand => HirBinder.Unwrap(operand) is BoundFieldInit named ? named.Value : HirBinder.Unwrap(operand)).ToList();
+            var operands = Operands(expression).ToList();
             return operands.Exists(operand => reads(operand)) ? operands.SelectMany(Others) : [];
         }
+
+        // A named argument, a map entry and an index of an update hold values, and are no value themselves.
+        static IEnumerable<BoundExpr> Operands(BoundNode node) =>
+            (node is BoundCall call ? call.AllArguments : HirWalk.Children(node)).SelectMany(child =>
+                child is BoundExpr written && HirBinder.Unwrap(written) is var operand and not BoundFieldInit ? [operand] : Operands(child));
     }
 
     /// <summary>The law and the conditions of the pattern items that <paramref name="expected"/> checks.</summary>

@@ -28,10 +28,12 @@ internal sealed partial class HirTyping
     /// <param name="Slot">The type of the parameter in the instance of a generic host that the inputs give.</param>
     private readonly record struct FittedInput(InputFit Fit, BoundType? Declared, BoundType? Slot);
 
+    /// <param name="Inputs">The inputs after the state. A host call passes a state that has its type already, so the
+    /// state makes no overload closer.</param>
     /// <param name="Instance">The arguments of the type parameters of a generic host, by name.</param>
-    private sealed record FittedInputs(List<FittedInput> Inputs, Dictionary<string, BoundType>? Instance)
+    private sealed record FittedInputs(bool StateFits, List<FittedInput> Inputs, Dictionary<string, BoundType>? Instance)
     {
-        public bool Fit => Inputs.TrueForAll(input => input.Fit != InputFit.None);
+        public bool Fit => StateFits && Inputs.TrueForAll(input => input.Fit != InputFit.None);
         public bool NeedNoCast => Inputs.TrueForAll(input => input.Fit >= InputFit.Converts);
     }
 
@@ -72,13 +74,16 @@ internal sealed partial class HirTyping
         if (taking.Exact.Count + taking.WithCapabilities.Count <= 1)
             return new(TransitionOverloads.OnlyOne(taking))
             {
-                Instance = decoration is null && TransitionOverloads.OnlyOne(taking) is { } only && OpenHost(host) is not null
-                    ? Fits(only).Instance : null,
+                Instance = TransitionOverloads.OnlyOne(taking) is { } only ? InstanceOf(only) : null,
             };
 
-        foreach (var overloads in new[] { taking.Exact, taking.WithCapabilities })
+        // The state of a host call has its instance before C# compares the overloads. A literal state that no overload
+        // fits so takes the instance that the inputs give.
+        var generic = decoration is null && OpenHost(host) is not null;
+        foreach (var (overloads, stateFirst) in new[] { taking.Exact, taking.WithCapabilities }
+            .SelectMany(each => generic ? new[] { (each, true), (each, false) } : [(each, false)]))
         {
-            var fitting = overloads.Select(index => (Index: index, Fits: Fits(index))).Where(each => each.Fits.Fit).ToList();
+            var fitting = overloads.Select(index => (Index: index, Fits: Fits(index, stateFirst))).Where(each => each.Fits.Fit).ToList();
             // C# compares only the overloads that take each input without a cast, when there is one.
             if (fitting.Exists(each => each.Fits.NeedNoCast))
                 fitting.RemoveAll(each => !each.Fits.NeedNoCast);
@@ -86,7 +91,7 @@ internal sealed partial class HirTyping
                 continue;
             foreach (var (index, fits) in fitting)
                 if (fitting.TrueForAll(other => other.Index == index || FitsBetter(fits.Inputs, other.Fits.Inputs)))
-                    return new(index, ByType: true) { Instance = fits.Instance };
+                    return new(index, ByType: true) { Instance = InstanceOf(index) };
             // TRULIC2003 reports two overloads with the same input types at their declaration.
             if (fitting.TrueForAll(other => SameSlots(fitting[0].Fits.Inputs, other.Fits.Inputs)))
                 return new(null, ByType: true) { Instance = carried };
@@ -100,7 +105,12 @@ internal sealed partial class HirTyping
         return Refused(DiagnosticCodes.ScalarSlotTypeMismatch,
             $"no `{name}` takes these inputs. The overloads are {Signatures(taking.Exact.Concat(taking.WithCapabilities))}");
 
-        FittedInputs Fits(int index) => InputFits(call, host, transitions, decoration, claim, index, carried);
+        FittedInputs Fits(int index, bool stateFirst) =>
+            InputFits(call, host, transitions, decoration, claim, index, carried, stateFirst);
+
+        // The row runs the instance that its inputs give, before the one of a literal state.
+        Dictionary<string, BoundType>? InstanceOf(int index) =>
+            decoration is null && OpenHost(host) is not null ? Fits(index, stateFirst: false).Instance : null;
 
         CalledTransition Refused(string code, string message) => new(null, ByType: true, (code, message)) { Instance = carried };
 
@@ -117,7 +127,7 @@ internal sealed partial class HirTyping
 
     private FittedInputs InputFits(
         CallExpressionSyntax call, string host, TransitionsBlockSyntax transitions, TransitionFold.Decoration? decoration,
-        ForallBlockSyntax? claim, int index, Dictionary<string, BoundType>? carried)
+        ForallBlockSyntax? claim, int index, Dictionary<string, BoundType>? carried, bool stateFirst)
     {
         // A binding of a claim that writes no type has the type of the parameter with its name, so each overload types it.
         var (scope, types) = claim is null
@@ -141,22 +151,28 @@ internal sealed partial class HirTyping
                     _ => slot.Type,
                 }));
         if (open?.Identity is not BoundTypeIdentity.Declared generic)
-            return new(inputs.ConvertAll(input =>
-                new FittedInput(FitOf(input.Value, input.Slot, input.Declared, names), input.Declared, input.Declared)), null);
+            return Fitted(declared => declared, null);
 
         // A receiver that is no literal has its own instance. A literal takes the instance that the parameters give.
         var pins = (carried ?? []).ToDictionary(pin => pin.Key, pin => new List<BoundType> { pin.Value }, StringComparer.Ordinal);
         foreach (var (value, slot, declared) in inputs.OrderBy(input =>
-            input.Slot.Kind != RowSlotKind.Receiver ? 1 : PartsOf(input.Value, input.Declared!, names) is null ? 0 : 2))
+            input.Slot.Kind != RowSlotKind.Receiver ? 1 : stateFirst || PartsOf(input.Value, input.Declared!, names) is null ? 0 : 2))
             if (declared is not null)
                 Pin(value, declared);
         var instance = pins.ToDictionary(pin => pin.Key, pin => pin.Value[0], StringComparer.Ordinal);
-        return new(inputs.ConvertAll(input =>
+        return Fitted(declared => _analysis.SubstituteTypeParameters(declared, generic.ModuleName, generic.Name, instance), instance);
+
+        FittedInputs Fitted(Func<BoundType, BoundType> inInstance, Dictionary<string, BoundType>? given)
         {
-            var slot = input.Declared is null ? null
-                : _analysis.SubstituteTypeParameters(input.Declared, generic.ModuleName, generic.Name, instance);
-            return new FittedInput(FitOf(input.Value, input.Slot, slot, names), input.Declared, slot);
-        }), instance);
+            var fits = inputs.ConvertAll(input =>
+            {
+                var slot = input.Declared is null ? null : inInstance(input.Declared);
+                return (input.Slot.Kind, Input: new FittedInput(FitOf(input.Value, input.Slot, slot, names), input.Declared, slot));
+            });
+            return new(
+                fits.TrueForAll(each => each.Kind != RowSlotKind.Receiver || each.Input.Fit != InputFit.None),
+                [.. fits.Where(each => each.Kind != RowSlotKind.Receiver).Select(each => each.Input)], given);
+        }
 
         void Pin(SyntaxView value, BoundType declared)
         {
@@ -165,15 +181,56 @@ internal sealed partial class HirTyping
             if (PartsOf(value, declared, names) is { } parts)
                 foreach (var (part, type) in parts)
                     Pin(part, type);
-            // A decimal literal alone makes the type parameter a `Rational`, as it does in a row without overloads.
-            else if ((IsDecimalLiteral(value) ? _analysis.BuiltInType("Rational", value.Location) : TypeOf(value, declared, names)) is { } type)
+            else if (OwnType(value, declared, names) is { } type)
                 ModuleAnalysis.BindTypeParameters(declared, type, generic.ModuleName, generic.Name, pins);
         }
     }
 
+    /// <summary>The type that <paramref name="value"/> alone gives a type parameter, as it does in a row without
+    /// overloads. A decimal literal gives a `Rational` there.</summary>
+    private BoundType? OwnType(SyntaxView value, BoundType declared, InputNames names)
+    {
+        switch (value = Unwrap(value))
+        {
+            case var _ when IsDecimalLiteral(value):
+                return _analysis.BuiltInType("Rational", value.Location);
+            case SomeExpressionSyntax { Value: { } held }:
+                return Container("Option", [held]);
+            case ListExpressionSyntax list:
+                return Container("List", list.Elements);
+            case ConstructExpressionSyntax map when Walker.OpenMap(map):
+                return Container("Map", map.Assignments.Select(entry => entry.Key), map.Assignments.Select(entry => entry.Value));
+        }
+        var type = TypeOf(value, declared, names);
+        if (type is null && ResultFlow.ResultChildren(value) is { } branches)
+            return Common(branches);
+        if (type is null || type.TypeArguments.Count > 0 && !Walker.MentionsTypeParameter(type)
+            || OpenOver(type) is not { Identity: BoundTypeIdentity.Declared generic } open || PartsOf(value, open, names) is not { } parts)
+            return type;
+        var pins = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+        foreach (var part in parts)
+            if (OwnType(part.Value, part.Type, names) is { } own)
+                ModuleAnalysis.BindTypeParameters(part.Type, own, generic.ModuleName, generic.Name, pins);
+        return open.TypeArguments.All(parameter => pins.ContainsKey(parameter.Name.Head))
+            ? open with { TypeArguments = [.. open.TypeArguments.Select(parameter => pins[parameter.Name.Head][0])] }
+            : type;
+
+        BoundType? Container(string name, params IEnumerable<SyntaxView?>[] held)
+        {
+            var arguments = held.Select(Common).OfType<BoundType>().ToList();
+            return arguments.Count == held.Length ? _analysis.BuiltInType(name, arguments, value.Location) : null;
+        }
+
+        BoundType? Common(IEnumerable<SyntaxView?> values) => ConversionLattice.CommonType(
+            [.. values.OfType<SyntaxView>().Select(each => OwnType(each, declared, names)).OfType<BoundType>()], _analysis);
+    }
+
     /// <summary>The generic host <paramref name="name"/> over its own type parameters. Null for any other host.</summary>
     private BoundType? OpenHost(string name) =>
-        _analysis.BindType(WrittenType.Simple(name)) is { Identity: BoundTypeIdentity.Declared { ModuleName: var module } } host
+        _analysis.BindType(WrittenType.Simple(name)) is { } host ? OpenOver(host) : null;
+
+    private BoundType? OpenOver(BoundType host) =>
+        host.Identity is BoundTypeIdentity.Declared { ModuleName: var module, Name: var name }
         && _analysis.DeclarationOf(host)?.Declaration is var declaration
         && (declaration as UnionDeclarationSyntax)?.TypeParams is var union
         && (union ?? (declaration as RecordDeclarationSyntax)?.TypeParams) is { Count: > 0 } parameters
@@ -203,7 +260,9 @@ internal sealed partial class HirTyping
             return worst == InputFit.Converts ? InputFit.Lands : worst;
         }
         if (TypeOf(value, wanted, names) is not { } type)
-            return value is ListExpressionSyntax or SomeExpressionSyntax or NoneExpressionSyntax
+            return ResultFlow.ResultChildren(value) is { } branches
+                ? branches.Select(branch => FitOf(branch, wanted, names)).DefaultIfEmpty(InputFit.Open).Min()
+                : value is ListExpressionSyntax or SomeExpressionSyntax or NoneExpressionSyntax
                 && _analysis.VariantDomainOf(wanted, InjectionScope) is not { HasTypeCases: true }
                     ? InputFit.None : InputFit.Open;
         if (ModuleAnalysis.SameType(type, wanted))
@@ -274,10 +333,18 @@ internal sealed partial class HirTyping
     }
 
     /// <summary>The case that <paramref name="value"/> names or builds at a slot of type <paramref name="wanted"/>.</summary>
-    private Symbol.Variant? CaseNamed(SyntaxView value, BoundType wanted, Dictionary<string, string> scope) =>
-        value is ConstructExpressionSyntax { Type: { Name: { } name, TypeArgs.Count: 0 } }
-            ? VariantOf(name.Substring(name.LastIndexOf('.') + 1), wanted) as Symbol.Variant
-            : SymbolNamed(value, wanted, scope) as Symbol.Variant;
+    private Symbol.Variant? CaseNamed(SyntaxView value, BoundType wanted, Dictionary<string, string> scope)
+    {
+        if (value is not ConstructExpressionSyntax { Type: { Name: { } name, TypeArgs.Count: 0 } written })
+            return SymbolNamed(value, wanted, scope) as Symbol.Variant;
+        // Braces after the name of a record build the record, also when a case has that name.
+        if (_analysis.ConstructType(written) is not null)
+            return null;
+        var qualified = name.LastIndexOf('.');
+        return VariantOf(name.Substring(qualified + 1), wanted) is Symbol.Variant named
+            && (qualified < 0 || HirReader.VariantReferenceOf(value, scope, _analysis)?.Identity == named.Owner.Identity)
+                ? named : null;
+    }
 
     /// <summary>The type of the case or the constant that <paramref name="value"/> names at a parameter of type
     /// <paramref name="wanted"/>; null when it names neither.</summary>
