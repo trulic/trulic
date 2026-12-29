@@ -66,11 +66,13 @@ runs:
         cli="$RUNNER_TEMP/cli/trulic"
         if [[ "$RUNNER_OS" == Windows ]]; then
           feed="$(pwd -W)/artifacts/cli-rids"
-          cli="$cli.exe"
+          # For RID-specific executables, the SDK installs a .cmd launcher beside the tool store.
+          cli="$(cygpath -u "$cli.cmd")"
         fi
         dotnet tool install Trulic.Cli --version "$RELEASE_VERSION" \
           --source "$feed" --tool-path "$RUNNER_TEMP/cli"
         actual=$("$cli" --version | tr -d '\r')
+        echo "$cli --version returned $actual"
         test "$actual" = "$RELEASE_VERSION"
         # The primary Linux release job owns the pointer package; keep only this host's RID packages.
         rm -f "artifacts/cli-rids/Trulic.Cli.$RELEASE_VERSION.nupkg"
