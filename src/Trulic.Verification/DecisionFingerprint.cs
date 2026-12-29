@@ -30,9 +30,10 @@ internal sealed record DecisionFingerprint(string Definition, string Decision, s
     /// <summary>The subject of an example without its name and its checks. A renamed subject keeps it.</summary>
     public string? Subject { get; init; }
 
-    /// <summary>The parameters, in order, of each command that an example calls. An input without a label takes its meaning from them.</summary>
+    /// <summary>The parameters, in order, of a function or of each command that an example names, by command and number of parameters.
+    /// An input without a label takes its meaning from them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, string[]>? Parameters { get; init; }
+    public Dictionary<string, string[][]>? Parameters { get; init; }
 
     /// <summary>The places that a tag protected in the project, as a digest.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -189,24 +190,25 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             Parameters = ParameterNames(),
         };
 
-        Dictionary<string, string[]>? ParameterNames()
+        Dictionary<string, string[][]>? ParameterNames()
         {
-            (string Command, ImmutableArray<BoundParameter> Parameters)[] called = declaration switch
+            var named = parts.SelectMany(p => p.DescendantTokens()).Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value).ToHashSet();
+            (string Command, string[] Names)[] callables = declaration switch
             {
-                BoundFunctionDecl function => [("", function.Parameters)],
+                BoundFunctionDecl function => [("", [.. function.Parameters.Select(p => p.Name)])],
                 BoundRecordDecl { Transitions: { } block } => Commands(block),
                 BoundUnionDecl { Transitions: { } block } => Commands(block),
                 _ => [],
             };
-            // The number of parameters tells the overloads of a command apart.
-            var names = called.Where(c => c.Parameters.Length > 1).DistinctBy(c => (c.Command, c.Parameters.Length))
-                .ToDictionary(c => Digest(new { c.Command, c.Parameters.Length }), c => c.Parameters.Select(p => Digest(p.Name)).ToArray());
+            var names = callables.Where(c => c.Names.Length > 1).GroupBy(c => (c.Command, c.Names.Length), c => c.Names.Select(Digest).ToArray())
+                .ToDictionary(g => Digest(new { g.Key.Command, g.Key.Length }), g => g.ToArray());
             return names.Count == 0 ? null : names;
-        }
 
-        (string, ImmutableArray<BoundParameter>)[] Commands(BoundTransitions block) =>
-            [.. HirWalk.DescendantsAndSelf(block).OfType<BoundVerifyRow>().Where(row => parts.Any(p => Includes(p, row.Syntax)))
-                .Select(block.EntryCalledBy).OfType<BoundTransitionEntry>().Select(entry => (entry.Name, entry.Parameters))];
+            // Each overload counts, because a wrong guess of the called one would keep the approval of another case.
+            (string, string[])[] Commands(BoundTransitions block) => block.Decorating
+                ? [.. block.Lent.Where(t => named.Contains(t.Name)).Select(t => (t.Name, t.Parameters.Select(p => p.Name).ToArray()))]
+                : [.. block.Entries.Where(e => named.Contains(e.Name)).Select(e => (e.Name, e.Parameters.Select(p => p.Name).ToArray()))];
+        }
 
         bool Omit(SyntaxElement element) =>
             element == declaredName ||

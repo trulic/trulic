@@ -264,6 +264,28 @@ public sealed class DecisionCommandTests : IDisposable
     }
 
     [Fact]
+    public void AFunctionThatGetsItsOldNameBackKeepsTheApprovalBesideAnotherReviewFile()
+    {
+        var source = Source.ReplaceLineEndings("\n").Replace("[#Window]:", "pure Exchange(days: Integer): Boolean {\n    return days <= 30\n    verify \"exchange\" { (20) == true [#Rules.Other] }\n}\n[#Window]:")
+            .Replace("module Orders\n", "module Orders\nimport Rules\n");
+        File.WriteAllText(FileName, source);
+        File.WriteAllText(Path.Combine(_root, "Rules.trulic"), """
+            module Rules
+            [#Other]: "How long for an exchange?" {
+                decision "Thirty days."
+                date "2026-10-12"
+                because "Contract"
+            }
+            """);
+        Approve("Orders.Window@Orders:6:9");
+        Approve("Rules.Other@Orders:12:25");
+        File.WriteAllText(FileName, source.Replace("Refund", "Accept"));
+        Approve("Orders.Window@Orders:6:9");
+        File.WriteAllText(FileName, source);
+        Assert.Contains("Approved (one example).", Text(0, "show", "Orders.Window"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AMarkedBlockStatesTheResultOfEachRow()
     {
         File.WriteAllText(FileName, Source.Replace("true [#Window]", "true").Replace("\"boundary\" {", "\"boundary\" [#Window] {").Replace("<= 14", "< 14"));

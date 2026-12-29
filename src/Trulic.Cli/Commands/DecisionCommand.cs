@@ -407,6 +407,7 @@ public static class DecisionCommands
         foreach (var choice in choices) files[choice.Path] = (choice.File, choice.Project);
         foreach (var removal in removals) files[removal.Pending.Path] = (removal.File, removal.Project);
         var renames = new Dictionary<(string Path, string Definition, string Decision), string>();
+        var replaced = new HashSet<(DecisionLedger Project, ReviewSubject Subject)>();
         // A new name on just one approval would make the other matches look like detachments.
         foreach (var other in report.Choices)
         {
@@ -415,10 +416,11 @@ public static class DecisionCommands
             var now = other.Item.Current;
             var decision = old.Decision != now.Decision && choices.Any(c => c.Item.Decision == other.Item.Decision);
             if (decision) renames[(other.Path, old.Definition, old.Decision)] = now.Decision;
-            if (choices.Contains(other)) continue;
             var declaration = old.Declaration != now.Declaration && !other.Project.LiveSubjects.Contains(ReviewSubject.Of(prior)) &&
                 choices.Any(c => c.Project == other.Project &&
                     c.Item.Current.Module == now.Module && c.Item.Current.Declaration == now.Declaration);
+            if (declaration) replaced.Add((other.Project, ReviewSubject.Of(prior)));
+            if (choices.Contains(other)) continue;
             if (!decision && !declaration) continue;
             files[other.Path] = (other.File, other.Project);
             retained[prior] = old with
@@ -427,6 +429,10 @@ public static class DecisionCommands
                 Declaration = declaration ? now.Declaration : old.Declaration,
             };
         }
+        // Another file can still list the old name as a function that exists. The function can get that name back.
+        foreach (var (project, subject) in replaced)
+            foreach (var (path, file) in project.Files)
+                if (file.OtherSubjects.Contains(subject)) files.TryAdd(path, (file, project));
         // The rule of the function and the equal examples only help to find an example. Its approval does not cover them.
         foreach (var other in report.Choices)
         {

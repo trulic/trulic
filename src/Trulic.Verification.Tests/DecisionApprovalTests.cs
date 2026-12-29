@@ -325,36 +325,68 @@ public sealed class DecisionApprovalTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Pay(amount: Integer, tip: Integer)", "Pay(tip: Integer, amount: Integer)", Approved)]
-    [InlineData("Pay(amount: Integer, fee: Integer, extra: Integer)", "Pay(fee: Integer, amount: Integer, extra: Integer)", Lost)]
-    public void OnlyTheCalledOverloadEndsTheApprovalOfAnExample(string from, string to, DocApprovalStatus status)
+    [InlineData("Pay(amount: Integer, fee: Integer, extra: Integer)", "Pay(fee: Integer, amount: Integer, extra: Integer)", "Lost Approved")]
+    [InlineData("Pay(note: String, code: String)", "Pay(code: String, note: String)", "Lost Approved")]
+    [InlineData("Settle(amount: Integer, tip: Integer)", "Settle(tip: Integer, amount: Integer)", "Approved Lost")]
+    [InlineData("Pay(note: String, code: String)", "Pay(note: String, key: String)", "Approved Approved")]
+    [InlineData("init Draft\n        Pay", "init Draft\n        Pay(a: Integer, b: Integer, c: Integer, d: Integer): Draft => Paid\n        Pay", "Approved Approved")]
+    public void ASwapInACommandEndsTheApprovalOfAnExampleThatNamesIt(string from, string to, string approvals)
     {
-        const string source = """
+        var source = """
             module Refunds
-            union Status { Draft, Paid, Sent }
+            union Status { Draft, Paid, Sent, Done }
             entity Order {
                 Id: Integer
                 Status: Status
                 transitions on Status {
                     init Draft
                     Pay(amount: Integer, tip: Integer): Draft => Paid
-                    Pay(amount: Integer, fee: Integer, extra: Integer): Paid => Sent
-                    verify "pay" {
+                    Pay(note: String, code: String): Paid => Sent
+                    Pay(amount: Integer, fee: Integer, extra: Integer): Sent => Done
+                    verify "pay" [#Window] {
                         Pay(Order.Draft, 7, 8) is { Status: Status.Paid }
-                        then Pay(20, 5, 1) is { Status: Status.Sent }
-                        Pay(Order.Paid, 20, 5, 1) is { Status: Status.Sent } [#Window]
+                        Pay(Order.Paid, "a", "b") is { Status: Status.Sent }
+                        Pay(Order.Sent, 20, 5, 1) is { Status: Status.Done }
                     }
                 }
                 example Draft { Id: 1, Status: Status.Draft }
                 example Paid { Id: 1, Status: Status.Paid }
+                example Sent { Id: 1, Status: Status.Sent }
             }
-            """;
+            error BillError { WrongAmount }
+            union BillStatus {
+                Open
+                Settled
+                transitions {
+                    init Open
+                    Settle: Open => Settled
+                    verify "settle" { Settle(Open) == Settled }
+                }
+            }
+            shape Bill {
+                Status: BillStatus
+                transitions on Status {
+                    Settle(amount: Integer, tip: Integer)
+                        check amount > 0 rejects BillError.WrongAmount
+                    verify "bill" {
+                        Settle(Bill { Status: BillStatus.Open }, 20, 25) is { Status: BillStatus.Settled } [#Window]
+                        Settle(Bill { Status: BillStatus.Open }, 0, 0) rejects BillError.WrongAmount
+                    }
+                }
+            }
+            """.ReplaceLineEndings("\n");
+        Assert.Contains(from, source, StringComparison.Ordinal);
         Approve(source + Settlement);
-        Assert.Equal(status, Assert.Single(Examples(Run(source.Replace(from, to) + Settlement))).Approval.Status);
-        var history = source.Replace("then Pay(20, 5, 1) is { Status: Status.Sent }", "then Pay(20, 5, 1) is { Status: Status.Sent } [#Window]")
-            .Replace("Pay(Order.Paid, 20, 5, 1) is { Status: Status.Sent } [#Window]", "Pay(Order.Paid, 20, 5, 1) is { Status: Status.Sent }");
-        Approve(history + Settlement);
-        Assert.Equal(Lost, Assert.Single(Examples(Run(history.Replace(from, to) + Settlement))).Approval.Status);
+        Assert.Equal(approvals, string.Join(" ", Examples(Run(source.Replace(from, to) + Settlement)).Select(e => e.Approval.Status)));
+    }
+
+    [Fact]
+    public void AnEditedExampleDoesNotBlameTheParameters()
+    {
+        const string source = "module Refunds\npure Positive(amount: Integer, tip: Integer): Boolean {\n    return true\n    verify \"sum\" { (20, 5) == true [#Window] }\n}\n";
+        Approve(source + Settlement);
+        var run = Run(source.Replace("tip: Integer", "tip: Integer, fee: Integer").Replace("(20, 5)", "(20, 5, 1)") + Settlement);
+        Assert.Equal(["The specification changed.", "The inputs changed."], Assert.Single(Examples(run)).Approval.Reasons);
     }
 
     [Fact]

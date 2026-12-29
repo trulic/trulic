@@ -221,13 +221,16 @@ internal static class DecisionReviews
         if (now.Evidence is null || old.Evidence is null) yield break;
         var observed = now.Evidence.Zip(old.Evidence).Where(pair => pair.First is not null).ToArray();
         var comparable = observed.Where(pair => pair.First!.Strength == pair.Second?.Strength);
-        // One new name is a rename. From two on, nothing tells a rename from an exchange of places.
-        if (now.Parameters?.Any(p => old.Parameters?.TryGetValue(p.Key, out var names) == true && names.Zip(p.Value).Count(n => n.First != n.Second) > 1) == true)
+        if (now.Content == old.Content && old.Parameters?.Any(p => now.Parameters?.TryGetValue(p.Key, out var names) != true || Exchanged(p.Value, names!)) == true)
             yield return "The parameters changed.";
         if (comparable.Any(pair => pair.First!.Inputs != pair.Second?.Inputs)) yield return "The inputs changed.";
         if (comparable.Any(pair => pair.First!.Observations != pair.Second?.Observations)) yield return "The result changed.";
         if (observed.Any(pair => pair.First!.Strength != pair.Second?.Strength)) yield return "The evidence strength changed.";
     }
+
+    /// <summary>One new name is a rename. From two on, nothing tells a rename from an exchange of places.</summary>
+    private static bool Exchanged(string[][] old, string[][] now) =>
+        old.Length != now.Length || old.Zip(now).Any(call => call.First.Zip(call.Second).Count(name => name.First != name.Second) > 1);
 
     private static IEnumerable<string> Missing(DecisionComparison item)
     {
