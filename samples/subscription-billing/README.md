@@ -72,6 +72,34 @@ jobs:
 
 This repository does not commit the generated guide of the sample. To commit yours and refuse a change that forgets it, add [the drift step](../../docs/getting-started.md#ci-pattern).
 
+### Replay a failure
+
+A provider accepts a charge, but the worker gets no reply. Did the customer pay twice? The saved subscription alone cannot tell you.
+
+Run [the replay tests](Billing.Tests/ReplayTests.cs) with PostgreSQL up:
+
+```bash
+dotnet test --project Billing.Tests --filter-class Billing.Tests.ReplayTests
+```
+
+Each case starts twice with the same subscription, payment ID and clock in a fresh database. The [host check](../../docs/usage-guide.md#158-check-a-host-against-its-rules) compares the saved subscription and events with the rules. The test also checks the HTTP response, pending events and calls to the provider and broker.
+
+| Failure | Before recovery | After recovery |
+| --- | --- | --- |
+| The payment reply never arrives | The subscription stays in `PaymentPending`. The payment request stays in the outbox. | Two attempts with the same ID produce one charge. The subscription becomes active. |
+| PostgreSQL refuses the cancellation | The API returns 500. The subscription stays active and no cancellation event exists. | The next request returns 200 with the saved cancellation. One event awaits publication. |
+| The broker refuses the cancellation event | The cancellation still stands. The event stays in the outbox. | The broker receives the same event ID and the outbox has no pending event. |
+
+After a timeout or broker failure, a fresh worker uses the same database and provider. The test advances the clock to 59 seconds, then to one minute. Only the second round can retry. This simulates a restart after the worker saves the retry time. It does not kill a process mid-transaction.
+
+The test provider keeps the first answer for each payment ID across retries. Check that assumption and the retention period with your provider. The test cannot establish how an external service behaves. A client that changes the ID on retry produces this first difference:
+
+```text
+Retry payment: expected 1 charge [p-1], got 2 charges [p-1, p-2].
+```
+
+For another application, reuse the controlled clock, a fresh database per run and the comparison after each step. Choose the failure points and the record of external effects for your own host.
+
 ## Use it for your application
 
 1. Copy this folder. Copy `Directory.Build.props` and `Directory.Packages.props` from the folder above into the copy. They hold the target framework and the package versions.

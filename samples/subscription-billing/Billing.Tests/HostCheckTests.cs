@@ -74,9 +74,9 @@ public sealed class HostCheckTests : IAsyncDisposable
 
     private static At Day(int day, Command command) => new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(day - 1), command);
 
-    private sealed record At(DateTimeOffset Time, Command Command);
+    internal sealed record At(DateTimeOffset Time, Command Command);
 
-    private sealed class Application(BillingHost host) : IHostUnderTest<Subscription, At>
+    internal sealed class Application(BillingHost host) : IHostUnderTest<Subscription, At>
     {
         public Task ResetAsync(Subscription start) => host.InDbAsync(async db =>
         {

@@ -125,7 +125,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0051. Preserve the author's source through a parse](0051-lossless-concrete-syntax-tree.md)
 - [0104. Limit how deep code can nest](0104-nesting-limit.md)
 - [0118. Check affected examples quickly from the CLI](0118-focused-cli-checks.md)
-- [0120. Reuse a verification session across CLI calls](0120-cli-verification-session.md)
+- [0121. Reuse a verification session across CLI calls](0121-cli-verification-session.md)
 
 ## Editor and formatter
 
@@ -159,3 +159,4 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0093. Match website claims to the stable release](0093-stable-website.md)
 - [0112. Bind a package to its evidence with a release record](0112-bind-a-package-to-its-evidence.md)
 - [0115. Ship the language guide in the CLI](0115-the-language-guide-ships-in-the-cli.md)
+- [0120. Preview release migrations before any edit](0120-preview-release-migrations.md)

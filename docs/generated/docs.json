@@ -2,7 +2,7 @@
   "version": "0.77",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 1094,
+    "cc": 1095,
     "coverage": {
       "byExample": 1201,
       "byProofOnly": 1,
@@ -12,8 +12,8 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1385,
-      "byRow": 1278,
+      "variants": 1389,
+      "byRow": 1282,
       "byDefect": 12,
       "byAnalysis": 52,
       "byProof": 0,
@@ -65059,6 +65059,138 @@
           {
             "target": "Trulic.Cli.CliPolicy.ReportKindOf",
             "entry": "ReportKindOf_Report_kind_names_Case7",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+        "owners": [
+          "Trulic.Cli.CliPolicy.SupportsMigration"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(source: String, target: String) -> (target: String, source: String)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "entry": "SupportsMigration_a_forward_step_between_release_lines_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+        "owners": [
+          "Trulic.Cli.CliPolicy.SupportsMigration"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "entry": "SupportsMigration_a_forward_step_between_release_lines_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "entry": "SupportsMigration_a_forward_step_between_release_lines_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+        "owners": [
+          "Trulic.Cli.CliPolicy.SupportsMigration"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "entry": "SupportsMigration_a_forward_step_between_release_lines_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+        "owners": [
+          "Trulic.Cli.CliPolicy.SupportsMigration"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "entry": "SupportsMigration_a_forward_step_between_release_lines_Case3",
             "kind": "row"
           }
         ]
@@ -359045,15 +359177,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 1024,
-            "budget": 72,
-            "spent": 72,
+            "budget": 71,
+            "spent": 71,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 71,
+            "checked": 71,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 71,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -359062,7 +359194,7 @@
             "sources": {
               "Example": 15,
               "Boundary": 11,
-              "Draw": 47
+              "Draw": 46
             },
             "generator": 4,
             "seed": 42,
@@ -359144,15 +359276,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 71,
+            "spent": 71,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 71,
+            "checked": 71,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 71,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -359161,7 +359293,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 28,
-              "Draw": 36
+              "Draw": 35
             },
             "generator": 4,
             "seed": 42,
@@ -359242,18 +359374,18 @@
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
-            "focus": "Changed",
-            "stop": "Exhausted",
+            "focus": "Routine",
+            "stop": "Budget",
             "population": 128,
-            "budget": 128,
-            "spent": 128,
-            "independent": 12,
-            "inputs": 128,
-            "checked": 128,
+            "budget": 71,
+            "spent": 71,
+            "independent": 7,
+            "inputs": 71,
+            "checked": 71,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 128,
+            "evaluations": 71,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -359261,14 +359393,14 @@
             "disagreements": 0,
             "sources": {
               "Example": 12,
-              "Enumeration": 128,
-              "Draw": 12
+              "Boundary": 8,
+              "Draw": 57
             },
             "generator": 4,
             "seed": 42,
             "withheld": false,
             "failed": false,
-            "unresolved": false
+            "unresolved": true
           }
         ],
         "hiddenSearches": 0,
@@ -359286,10 +359418,10 @@
           "searches": 7,
           "hiddenSearches": 0,
           "failures": 0,
-          "unresolved": 2,
+          "unresolved": 3,
           "unchecked": 0,
-          "spent": 316,
-          "evaluations": 316,
+          "spent": 257,
+          "evaluations": 257,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -359606,7 +359738,7 @@
       "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 14,
+        "cc": 15,
         "coverage": {
           "byExample": 13,
           "byProofOnly": 0,
@@ -359616,8 +359748,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 16,
-          "byRow": 15,
+          "variants": 20,
+          "byRow": 19,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -360419,6 +360551,138 @@
               {
                 "target": "Trulic.Cli.CliPolicy.ReportKindOf",
                 "entry": "ReportKindOf_Report_kind_names_Case7",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "owners": [
+              "Trulic.Cli.CliPolicy.SupportsMigration"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(source: String, target: String) -> (target: String, source: String)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "entry": "SupportsMigration_a_forward_step_between_release_lines_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "owners": [
+              "Trulic.Cli.CliPolicy.SupportsMigration"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "entry": "SupportsMigration_a_forward_step_between_release_lines_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "entry": "SupportsMigration_a_forward_step_between_release_lines_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "owners": [
+              "Trulic.Cli.CliPolicy.SupportsMigration"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "entry": "SupportsMigration_a_forward_step_between_release_lines_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "owners": [
+              "Trulic.Cli.CliPolicy.SupportsMigration"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "entry": "SupportsMigration_a_forward_step_between_release_lines_Case3",
                 "kind": "row"
               }
             ]
@@ -361357,6 +361621,172 @@
           },
           "lines": 6,
           "outcomes": 5
+        },
+        {
+          "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+          "kind": "function",
+          "declaration": "Trulic.Cli.CliPolicy.SupportsMigration",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 4,
+              "byRow": 4,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.SupportsMigration"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(source: String, target: String) -> (target: String, source: String)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                    "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                    "entry": "SupportsMigration_a_forward_step_between_release_lines_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.SupportsMigration"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                    "entry": "SupportsMigration_a_forward_step_between_release_lines_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                    "entry": "SupportsMigration_a_forward_step_between_release_lines_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.SupportsMigration"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                    "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                    "entry": "SupportsMigration_a_forward_step_between_release_lines_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Cli.CliPolicy.SupportsMigration",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.SupportsMigration"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                    "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                    "entry": "SupportsMigration_a_forward_step_between_release_lines_Case3",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
         }
       ],
       "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich report kinds `trulic compile --report` writes, and whether a\nrequested proof artifact counts as checked. The commands call the\nfunctions generated from this module instead of re-implementing the\nrules — the toolchain is its own first adopter.",
@@ -363714,6 +364144,259 @@
               ]
             }
           ]
+        },
+        {
+          "name": "SupportsMigration",
+          "docs": "Only a release pair with a migration in this CLI can issue a preview.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "source",
+              "type": "String"
+            },
+            {
+              "name": "target",
+              "type": "String"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "source == \"0.4\" && target == \"0.5\""
+            }
+          },
+          "verifications": [
+            {
+              "name": "a forward step between release lines",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "source",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"0.4\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "target",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"0.5\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                      "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+                      "kind": "row"
+                    },
+                    "line": 126,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "source",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"0.5\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "target",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"0.4\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                      "entry": "SupportsMigration_a_forward_step_between_release_lines_Case2",
+                      "kind": "row"
+                    },
+                    "line": 127,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "source",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"0.4\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "target",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"0.4\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                      "entry": "SupportsMigration_a_forward_step_between_release_lines_Case3",
+                      "kind": "row"
+                    },
+                    "line": 128,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "source",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"0.3\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "target",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"0.5\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+                      "entry": "SupportsMigration_a_forward_step_between_release_lines_Case4",
+                      "kind": "row"
+                    },
+                    "line": 129,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "constants": [],
@@ -364261,6 +364944,78 @@
             "result": {
               "kind": "verified"
             }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "SupportsMigration",
+              "anchor": "/declarations/function/537570706f7274734d6967726174696f6e"
+            },
+            "label": "a forward step between release lines",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+              "entry": "SupportsMigration_a_forward_step_between_release_lines_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "SupportsMigration",
+              "anchor": "/declarations/function/537570706f7274734d6967726174696f6e"
+            },
+            "label": "a forward step between release lines",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+              "entry": "SupportsMigration_a_forward_step_between_release_lines_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "SupportsMigration",
+              "anchor": "/declarations/function/537570706f7274734d6967726174696f6e"
+            },
+            "label": "a forward step between release lines",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+              "entry": "SupportsMigration_a_forward_step_between_release_lines_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "SupportsMigration",
+              "anchor": "/declarations/function/537570706f7274734d6967726174696f6e"
+            },
+            "label": "a forward step between release lines",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+              "entry": "SupportsMigration_a_forward_step_between_release_lines_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
           }
         ],
         "forallClaims": []
@@ -364276,15 +365031,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 71,
+            "spent": 71,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 71,
+            "checked": 71,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 71,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -364293,7 +365048,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 5,
-              "Draw": 68
+              "Draw": 67
             },
             "generator": 4,
             "seed": 42,
@@ -364309,15 +365064,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 71,
+            "spent": 71,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 71,
+            "checked": 71,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 71,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -364326,7 +365081,7 @@
             "sources": {
               "Example": 7,
               "Boundary": 7,
-              "Draw": 70
+              "Draw": 69
             },
             "generator": 4,
             "seed": 42,
@@ -364375,15 +365130,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 71,
+            "spent": 71,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 71,
+            "checked": 71,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 71,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -364392,7 +365147,40 @@
             "sources": {
               "Example": 9,
               "Boundary": 9,
-              "Draw": 62
+              "Draw": 61
+            },
+            "generator": 4,
+            "seed": 42,
+            "withheld": false,
+            "failed": false,
+            "unresolved": true
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.SupportsMigration",
+            "line": 122,
+            "column": 1,
+            "proofControl": false,
+            "engines": "evaluator",
+            "focus": "Routine",
+            "stop": "Budget",
+            "budget": 71,
+            "spent": 71,
+            "independent": 7,
+            "inputs": 71,
+            "checked": 71,
+            "excluded": 0,
+            "lost": 0,
+            "filterDefects": 0,
+            "evaluations": 71,
+            "emitted": 0,
+            "reused": 0,
+            "agreements": 0,
+            "sharedDefects": 0,
+            "disagreements": 0,
+            "sources": {
+              "Example": 4,
+              "Boundary": 7,
+              "Draw": 68
             },
             "generator": 4,
             "seed": 42,
@@ -364413,13 +365201,13 @@
           "samples": 0,
           "sampleExecutions": 0,
           "sampleReuses": 0,
-          "searches": 4,
+          "searches": 5,
           "hiddenSearches": 0,
           "failures": 0,
-          "unresolved": 3,
+          "unresolved": 4,
           "unchecked": 0,
-          "spent": 222,
-          "evaluations": 222,
+          "spent": 290,
+          "evaluations": 290,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -364541,6 +365329,36 @@
                     "name": "ReportKind",
                     "anchor": "/declarations/union/5265706f72744b696e64"
                   }
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
+            "name": "SupportsMigration",
+            "anchor": "/declarations/function/537570706f7274734d6967726174696f6e"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
                 }
               ]
             },
@@ -373455,15 +374273,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 71,
+            "spent": 71,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 71,
+            "checked": 71,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 71,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373472,7 +374290,7 @@
             "sources": {
               "Example": 5,
               "Boundary": 14,
-              "Draw": 56
+              "Draw": 55
             },
             "generator": 4,
             "seed": 42,
@@ -373488,15 +374306,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 71,
+            "spent": 71,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 71,
+            "checked": 71,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 71,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373506,7 +374324,7 @@
               "Example": 10,
               "Trace": 5,
               "Boundary": 19,
-              "Draw": 62
+              "Draw": 61
             },
             "generator": 4,
             "seed": 42,
@@ -373523,15 +374341,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
+            "budget": 71,
             "spent": 0,
             "independent": 0,
-            "inputs": 23,
-            "checked": 23,
+            "inputs": 22,
+            "checked": 22,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 23,
+            "evaluations": 22,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373541,7 +374359,7 @@
               "Example": 4,
               "Trace": 2,
               "Boundary": 10,
-              "Draw": 22
+              "Draw": 21
             },
             "generator": 4,
             "seed": 42,
@@ -373557,15 +374375,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373574,7 +374392,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 22,
-              "Draw": 52
+              "Draw": 50
             },
             "generator": 4,
             "seed": 42,
@@ -373658,15 +374476,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -373675,7 +374493,7 @@
             "sources": {
               "Example": 3,
               "Boundary": 13,
-              "Draw": 58
+              "Draw": 56
             },
             "generator": 4,
             "seed": 42,
@@ -373701,8 +374519,8 @@
           "failures": 0,
           "unresolved": 4,
           "unchecked": 0,
-          "spent": 312,
-          "evaluations": 335,
+          "spent": 306,
+          "evaluations": 328,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -376871,15 +377689,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 72,
-            "spent": 72,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 72,
-            "checked": 72,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 72,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -376887,7 +377705,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 6,
-              "Boundary": 60,
+              "Boundary": 58,
               "Draw": 7
             },
             "generator": 4,
@@ -376947,8 +377765,8 @@
           "failures": 0,
           "unresolved": 1,
           "unchecked": 0,
-          "spent": 79,
-          "evaluations": 79,
+          "spent": 77,
+          "evaluations": 77,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -380807,15 +381625,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 128,
-            "budget": 71,
-            "spent": 71,
+            "budget": 70,
+            "spent": 70,
             "independent": 7,
-            "inputs": 71,
-            "checked": 71,
+            "inputs": 70,
+            "checked": 70,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 71,
+            "evaluations": 70,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -380824,7 +381642,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 23,
-              "Draw": 54
+              "Draw": 53
             },
             "generator": 4,
             "seed": 42,
@@ -380842,15 +381660,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 128,
-            "budget": 71,
+            "budget": 70,
             "spent": 0,
             "independent": 0,
-            "inputs": 71,
-            "checked": 70,
+            "inputs": 70,
+            "checked": 69,
             "excluded": 1,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 70,
+            "evaluations": 69,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -380859,7 +381677,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 23,
-              "Draw": 54
+              "Draw": 53
             },
             "generator": 4,
             "seed": 42,
@@ -380885,8 +381703,8 @@
           "failures": 0,
           "unresolved": 1,
           "unchecked": 0,
-          "spent": 71,
-          "evaluations": 141,
+          "spent": 70,
+          "evaluations": 139,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -457760,13 +458578,13 @@
     "samples": 11,
     "sampleExecutions": 2126,
     "sampleReuses": 0,
-    "searches": 254,
+    "searches": 255,
     "hiddenSearches": 0,
     "failures": 0,
-    "unresolved": 149,
+    "unresolved": 151,
     "unchecked": 3,
     "spent": 7000,
-    "evaluations": 7424,
+    "evaluations": 7422,
     "emitted": 0,
     "reused": 0,
     "agreements": 0,
@@ -458575,66 +459393,80 @@
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
-        "module": "Trulic.Cli.CheckPolicy",
-        "rule": "Trulic.Cli.CheckPolicy.CheckExitCode",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Cli.CheckPolicy",
-        "rule": "Trulic.Cli.CheckPolicy.ValidateCheckOptions",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Cli.CliPolicy",
-        "rule": "Trulic.Cli.CliPolicy.MemberSource",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Cli.CliPolicy",
-        "rule": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Cli.CliPolicy",
-        "rule": "Trulic.Cli.CliPolicy.ReportKindOf",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Cli.ComparePolicy",
-        "rule": "Trulic.Cli.ComparePolicy.DomainOf",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
         "module": "Trulic.Cli.ComparePolicy",
         "rule": "Trulic.Cli.ComparePolicy.Fails",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.ComparePolicy",
         "rule": "Trulic.Cli.ComparePolicy.FindingOf",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
+        "detail": "No proof. The search checked 70 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Cli.OutputPolicy",
         "rule": "Trulic.Cli.OutputPolicy.HeartbeatDue",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 72 inputs",
+        "detail": "No proof. The search checked 70 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Cli.CheckPolicy",
+        "rule": "Trulic.Cli.CheckPolicy.CheckExitCode",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 71 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Cli.CheckPolicy",
+        "rule": "Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 71 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Cli.CheckPolicy",
+        "rule": "Trulic.Cli.CheckPolicy.ValidateCheckOptions",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 71 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Cli.CliPolicy",
+        "rule": "Trulic.Cli.CliPolicy.MemberSource",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 71 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Cli.CliPolicy",
+        "rule": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 71 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Cli.CliPolicy",
+        "rule": "Trulic.Cli.CliPolicy.ReportKindOf",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 71 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Cli.CliPolicy",
+        "rule": "Trulic.Cli.CliPolicy.SupportsMigration",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 71 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Cli.ComparePolicy",
+        "rule": "Trulic.Cli.ComparePolicy.DomainOf",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 71 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
@@ -458913,10 +459745,10 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "69eb7cc1831853681829f28bb303963dec669c854064f9b281702882f77fc7e8",
-    "logicDigest": "4dc7900ee97a1bffa4cd996169de59c73aaea657c4a47141fa207b4c5f25610d",
-    "toolchain": "0.5.0-alpha.0.80",
-    "evidenceRevision": "69eb7cc1831853681829f28bb303963dec669c854064f9b281702882f77fc7e8",
+    "sourceDigest": "0e30147a5223633c55496096ed017f77b9d04d8dc614f3aebe7049118a6ed3b1",
+    "logicDigest": "c025dd08766722b8e01fddbc2db498056f1498c9518a302d4f20ae224e3f4a5e",
+    "toolchain": "0.5.0-alpha.0.84",
+    "evidenceRevision": "0e30147a5223633c55496096ed017f77b9d04d8dc614f3aebe7049118a6ed3b1",
     "settings": [
       {
         "project": "src/Trulic.Compiler",
@@ -459003,7 +459835,7 @@
       },
       {
         "project": "src/Trulic.Cli",
-        "sourceDigest": "50f3f49d05f28ef5dbd94b97d0be6ddd2aba4bce2cb230058ba8076fc8ba4005"
+        "sourceDigest": "3e2b44645a478b58d0e16f4fef7ddcda98e6fa4258c95517f30f824222b4a8d2"
       },
       {
         "project": "stdlib",
@@ -460926,6 +461758,11 @@
       "signature": [
         "Trulic.Cli.CliPolicy.ReportKind"
       ]
+    },
+    {
+      "name": "Trulic.Cli.CliPolicy.SupportsMigration",
+      "kind": "function",
+      "digest": "96d9be59205c19db8f011bd651d135bfc13744c2f49a723157883e4217639795"
     },
     {
       "name": "Trulic.Cli.ComparePolicy.Domain",
@@ -463061,15 +463898,15 @@
   "files": [
     {
       "name": "Commerce.Fulfilment.md",
-      "sha256": "75aad170141de6397a55a7c32445394ddb191363b3a720e70cc45fefa6b66cd2"
+      "sha256": "a6560e66f4ca45b1d79580464b5d6f3041717bce1d5402da2ea8b4ae70ab7eec"
     },
     {
       "name": "Commerce.Orders.md",
-      "sha256": "913aba3425e72a93528a7aa42a0e3b93204a45d339450170b429348b62231ddc"
+      "sha256": "6db74e5138255b4f4278d3d8968990ce03f58193a884e2e1b509f2cf12f53cdd"
     },
     {
       "name": "Commerce.Shipping.md",
-      "sha256": "5a968c749a8930643fdb7a59c5a55134e8d67d84bad83e014b5a6be1abdb5ab6"
+      "sha256": "6d7309add99431dbde995a00887735686ed8c4df2dead838db155bd8c8a3827c"
     },
     {
       "name": "EVENT-FLOW.md",
@@ -463077,63 +463914,63 @@
     },
     {
       "name": "Examples.AdvancedPatterns.md",
-      "sha256": "784c38f93e3ac91da6674dbcf253f100e796b5ee32f88b81d2824011352cdac1"
+      "sha256": "f0224fd82f9a959a16fd4c72cf11a9586c3dfbe35c946f8789ddbf8af41a5afb"
     },
     {
       "name": "Examples.AliasVerification.md",
-      "sha256": "622a5fa2fe1cf538ef055b5e7b9ea02c39bd96ff3d9cf844d5768431328690c1"
+      "sha256": "34f96e30f31d77d79183a8257d247d07f46fce08866913de2d26ee481053fc81"
     },
     {
       "name": "Examples.CodedDispatch.md",
-      "sha256": "da6ab10b658859dc4ce80fbd92776d4971cb99b112d996024cf9788984029144"
+      "sha256": "aa6a96e705fb1ff5fff79b04f8b87a3b5e931b4ac519f094201597125842ae53"
     },
     {
       "name": "Examples.Collation.md",
-      "sha256": "8cb4043ec6f4ef462be70dfc8661cd66a53db5b7defbeafe009b9e9450497d12"
+      "sha256": "46745794c38b246357c476fc83090c92a51a36763f7ed58c57a5b49b9e5b3796"
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "68f80e04f2d535cd0ed122315461c81cc4c01c6a4b1ded7a0539e6a551ff02b0"
+      "sha256": "e09c5b05ec5dfd1474f98dfd7cc1977f3e5996543d44ceaa9f6e80b02aa4975f"
     },
     {
       "name": "Examples.CourierDispatch.md",
-      "sha256": "f506d62d429bb83477286feabc31bf829679f8629f3764de97c49152bce951bf"
+      "sha256": "e127871619b71409a85141198a78bdd99b89717fd88ce6be8bc20fc63340b2ac"
     },
     {
       "name": "Examples.EventsAndProjections.md",
-      "sha256": "fb8d3ca106f21977cc738a5f81cab5f81546635f2309e1e1734af270fbee33c1"
+      "sha256": "5d74926836fd4c466a541bc04af7b2a3a807892507cb6a1441c2d34e9e544428"
     },
     {
       "name": "Examples.FunctionImports.md",
-      "sha256": "7a8ae47ba5e4669a3925b0ebbcc498558c557acd4f857cfe5dbdaf3e78c46551"
+      "sha256": "a48a593e57f6579e9c35afe80b5a2d1dc4ca905a5e7fab1673fc0022384576ca"
     },
     {
       "name": "Examples.Governance.md",
-      "sha256": "81ba7a22e25d8c6a6ea463afbb2e5c3f852f9f655c979e70d6d63782cf8044ea"
+      "sha256": "58c6f26aa197a0d44fbf80db4f3a72229bad5ba59b3672d9dc6e30a613bc8016"
     },
     {
       "name": "Examples.GroupAndRank.md",
-      "sha256": "0199f22d98930c135a1c1e57ea7c74639f0751082f8f8fe2bc4b2956a3835771"
+      "sha256": "70f0dbfcddca16a9f66d7c4778e93d5d6514b8304e7f077093b2ee67dff884e6"
     },
     {
       "name": "Examples.MutationStrengthened.md",
-      "sha256": "42eb2624048d5135229327816bcc89228ee40d24b6931941668f9221babd6289"
+      "sha256": "e9c87824a2c35f0a82e8d06c6387ce31dad08aa897c6dbbd3b7e36e4f8bffa74"
     },
     {
       "name": "Examples.PropertyVerification.md",
-      "sha256": "47af030ee119f8c4902fffb1a3bab5c7969d3fcdc604370fef2620930bfd5a33"
+      "sha256": "42b9d49a00e0afa013b94afbd861ce7788173618f8607113c44334ea14798e11"
     },
     {
       "name": "Examples.Shared.md",
-      "sha256": "c5214c3b39562eb8915f2a3e8cc27f370d57f972fe07e9b6e91c7172bbf47178"
+      "sha256": "9eb9b5223fe9ec4ef3bc8b1910d0fa5a01fc84130bed7a81e4bbb56572b018c5"
     },
     {
       "name": "Examples.TrustEntries.md",
-      "sha256": "9671fc3b8df3f5d8c53e438fbd9a48c4ccaf91c10dd6af5723c9c9246da40a2a"
+      "sha256": "c0301669a4b2a76c64627f2338a28e57edddaa777d8c88b29c7ef56e8443cd26"
     },
     {
       "name": "Examples.WeightedSettlement.md",
-      "sha256": "97cc0a2719be701b9638490086f0ef81c4c7e860a39a170162ea3afd586e2d72"
+      "sha256": "e068381c987c4ba5ff14ecc8510f48d3688a12d829c29b30112fd9635ea1e25f"
     },
     {
       "name": "FLOWS.md",
@@ -463149,11 +463986,11 @@
     },
     {
       "name": "Patterns.Money.md",
-      "sha256": "c199f802b8853b5721cf5da6c3a30c4dd7cf9d59545267fbf9e2386c942d2c7f"
+      "sha256": "e62642afb438398ec22664986efec36603fc25bfa79ba51bc6c571d489ec4159"
     },
     {
       "name": "README.md",
-      "sha256": "51f4c8f936311c78f8f836641bf8190ad6f95eaadca13aa72bc0a91ab42f37b7"
+      "sha256": "57d628e639f96a4d2b13fcf1b64a6666be1e9aa8c539b77d7f8a039abba83974"
     },
     {
       "name": "REQUIREMENTS.md",
@@ -463161,147 +463998,147 @@
     },
     {
       "name": "Standard.Digests.md",
-      "sha256": "a37d3d746f4201ba87f2461d54e1f86ddfd77f8c5e46f015ad4e9e2c2eb56110"
+      "sha256": "678155063969e519727fa5e20ae7503459e9b2f471585472de873e07e22e4e07"
     },
     {
       "name": "Standard.Encoding.md",
-      "sha256": "b04c14f3e23058d35a96ab96f72029b6976efd33b7a2f562c2f3fa9cdd44bbad"
+      "sha256": "f652814875f0efd989347b65dbb0814e895932583c55b8f4f4af6a65a7b18e2d"
     },
     {
       "name": "Standard.Security.md",
-      "sha256": "f3350efc24ef79e9b8fa09d3480f7a860e42212c2d8bed9146792ce745a5cb0b"
+      "sha256": "f5850907a5f99bdff100df57d31d6789883df15dad6b21487606095b5867f28f"
     },
     {
       "name": "Trulic.Cli.CheckPolicy.md",
-      "sha256": "7ef20c01335bcc5dc21ea5057960a4f39f58ca1900624a475df88d29d129d28f"
+      "sha256": "4add04628e51be7fb3e5e72a1c616ac64638fe72ac48f11df79f314020ac0cdc"
     },
     {
       "name": "Trulic.Cli.CliPolicy.md",
-      "sha256": "8dce65743dfd6f1ae9371c9ecd8f62c381ba3e907a3bb455a5b7d35a6f6429cc"
+      "sha256": "d6154a86c3ab36c4e067c165fc8ae53af76b4b255a82e9e2a210f8bea72a2ee5"
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "e50f2509e67b5bcfc0cdb3913ccffba89ddcf4e34a972d48012a8cce45275ad0"
+      "sha256": "fc16994f3e1e449d909228201e9154ad92d4bec9a5757279f9b6e26839aabdee"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
-      "sha256": "a4728071c35c9ea8b593e37a39799ba069f4a25d7a707684ccd9217f8391e279"
+      "sha256": "39d4bdd4a0b9581dc552fbc9321f93c7a0a8b507953bfc76d53ae5d55ce3e77f"
     },
     {
       "name": "Trulic.Cli.ReleasePolicy.md",
-      "sha256": "8539121afea807f2a7cb2314dfe6d385ee91d9c4721cb8280878453c7bdba56a"
+      "sha256": "a5070f6a980bf2b24cadb6ab71ad1efab1521b1b76b9dc575a80dbbdab376dab"
     },
     {
       "name": "Trulic.Compiler.Analysis.AliasHelpPolicy.md",
-      "sha256": "04bd95893f21db60e0ac239877273bd905f158e5f67ddd94e5c14eac08de5ac6"
+      "sha256": "9decddec6111bbd57a6aa793fa5cafcd56383e4f87ec93e006af93fe2bd41072"
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy.md",
-      "sha256": "debdb27d814c45566394c18277dfa998d83261b70e1537f71caae969a481b748"
+      "sha256": "c17a1f130c04294fd00be3240ac1894afeb50856c89d9180c7253d6155f46b0f"
     },
     {
       "name": "Trulic.Compiler.Analysis.ComplexityPolicy.md",
-      "sha256": "2c64feeefadefd380992ede1c7362c4c99b4a7950313679b2fd38c9da316b512"
+      "sha256": "72e8e9021c97e89238c5677d7a767d7c6f9bb66a6546c6d1bb33e30f2b1f49a0"
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
-      "sha256": "85a03f6b34ecb40adfd7099231b25fad216b118d5769a3b0bb20dcaa47e26e6f"
+      "sha256": "e6a7a570a84067114ccd9298a672b9e8b488e6961985054dd81fbc0fb5276d26"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy.md",
-      "sha256": "486c43a7771af67eb176775a7590cdc3277bbf12a687f60f88a037b73d4d7755"
+      "sha256": "d69650ec13a8d65e7dbdcc64e870c0ea4f5951cc823b85b8f166499e9e45b709"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.md",
-      "sha256": "2bfcd0c4e0fd8bbcd258f78304faf7115d18c492246e0b3e29bcbacefb9fcb21"
+      "sha256": "26d912ecf1a2b74f76333f12b72dbf219e4fb98537a964c48d7d784ee26abf18"
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy.md",
-      "sha256": "bfea7af0eded145c654a9fd8a3dcf03ec0e6a3f007aa9f2bf4f84038f59837cf"
+      "sha256": "ac158632d8f0f504d3d84fe848111a8070bf97e8cf66ffc3336235551b74a8ad"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy.md",
-      "sha256": "a51525186dc53d37ba7d52d77799dc9a885390fbf0117cfa74bb77d8a1949675"
+      "sha256": "275f3c3fba77b0e310862c45343d09b67bb79dc887564e1ce83057d0129d0029"
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
-      "sha256": "ac0f5fa4e9ee8b68c01c7b700a8d0c6f0758ed8afeb2116148402dd35a261acc"
+      "sha256": "34c56e70f57f2137cbdf53ad3031f26fff7896a604fcd9cdce2c5d628a13e6c4"
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy.md",
-      "sha256": "30473a89028cb447079c500634a14bcd1d101fdaffe7662faaf2f31d632d73eb"
+      "sha256": "951b95efdd98f4ed6f20222d573ee8e8a65db72f1252055e70202c1bf8ad6295"
     },
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy.md",
-      "sha256": "7c0f5e44219790db12700a80bf52bf0c25928246b4543e7b33069f022423daab"
+      "sha256": "1b670f76c07d39221e554250ad4fdf541bb9cad67d76f2cb5ce92dabc897ae96"
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy.md",
-      "sha256": "74d0ac2f517aa66cb70d9c5df8623592329d13ad1ecfcdcbfbe0e5bee30b3e59"
+      "sha256": "1b12ce81ec6081b8fa14c0fa1863b38f4c3e2375087cf521900250837efcf35b"
     },
     {
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy.md",
-      "sha256": "b61a04653d2c0c2d3cc9dbe99386df6f4e1a1fda39880d324eea61993a1ea37f"
+      "sha256": "c2ef74d36a5e19f5a75ab93f0fbf7c0cc4ee8717d917c69bc686f028382f8152"
     },
     {
       "name": "Trulic.Compiler.Docs.WeakEvidencePolicy.md",
-      "sha256": "a99414ff87c9ed0c42e7884aa8a50fa685dc42394582d22071b266db242c11cb"
+      "sha256": "e2d575b66bcac0050ba460f87224fcf069df866d684735ad06735e749e313768"
     },
     {
       "name": "Trulic.Compiler.Naming.TypeMappingPolicy.md",
-      "sha256": "cf0a37d486d77944912c3fe547766d107f1400e964da3496660cb5a03a008309"
+      "sha256": "6bad90243f11089500e893042c987d3674060282ea900c6352e897400a05eddc"
     },
     {
       "name": "Trulic.Compiler.TemporalRejectionPolicy.md",
-      "sha256": "bd2a090a2aa96f58f4be13839f4a6358fd6420209166a1fa022f4699e4620cc0"
+      "sha256": "1fcd8f4cc0b1bcf9affd9341ccb7bdcc09a8e745c56ccf5639f2f37c54d09b6b"
     },
     {
       "name": "Trulic.Lsp.LspPolicy.md",
-      "sha256": "21b1f8ff41d25cd09705c681b5d4c0757ef7c876e7646f12203aa787c4ba83b0"
+      "sha256": "2fd5b6713cbf677e4204fc8528db3924812f16b42d974f19ed73ed343a70a863"
     },
     {
       "name": "Trulic.Lsp.MutationFeedbackPolicy.md",
-      "sha256": "f3256409eada823536bc67f1b9b4484b6df4ba37c0c02852a783ce24a5a0dd3c"
+      "sha256": "848bbcc7af30e1da35db5b26e9405e5a7bdc54231580b832bf74c04eed1581f1"
     },
     {
       "name": "Trulic.Lsp.ProgressPolicy.md",
-      "sha256": "1d29fd81e72f01456bbcc7580e9480933f6588986a6be8960711c98a77d3b9d1"
+      "sha256": "e4874e60870ffd39dd7c096ae2cf0d024f762b32c27b5c90ebe3c0d4f1d3f9b0"
     },
     {
       "name": "Trulic.Verification.CoveragePolicy.md",
-      "sha256": "2fb75d0bae8d940ca409e47b2b7497cf81e13d5c8ef501d31d6b72d3a8f2c978"
+      "sha256": "2fa4b280abca13c650df7d03863656c74b2bca7d713f3c1cec5a7e181c617fc6"
     },
     {
       "name": "Trulic.Verification.DecisionPolicy.md",
-      "sha256": "f34953919d2f6220bc00c0fe110ca6c1a56cb1474f8a5d290f23861202df4a2d"
+      "sha256": "1f4893311201799ad1574630537a488abda824cde78bff857ea2dbf3b6de55c4"
     },
     {
       "name": "Trulic.Verification.ExplorationPolicy.md",
-      "sha256": "7470f27094c336b97ba0f8acb8074ea4f10dbfd54c26a038eb18e2a914f20f82"
+      "sha256": "06f83a0bd7ae8cfba925bef45afefb6e31928459507ee0a8b8df8c656b33123b"
     },
     {
       "name": "Trulic.Verification.MutationDisclosurePolicy.md",
-      "sha256": "dcc4419f2217fa37697809dd059f4ed78bb826f3c78eca94634f3172c3162b37"
+      "sha256": "06bf28e4e271cf52a55c7ea373267ce327ac6d7ec5c499640030716f6f0ec935"
     },
     {
       "name": "Trulic.Verification.MutationPolicy.md",
-      "sha256": "359ca70d260b3b2712d8950e58ee00baef5f298a8d7d62788d0780190594c798"
+      "sha256": "5f56e9b68e00dca7e18541e78a361f2e41889d55caaba1f2b1c45c62f734b750"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy.md",
-      "sha256": "f86699b8c46005406d8efb901e3e68d121530f7699e24517f10d483c92bd2d95"
+      "sha256": "940ced6e457713a4a8578fd0c86f0640bc19f86329de5ab2811c7a669e0c728c"
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy.md",
-      "sha256": "600e241f737b6bbdafc259e9f2e30cb2f3b24bda8cb7857d0bf71971ebca6620"
+      "sha256": "495e9e4fd56509c4015adc460af2b877f74812531caaada32f4625c406e203dd"
     },
     {
       "name": "Trulic.Verification.VerificationPolicy.md",
-      "sha256": "3668e10ceb0fdc76508f00135afb540815d78f5b041e2af37893c6526c0531ed"
+      "sha256": "a9ff7514dbf4ab8fd82777466aac8090a8740334a2aa77a7675f419c02b32f3b"
     },
     {
       "name": "index.html",
-      "sha256": "12de1158f451d027737a4e3806d271388e2d15c7b91dd063cdd8332cd787fc7d"
+      "sha256": "61c2d836cfa44e57544ba2517cd028dd7765e83a135670cc454bbcc4077fd19a"
     }
   ]
 }

@@ -19,6 +19,7 @@ COMMANDS:
     decisions              Inspect business decisions and review individual targets
     check                  Check source errors and run only the examples affected by an edit or matching a named declaration
     session                Inspect or stop the background verification session reused across trulic check calls
+    migrate                Preview an upgrade offline and apply the edits you reviewed
     compare <OLD> <NEW>    Report the evidence that a new build lost against an old one, from the docs.json of each
     release <PACKAGE>      Write a record that binds a package of a domain library to the evidence for its exact rules
     explain <CODE>         Print what a diagnostic code means, with an example that raises it and how to correct it
@@ -285,6 +286,23 @@ USAGE:
 
 OPTIONS:
     -h, --help    Prints help information
+
+=== trulic migrate --help (exit 0) ===
+DESCRIPTION:
+Preview an upgrade offline and apply the edits you reviewed
+
+USAGE:
+    trulic migrate [OPTIONS]
+
+EXAMPLES:
+    trulic migrate --from 0.4 --to 0.5
+
+OPTIONS:
+    -h, --help                Prints help information
+        --from <VERSION>      Source release line (0.4)
+        --to <VERSION>        Target release line (0.5)
+        --host <DIRECTORY>    Include a separate folder of C# callers
+        --apply <TOKEN>       Apply the safe edits from this preview
 
 === trulic release --help (exit 0) ===
 DESCRIPTION:

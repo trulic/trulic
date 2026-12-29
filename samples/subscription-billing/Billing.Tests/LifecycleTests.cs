@@ -51,7 +51,8 @@ public sealed class LifecycleTests : IAsyncDisposable
             _host.Clock.Pass(days);
         }
         Assert.Equal("""{"$type":"FinalNotice","cancelAt":"2026-03-02T00:00:00Z"}""", await StatusAsync(id));
-        Assert.Equal(5, _host.Payments.Charges.Select(charge => charge.Payment).Distinct().Count());
+        Assert.Equal(5, _host.Payments.Attempts.Select(attempt => attempt.Payment).Distinct().Count());
+        Assert.Single(_host.Payments.Charges);
 
         await _host.Worker.RunAsync();
         Assert.Equal("""{"$type":"Cancelled","reason":"Unpaid","at":"2026-03-02T00:00:00Z"}""", await StatusAsync(id));
@@ -91,7 +92,7 @@ public sealed class LifecycleTests : IAsyncDisposable
         Assert.IsType<BillingEvent.Variants.PaymentRequested>(Assert.Single(await _host.EventsAsync()));
     }
 
-    /// <summary>The charge went out, and then the process failed. The next round repeats it under the same ID.</summary>
+    /// <summary>The provider accepted the charge, but the broker refused the event. The next round repeats it under the same ID.</summary>
     [Fact]
     public async Task AnEventThatFailed_GoesOutAgain()
     {
@@ -106,8 +107,8 @@ public sealed class LifecycleTests : IAsyncDisposable
         _host.Clock.Pass(seconds: 60);
         await _host.Worker.SendEventsAsync();
         Assert.StartsWith("""{"$type":"Active",""", await StatusAsync(id));
-        Assert.Equal(2, _host.Payments.Charges.Count);
-        Assert.Single(_host.Payments.Charges.Distinct());
+        Assert.Equal(2, _host.Payments.Attempts.Count);
+        Assert.Equal(Assert.Single(_host.Payments.Charges), Assert.Single(_host.Payments.Attempts.Distinct()));
     }
 
     /// <summary>The first silent card can go out again before the second one gives up.</summary>
@@ -146,6 +147,7 @@ public sealed class LifecycleTests : IAsyncDisposable
 
         await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => _host.Worker.SendEventsAsync()));
 
+        Assert.Single(_host.Payments.Attempts);
         Assert.Single(_host.Payments.Charges);
         Assert.Equal(["PaymentRequested", "SubscriptionActivated", "SubscriptionCancelled"], _host.Publisher.Published.Select(each => each.GetType().Name));
     }

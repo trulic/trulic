@@ -535,6 +535,13 @@ public class FormatterTests
     }
 
     [Fact]
+    public void ComparisonPatternInAnExpectedItem_RendersWithoutWildcardPlaceholder()
+    {
+        var src = "module M\n\npure F(x: Integer): Row {\n  return Row { Items: [x] }\n\n  verify \"row\" { (9) is { Items: [Item { Price: >= 10 }] } }\n}\n";
+        Assert.Equal(src, Fmt(src), StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void ComparisonPatternInMatch_RendersWithoutWildcardPlaceholder()
     {
         // #289: match arms admit the same comparison-predicate patterns as

@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-29
 ---
 
-# ADR-0120. Reuse a verification session across CLI calls
+# ADR-0121. Reuse a verification session across CLI calls
 
 Separate invocations of `trulic check` pay cold runtime startup and JIT compilation on every edit, even when [focused selection](0118-focused-cli-checks.md) runs only a few examples.
 Reading only an on-disk snapshot avoids redundant verification, but cold startup still adds hundreds of milliseconds per pure edit and over a second when `extern` code invokes C# compilation.

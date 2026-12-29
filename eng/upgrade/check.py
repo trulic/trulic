@@ -3,7 +3,7 @@
 
     python3 eng/upgrade/check.py FEED OUTPUT
 
-FEED is a folder with the candidate packages. OUTPUT is a new folder for the four builds and report.md.
+FEED is a folder with the candidate packages. OUTPUT is a new folder for the builds and report.md.
 expected.json holds the decisions that the rule must give. baseline.json pins the public packages. After a release,
 replace its version and hashes with those of the new packages on NuGet.org.
 
@@ -36,7 +36,7 @@ class Unavailable(Exception):
 class Build:
     """The application in a folder of its own, with its own package cache."""
 
-    def __init__(self, title, folder, feed, version, edit=None):
+    def __init__(self, title, folder, feed, version, edit=None, migration=None):
         self.title, self.folder, self.version = title, folder, version
         self.decisions, self.hashes, self.problems = {}, {}, []
         self.verified = False
@@ -54,19 +54,52 @@ class Build:
   </packageSourceMapping>
 </configuration>
 """)
-        for step in (self.install, self.verify, self.decide):
+        if migration:
+            domain = folder / "Domain/Refunds.trulic"
+            domain.write_text(domain.read_text() + "\nunion RefundInput(Request, Integer)\n")
+            host = folder / "Host/Program.cs"
+            host.write_text(host.read_text() + """
+_ = new global::Shop.Refunds.RefundInputWireForm();
+ElapsedDays limit = 30L;
+if (limit.Value != 30L || !RefundsFunctions.Refund(new Request(limit)).Match(approved => approved, _ => false))
+    throw new InvalidOperationException("The trusted limit must give approval on day 30.");
+""")
+        steps = [self.install]
+        if migration == "apply":
+            steps.append(self.migrate)
+        for step in [*steps, self.verify, self.decide]:
             try:
                 step()
             except Unavailable as problem:
-                self.problems.append(str(problem))
+                self.problems.append(f"{step.__name__}: {problem}")
         self.hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name in PACKAGES
                        for path in folder.glob(f"**/{name.lower()}.{version}.nupkg")}
 
     def install(self):
         self.run("dotnet", "tool", "install", "Trulic.Cli", "--version", self.version, "--tool-path", "tool", "--configfile", "nuget.config")
 
+    def migrate(self):
+        if not (self.folder / "tool/trulic").exists():
+            raise Unavailable("no candidate CLI")
+        args = (self.folder / "tool/trulic", "migrate", "--from", "0.4", "--to", "0.5", "--host", "../Host")
+        host = self.folder / "Host/Program.cs"
+        source = host.read_text()
+        preview = self.run(*args, cwd="Domain")
+        print(f"```text\n{preview.strip()}\n```\n")
+        token = re.search(r"--apply ([A-F0-9]+)", preview)
+        if not token or "0.4 implicitly converted this value to Shop.Refunds.ElapsedDays" not in preview or host.read_text() != source:
+            raise Unavailable("expected a preview with a rename and a question about ElapsedDays")
+        applied = self.run(*args, "--apply", token[1], cwd="Domain")
+        print(f"```text\n{applied.strip()}\n```\n")
+        if host.read_text() != source.replace("RefundInputWireForm", "__Trulic11RefundInputWireForm"):
+            raise Unavailable("expected only the converter name to change")
+        if "--apply" in self.run(*args, cwd="Domain"):
+            raise Unavailable("a second preview proposes another edit")
+        print("The sample author chooses a cast for the trusted constant of 30 days. User input still goes through Create.\n")
+        host.write_text(host.read_text().replace("limit = 30L", "limit = (ElapsedDays)30L"))
+
     def verify(self):
-        if self.problems:
+        if not (self.folder / "tool/trulic").exists():
             raise Unavailable("no guide, because the CLI is not installed")
         self.run(self.folder / "tool/trulic", "compile", cwd="Domain")
         self.verified = True
@@ -108,7 +141,7 @@ def decisions(old, new):
     return changed
 
 
-def evidence(old, new, tool):
+def evidence(old, new, tool, expect_loss=False):
     """The reason to refuse the evidence of the new build, as `trulic compare` of the candidate reports it."""
     if not (old.verified and new.verified and tool.exists()):
         print(f"The evidence is unavailable, because {'the candidate has no CLI' if not tool.exists() else 'one of the builds has no verified guide'}.\n")
@@ -116,6 +149,12 @@ def evidence(old, new, tool):
     done = subprocess.run([str(tool), "compare", *(str((build.folder / GUIDE).with_name("docs.json").relative_to(OUTPUT)) for build in (old, new))],
                           cwd=OUTPUT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=os.environ | {"NO_COLOR": "1"})
     print(f"```text\n{done.stdout.strip()}\n```\n")
+    if expect_loss:
+        summary = "1 lost, 0 changed, 0 unmatched. 5 claims kept their evidence, and 0 are new."
+        if (done.returncode != 1 or not done.stdout.rstrip().endswith("\n" + summary)
+                or '"refund window": (Request { Days: 29 }) == true   (verified)' not in done.stdout):
+            return "the missing example must lose one claim without a change of decision"
+        return None
     return f"{new.title} lost evidence of {old.title}, or the comparison found no match for a claim" if done.returncode else None
 
 
@@ -162,6 +201,29 @@ def main():
     print("\n".join(exclusive.problems) + "\n")
     if tool.exists() and (len(exclusive.problems) != 1 or '"refund window" row 2' not in exclusive.problems[0]):
         failures.append("the example for day 30 alone must refuse an exclusive limit")
+
+    if evidence(new, exclusive, tool) is None:
+        failures.append("a failed verification must leave the evidence comparison unavailable")
+
+    if baseline["version"] == "0.4.0" and version.startswith("0.5."):
+        print("## Migration from 0.4 to 0.5\n")
+        before = Build("Before migration", OUTPUT / "before", NUGET, baseline["version"], migration="before")
+        after = Build("After migration", OUTPUT / "after", str(feed), version, migration="apply")
+        for build, reference in ((before, old), (after, new)):
+            failures += [f"{build.title}: {problem}" for problem in build.problems]
+            if build.hashes != reference.hashes:
+                failures.append(f"{build.title}: the packages differ from the upgrade check")
+            if build.decisions != EXPECTED:
+                failures.append(f"{build.title}: the host did not give each expected decision")
+        decisions(before, after)
+        failures += filter(None, [evidence(before, after, tool)])
+
+    print("## Control: remove the example for day 29\n")
+    fewer = Build("One fewer example", OUTPUT / "fewer", str(feed), version, ("    (Request { Days: 29 }) == true\n", ""))
+    failures += fewer.problems
+    if decisions(new, fewer) or fewer.decisions != EXPECTED:
+        failures.append("a missing example must not change any decision")
+    failures += filter(None, [evidence(new, fewer, tool, expect_loss=True)])
 
     print("## Result\n")
     print("\n".join(f"- {failure}" for failure in failures) if failures else "The candidate meets each expectation and keeps the evidence.")

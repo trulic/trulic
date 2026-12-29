@@ -114,7 +114,7 @@ Triage every survivor and equivalence verdict:
 
 | Verdict | Action |
 | --- | --- |
-| **Survivor with a row offered** — the comparison found an input that tells the variant apart | Write the row. The error, and the editor's **Add verify row** quick fix, give it; its expected side is what the code does there now, so check it against the rule before you add it. |
+| **Survivor with a row offered** — the comparison found an input that tells the variant apart | The diagnostic and the editor's **Add verify row** quick fix offer a draft with `___`. Supply the answer from the host's rule record. Ask the owner if the record leaves it open. |
 | **Survivor with no row offered** — the samples agree, the comparison cannot decide, or it cannot express the input as a row | Check the boundaries of the rule. Write the row by hand when you can. If no row can reach the edit, reduce the example and fix or file the Trulic defect per [`SURPRISES.md`](SURPRISES.md). A project cannot lower `TRULIC3017` or accept a survivor in the baseline ([ADR-0067](../../../docs/adr/0067-one-verification-standard.md)). |
 | **Equivalent (Z3)** — Z3 proves the edit does not change behaviour, and a run cross-checks the proof | Nothing to do: the build leaves it out of the count. |
 | **Equivalent (exhaustive)** — both versions agree on every combination of literal names, fresh names and union cases | No action is necessary. The build excludes the variant from the count. |
@@ -132,13 +132,21 @@ trulic compile
 
 ### 5. Document
 
-Every `trulic compile` renders `docs/generated` under the root. Commit it after the wave's last build, so the page shows the wave's final state — pinning rows included. Regenerating every wave makes the diff the doc review: a rule whose logic changed and whose page did not is a finding. A build deletes what an earlier build rendered and no longer produces, so a renamed module leaves no orphan page.
+Check the output of the wave's final `trulic compile` before you commit or publish it. Compare the page with the rule and the [host's evidence](PORTING.md#account-for-the-rule). Report any difference.
 
-Always-current documentation derived from the source is the claim the adoption is testing, and only a rendered page tests it. Read the page as the domain reader who inherited the retired scenarios, not as the author who just wrote the module:
+#### Check the generated page
+
+1. **Check the build.** Require exit code 0. A failed build can write a current page with verified examples. Use it only for diagnosis.
+2. **Check the revision.** Open the output folder the run reports. Record the source revision from the index with the command and exit code. For reuse, match that revision and the page to the saved output. The [Logic Hash](../../../CONTEXT.md#verification) alone can miss an example edit. Never substitute an older page after a parse error. Withhold publication if the write failed, the evidence is stale or the page's origin is uncertain.
+3. **Check each claim separately.** Cite the revision and link to the exact declaration and example on the module page. Match the input, expected result and observed outcome to the public call. A block verdict cannot establish a row result. Report missing or unknown results as such. For a claim about all inputs, give the proof scope and assumptions or the sample size. See [verification results](../../../docs/agents/reader-language.md).
+
+#### Review the port
+
+Read the page as the domain reader who inherited the retired scenarios.
 
 - **Everything the wave added renders.** A declaration that renders empty, or does not render at all, is a Trulic defect — `AGENTS.md` names the doc emitters and the artifact schema every user-visible construct must reach. Report it; do not reshape the module to please the renderer.
 - **The prose survived the port.** `rationale` carries why the rule is what it is; the `///` doc comment carries what a thing is. Both reach the page, and so do `verify` block titles. A page of bare signatures means the port left the domain knowledge behind in the host. A sentence that does not reach the page is a Trulic defect: report it, and do not move the sentence to work around it.
-- **Claim status is honest.** The rendered status badge is the signal, never the exit code. A row that is not verified, on a rule the wave calls done, is a finding rather than a rendering artifact.
+- **Each claim has support.** Report any claim the wave calls verified without the corresponding evidence.
 - **Requirement links resolve** against the tracker template in `trulic.json` — an unconfigured prefix warns — and the wave's ids reach the generated requirements page. Traceability is what retiring a BDD suite gives up, and that register is what returns it.
 
 ### 6. Close the wave
@@ -167,6 +175,6 @@ A wave is done when all of these hold:
 - `trulic compile` is green, and its count is recorded with the revision it was measured at.
 - The host builds with the configuration its CI uses, and the host suite is green, with its count recorded.
 - The mutation step has run over the wave's declarations, and every survivor has a pinning row or a Trulic issue that the findings file names.
-- The docs are regenerated and committed, every declaration the wave added renders with its prose, and every claim's rendered status matches the wave's own result.
+- The committed docs pass the [page checks](#check-the-generated-page). Each new declaration appears with its prose.
 - Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker and the work in flight, and then filed or fixed — and nothing filed upstream carries host code. Every language change, as [`SURPRISES.md`](SURPRISES.md#look-outside-before-a-language-change) defines it, went through outside prior art and the persona panel first.
 - The host commit includes the updated findings log and its [HTML report](REPORT.md). Both show the wave's scope, defects, open questions and updated queue. Every lesson that outlives the wave has been carried into `PORTING.md`, `SURPRISES.md` or `BOOTSTRAP.md`.

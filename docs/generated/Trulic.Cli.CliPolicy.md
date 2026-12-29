@@ -18,14 +18,15 @@ _Project: `src/Trulic.Cli`_
 - Report kind names · `ReportKindOf` · verified
 - Artifact result mapping · `ProofArtifactIsChecked` · verified
 - each source mode and member limit · `MemberSource` · verified
+- a forward step between release lines · `SupportsMigration` · verified
 
-**Evidence in this build** · source `69eb7cc18318`
+**Evidence in this build** · source `0e30147a5223`
 
 - **Build:** passed
-- **Examples:** 30 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 7, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9)
+- **Examples:** 34 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 7, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9, [SupportsMigration](Trulic.Cli.CliPolicy.md#/declarations/function/537570706f7274734d6967726174696f6e) 4)
 - **Claims about all inputs:** none
 - **Outcomes:** 13 of 13 with passing evidence (13 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 5)
-- **Would we notice a change?** [16 changes](Trulic.Cli.CliPolicy.md#/evidence) · 15 detected · 1 equivalent
+- **Would we notice a change?** [20 changes](Trulic.Cli.CliPolicy.md#/evidence) · 19 detected · 1 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -166,6 +167,31 @@ A workspace request can narrow a member's explicit source limit.
 - `("none", _); (_, "links") -> (_, "links"); ("none", _)` (occurrence 1) caught by `Trulic.Cli.CliPolicy.MemberSource` ["each source mode and member limit", row 2](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/2)
 - `(_, "none"); ("links", _) -> ("links", _); (_, "none")` (occurrence 1) caught by `Trulic.Cli.CliPolicy.MemberSource` ["each source mode and member limit", row 4](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/4)
 
+<a id="/declarations/function/537570706f7274734d6967726174696f6e"></a>
+
+### `pure SupportsMigration`(source: `String`, target: `String`): `Boolean`
+
+Only a release pair with a migration in this CLI can issue a preview.
+
+**Rule:** `source == "0.4" && target == "0.5"`
+
+**Verified behaviors:**
+
+- **a forward step between release lines** _[verified]_ — listed examples checked
+  - <a id="/functions/SupportsMigration/verify/1/row/1"></a>`(source: "0.4", target: "0.5")` == true _[verified]_ — returned a value
+  - <a id="/functions/SupportsMigration/verify/1/row/2"></a>`(source: "0.5", target: "0.4")` == false _[verified]_ — returned a value
+  - <a id="/functions/SupportsMigration/verify/1/row/3"></a>`(source: "0.4", target: "0.4")` == false _[verified]_ — returned a value
+  - <a id="/functions/SupportsMigration/verify/1/row/4"></a>`(source: "0.3", target: "0.5")` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 4 changes · 4 caught by examples
+
+- `(source: String, target: String) -> (target: String, source: String)` (occurrence 1) caught by `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 1](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/1), `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 2](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/2)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 3](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/3), `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 4](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/4)
+- `== -> !=` (occurrence 1) caught by `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 1](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/1), `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 4](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/4)
+- `== -> !=` (occurrence 2) caught by `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 1](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/1), `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 3](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/3)
+
 ## Unions
 
 <a id="/declarations/union/5265706f72744b696e64"></a>
@@ -196,12 +222,13 @@ The result of a requested proof artifact operation.
 
 ## Verification work
 
-- `Trulic.Cli.CliPolicy.NeedsCompileDefault` arguments · routine check · reached the input budget. Distinct inputs 72 of 72, checked 72, excluded 0, lost 0. Evaluator calls 72. Evaluator only. Sources Example 8, Boundary 5, Draw 68. Independent draws 7. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · routine check · reached the input budget. Distinct inputs 72 of 72, checked 72, excluded 0, lost 0. Evaluator calls 72. Evaluator only. Sources Example 7, Boundary 7, Draw 70. Independent draws 7. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.MemberSource` arguments · routine check · reached the input budget. Distinct inputs 72 of 72, checked 72, excluded 0, lost 0. Evaluator calls 72. Evaluator only. Sources Example 9, Boundary 9, Draw 62. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.NeedsCompileDefault` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 8, Boundary 5, Draw 67. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 7, Boundary 7, Draw 69. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.MemberSource` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 9, Boundary 9, Draw 61. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.SupportsMigration` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 4, Boundary 7, Draw 68. Independent draws 7. Generator 4, seed 42.
 - `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 3.
-- Inputs from the budget 222. Evaluator calls 222, emitted calls 0, reused observations 0.
+- Exploration · questions 5, failures 0, unresolved 4.
+- Inputs from the budget 290. Evaluator calls 290, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -210,9 +237,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 13 outcomes · 13 by rows · CC 14
+**Evidence:** 13 outcomes · 13 by rows · CC 15
 
-**Mutation:** 16 changes · 15 caught by examples · 1 equivalent on all inputs
+**Mutation:** 20 changes · 19 caught by examples · 1 equivalent on all inputs
 
 ## Trust
 

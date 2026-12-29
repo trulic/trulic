@@ -37,5 +37,5 @@ Every run reports its selected scope, one dependency path per affected rule, fre
 
 - This record depends on the [Logic Hash](../language-reference.md#67-logic-hash) and per-row hash capturing every semantic dependency of an example.
 - Compact structured JSON diagnostics and repeat-command generation remain in `#2114`.
-- Persistent cross-call verification sessions and per-example reuse and invalidation explanations live in [ADR-0120](0120-cli-verification-session.md).
+- Persistent cross-call verification sessions and per-example reuse and invalidation explanations live in [ADR-0121](0121-cli-verification-session.md).
 - Optional time limits remain in `#2108`.

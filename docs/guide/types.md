@@ -4,6 +4,7 @@
 |---|---|
 | a number or a text with a limit | `type Quantity: Integer check value > 0 rejects NotPositive` |
 | one case of a closed set | `union Stock { InStock(Count: Integer), SoldOut }` |
+| one of two types | `union Contact(String, Integer)` |
 | one name of a closed set, with the text a client sends | `enum Size { Small as "S", Large as "L" }` |
 | a record that its fields define | `shape Address { Street: String, City: String }` |
 | a record that stays the same thing while its fields change | `entity Order { Id: Uuid, Total: Money }` |

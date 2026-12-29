@@ -135,11 +135,11 @@ public class DocConstantDisclosureTests
         Assert.DoesNotContain("**Value:**", band, StringComparison.Ordinal);
         Assert.Contains("**Defined as:** `Bands { Low: 1, High: Limit }`\n", band, StringComparison.Ordinal);
         var json = DocumentationJsonEmitter.Emit(system);
-        string Rule(string function) => System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("modules")[0]
+        string Rule(string function) => System.Text.Json.JsonSerializer.Serialize(System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("modules")[0]
             .GetProperty("functions").EnumerateArray().Single(f => f.GetProperty("name").GetString() == function)
-            .GetProperty("rule").ToString().Replace(" ", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
+            .GetProperty("rule"));
         Assert.Equal("""{"kind":"formula","text":{"kind":"redacted"}}""", Rule("Signs"));
-        Assert.Equal("""{"kind":"formula","text":{"kind":"shown","text":"n==Contact"}}""", Rule("Reaches"));
+        Assert.Equal("""{"kind":"formula","text":{"kind":"shown","text":"n == Contact"}}""", Rule("Reaches"));
         var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("m-" + module.Name, module.Name, page, module.Name)], "");
         foreach (var output in new[] { page, json, html }.Select(text => text
                      .Replace(system.Revision!.SourceDigest, "", StringComparison.Ordinal)
