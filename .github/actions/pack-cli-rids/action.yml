@@ -43,6 +43,25 @@ runs:
           test -s "artifacts/cli-rids/Trulic.Cli.$rid.$RELEASE_VERSION.nupkg"
           test -s "artifacts/cli-rids/Trulic.Cli.$rid.$RELEASE_VERSION.snupkg"
         done
+        py=python3
+        if [[ "$RUNNER_OS" == Windows ]]; then py=python; fi
+        "$py" - "$RELEASE_VERSION" "${rids[@]}" <<'PY'
+        import pathlib, struct, sys, zipfile
+        version, rids = sys.argv[1], sys.argv[2:]
+        for rid in rids:
+            pkg = pathlib.Path(f"artifacts/cli-rids/Trulic.Cli.{rid}.{version}.nupkg")
+            expected = "libz3.dll" if rid.startswith("win-") else "libz3.dylib" if rid.startswith("osx-") else "libz3.so"
+            with zipfile.ZipFile(pkg) as zf:
+                libs = [n for n in zf.namelist() if pathlib.PurePosixPath(n).name.lower().startswith("libz3.")]
+                assert len(libs) == 1 and pathlib.PurePosixPath(libs[0]).name == expected, f"{rid}: unexpected Z3 libs {libs}"
+                if rid.startswith("win-"):
+                    data = zf.read(libs[0])
+                    pe = struct.unpack_from("<I", data, 0x3C)[0]
+                    assert data[pe:pe + 4] == b"PE\0\0", f"{rid}: invalid PE header"
+                    machine = struct.unpack_from("<H", data, pe + 4)[0]
+                    want = 0xAA64 if rid == "win-arm64" else 0x8664
+                    assert machine == want, f"{rid}: expected PE machine 0x{want:x}, got 0x{machine:x}"
+        PY
         feed="$PWD/artifacts/cli-rids"
         cli="$RUNNER_TEMP/cli/trulic"
         if [[ "$RUNNER_OS" == Windows ]]; then

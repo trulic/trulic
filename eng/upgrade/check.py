@@ -74,6 +74,9 @@ if (limit.Value != 30L || !RefundsFunctions.Refund(new Request(limit)).Match(app
                 self.problems.append(f"{step.__name__}: {problem}")
         self.hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name in PACKAGES
                        for path in folder.glob(f"**/{name.lower()}.{version}.nupkg")}
+        for path in sorted(folder.glob(f"**/trulic.cli.*.{version}.nupkg")):
+            rid = path.name.removeprefix("trulic.cli.").removesuffix(f".{version}.nupkg")
+            self.hashes[f"Trulic.Cli.{rid}"] = hashlib.sha256(path.read_bytes()).hexdigest()
 
     def install(self):
         self.run("dotnet", "tool", "install", "Trulic.Cli", "--version", self.version, "--tool-path", "tool", "--configfile", "nuget.config")
@@ -176,7 +179,8 @@ def main():
     print(f"SDK {sdk} on {platform.system()} {platform.machine()}. Each build has its own package cache.\n")
     print("| Package | Version | SHA-256 |\n|---|---|---|")
     for build in (old, new):
-        for name in PACKAGES:
+        rid_packages = sorted(name for name in build.hashes if name.startswith("Trulic.Cli."))
+        for name in (*PACKAGES, *rid_packages):
             print(f"| {name} | {build.version} | `{build.hashes.get(name, 'not installed')}` |")
     failures = [f"{build.title}: {problem}" for build in (old, again, new) for problem in build.problems]
     for build in (old, again):

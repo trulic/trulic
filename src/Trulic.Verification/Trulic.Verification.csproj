@@ -44,7 +44,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="System.IO.Hashing" />
-    <PackageReference Include="Microsoft.Z3" />
+    <!-- Microsoft.Z3's build/Microsoft.Z3.targets unconditionally copies win-x64/native/libz3.dll,
+         which collides with win-arm64 during RID publish and bloats non-Windows tool packages. -->
+    <PackageReference Include="Microsoft.Z3" ExcludeAssets="build" />
   </ItemGroup>
   <!-- The single import site of the solver acquisition (ADR-0031); every
        project that needs the solver reaches this one. -->

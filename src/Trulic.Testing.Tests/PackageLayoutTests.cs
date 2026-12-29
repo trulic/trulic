@@ -154,67 +154,126 @@ public class CliPackageLayoutTests : IClassFixture<CliPackageLayoutTests.Fixture
     public void The_Tool_Package_Ships_No_Documentation_Xml()
     {
         Assert.True(_fixture.PackSucceeded, _fixture.PackLog);
+        Assert.NotNull(_fixture.PointerPackage);
+        Assert.NotEmpty(_fixture.ImplementationPackages);
 
-        // Without this the test passes having inspected nothing: pack can exit
-        // 0 while the nupkg glob matches none, leaving Entries empty and an
-        // "is empty" assertion trivially true.
-        Assert.NotEmpty(_fixture.Entries);
+        foreach (var pkg in _fixture.AllPackages)
+        {
+            Assert.NotEmpty(pkg.Entries);
 
-        var docs = _fixture.Entries
-            .Where(entry => entry.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
-            .Where(entry => !entry.EndsWith("DotnetToolSettings.xml", StringComparison.Ordinal))
-            .Where(entry => !entry.Equals("[Content_Types].xml", StringComparison.Ordinal))
-            .ToList();
+            var docs = pkg.Entries
+                .Where(entry => entry.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                .Where(entry => !entry.EndsWith("DotnetToolSettings.xml", StringComparison.Ordinal))
+                .Where(entry => !entry.Equals("[Content_Types].xml", StringComparison.Ordinal))
+                .ToList();
 
-        Assert.True(
-            docs.Count == 0,
-            "The tool package carries documentation XML:\n" + string.Join("\n", docs)
-            + "\nPublishDocumentationFiles in Trulic.Cli.csproj is what keeps it out.");
+            Assert.True(
+                docs.Count == 0,
+                $"Package {pkg.FileName} carries documentation XML:\n" + string.Join("\n", docs)
+                + "\nPublishDocumentationFiles in Trulic.Cli.csproj is what keeps it out.");
+        }
     }
 
     [Fact]
     public void The_Tool_Package_Still_Ships_The_Tool()
     {
         Assert.True(_fixture.PackSucceeded, _fixture.PackLog);
+        Assert.NotNull(_fixture.PointerPackage);
+        Assert.NotEmpty(_fixture.ImplementationPackages);
 
-        Assert.Contains(_fixture.Entries, entry =>
+        Assert.Contains(_fixture.PointerPackage!.Entries, entry =>
             entry.EndsWith("DotnetToolSettings.xml", StringComparison.Ordinal));
-        Assert.Contains(_fixture.Entries, entry =>
+        Assert.DoesNotContain(_fixture.PointerPackage.Entries, entry =>
             entry.EndsWith("trulic.dll", StringComparison.Ordinal));
+
+        foreach (var pkg in _fixture.ImplementationPackages)
+        {
+            Assert.Contains(pkg.Entries, entry =>
+                entry.EndsWith("DotnetToolSettings.xml", StringComparison.Ordinal));
+            Assert.Contains(pkg.Entries, entry =>
+                entry.EndsWith("trulic.dll", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
     public void The_Tool_Package_Ships_The_Smt_Worker_Host()
     {
         Assert.True(_fixture.PackSucceeded, _fixture.PackLog);
+        Assert.NotEmpty(_fixture.ImplementationPackages);
 
-        var workerFiles = _fixture.Entries
-            .Where(entry => entry.EndsWith("Trulic.Verification.dll", StringComparison.Ordinal)
-                || entry.EndsWith("Trulic.Verification.deps.json", StringComparison.Ordinal)
-                || entry.EndsWith("Trulic.Verification.runtimeconfig.json", StringComparison.Ordinal))
-            .Select(entry => Path.GetFileName(entry)!)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+        foreach (var pkg in _fixture.ImplementationPackages)
+        {
+            var workerFiles = pkg.Entries
+                .Where(entry => entry.EndsWith("Trulic.Verification.dll", StringComparison.Ordinal)
+                    || entry.EndsWith("Trulic.Verification.deps.json", StringComparison.Ordinal)
+                    || entry.EndsWith("Trulic.Verification.runtimeconfig.json", StringComparison.Ordinal))
+                .Select(entry => Path.GetFileName(entry)!)
+                .Order(StringComparer.Ordinal)
+                .ToArray();
 
-        Assert.Equal(
-            [
-                "Trulic.Verification.deps.json",
-                "Trulic.Verification.dll",
-                "Trulic.Verification.runtimeconfig.json"
-            ],
-            workerFiles);
+            Assert.Equal(
+                [
+                    "Trulic.Verification.deps.json",
+                    "Trulic.Verification.dll",
+                    "Trulic.Verification.runtimeconfig.json"
+                ],
+                workerFiles);
+        }
     }
+
+    [Fact]
+    public void Rid_Packages_Ship_Matching_Native_Z3_Only()
+    {
+        Assert.True(_fixture.PackSucceeded, _fixture.PackLog);
+        var ridPackages = _fixture.ImplementationPackages.Where(p => p.Rid != "any").ToList();
+        Assert.NotEmpty(ridPackages);
+
+        foreach (var pkg in ridPackages)
+        {
+            var rid = pkg.Rid!;
+            var expectedLib = rid.StartsWith("win-", StringComparison.Ordinal) ? "libz3.dll"
+                : rid.StartsWith("osx-", StringComparison.Ordinal) ? "libz3.dylib"
+                : "libz3.so";
+            var z3Libs = pkg.Entries
+                .Where(e => Path.GetFileName(e).StartsWith("libz3.", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            Assert.Single(z3Libs);
+            Assert.Equal(expectedLib, Path.GetFileName(z3Libs[0]));
+
+            if (rid.StartsWith("win-", StringComparison.Ordinal))
+            {
+                var expectedMachine = rid == "win-arm64" ? (ushort)0xAA64 : (ushort)0x8664;
+                Assert.Equal(expectedMachine, ReadPeMachine(pkg.Path, z3Libs[0]));
+            }
+        }
+    }
+
+    private static ushort ReadPeMachine(string nupkgPath, string entryPath)
+    {
+        using var zip = ZipFile.OpenRead(nupkgPath);
+        var entry = zip.GetEntry(entryPath) ?? throw new InvalidOperationException($"Missing {entryPath}");
+        using var stream = entry.Open();
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        var bytes = ms.ToArray();
+        var peOffset = BitConverter.ToInt32(bytes, 0x3C);
+        Assert.Equal((byte)'P', bytes[peOffset]);
+        Assert.Equal((byte)'E', bytes[peOffset + 1]);
+        return BitConverter.ToUInt16(bytes, peOffset + 4);
+    }
+
+    public sealed record PackedToolPackage(string Path, string FileName, string? Rid, IReadOnlyList<string> Entries);
 
     public sealed class Fixture : IDisposable
     {
-        private readonly string _output = Path.Combine(
-            Path.GetTempPath(), "trulic-cli-pack-" + Guid.NewGuid().ToString("N"));
+        private readonly string _output = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(), "trulic-cli-pack-" + Guid.NewGuid().ToString("N"));
 
         public Fixture()
         {
             Directory.CreateDirectory(_output);
 
-            var project = Path.GetFullPath(Path.Combine(
+            var project = System.IO.Path.GetFullPath(System.IO.Path.Combine(
                 DotnetCli.Recorded("TrulicRepositoryRoot"), "src", "Trulic.Cli", "Trulic.Cli.csproj"));
             var pack = DotnetCli.Run(
                 $"pack \"{project}\" -c {DotnetCli.Configuration} -o \"{_output}\" --nologo",
@@ -222,26 +281,39 @@ public class CliPackageLayoutTests : IClassFixture<CliPackageLayoutTests.Fixture
             PackSucceeded = pack.ExitCode == 0;
             PackLog = pack.Output;
 
-            var nupkg = Directory
+            var packages = new List<PackedToolPackage>();
+            foreach (var nupkg in Directory
                 .EnumerateFiles(_output, "Trulic.Cli.*.nupkg")
-                .FirstOrDefault(path => !path.EndsWith(".snupkg", StringComparison.Ordinal));
-            if (nupkg is null) return;
+                .Where(path => !path.EndsWith(".snupkg", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal))
+            {
+                var fileName = System.IO.Path.GetFileName(nupkg);
+                var rest = fileName["Trulic.Cli.".Length..^".nupkg".Length];
+                string? rid = rest.Length > 0 && char.IsDigit(rest[0])
+                    ? null
+                    : rest[..rest.IndexOf('.')];
+                using var zip = ZipFile.OpenRead(nupkg);
+                var entries = zip.Entries.Select(entry => entry.FullName).ToList();
+                packages.Add(new PackedToolPackage(nupkg, fileName, rid, entries));
+            }
 
-            Package = ZipFile.OpenRead(nupkg);
-            Entries = Package.Entries.Select(entry => entry.FullName).ToList();
+            AllPackages = packages;
+            PointerPackage = packages.SingleOrDefault(p => p.Rid is null);
+            ImplementationPackages = packages.Where(p => p.Rid is not null).ToList();
         }
 
         public bool PackSucceeded { get; }
 
         public string PackLog { get; }
 
-        public IReadOnlyList<string> Entries { get; } = Array.Empty<string>();
+        public PackedToolPackage? PointerPackage { get; }
 
-        private ZipArchive? Package { get; }
+        public IReadOnlyList<PackedToolPackage> ImplementationPackages { get; } = Array.Empty<PackedToolPackage>();
+
+        public IReadOnlyList<PackedToolPackage> AllPackages { get; } = Array.Empty<PackedToolPackage>();
 
         public void Dispose()
         {
-            Package?.Dispose();
             if (Directory.Exists(_output)) Directory.Delete(_output, recursive: true);
         }
     }
