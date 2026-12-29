@@ -80,7 +80,11 @@ public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings
             if (stream.Length > MaximumBytes || JsonSerializer.Deserialize<ReplayRecord>(stream, Options) is not { } saved)
                 return Report(settings.Output, new(Reproduction.Incomplete));
 
-            var project = system.IsWorkspace ? ExplorationOutput.Owner(system.Members, saved.Target, cancellationToken) : system;
+            // A workspace can have several members with the same module. A copied case has no owner path.
+            var project = !system.IsWorkspace ? system
+                : system.Members.FirstOrDefault(m => ProjectFolders.SamePath(
+                    Path.Combine(m.Directory, ".trulic", "replays"), Path.GetDirectoryName(path)!))
+                    ?? ExplorationOutput.Owner(system.Members, saved.Target, cancellationToken);
             if (project is null) return Report(settings.Output, new(Reproduction.Stale));
             if (project.HasErrors || system.HasErrors) return Report(settings.Output, new(Reproduction.Incomplete));
             var projects = ProjectBoundaries.For(project);

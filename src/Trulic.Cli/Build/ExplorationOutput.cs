@@ -103,6 +103,7 @@ internal static class ExplorationOutput
                 return 0;
             }
             const string error = "Exploration failed: no rule or transition owner matches the selected name in this project.";
+            settings.Output?.Error(error);
             AnsiConsole.WriteLine(error);
             reports?.Error("Invalid exploration rule", project.ConfigPath, error);
             return 1;

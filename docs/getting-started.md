@@ -324,7 +324,7 @@ Finish with `trulic compile` for the full build.
 
 The [JSON report](spec/compact-diagnostics.schema.json) is one document on standard output, without progress.
 Read `result` and `exitCode` together. A [replay](language-reference.md#6102-replay-a-failure) with `reproduced` and exit 0 confirms the failure.
-A focused pass covers only the selected examples. See `omitted` for the checks it skips.
+A focused pass covers only the selected examples. See `omitted` for the checks it skips or `memberOmissions` for each workspace member.
 
 - `totals` counts findings by severity and verification results by state. A diagnostic can explain a failed result. Do not add these counts.
   The verified count includes samples. The build counts skipped claims and exploration failures separately.
@@ -332,7 +332,8 @@ A focused pass covers only the selected examples. See `omitted` for the checks i
 - Each finding gives available details. Files are relative to the project or workspace. Lines, columns and rows start at 1.
   A row number counts from the start of its block. Length counts UTF-16 code units.
 - Run `rerun.command` with `rerun.arguments` as separate arguments from the same directory on the same source.
-  Check `rerun.scope` first. The command can cover a whole line or the full build.
+  Check `rerun.scope` first. A workspace repeat selects that line across members because two members can declare the same rule.
+  A claim can require the full build.
   Trulic omits protected evidence. If it cannot supply a command, `unavailable` explains why.
 
 **There is one build.** `trulic compile` checks the `verify` rows, `verify … forall` claims and module checks. It shares the proof cache under `.trulic/` with the language server.

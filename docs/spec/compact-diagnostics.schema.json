@@ -17,6 +17,7 @@
       "maxProperties": 13,
       "additionalProperties": { "type": "integer", "minimum": 0 }
     },
+    "memberOmissions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/strings" } },
     "omitted": { "$ref": "#/$defs/strings" },
     "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
   },
@@ -29,7 +30,7 @@
       "required": ["kind", "severity", "message"],
       "oneOf": [{ "required": ["rerun"] }, { "required": ["unavailable"] }],
       "properties": {
-        "kind": { "enum": ["diagnostic", "example", "claim", "exploration", "command"] },
+        "kind": { "enum": ["diagnostic", "example", "claim", "exploration", "mutation", "command"] },
         "severity": { "enum": ["error", "warning", "info"] },
         "message": { "type": "string" },
         "code": { "type": "string" },

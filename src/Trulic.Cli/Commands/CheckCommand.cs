@@ -127,6 +127,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            settings.Output?.Error("Cannot read or write a project file.");
             AnsiConsole.MarkupLine($"[red]Check failed:[/] {Markup.Escape(ex.Message)}");
             return 1;
         }

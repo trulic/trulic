@@ -361,7 +361,7 @@ public sealed class CompileCommandTests
     // reports TRULIC3007). Only a refusal is sampled, so it stays Unverified.
     // The verify row passes, so the module yields one Verified result plus one
     // Unverified and no Failed.
-    private const string UnverifiedModule = """
+    internal const string UnverifiedModule = """
         module Test.Verify.Unverified
 
         pure Wrap(n: Integer): List<Integer>

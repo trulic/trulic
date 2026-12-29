@@ -8,7 +8,9 @@ using Trulic.Cli.Output;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Hir;
 using ClaimKind = Trulic.Verification.VerificationPolicy.ClaimKind;
 using Trulic.Verification;
 using Trulic.Verification.Coverage;
@@ -61,6 +63,8 @@ internal sealed class CompactReport : IDisposable
     private string _prefix = "";
     private string _root = CommandInput.StartDirectory;
     private IReadOnlyList<string> _omitted = [];
+    private readonly Dictionary<string, IReadOnlyList<string>> _memberOmissions = [];
+    private bool _executed;
     internal int Outside { get; set; }
     internal DiagnosticsReport Diagnostics { get; set; } = new();
 
@@ -83,7 +87,9 @@ internal sealed class CompactReport : IDisposable
     {
         _root = root;
         Outside += check.UnselectedExampleCount;
-        _omitted = check.OmittedChecks;
+        _executed |= check.FreshResults.Count + check.ReusedResults.Count > 0;
+        if (_prefix.Length == 0) _omitted = check.OmittedChecks;
+        else _memberOmissions[_prefix[..^1]] = check.OmittedChecks;
         if (check.SelectionErrorKind != SelectionErrorKind.None && !check.StoppedBySourceErrors)
             Error($"Cannot select examples ({check.SelectionErrorKind}).");
         if (check.ModuleDiagnostics.Count > 0)
@@ -117,14 +123,34 @@ internal sealed class CompactReport : IDisposable
         }
     }
 
+    internal void Mutation(MutationGateResult mutation)
+    {
+        if (mutation.SkippedTargets is { Count: > 0 } skipped)
+            _findings.Add(new("mutation", "error", $"Failed or unverified rows prevented mutation analysis of {skipped.Count} declaration(s).",
+                Rerun: FullBuild));
+        if (mutation.Failure is not null)
+            _findings.Add(new("mutation", "error", "Mutation analysis failed. Check mutation-baseline.json and the project settings.",
+                Rerun: FullBuild));
+    }
+
     internal void Member(string? folder) => _prefix = folder is null ? "" : folder + "/";
 
     private string? Relative(string? path) => ResultOutput.Relative(_root, path)?.Replace('\\', '/');
 
-    private string[] Decisions(AnalysisResult? analysis, string rule, SyntaxNode? block, SyntaxNode? row) =>
+    private string[] Decisions(AnalysisResult? analysis, string rule, SyntaxNode? block, SyntaxNode? row,
+        IReadOnlyList<SourceLocation>? selected = null) =>
         [.. (analysis?.Decisions.Entries ?? []).Where(d => !d.Restricted && d.Targets.Any(t =>
-            t.Module + "." + t.Declaration == rule && (!t.StatesExpectation || t.Owner == row || t.Owner == block)))
+            t.Module + "." + t.Declaration == rule && Applies(t.Owner, block, row, selected)))
             .Select(d => _prefix + DocSystemBuilder.DecisionId(d))];
+
+    private static bool Applies(SyntaxNode owner, SyntaxNode? block, SyntaxNode? row, IReadOnlyList<SourceLocation>? selected)
+    {
+        if (owner == row || owner == block) return true;
+        if (owner.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyRow or SyntaxKind.VerifyForallBlock or SyntaxKind.ExampleBlock)
+            return false;
+        var arm = owner.Kind == SyntaxKind.MatchArm ? owner : owner.FirstAncestor(SyntaxKind.MatchArm);
+        return arm is null || selected?.Contains(arm.Location) == true;
+    }
 
     private void Result(VerificationResult result, AnalysisResult? analysis, TrulicProjectConfig config,
         FailedExample? failure, bool hidden)
@@ -138,28 +164,37 @@ internal sealed class CompactReport : IDisposable
             _sampled++;
             if (failOn.Contains("sampled"))
                 _findings.Add(new("claim", "error", "The project requires more than a sample.", Rule: result.TargetFunction,
-                    State: "sampled", Rerun: FullBuild));
+                    File: Relative(result.SourceFile), Line: result.Line, Column: result.Column, State: "sampled", Rerun: FullBuild));
             return;
         }
 
         var rule = CheckOwners.DeclarationTarget(result.TargetFunction);
         var example = _command == "check" || VerificationStatePolicy.ClaimKindOf(result) == ClaimKind.Verify;
         var at = example ? CallerRows.Locate(analysis?.Hir ?? [], result) : null;
+        var block = at?.Block.Syntax;
+        if (VerificationStatePolicy.IsForall(result))
+            block = analysis?.Hir.Where(m => rule.StartsWith(m.Name + ".", StringComparison.Ordinal))
+                .SelectMany(m => m.Declarations.Where(d => m.Name + "." + d.Name == rule))
+                .SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundForall>()
+                .FirstOrDefault(c => c.Location.Line == result.Line && c.Location.Column == result.Column)?.Syntax;
         var shown = failure?.Display ?? result;
         hidden |= analysis is null || shown.Expected == DocRedaction.Placeholder || shown.Actual == DocRedaction.Placeholder;
         var name = state.ToString().ToLowerInvariant();
-        var fails = _command == "check" && state != VerificationState.Refused
+        var fails = example && state is VerificationState.Failed or VerificationState.Unverified
             || failOn.Contains(name);
+        var line = result.Line.ToString(CultureInfo.InvariantCulture);
         Repeat? rerun = hidden ? null : !example ? FullBuild
             : at is null ? new(["check", "--all", "--fresh"], "all examples because the rule has no unique row")
-            : new(["check", rule, "--line", result.Line.ToString(CultureInfo.InvariantCulture), "--fresh"],
+            : _prefix.Length > 0 ? new(["check", "--all", "--line", line, "--fresh"], "all workspace examples on this line")
+            : analysis!.Modules.Any(m => m.Name == rule) ? new(["check", "--all", "--line", line, "--fresh"], "all project examples on this line")
+            : new(["check", rule, "--line", line, "--fresh"],
                 "all examples of this rule on this line");
         _findings.Add(new(example ? "example" : "claim", fails ? "error" : "warning",
             hidden ? "Evidence withheld." : shown.Message ?? name, File: Relative(result.SourceFile),
-            Line: result.Line, Column: result.Column, Length: hidden ? null : at?.Row.Syntax.Span.Length,
+            Line: result.Line, Column: result.Column, Length: hidden ? null : at?.Row.Syntax.Span.Length ?? block?.Span.Length,
             Rule: rule, Row: !hidden && at is { } location ? location.Block.Rows.IndexOf(location.Row) + 1 : null,
             State: name, Expected: hidden ? null : shown.Expected, Actual: hidden ? null : shown.Actual,
-            DecisionIds: hidden ? null : Decisions(analysis, rule, at?.Block.Syntax, at?.Row.Syntax),
+            DecisionIds: hidden ? null : Decisions(analysis, rule, block, at?.Row.Syntax, failure?.Selected),
             Rerun: rerun, Unavailable: hidden ? "The evidence is protected." : null));
     }
 
@@ -180,9 +215,12 @@ internal sealed class CompactReport : IDisposable
 
     internal int Write(int exit)
     {
+        var repeat = _command != "check" ? FullBuild : _executed
+            ? new Repeat(["check", "--all", "--fresh"], "all examples and source checks")
+            : new Repeat(["check", "--errors-only"], "source errors only");
         foreach (var d in Diagnostics.Findings())
             _findings.Add(new("diagnostic", d.Severity, d.Message, d.Code, d.File, d.Line, d.Column, d.Length, d.Rule,
-                Rerun: d.Hidden ? null : _command == "check" ? new(["check", "--errors-only"], "source errors only") : FullBuild,
+                Rerun: d.Hidden ? null : repeat,
                 Unavailable: d.Hidden ? "The diagnostic is protected." : null));
         var result = exit == 130 ? "cancelled" : _replay ?? (exit == 0 ? "passed" : "failed");
         if (result == "failed" && !_findings.Any(f => f.Severity == "error"))
@@ -205,7 +243,8 @@ internal sealed class CompactReport : IDisposable
             Line(JsonSerializer.Serialize(new
             {
                 schemaVersion = "1.0", command = _command, result, exitCode = exit, rule = _target,
-                totals, omitted = _omitted, findings = _findings,
+                totals, omitted = _omitted, memberOmissions = _memberOmissions.Count > 0 ? _memberOmissions : null,
+                findings = _findings,
             }, Options));
         else
         {
@@ -222,6 +261,8 @@ internal sealed class CompactReport : IDisposable
                 else Line($"  No repeat command. {f.Unavailable}");
             }
             if (_omitted.Count > 0) Line("Omitted: " + string.Join(", ", _omitted));
+            foreach (var (member, omitted) in _memberOmissions)
+                Line($"Omitted in {member}: " + string.Join(", ", omitted));
             var summary = $"{_command} {result}{(_target is null ? "" : " " + _target)} (exit {exit})";
             if (_replay is null)
             {

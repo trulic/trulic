@@ -101,17 +101,22 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
         if (settings.DocsSource is { } mode && !DocsConfig.IsSourceMode(mode))
         {
+            settings.Output?.Error("--docs-source requires none, links or embedded.");
             AnsiConsole.MarkupLine("[red]Error:[/] --docs-source requires none, links or embedded.");
             return 1;
         }
         if (!ReportRequests.TryParse(settings.Reports, CommandInput.StartDirectory, out var reports, out var reportError))
         {
+            settings.Output?.Error("Give each --report a distinct kind and path, such as junit=results.xml.");
             AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(reportError)}");
             return 1;
         }
 
-        if (settings.Output is { } output && reports.Results?.Diagnostics is { } diagnostics)
-            output.Diagnostics = diagnostics;
+        if (settings.Output is { } output && reports.Results is { } results)
+        {
+            results.ReportWriteFailure = output.Error;
+            if (results.Diagnostics is { } diagnostics) output.Diagnostics = diagnostics;
+        }
         using var collected = DiagnosticOutput.WithReport(reports.Results?.Diagnostics ?? settings.Output?.Diagnostics);
         try
         {
@@ -126,6 +131,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            settings.Output?.Error("Cannot read or write a build file.");
             reports.Results?.Error("Build interrupted", CommandInput.StartDirectory);
             reports.Results?.Write();
             AnsiConsole.MarkupLine($"[red]Build failed:[/] {Markup.Escape(ex.Message)}");
@@ -144,6 +150,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         catch (Exception ex) when (IsProofOutputError(ex))
         {
             AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(ex.Message)}");
+            settings.Output?.Error("Cannot open the proof folder.");
             reports.Results?.Error("Proof artifact failed", CommandInput.StartDirectory);
             reports.Results?.Write(ProjectFolders.Canonical(ProofArtifactWriter.RootOf(path!)));
             AnsiConsole.MarkupLine("[red]Build failed.[/]");
@@ -163,6 +170,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         if (reports.All.Any(r => r.Kind is not ReportKind.Variants.Proofs
             && ProjectFolders.IsAtOrBelow(docs, ProjectFolders.CanonicalOrParent(r.Path))))
         {
+            settings.Output?.Error("Keep report files outside docs/generated.");
             AnsiConsole.MarkupLine("[red]Error:[/] Keep report files outside docs/generated.");
             return 1;
         }
@@ -176,6 +184,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                     && ProjectFolders.IsAtOrBelow(root, ProjectFolders.CanonicalOrParent(r.Path))))
             {
                 AnsiConsole.MarkupLine("[red]Proof artifact failed:[/] Keep the proof folder separate from generated docs and other report files.");
+                settings.Output?.Error("Keep the proof folder separate from generated docs and other report files.");
                 reports.Results?.Error("Proof artifact failed", root);
                 reports.Results?.Write(root);
                 return 1;
@@ -224,6 +233,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             if (owner is null)
             {
                 const string error = "Exploration failed: no workspace member declares the selected module.";
+                settings.Output?.Error(error);
                 AnsiConsole.WriteLine(error);
                 reports.Results?.Error("Invalid exploration rule", workspace.ConfigPath, error);
                 reports.Results?.Write();
@@ -297,7 +307,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
 
         var failed = outcomes.Count(o => o.Exit != 0);
-        errors += FinishReports(reports.Results, workspace.Directory, proofErrors, docs.Errors,
+        errors += FinishReports(reports.Results, settings.Output, workspace.Directory, proofErrors, docs.Errors,
             proofs, workspace: true, failed == 0 && errors == 0, cancellationToken);
         if (failed > 0 || errors > 0)
         {
@@ -780,6 +790,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         publish?.Invoke();
         errors += mutation.Errors + explorationErrors;
         reports.Results?.Mutation(mutation, run, system.Directory);
+        settings.Output?.Mutation(mutation);
 
         var postExecErrorDiags = attributed
             .Where(a => a.Diagnostic.Severity == DiagnosticSeverity.Error)
@@ -839,7 +850,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var note = clauses.Count == 0 ? "" : $" [yellow]({string.Join("; ", clauses)})[/]";
 
         if (member is null)
-            errors += FinishReports(reports.Results, system.Directory, proofErrors, docsErrors,
+            errors += FinishReports(reports.Results, settings.Output, system.Directory, proofErrors, docsErrors,
                 proofs, workspace: false, stateExit == 0 && errors == 0, cancellationToken);
         if (stateExit != 0 || errors > 0)
         {
@@ -852,16 +863,21 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     }
 
     private static int FinishReports(
-        BuildReports? reports, string directory, int proofErrors, int docsErrors,
+        BuildReports? reports, CompactReport? output, string directory, int proofErrors, int docsErrors,
         ProofArtifactWriter? proofs, bool workspace, bool passed, CancellationToken cancellationToken)
     {
-        if (proofErrors > 0) reports?.Error("Proof artifact failed", directory);
-        if (docsErrors > 0) reports?.Error("Documentation failed", directory);
+        void Error(string cause)
+        {
+            reports?.Error(cause, directory);
+            output?.Error(cause);
+        }
+        if (proofErrors > 0) Error("Proof artifact failed");
+        if (docsErrors > 0) Error("Documentation failed");
         var errors = reports?.Write() ?? 0;
         var publicationErrors = PublishProofs(proofs, workspace, passed && errors == 0, cancellationToken);
         if (publicationErrors > 0)
         {
-            reports?.Error("Proof publication failed", directory);
+            Error("Proof publication failed");
             reports?.Write();
         }
         return errors + publicationErrors;

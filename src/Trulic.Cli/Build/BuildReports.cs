@@ -158,6 +158,8 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
                     $"Mutation analysis skipped because {redaction.Entry(row.TargetFunction, row.EntryName, row.Line, row.Column)} was {row.State}.", BuildProblemKind.Failure));
     }
 
+    internal Action<string>? ReportWriteFailure { get; set; }
+
     public int Write(string? protectedRoot = null)
     {
         var written = new List<ReportRequest>();
@@ -192,6 +194,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
+            ReportWriteFailure?.Invoke($"Cannot write {file.Name}. Check the report path and permissions.");
             Error($"Cannot write {file.Name}", file.Path);
             AnsiConsole.MarkupLine($"[red]Cannot write {file.Name}:[/] {Markup.Escape(ex.Message)}");
             return false;

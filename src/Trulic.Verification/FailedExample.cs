@@ -14,6 +14,8 @@ namespace Trulic.Verification;
 
 internal sealed record FailedExample(string Title, VerificationResult Display, bool HidesValues)
 {
+    internal IReadOnlyList<SourceLocation> Selected { get; init; } = [];
+
     internal static string Label(IReadOnlyList<BoundModule> modules, VerificationResult row)
     {
         var name = CheckOwners.LocalTarget(CheckOwners.DeclarationTarget(row.TargetFunction));
@@ -119,7 +121,10 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
                 Message = details.Length == 0 ? null : details,
                 Help = hide ? null : row.Help,
                 Trace = bindings.Length == 0 ? null : new ExecutionTrace(bindings, []),
-            }, HidesValues: hide));
+            }, HidesValues: hide)
+            {
+                Selected = hide ? [] : [.. selected.Where(a => a.Name == CheckOwners.LocalTarget(row.TargetFunction)).Select(a => a.At)],
+            });
         }
         return examples;
     }

@@ -91,6 +91,9 @@ internal sealed class DiagnosticsReport
             : _projects.Select(project => project.ShownOfUnparsed(canonical, diagnostic)).FirstOrDefault(d => d is not null);
         List<DocBuildDiagnostic> shown = unparsed is not null ? [unparsed]
             : [.. (owner is null ? _projects : [owner]).Select(project => project.Redaction.ToDocDiagnostic(diagnostic, owner?.NameOf(module), file))];
+        // A reference error quotes a diagnostic without retaining its originating module.
+        if (diagnostic.Code == DiagnosticCodes.ReferenceDoesNotAnalyze && _projects.Any(p => p.HasTaggedSource))
+            shown = [DocDiagnosticRedaction.Withhold(shown[0])];
         var message = shown.FirstOrDefault(d => d.Message != diagnostic.Message)?.Message ?? diagnostic.Message;
         var help = shown.Any(d => d.Help != diagnostic.Help) ? null : diagnostic.Help;
         if (owner is not null && diagnostic.Location.Line > 0)
@@ -152,6 +155,9 @@ internal sealed class DiagnosticsReport
                     DeadOutcomeOf = DeadOutcome,
                 });
         }
+
+        public bool HasTaggedSource => _unparsed.ContainsValue(true)
+            || _run.Modules.Any(m => DocDiagnosticRedaction.HoldsTag(m.SyntaxTree));
 
         public DocDiagnosticRedaction Redaction => _redaction.Value;
 

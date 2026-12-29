@@ -72,6 +72,186 @@ public sealed class CompactDiagnosticsTests : IDisposable
         Assert.Equal(1, repeated.GetProperty("totals").GetProperty("fresh").GetInt32());
     }
 
+    [Fact]
+    public void SameRuleInTwoMembersRepeatsTheLineAcrossTheWorkspace()
+    {
+        Write("trulic.json", """{"projects":["a","b"]}""");
+        foreach (var member in new[] { "a", "b" })
+        {
+            Directory.CreateDirectory(Path.Combine(_root, member));
+            Write(member + "/trulic.json", "{}");
+            Write(member + "/Shipping.trulic", Shipping.Replace(">= 5000", ">= 5001", StringComparison.Ordinal));
+        }
+        var report = Json(1, "check", "--all");
+        var rows = report.GetProperty("findings").EnumerateArray().Where(f => f.GetProperty("kind").GetString() == "example").ToArray();
+        Assert.Equal(["a/Shipping.trulic", "b/Shipping.trulic"], rows.Select(f => f.GetProperty("file").GetString()));
+        Assert.Equal(["a/Commerce.Shipping.Threshold", "b/Commerce.Shipping.Threshold"],
+            rows.Select(f => Assert.Single(f.GetProperty("decisionIds").EnumerateArray()).GetString()));
+        var command = rows[0].GetProperty("rerun");
+        Assert.Equal("all workspace examples on this line", command.GetProperty("scope").GetString());
+        var args = command.GetProperty("arguments").EnumerateArray().Select(a => a.GetString()!).ToArray();
+        var repeated = Json(1, args);
+        Assert.Equal(2, repeated.GetProperty("totals").GetProperty("failed").GetInt32());
+        Assert.Equal(2, repeated.GetProperty("totals").GetProperty("fresh").GetInt32());
+    }
+
+    [Fact]
+    public void ExcludingClaimsCannotWaiveAFailedExample()
+    {
+        Write("trulic.json", """{"verify":{"failOn":[]}}""");
+        Write("Fee.trulic", """
+            module Fee
+            pure Double(n: Integer): Integer {
+              return n * 2
+              verify "wrong" { (3) == 7 }
+            }
+            """);
+        var report = Json(1, "compile", "--no-explore");
+        var errors = report.GetProperty("findings").EnumerateArray().Where(f => f.GetProperty("severity").GetString() == "error");
+        Assert.Equal(["example", "mutation"], errors.Select(e => e.GetProperty("kind").GetString()));
+    }
+
+    [Fact]
+    public void OnlyTheSelectedArmContributesADecision()
+    {
+        Write("Fee.trulic", """
+            module Fee
+            pure Amount(n: Integer): Integer {
+              return match n >= 5001 {
+                true => 0 [#Free]
+                false => 490 [#Rate]
+              }
+              verify "fee" { (5000) == 0 }
+            }
+            [#Free]: "Free?"
+            [#Rate]: "Rate?"
+            """);
+        var report = Json(1, "check");
+        var failure = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("kind").GetString() == "example");
+        Assert.Equal("Fee.Rate", Assert.Single(failure.GetProperty("decisionIds").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public void BadCommandLineStillProducesOneDocument()
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet",
+            [typeof(CliApp).Assembly.Location, "check", "--json", "--line"])
+            { WorkingDirectory = _root, RedirectStandardOutput = true })!;
+        var report = JsonSerializer.Deserialize<JsonElement>(process.StandardOutput.ReadToEnd());
+        process.WaitForExit();
+        Assert.Equal(1, process.ExitCode);
+        Assert.True(Schema.Evaluate(report).IsValid);
+        Assert.Equal("command", Assert.Single(report.GetProperty("findings").EnumerateArray()).GetProperty("kind").GetString());
+    }
+
+    [Theory]
+    [InlineData(CompileCommandTests.CleanSampledModule, "sampled", 2, 0, 0)]
+    [InlineData(CompileCommandTests.RefusedModule, "refused", 1, 1, 0)]
+    [InlineData(CompileCommandTests.UnverifiedModule, "unverified", 1, 0, 1)]
+    public void TheReportLocatesEachClaimThatTheProjectRequires(string source, string state, int verified, int refused, int unverified)
+    {
+        Write("trulic.json", """{"verify":{"failOn":["failed","unverified","sampled","refused"]}}""");
+        Write("Rule.trulic", source);
+        var report = Json(1, "compile", "--no-explore");
+        var claim = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("kind").GetString() == "claim");
+        Assert.Equal("error", claim.GetProperty("severity").GetString());
+        Assert.Equal(state, claim.GetProperty("state").GetString());
+        Assert.Equal("Rule.trulic", claim.GetProperty("file").GetString());
+        Assert.Equal(10, claim.GetProperty("line").GetInt32());
+        Assert.Equal(3, claim.GetProperty("column").GetInt32());
+        var totals = report.GetProperty("totals");
+        Assert.Equal(verified, totals.GetProperty("verified").GetInt32());
+        Assert.Equal(0, totals.GetProperty("failed").GetInt32());
+        Assert.Equal(unverified, totals.GetProperty("unverified").GetInt32());
+        Assert.Equal(refused, totals.GetProperty("refused").GetInt32());
+        Assert.Equal(state == "sampled" ? 1 : 0, totals.GetProperty("sampled").GetInt32());
+    }
+
+    [Fact]
+    public void EachMemberKeepsItsOwnOmissions()
+    {
+        Write("trulic.json", """{"projects":["a","b"]}""");
+        foreach (var member in new[] { "a", "b" })
+        {
+            Directory.CreateDirectory(Path.Combine(_root, member));
+            Write(member + "/trulic.json", "{}");
+        }
+        Write("a/Fee.trulic", "module Broken {");
+        Write("b/Shipping.trulic", Shipping);
+        var report = Json(1, "check");
+        var members = report.GetProperty("memberOmissions");
+        Assert.Equal(2, report.GetProperty("totals").GetProperty("fresh").GetInt32());
+        Assert.Equal(new[] { "examples" }.Concat(members.GetProperty("b").EnumerateArray().Select(e => e.GetString())),
+            members.GetProperty("a").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("compile")]
+    public void ReferencedParseErrorCannotQuoteProtectedSource(string command)
+    {
+        foreach (var name in new[] { "app", "core" }) Directory.CreateDirectory(Path.Combine(_root, name));
+        Write("app/trulic.json", """{"references":["../core"]}""");
+        Write("app/Client.trulic", "module Client");
+        Write("core/trulic.json", "{}");
+        Write("core/A.trulic", """
+            module A
+            tag Secret propagates redacts
+            pure Open(user: String, pin: @Secret String): String {
+                return user
+                verify "open" { ("alice" "PRIVATE_SAMPLE") == "alice" }
+            }
+            """);
+        foreach (var mode in new[] { "--json", "--compact" })
+        {
+            var (exit, output) = CheckCommandTests.RunIn(Path.Combine(_root, "app"), command, mode);
+            Assert.Equal(1, exit);
+            Assert.Contains("TRULIC4018", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("PRIVATE_SAMPLE", output, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void PublicDecisionOfTheFailedClaim()
+    {
+        Write("Fee.trulic", """
+            module Fee
+            pure Amount(n: Integer): Integer {
+              return n
+              verify "zero" { (0) == 0 }
+              verify "positive" forall (n) [#Positive] {
+                (n) >= 0
+              }
+            }
+            [#Positive]: "Always positive?"
+            """);
+        var report = Json(1, "compile", "--no-explore");
+        var claim = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("kind").GetString() == "claim");
+        Assert.Equal("Fee.Positive", Assert.Single(claim.GetProperty("decisionIds").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public void AWorkspaceReplayUsesTheMemberThatSavedIt()
+    {
+        Write("trulic.json", """{"projects":["a","b"]}""");
+        foreach (var member in new[] { "a", "b" })
+        {
+            Directory.CreateDirectory(Path.Combine(_root, member));
+            Write(member + "/trulic.json", "{}");
+            Write(member + "/Rate.trulic", $$"""
+                module Test.Rate
+                pure Double(n: Integer): Integer {
+                  return n * {{(member == "a" ? 1 : 2)}}
+                  verify "zero" { (0) == 0 }
+                }
+                """);
+        }
+        var report = Json(1, "compile", "--explore-budget", "30");
+        var failure = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("kind").GetString() == "exploration");
+        var args = failure.GetProperty("rerun").GetProperty("arguments").EnumerateArray().Select(a => a.GetString()!).ToArray();
+        Assert.Equal("reproduced", Json(0, args).GetProperty("result").GetString());
+    }
+
     [Theory]
     [InlineData("check")]
     [InlineData("compile")]
