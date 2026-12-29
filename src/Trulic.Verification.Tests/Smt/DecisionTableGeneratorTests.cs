@@ -1693,6 +1693,8 @@ shape Acct {
 
     [Theory]
     [InlineData("if (order.Zip == order.Zone)", "true")]
+    [InlineData("if (x == y)", "true")]
+    [InlineData("if (copy.Zip == copy.Zone)", "true")]
     [InlineData("if (true)", "zip == zone")]
     public void StringFieldAlias_CrossColumnEqualityCannotSupplyAWitness(string guard, string comparison)
     {
@@ -1706,6 +1708,9 @@ shape Acct {
             pure Fee(order: Order): Integer {
               let zip = order.Zip
               let zone = order.Zone
+              let x = zip
+              let y = zone
+              let copy = order
               let same = {{comparison}}
               {{guard}} {
                 return match (zip, zone, same) {
@@ -1849,6 +1854,98 @@ shape Acct {
         var rows = Reachability(results);
         Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
         Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+    }
+
+    [Fact]
+    public void DirectGenericField_KeepsTheTypeOfTheActualArgument()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Qty }
+            type Qty: Integer
+              check value > 0 rejects Bad.Qty
+              verify "positive" {
+                (1) == 1
+                (0) rejects Bad.Qty
+              }
+
+            shape Tagged<T> {
+              Tag: String
+              Value: T
+            }
+
+            pure Fee(b: Tagged<Qty>): Integer {
+              return match (b.Tag, b.Value) {
+                ("a", _) => 1
+                (_, >= 1) => 5
+              }
+
+              verify "rows" {
+                (Tagged { Tag: "a", Value: 7 }) == 1
+                (Tagged { Tag: "b", Value: 1 }) == 5
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringColumnNamedValue_DoesNotHideANumericCheck()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Total }
+            type One: Integer
+              check value == 1 rejects Bad.Total
+              verify "one" {
+                (1) == 1
+                (2) rejects Bad.Total
+              }
+            shape Box {
+              X: One
+              Y: Integer
+              check X + 0 == Y rejects Bad.Total
+            }
+            shape Wrapper { Box: Box }
+
+            pure Fee(value: String, w: Wrapper): Integer {
+              return match (value, w.Box.Y) {
+                ("a", 2) => 1
+                (_, _) => 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+    }
+
+    [Fact]
+    public void UnsupportedGuardOnIntermediateName_RefusesBothRows()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let copy = zip
+              if (zip == "a") {
+                if (zip.startsWith("a")) {
+                  return match (copy, copy) {
+                    ("a", _) => 1
+                    (_, _) => 5
+                  }
+                }
+              }
+              return 0
+            }
+            """);
+
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
     }
 
     [Fact]
@@ -4901,15 +4998,15 @@ pure Route(z: Zone): Integer {
     [Fact]
     public void StringTable_NoRefinement_OpenDomain_ReportsTheGap()
     {
-        var results = RunResults(@"
-module Test.Tables
-
-pure Route(z: String): Integer {
-  return match (z, z) {
-    (""a"", _) => 1
-  }
-}
-");
+        var patterns = string.Join("\n", Enumerable.Range('a', 26).Select(c => $"(\"{(char)c}\", _) => 1"));
+        var results = RunResults($$"""
+            module Test.Tables
+            pure Route(z: String): Integer {
+              return match (z, z) {
+                {{patterns}}
+              }
+            }
+            """);
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);

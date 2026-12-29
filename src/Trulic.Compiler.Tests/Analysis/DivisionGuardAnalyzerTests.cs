@@ -140,11 +140,11 @@ public class DivisionGuardAnalyzerTests
               }
             }
 
-            pure Positive(xs: List<Integer>, gate: Boolean): List<Boolean> {
-              return xs.map(b => (gate ? b : 1) != 0 && 10 / (gate ? b : 1) > 0)
+            pure AboveFive(xs: List<Integer>, gate: Boolean): List<Boolean> {
+              return xs.map(b => (gate ? b : 1) != 0 && 10 / (gate ? b : 1) > 5)
 
               verify "skip zero" {
-                ([0, 2], true) == [false, true]
+                ([0, 1, 2], true) == [false, true, false]
                 ([0, 2], false) == [true, true]
               }
             }
