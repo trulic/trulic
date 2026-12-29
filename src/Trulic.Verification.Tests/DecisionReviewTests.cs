@@ -399,7 +399,7 @@ public sealed class DecisionReviewTests : IDisposable
         var renamed = renamedDecision.Replace("Refund", "Accept").Replace("Extend", "Renew");
         var reviews = Reviews(Run(renamed));
         Assert.Equal([NeedsReview, NeedsReview], reviews.Select(r => r.Status));
-        Assert.All(reviews, r => Assert.Equal(["Several targets match the review."], r.Reasons));
+        Assert.All(reviews, r => Assert.Equal(["The match with a review is ambiguous."], r.Reasons));
     }
 
     [Fact]

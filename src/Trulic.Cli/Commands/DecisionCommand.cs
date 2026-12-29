@@ -73,17 +73,31 @@ public static class DecisionCommands
         string Status, IReadOnlyList<string> Reasons, bool Sampled, bool Eligible)
     {
         public Example? Example { get; init; }
+
+        /// <summary>The review without the reasons that the approval of the example states.</summary>
+        [JsonIgnore] public string Summary { get; init; } = "";
     }
+
+    private sealed record Case(string? Text, string Result, string? Outcome);
 
     private sealed record Example(string? Text, string Scope, string Result, string? Outcome, string Approval,
         IReadOnlyList<string> Reasons, string? Approved)
     {
         [JsonIgnore] public string Summary { get; init; } = "";
+        public IReadOnlyList<Case>? Cases { get; init; }
 
         internal static Example? Of(DocDecisionExample? example) => example is null ? null : new(example.Text, example.Scope,
             example.Result.Label(), example.OutcomeText(), example.Approval.Status.ToString(), example.Approval.Reasons, example.Approval.Text)
-        { Summary = $"{example.ApprovalText()}. {string.Join(" ", example.Approval.Reasons)}".TrimEnd() };
+        {
+            Summary = $"{example.ApprovalText()}. {string.Join(" ", example.Approval.Reasons)}".TrimEnd(),
+            Cases = example.Cases.Count == 0 ? null : [.. example.Cases.Select(row =>
+                new Case(row.Text, row.Result.Label(), DocDecisionExample.OutcomeText(row.Execution, row.Observed)))],
+        };
     }
+
+    private static string Remaining(DocDecisionReview? review, DocDecisionExample? example) =>
+        review is null ? "" : DocDecisionTarget.OwnReview(review, example) is not { } own ? review.Status.ToString()
+            : $"{own.Status}  {string.Join(" ", own.Reasons)}".TrimEnd();
 
     private sealed record Entry(string Status, bool Restricted, string? Id = null, string? Question = null,
         DocDecisionLocation? Definition = null, IReadOnlyList<DocDecisionField>? Fields = null,
@@ -164,7 +178,8 @@ public static class DecisionCommands
                         Choices.Add(new(id, selector, path, file, item, run.Ledger));
                     targets.Add(new(selector, new(target.Module, at.Line, at.Column), target.Owner.Kind.ToString(),
                         target.Declaration, target.Review?.Status.ToString() ?? status, target.Review?.Reasons ?? [],
-                        item?.Evidence?.Sampled == true, item?.Eligible == true) { Example = Example.Of(target.Example) });
+                        item?.Evidence?.Sampled == true, item?.Eligible == true)
+                    { Example = Example.Of(target.Example), Summary = target.Review is null ? status : Remaining(target.Review, target.Example) });
                 }
                 var unconfirmed = status == "Unconfirmed" || run.DecisionReviews.Any(r => r.Decision == decision && r.Unconfirmed);
                 if (decision.Restricted) Entries.Add(new(status, true) { Unconfirmed = unconfirmed });
@@ -260,7 +275,7 @@ public static class DecisionCommands
                 foreach (var change in pending)
                 {
                     Write($"{change.Selector}  {change.ChangeKind} requires acknowledgement.");
-                    if (change.Approved is { } approved) Lines("  ", $"{change.Decision}  Approval lost. {change.Reason} No current result.", ("Approved", approved));
+                    if (change.Decision is { } decision) Lines("  ", $"{decision}  Approval lost. {change.Reason} No current result.", Approved(change));
                 }
                 foreach (var d in report.Diagnostics)
                 {
@@ -295,19 +310,23 @@ public static class DecisionCommands
         foreach (var field in entry.Fields ?? []) Write($"  {field.Kind}  {field.Text} {field.Reason}".TrimEnd());
         foreach (var t in entry.Targets!)
         {
-            var reasons = t.Example is null ? t.Reasons : t.Reasons.Except(t.Example.Reasons);
-            Write($"  {t.Selector}  {t.Kind} {t.Declaration}  {t.Status}  {string.Join(" ", reasons)}".TrimEnd());
+            Write($"  {t.Selector}  {t.Kind} {t.Declaration}  {t.Summary}");
             if (t.Example is { } example) Lines("    ", example.Summary, Texts(example));
         }
     }
+
+    private static (string, string)[] Approved(Change change) => [("Approved", change.Approved ?? "The text is not available.")];
 
     private static (string, string)[] Texts(Example example)
     {
         var texts = new List<(string, string)>();
         if (example.Approved is { } approved && approved != example.Text) texts.Add(("Approved", approved));
-        if (example.Text is { } text) texts.Add(("Current", text));
-        texts.Add(("Result", example.Result + (example.Outcome is { } outcome ? ", " + outcome : "")));
+        if (example.Cases is { } cases) texts.Add(("Current", string.Join("\n", cases.Select(row => $"{row.Text ?? "Text not available"} · {Ending(row.Result, row.Outcome)}"))));
+        else if (example.Text is { } text) texts.Add(("Current", text));
+        texts.Add(("Result", Ending(example.Result, example.Cases is null ? example.Outcome : null)));
         return [.. texts];
+
+        static string Ending(string result, string? outcome) => outcome is null ? result : $"{result}, {outcome}";
     }
 
     private static void Lines(string indent, string heading, params (string Label, string Text)[] parts)
@@ -354,7 +373,7 @@ public static class DecisionCommands
             parts.Add(("Approval", example.Summary));
         }
         else parts.Add(("Rule", Passage(target)));
-        parts.Add(("Review", $"{review.Status} {string.Join(" ", DocDecisionTarget.OwnReasons(review, target.Example))}".TrimEnd()));
+        parts.Add(("Review", Remaining(review, target.Example)));
         return string.Join("\n", Lines(choice.Selector, [.. parts]));
     }
 
@@ -382,7 +401,7 @@ public static class DecisionCommands
         var sampled = choices.Any(c => c.Item.Evidence?.Sampled == true);
         var eligible = choices.All(c => c.Item.Eligible);
         var changes = choices.Select(Preview).Concat(removals.Select(r => string.Join("\n", Lines(r.Summary.Selector + " · " + r.Summary.ChangeKind,
-            r.Summary.Approved is { } text ? [("Decision", r.Summary.Decision!), ("Approved", text)] : [])))).ToArray();
+            r.Summary.Decision is { } name ? [("Decision", name), .. Approved(r.Summary)] : [])))).ToArray();
         var files = new Dictionary<string, (ReviewFile File, DecisionLedger Project)>(ProjectFolders.Comparer);
         var retained = new Dictionary<ReviewedTarget, DecisionFingerprint>(ReferenceEqualityComparer.Instance);
         foreach (var choice in choices) files[choice.Path] = (choice.File, choice.Project);

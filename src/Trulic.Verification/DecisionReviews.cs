@@ -151,7 +151,7 @@ internal static class DecisionReviews
 
         DocApproval Approval(DecisionComparison item, string[] lost)
         {
-            var unavailable = Missing(item).Where(reason => reason != UnavailableReference).ToArray();
+            var unavailable = Missing(item).Where(reason => reason != DocDecisionReview.UnavailableReference).ToArray();
             string[] reasons = item.Previous is not null ? [.. lost, .. unavailable] : item.Ambiguous ? [AmbiguousTarget] : [];
             return new(DecisionPolicyFunctions.Approval(item.Previous is not null, lost.Length != 0, unavailable.Length != 0) switch
             {
@@ -160,7 +160,7 @@ internal static class DecisionReviews
                 ApprovalStatus.Variants.Unconfirmed => DocApprovalStatus.Unconfirmed,
                 ApprovalStatus.Variants.Approved => DocApprovalStatus.Approved,
                 _ => throw new InvalidOperationException(),
-            }, reasons) { Text = item.Previous is { } prior ? examples.Stored(prior, item.Decision) : null };
+            }, reasons) { Text = item.Previous is { } prior ? examples.Stored(prior, item.Decision, examples.Text(item.Decision, item.Target)) : null };
         }
 
         void Warn(DecisionComparison item, string code, string status, string[] reasons)
@@ -187,8 +187,7 @@ internal static class DecisionReviews
     }
 
     internal const string LostApproval = "An example lost its approval.";
-    private const string AmbiguousTarget = "Several targets match the review.";
-    private const string UnavailableReference = "A reference is unavailable.";
+    private const string AmbiguousTarget = "The match with a review is ambiguous.";
 
     /// <summary>The approved text in one sentence of a message.</summary>
     internal static string Approved(string text) => $"Approved: {text.Replace("\n", "; ", StringComparison.Ordinal)}.";
@@ -226,7 +225,7 @@ internal static class DecisionReviews
     private static IEnumerable<string> Missing(DecisionComparison item)
     {
         if (item.Current.Implementations is null) yield return "An implementation is unavailable.";
-        if (!item.Available) yield return UnavailableReference;
+        if (!item.Available) yield return DocDecisionReview.UnavailableReference;
         if (item.Evidence is { Complete: false } evidence)
             yield return evidence.Counterexample ?? (evidence.Failed ? "Verification failed." : "Verification evidence is unavailable.");
     }
@@ -253,9 +252,9 @@ internal static class DecisionReviews
         Pair(f => (f.Decision, f.Declaration, f.Section, f.Content));
         Pair(f => (f.Decision, f.Declaration, f.Content));
         Pair(f => (f.Decision, f.Content));
-        // The same inputs are the same case, whatever the edit expects of them. A proof covers inputs without listing them.
-        // The passes above decide unchanged content, so this pass can only find a lost approval.
-        Pair(f => (f.Decision, f.Declaration, Inputs(f)), sameCase: true);
+        // In one block the same inputs are the same case, whatever the edit expects of them. A proof covers inputs without
+        // listing them. The passes above decide unchanged content, so this pass can only find a lost approval.
+        Pair(f => (f.Decision, f.Declaration, f.Section, Inputs(f)), sameCase: true);
         Pair(f => (f.Decision, f.Declaration, f.Section));
         Pair(f => (f.Decision, f.Declaration));
         Pair(f => f.Decision);
@@ -275,6 +274,8 @@ internal static class DecisionReviews
 
         bool CanMove(DecisionComparison item, ReviewedTarget match) =>
             item.Evidence is null || match.Fingerprint.Declaration == item.Current.Declaration ||
+            // Another function can have an equal example. Only a renamed function also has the same rule.
+            item.Current.Subject is { } subject && subject == match.Fingerprint.Subject &&
             savedSubjects is not null && !savedSubjects.Contains(new(item.Current.Module, item.Current.Declaration)) &&
             !ledger.LiveSubjects.Contains(ReviewSubject.Of(match));
 

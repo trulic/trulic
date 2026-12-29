@@ -16,7 +16,7 @@ namespace Trulic.Verification;
 internal sealed record Acknowledgement(string[] Entries, string Reviewer, DateOnly Date, string Reason);
 internal sealed record PendingReview(string Path, ReviewedTarget Previous, string Change, string Selector)
 {
-    /// <summary>The decision of a lost approval whose text Trulic can show.</summary>
+    /// <summary>The public decision of a lost approval.</summary>
     internal BusinessDecision? Decision { get; init; }
     internal DocLostApproval? Approval { get; init; }
 }
@@ -74,22 +74,24 @@ internal sealed class DecisionLedger
                 var change = ambiguous ? "Ambiguous match" : DecisionPolicyFunctions.PendingChange(entry is not null, entry?.Settled == true);
                 var id = Digest(new { prior.Fingerprint, change, File = Path.GetFileName(path), Index = i });
                 var pending = new PendingReview(path, prior, change, id[..16]);
-                var code = old.Evidence is null ? DiagnosticCodes.DecisionNeedsReview : DiagnosticCodes.DecisionApprovalLost;
-                if (entry is not null && examples?.Stored(prior, entry) is { } text)
+                var example = old.Evidence is not null;
+                var code = example ? DiagnosticCodes.DecisionApprovalLost : DiagnosticCodes.DecisionNeedsReview;
+                if (example && entry?.Review is { } review && !review.Reasons.Contains(DecisionReviews.LostApproval))
+                    entry.Review = new(DocReviewStatus.NeedsReview, [.. review.Reasons, DecisionReviews.LostApproval]);
+                if (example && entry is { Restricted: false })
                 {
-                    var reason = ambiguous ? "Several current examples match it." : entry.Settled ? "No current example matches it."
+                    var reason = ambiguous ? "The match with the current examples is ambiguous." : entry.Settled ? "No current example matches it."
                         : "The question is open again.";
-                    pending = pending with { Decision = entry, Approval = new(text, reason) };
+                    var text = examples?.Stored(prior, entry);
+                    pending = pending with { Decision = entry, Approval = new(reason) { Text = text } };
                     entry.LostApprovals.Add(pending.Approval);
-                    if (entry.Review is { } review && !review.Reasons.Contains(DecisionReviews.LostApproval))
-                        entry.Review = new(DocReviewStatus.NeedsReview, [.. review.Reasons, DecisionReviews.LostApproval]);
-                    report(new(entry.Module, new Diagnostic(code, $"Decision #{entry.Module}.{entry.Marker.Name}. Approval lost. {reason} {DecisionReviews.Approved(text)}",
-                        DiagnosticSeverity.Warning, entry.Marker.Location)));
+                    report(new(entry.Module, new Diagnostic(code, $"Decision #{entry.Module}.{entry.Marker.Name}. Approval lost. {reason}" +
+                        (text is null ? "" : " " + DecisionReviews.Approved(text)), DiagnosticSeverity.Warning, entry.Marker.Location)));
                 }
                 // The old record may have been protected. Do not recover its name or location for display.
                 else report(new(null, new Diagnostic(code,
                     ambiguous ? "A prior review has several possible targets. Resolve the match or acknowledge it."
-                        : $"{change} of {(old.Evidence is null ? "a reviewed target" : "an approved example")} needs acknowledgement.", DiagnosticSeverity.Warning,
+                        : $"{change} of {(example ? "an approved example" : "a reviewed target")} needs acknowledgement.", DiagnosticSeverity.Warning,
                     new SourceLocation(1, 1)) { RestrictedDecision = true }));
                 Pending.Add(pending);
             }

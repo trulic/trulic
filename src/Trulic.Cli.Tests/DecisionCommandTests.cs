@@ -197,6 +197,31 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Equal(1, Run(0, "list").GetProperty("reused").GetInt32());
     }
 
+    [Fact]
+    public void AFreshPreviewCanBeConfirmedWhenARestrictedDecisionSharesTheRow()
+    {
+        File.WriteAllText(FileName, Source.Replace("true [#Window]", "true [#Window, #Other]") + "\n@Secret\n" + Settlement.Replace("Window", "Other"));
+        Approve("Orders.Window@Orders:5:9");
+        var example = Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("targets")[1].GetProperty("example");
+        Assert.Equal(("Approved", "returned true"), (example.GetProperty("approval").GetString(), example.GetProperty("outcome").GetString()));
+    }
+
+    [Fact]
+    public void AMarkedBlockStatesTheResultOfEachRow()
+    {
+        File.WriteAllText(FileName, Source.Replace("true [#Window]", "true").Replace("\"boundary\" {", "\"boundary\" [#Window] {").Replace("<= 14", "< 14"));
+        Assert.Contains("""
+              Orders.Window@Orders:4:5  VerifyBlock Refund  NeedsReview  No review for this target. Verification failed.
+                Not approved (a block of 2 examples).
+                Current:  Refund(14) == true · failed, returned false
+                          Refund(15) == false · verified, returned false
+                Result:   failed
+
+            """, Text(0, "show", "Orders.Window"), StringComparison.Ordinal);
+        Assert.Contains("""[{"text":"Refund(14) == true","result":"failed","outcome":"returned false"},{"text":"Refund(15) == false","result":"verified","outcome":"returned false"}]""",
+            Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("targets")[1].GetRawText(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("none")]
     [InlineData("error")]
@@ -686,7 +711,8 @@ public sealed class DecisionCommandTests : IDisposable
     [InlineData("Window", "Limit", false)]
     public void ReviewingOneTargetAfterARenamePreservesTheOtherReview(string from, string to, bool separate)
     {
-        var source = Source;
+        var source = Source.Replace("days <= 14", "days <= Last") + "\nconst Last: Integer = 14";
+        File.WriteAllText(FileName, source);
         if (separate)
         {
             source = source.Replace("true [#Window]", "true [#Policy.Keep]");
@@ -695,7 +721,7 @@ public sealed class DecisionCommandTests : IDisposable
         }
         Approve("Orders.Window@Orders:3:5");
         Approve(separate ? "Policy.Keep" : "Orders.Window@Orders:5:9");
-        File.WriteAllText(FileName, source.Replace(from, to).Replace("days <= 14", "days < 15"));
+        File.WriteAllText(FileName, source.Replace(from, to).Replace("Integer = 14", "Integer = 7 + 7"));
         var id = "Orders.Window".Replace(from, to);
         var selector = id + "@Orders:3:5";
         string[] command = ["review", selector, "--reviewer", "Brook"];
@@ -751,12 +777,12 @@ public sealed class DecisionCommandTests : IDisposable
     public void AReadOnlyReviewFileLeavesBothFilesUnchanged()
     {
         var policy = Path.Combine(_root, "Policy.trulic");
-        var source = Source.Replace("true [#Window]", "true [#Policy.Keep]");
+        var source = Source.Replace("true [#Window]", "true [#Policy.Keep]").Replace("days <= 14", "days <= Last") + "\nconst Last: Integer = 14";
         File.WriteAllText(policy, "module Policy\n" + Settlement.Replace("Window", "Keep"));
         File.WriteAllText(FileName, source);
         Approve("Orders.Window");
         Approve("Policy.Keep");
-        File.WriteAllText(FileName, source.Replace("Refund", "Accept").Replace("days <= 14", "days < 15"));
+        File.WriteAllText(FileName, source.Replace("Refund", "Accept").Replace("Integer = 14", "Integer = 7 + 7"));
         var second = Path.ChangeExtension(policy, ".decisions.json");
         var firstBytes = File.ReadAllBytes(Reviews);
         var secondBytes = File.ReadAllBytes(second);

@@ -16,7 +16,8 @@ namespace Trulic.Verification;
 
 internal sealed class DecisionSelection
 {
-    private readonly Dictionary<(string Target, int Line, int Column), (string Module, bool Restricted)> _sites = [];
+    // One row can belong to a public decision and to a restricted one.
+    private readonly Dictionary<(string Target, int Line, int Column), (string Module, bool Restricted, bool Public)> _sites = [];
     private readonly Dictionary<string, string> _keys = [];
     private readonly List<VerificationResult> _reused = [];
     private readonly string? _directory;
@@ -34,14 +35,13 @@ internal sealed class DecisionSelection
         foreach (var decision in analysis.Decisions.Entries.Where(d => d.Settled))
         foreach (var target in decision.Targets.Where(t => IsSpecification(t.Owner)))
         {
-            var rows = target.Owner.Kind == SyntaxKind.VerifyBlock
-                ? target.Owner.ChildNodes(SyntaxKind.VerifyRow) : History(target.Owner);
-            foreach (var row in rows)
+            foreach (var row in DecisionExamples.Rows(target.Owner))
             {
                 var claim = row.FirstAncestor(SyntaxKind.VerifyForallBlock) ?? row;
                 var at = SyntaxView.Of(claim)?.Location ?? claim.Location;
                 var site = (target.Module + "." + target.Declaration, at.Line, at.Column);
-                _sites[site] = (target.Module, decision.Restricted || _sites.TryGetValue(site, out var other) && other.Restricted);
+                var known = _sites.TryGetValue(site, out var other);
+                _sites[site] = (target.Module, decision.Restricted || known && other.Restricted, !decision.Restricted || known && other.Public);
             }
         }
         if (root is null || _sites.Count == 0) return;
@@ -138,8 +138,8 @@ internal sealed class DecisionSelection
                 {
                     Directory.CreateDirectory(_directory);
                     var path = Path.Combine(_directory, key + ".json");
-                    var (module, restricted) = _sites[(CheckOwners.DeclarationTarget(row.TargetFunction), row.Line, row.Column)];
-                    var (exit, shown) = restricted ? default : Examples.Outcome(module, row);
+                    var (module, _, shows) = _sites[(CheckOwners.DeclarationTarget(row.TargetFunction), row.Line, row.Column)];
+                    var (exit, shown) = shows ? Examples.Outcome(module, row) : default;
                     File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(new Saved(observation.Inputs, observation.Outputs, exit, shown)));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

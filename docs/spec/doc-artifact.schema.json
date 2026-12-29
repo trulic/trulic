@@ -1145,6 +1145,37 @@
         }
       }
     },
+    "decisionCase": {
+      "type": "object",
+      "description": "One row of a linked block or one step of a linked history.",
+      "required": [
+        "result",
+        "execution"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "$ref": "#/$defs/claimResult"
+        },
+        "execution": {
+          "enum": [
+            "unknown",
+            "returned",
+            "rejected",
+            "threw"
+          ],
+          "description": "How the call ended."
+        },
+        "text": {
+          "type": "string",
+          "description": "The row as the source states it. Absent when a tag protects a value in it."
+        },
+        "observed": {
+          "type": "string",
+          "description": "The value that the call returned, or the rejection."
+        }
+      }
+    },
     "decisionExample": {
       "type": "object",
       "description": "A linked example, its result in this build and its approval.",
@@ -1182,6 +1213,13 @@
         "observed": {
           "type": "string",
           "description": "The value that the call returned, or the rejection."
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/decisionCase"
+          },
+          "description": "The result of each row of a block or each step of a history. Absent for one row and for a claim."
         }
       }
     },
@@ -2778,19 +2816,18 @@
     },
     "lostApproval": {
       "type": "object",
-      "description": "An approved example that no current example matches.",
+      "description": "An approved example without a single match among the current examples.",
       "required": [
-        "text",
         "reason"
       ],
       "additionalProperties": false,
       "properties": {
-        "text": {
-          "type": "string",
-          "description": "The example as the person approved it."
-        },
         "reason": {
           "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "description": "The example as the person approved it. Absent when Trulic has no public text for it."
         }
       }
     },

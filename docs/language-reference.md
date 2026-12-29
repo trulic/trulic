@@ -935,7 +935,9 @@ When the evidence returns, a match restores **Current** automatically.
 - The question, answer, team, date, reason, method and external references apply to every target.
   Trulic compares local file contents and paths. It compares tracker IDs and URLs without a network request.
   Context, alternatives, consequences, tracker templates and links to other decisions do not affect review.
-- Formatting and comments in Trulic source do not affect review. An unambiguous rename or move within a module can retain a review.
+- Formatting, comments and the title of a verification block or a claim do not affect review.
+  An unambiguous rename or move within a module can retain a review.
+  An example of a renamed function keeps its review only if the rest of that function stays the same.
   A move to another module needs a new review.
 
 #### Approval of an example
@@ -962,6 +964,7 @@ Eligible · verify row · Approval lost (one example) — The specification chan
 
 - If only the rule changes, the example for day 14 fails. It still states the approved result and stays unconfirmed until the rule gives it again.
 - If the example disappears or loses its marker, the log shows the approved text with **No current result**.
+- For a marked block or history, the log gives the result of each row, so that you can see which one disagrees.
 - A new wording of the answer asks for a review of each target. The approvals stay.
 - The text in parentheses gives the scope of the approval, such as one example, a block of three examples or every input of a proven claim.
 - **No linked example states the expected result** means that nothing is there to approve. Attach the decision to a row, a block or a claim.
@@ -985,7 +988,9 @@ A failure in a separate example does not block the review. The command needs a p
 
 The review file holds the latest review per target, with the reviewer, UTC date and optional `--reason`.
 For a public example it also holds the text, so that a later build can show what the reviewer approved.
-It never holds the text of a rule, an answer or a protected example. If you protect an example after its approval, Trulic stops showing the stored text.
+It never holds the text of a rule, an answer or a protected example.
+Trulic withholds the stored text when a tag now protects a declaration that the example names or reaches. The approval still counts as lost.
+In a project with protected declarations, it also withholds text with a name that the source no longer contains.
 The old text stays in the file until the next review of that example, and in Git after that.
 When you approve a renamed decision or function, Trulic also updates its name in other matching reviews, even across files.
 Those reviews keep their evidence, reviewers and dates.

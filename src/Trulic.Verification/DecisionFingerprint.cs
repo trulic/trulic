@@ -21,7 +21,12 @@ internal sealed record DecisionFingerprint(string Definition, string Decision, s
     RowEvidence?[]? Evidence)
 {
     public int PeerCount { get; init; }
+
+    /// <summary>The title around a row, or the title or name of the target itself.</summary>
     public string? Section { get; init; }
+
+    /// <summary>The subject of an example without its name and its checks. A renamed subject keeps it.</summary>
+    public string? Subject { get; init; }
 
     internal bool Complete =>
         Implementations is not null && References.All(reference => reference?.Contents is not null) &&
@@ -41,6 +46,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         });
 
     private readonly Dictionary<string, HashSet<SyntaxNode>> _exits = new(StringComparer.Ordinal);
+    private readonly Dictionary<SyntaxNode, string> _subjects = [];
 
     private HashSet<SyntaxNode> PossibleExits(BoundModule module)
     {
@@ -127,7 +133,9 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         var exampleReferences = new HashSet<string>(StringComparer.Ordinal);
         if (owner.Kind == SyntaxKind.IfStatement && owner.ChildNode(SyntaxKind.ElseClause) is { } alternative)
             ignored.Add(alternative);
-        var declaredName = (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
+        // The title of a block or a claim is wording. It helps to find the target and does not belong to the case.
+        var declaredName = owner.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock ? owner.ChildToken(TokenKind.StringLiteral)
+            : (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
         foreach (var node in module.Declarations.Where(d => !d.Synthesized))
             Collect(node);
         // A transition proof assumes the host's domain, independently of the arrows it tests.
@@ -162,8 +170,15 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         {
             PeerCount = decision.Targets.Count(t => t.Module == target.Module && t.Owner.Kind == owner.Kind &&
                 (evidence is null || t.Declaration == target.Declaration)),
-            Section = owner.Kind == SyntaxKind.VerifyRow && owner.Parent is { } parent
-                ? Digest(parent.ChildToken(TokenKind.StringLiteral)?.Value) : null,
+            Section = owner.Kind switch
+            {
+                SyntaxKind.VerifyRow => Digest(owner.Parent?.ChildToken(TokenKind.StringLiteral)?.Value),
+                SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock => Digest(declaredName?.Value),
+                SyntaxKind.ExampleBlock => Digest((SyntaxView.Of(owner) as ExampleBlockSyntax)?.Name),
+                _ => null,
+            },
+            Subject = evidence is not null && module.Declarations.FirstOrDefault(d => d.Name == target.Declaration) is { } declaration
+                ? SubjectOf(declaration.Syntax) : null,
         };
 
         bool Omit(SyntaxElement element) =>
@@ -203,6 +218,14 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             }
             foreach (var child in HirWalk.Children(node)) Collect(child);
         }
+    }
+
+    private string SubjectOf(SyntaxNode declaration)
+    {
+        if (_subjects.TryGetValue(declaration, out var known)) return known;
+        var name = (SyntaxView.Of(declaration) as DeclarationSyntax)?.NameToken;
+        return _subjects[declaration] = Digest(LogicHasher.DecisionForm(declaration,
+            part => part == name || part is SyntaxNode child && IsSpecification(child)));
     }
 
     private static IEnumerable<bool> Branches(SyntaxNode node)

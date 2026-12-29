@@ -22,9 +22,9 @@ internal sealed record RowEvidence(string Inputs, string Observations, string St
 
 internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool Failed, string? Counterexample)
 {
-    /// <summary>The worst result of the rows, and the run of the row that the marker follows.</summary>
+    /// <summary>The worst result of the rows, and the result of each row.</summary>
     internal ClaimResult Result { get; private init; } = new ClaimResult.NoResult();
-    internal VerificationResult? Run { get; private init; }
+    internal (ClaimResult Result, VerificationResult? Run)[] Runs { get; private init; } = [];
 
     internal bool Complete => Rows.Length != 0 && Rows.All(row => row is not null);
 
@@ -172,11 +172,10 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
                 Result = success ? new ClaimResult.Verified() : fault ? new ClaimResult.Failed() : new ClaimResult.NoResult(),
             };
         }
-        var rows = target.Owner.Kind == SyntaxKind.VerifyBlock
-            ? target.Owner.ChildNodes(SyntaxKind.VerifyRow).ToArray() : History(target.Owner).ToArray();
+        var rows = DecisionExamples.Rows(target.Owner).ToArray();
         var evidence = new RowEvidence?[rows.Length];
         VerificationState? worst = null;
-        VerificationResult? run = null;
+        var runs = new (ClaimResult Result, VerificationResult? Run)[rows.Length];
         var missing = rows.Length == 0;
         var landed = false;
         var sampled = false;
@@ -193,7 +192,10 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
             var landing = matches.Any(r => landingFailures?.Contains(VerifyRun.ClaimKey(r.TargetFunction, r.EntryName)) == true);
             landed |= landing;
             failed |= landing || matches.Any(m => m.State == VerificationState.Failed);
-            run = matches.Length == 1 ? matches[0] : null;
+            var run = matches.Length == 1 ? matches[0] : null;
+            runs[index] = (landing ? new ClaimResult.Failed() : run is null ? new ClaimResult.NoResult()
+                : VerificationStatePolicy.IsForall(run) ? DocClaimStatusMap.ForallResult(run.State, run.SampledCases)
+                : DocClaimStatusMap.RowResult(run.State), run);
             if (run is not null) worst = worst is { } other ? DocClaimStatusMap.Worse(other, run.State) : run.State;
             missing |= run is null;
             if (landing) continue;
@@ -233,9 +235,8 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         {
             Result = landed || worst == VerificationState.Failed ? new ClaimResult.Failed()
                 : missing || worst is not { } state ? new ClaimResult.NoResult()
-                : VerificationStatePolicy.IsForall(run!) ? DocClaimStatusMap.ForallResult(state, run!.SampledCases)
-                : DocClaimStatusMap.RowResult(state),
-            Run = target.Owner.Kind == SyntaxKind.VerifyBlock ? null : run,
+                : runs.Length == 1 ? runs[0].Result : DocClaimStatusMap.RowResult(state),
+            Runs = runs,
         };
     }
 }

@@ -12,7 +12,10 @@ public enum DocDecisionStatus { Open, Settled }
 [JsonConverter(typeof(DocEnumConverter<DocReviewStatus>))]
 public enum DocReviewStatus { NeedsReview, Unconfirmed, Current }
 
-public sealed record DocDecisionReview(DocReviewStatus Status, IReadOnlyList<string> Reasons);
+public sealed record DocDecisionReview(DocReviewStatus Status, IReadOnlyList<string> Reasons)
+{
+    internal const string UnavailableReference = "A reference is unavailable.";
+}
 
 [JsonConverter(typeof(DocEnumConverter<DocApprovalStatus>))]
 public enum DocApprovalStatus { NotApproved, Lost, Unconfirmed, Approved }
@@ -41,6 +44,10 @@ public sealed record DocDecisionExample(
     [Description("The value that the call returned, or the rejection.")]
     public string? Observed { get; init; }
 
+    [DocOptional]
+    [Description("The result of each row of a block or each step of a history. Absent for one row and for a claim.")]
+    public IReadOnlyList<DocDecisionCase> Cases { get; init; } = [];
+
     /// <summary>The approval in words, with what it covers.</summary>
     internal string ApprovalText() => Approval.Status switch
     {
@@ -51,19 +58,38 @@ public sealed record DocDecisionExample(
         _ => throw new ArgumentOutOfRangeException(nameof(Approval)),
     } + $" ({Scope})";
 
-    /// <summary>The end of the call in words, with <paramref name="code"/> around the value. Null when it is unknown.</summary>
-    internal string? OutcomeText(Func<string, string>? code = null) => Execution switch
+    internal string? OutcomeText(Func<string, string>? code = null) => OutcomeText(Execution, Observed, code);
+
+    /// <summary>The end of a call in words, with <paramref name="code"/> around the value. Null when it is unknown.</summary>
+    internal static string? OutcomeText(DocExecution execution, string? observed, Func<string, string>? code = null) => execution switch
     {
-        DocExecution.Returned => "returned " + (Observed is null ? "a value" : code?.Invoke(Observed) ?? Observed),
-        DocExecution.Rejected => "rejected" + (Observed is null ? "" : " with " + (code?.Invoke(Observed) ?? Observed)),
+        DocExecution.Returned => "returned " + (observed is null ? "a value" : code?.Invoke(observed) ?? observed),
+        DocExecution.Rejected => "rejected" + (observed is null ? "" : " with " + (code?.Invoke(observed) ?? observed)),
         DocExecution.Threw => "threw an exception",
         _ => null,
     };
 }
 
-[Description("An approved example that no current example matches.")]
-public sealed record DocLostApproval(
-    [property: Description("The example as the person approved it.")] string Text, string Reason);
+[Description("One row of a linked block or one step of a linked history.")]
+public sealed record DocDecisionCase(ClaimResult Result,
+    [property: Description("How the call ended.")] DocExecution Execution)
+{
+    [DocOptional]
+    [Description("The row as the source states it. Absent when a tag protects a value in it.")]
+    public string? Text { get; init; }
+
+    [DocOptional]
+    [Description("The value that the call returned, or the rejection.")]
+    public string? Observed { get; init; }
+}
+
+[Description("An approved example without a single match among the current examples.")]
+public sealed record DocLostApproval(string Reason)
+{
+    [DocOptional]
+    [Description("The example as the person approved it. Absent when Trulic has no public text for it.")]
+    public string? Text { get; init; }
+}
 
 public sealed record DocDecision(DocDecisionStatus Status, bool Restricted)
 {
@@ -93,9 +119,14 @@ public sealed record DocDecisionTarget(DocDecisionLocation Location, string Kind
     [Description("Present for an example, a verification block or a claim after verification ran.")]
     public DocDecisionExample? Example { get; init; }
 
-    /// <summary>The reasons for review that the approval of the example does not give.</summary>
-    internal static IEnumerable<string> OwnReasons(DocDecisionReview? review, DocDecisionExample? example) =>
-        review is null ? [] : example is null ? review.Reasons : review.Reasons.Except(example.Approval.Reasons, StringComparer.Ordinal);
+    /// <summary>The part of the review that the approval of the example does not state. Null when nothing is left.</summary>
+    internal static DocDecisionReview? OwnReview(DocDecisionReview? review, DocDecisionExample? example)
+    {
+        if (review is null || example is null) return review;
+        var reasons = review.Reasons.Except(example.Approval.Reasons, StringComparer.Ordinal).ToArray();
+        return reasons.Length == 0 ? null
+            : new(reasons is [DocDecisionReview.UnavailableReference] ? DocReviewStatus.Unconfirmed : DocReviewStatus.NeedsReview, reasons);
+    }
 }
 
 public sealed record DocDecisionField(string Kind, string Text,

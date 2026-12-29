@@ -46,7 +46,8 @@ public static partial class DocumentationMarkdownEmitter
                 foreach (var lost in entry.LostApprovals)
                 {
                     sb.Append("- **Approval lost** — ").Append(EscapeInline(lost.Reason)).Append(" No current result.\n");
-                    WriteText(sb, "Approved", lost.Text);
+                    if (lost.Text is { } text) WriteText(sb, "Approved", text);
+                    else sb.Append(NoApprovedText);
                 }
                 if (entry.MissingExpectation == true)
                     sb.Append("- No linked example states the expected result.\n");
@@ -63,17 +64,30 @@ public static partial class DocumentationMarkdownEmitter
         if (approval.Reasons.Count > 0) sb.Append(" — ").Append(string.Join(" ", approval.Reasons.Select(EscapeInline)));
         sb.Append(DecisionReasons(review, example)).Append('\n');
         if (approval.Text is { } approved && approved != example.Text) WriteText(sb, "Approved", approved);
-        else if (approval is { Status: DocApprovalStatus.Lost, Text: null }) sb.Append("  - The approved text is not available.\n");
-        if (example.Text is { } text) WriteText(sb, "Current", text);
+        else if (approval is { Status: DocApprovalStatus.Lost, Text: null }) sb.Append(NoApprovedText);
+        if (example.Cases.Count > 0)
+        {
+            sb.Append("  - Current:\n");
+            foreach (var row in example.Cases)
+            {
+                sb.Append("    - ").Append(row.Text is { } written ? InlineCode(written) : "Text not available")
+                    .Append(" _[").Append(row.Result.Label()).Append("]_");
+                if (DocDecisionExample.OutcomeText(row.Execution, row.Observed, InlineCode) is { } end) sb.Append(" — ").Append(end);
+                sb.Append('\n');
+            }
+        }
+        else if (example.Text is { } text) WriteText(sb, "Current", text);
         sb.Append("  - Result: ").Append(example.Result switch
         {
             ClaimResult.Failed => "disagrees with the rule",
             ClaimResult.NotRun or ClaimResult.NoResult or ClaimResult.Skipped or ClaimResult.Refused or ClaimResult.Unverified => "not available",
             _ => "agrees with the rule",
         }).Append(" _[").Append(example.Result.Label()).Append("]_");
-        if (example.OutcomeText(InlineCode) is { } outcome) sb.Append(" — ").Append(outcome);
+        if (example.Cases.Count == 0 && example.OutcomeText(InlineCode) is { } outcome) sb.Append(" — ").Append(outcome);
         sb.Append('\n');
     }
+
+    private const string NoApprovedText = "  - The approved text is not available.\n";
 
     private static void WriteText(StringBuilder sb, string label, string text)
     {
@@ -88,12 +102,8 @@ public static partial class DocumentationMarkdownEmitter
     }
 
     // The approval names its own reasons. The answer of the decision can still ask for a review.
-    private static string DecisionReasons(DocDecisionReview? review, DocDecisionExample example)
-    {
-        var reasons = DocDecisionTarget.OwnReasons(review, example).ToArray();
-        return reasons.Length == 0 || example.Approval.Status == DocApprovalStatus.NotApproved ? ""
-            : ReviewText(new(review!.Status, reasons));
-    }
+    private static string DecisionReasons(DocDecisionReview? review, DocDecisionExample example) =>
+        example.Approval.Status == DocApprovalStatus.NotApproved ? "" : ReviewText(DocDecisionTarget.OwnReview(review, example));
 
     private static string ReviewText(DocDecisionReview? review)
     {
