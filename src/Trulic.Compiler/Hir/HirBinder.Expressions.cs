@@ -184,7 +184,7 @@ internal sealed partial class HirBinder
         Analysis.Binding.Symbol.Variant variant => new BoundVariantSymbol(variant.Owner, variant.Name),
         Analysis.Binding.Symbol.Example example => new BoundExampleSymbol(example.Owner, example.Name),
         Analysis.Binding.Symbol.Member member => new BoundMemberSymbol(member.Owner, member.Name, member.ExampleOwner),
-        Analysis.Binding.Symbol.Transition transition => new BoundTransitionSymbol(transition.Owner, transition.Name),
+        Analysis.Binding.Symbol.Transition transition => new BoundTransitionSymbol(transition.Owner, transition.Name, transition.Index),
         Analysis.Binding.Symbol.BuiltIn builtIn => new BoundIntrinsicSymbol(builtIn.Name),
         _ => null,
     };

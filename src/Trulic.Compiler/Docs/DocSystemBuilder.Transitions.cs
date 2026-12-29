@@ -45,7 +45,7 @@ public static partial class DocSystemBuilder
         var foralls = transitions.Forall.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Forall(scope, block, target, function: null, transitionRows: true);
+            return Forall(scope, block, target, host);
         }).ToList();
 
         IReadOnlyList<string>? factStates = transitions.WholeRecord ? null : states;

@@ -540,7 +540,6 @@ public class SyntaxViewTests
         var transRow = Assert.Single(Assert.Single(transitions.VerifyBlocks).Assertions);
         var head = transRow.TransitionHead();
         Assert.NotNull(head);
-        Assert.Equal(transitions.Entries[0], transitions.EntryCalledBy(head!));
         Assert.NotEqual(head.Arguments[0].Location, head.Arguments[0].WrittenLocation);
 
         var fn = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[3]);

@@ -78,6 +78,7 @@ internal sealed partial class HirTyping
     private sealed record TransitionHead(
         BoundType? Owner, string Entry, Dictionary<SyntaxView, BoundType?> Slots, IReadOnlyList<string> Entries)
     {
+        public CalledTransition Called { get; init; }
         public BoundType? Generic { get; init; }
         public CallExpressionSyntax? Previous { get; init; }
 
@@ -692,10 +693,10 @@ internal sealed partial class HirTyping
                 }
             }
         }
-        var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions)
-            .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions));
+        var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions.Select(row => (row, (ForallBlockSyntax?)null)))
+            .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions.Select(row => (row, (ForallBlockSyntax?)block))));
         CallExpressionSyntax? previous = null;
-        foreach (var assertion in rows)
+        foreach (var (assertion, claim) in rows)
         {
             if (!assertion.ContinuesHistory) previous = null;
             if (assertion.Given is { } given)
@@ -723,7 +724,8 @@ internal sealed partial class HirTyping
                     && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
                     ? state
                     : null;
-                var rowSlots = Row(assertion, TransitionRowSlots(head, name, transitions, decoration));
+                var called = CalledBy(head, name, transitions, decoration, claim);
+                var rowSlots = Row(assertion, TransitionRowSlots(head, name, transitions, decoration, called.Index));
                 foreach (var slot in rowSlots)
                     Source(slot.Input, slot.SourceIn($"transition '{targetName}'"));
                 var slots = new Dictionary<SyntaxView, BoundType?>();
@@ -738,6 +740,7 @@ internal sealed partial class HirTyping
                 _transitionHeads[head] = new TransitionHead(
                     named, targetName, slots, transitionNames)
                 {
+                    Called = called,
                     Generic = generic,
                     Previous = previous,
                     Expected = assertion.Expected,
@@ -774,7 +777,12 @@ internal sealed partial class HirTyping
             }
         }
         foreach (var block in transitions.ForallBlocks)
+        {
             if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
+            if (block.Assertions.Any(row => row.TransitionHead() is { } head && _transitionHeads.TryGetValue(head, out var call) && call.Called.ByType))
+                _claimScopes[block] = TransitionClaims.Scope(
+                    block, transitions, WrittenType.Simple(name, declaration.Location), decoration, IndexCalledBy);
+        }
     }
 
     private static bool IsBareStateName(SyntaxView pattern) =>
@@ -1131,6 +1139,8 @@ internal sealed partial class HirTyping
         var roots = onlyFn is not null
             ? ExpressionRootEnumerator.EnumerateFunction(module, onlyFn).ToList()
             : ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver, analysis.TransitionFold).ToList();
+        if (typer._claimScopes.Count > 0)
+            roots = roots.ConvertAll(typer.InClaimScope);
         foreach (var root in roots)
             typer.TypeRoot(root);
         if (typer.PinForallBindings())
@@ -1395,13 +1405,13 @@ internal sealed partial class HirTyping
             {
                 if (decoration is { Refused: false })
                 {
-                    var lent = TransitionClaims.LentEntryOf(block, decoration);
+                    var lent = TransitionClaims.LentEntryOf(block, decoration, IndexCalledBy);
                     foreach (var binding in block.Bindings)
                         TypeForallBinding(binding, TransitionClaims.BindingType(binding, lent?.Parameters, host));
                 }
                 else
                 {
-                    var entry = TransitionClaims.EntryOf(block, transitions);
+                    var entry = TransitionClaims.EntryOf(block, transitions, decoration is null ? IndexCalledBy : null);
                     foreach (var binding in block.Bindings)
                         TypeForallBinding(binding, TransitionClaims.BindingType(binding, entry, host));
                 }
@@ -4645,8 +4655,7 @@ internal sealed partial class HirTyping
                 node.Location),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
                 _analysis.BindType(slot),
-            Symbol.Declaration declaration when typer.ConstantNamed(declaration.Module, declaration.Name) is { Type: { } constType } =>
-                _analysis.BindTypeIn(constType, declaration.Module),
+            Symbol.Declaration declaration => typer.TypeOfConstant(declaration),
             _ => null,
         };
 
@@ -4691,7 +4700,7 @@ internal sealed partial class HirTyping
 
         private bool UnfinishedWithin(BoundType type) => Unfinished(type) || type.TypeArguments.Any(UnfinishedWithin);
 
-        private static bool MentionsTypeParameter(BoundType type) =>
+        internal static bool MentionsTypeParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsTypeParameter);
 
         private bool UnspelledGenericVariant(QualifiedNameExpressionSyntax path, ImmutableDictionary<string, Symbol> env) =>
@@ -5360,6 +5369,10 @@ internal sealed partial class HirTyping
             if (typer._transitionHeads.TryGetValue(call, out var transition) && callTarget is NameExpressionSyntax entry)
             {
                 if (RowHead(call, entry, transition, env)) return;
+                Arguments(call, callTarget, env, expected);
+                if (transition.Called.Refusal is var (code, message) && !HoleBeneath(call))
+                    Hole(entry, message, code);
+                return;
             }
             else
                 Callee(call, callTarget, env, expected);
@@ -5410,12 +5423,12 @@ internal sealed partial class HirTyping
             var named = transition.Entries.Contains(transition.Entry, StringComparer.Ordinal);
             if (named && transition.Generic is { } generic)
             {
-                _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
+                _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry, transition.Called.Index));
                 GenericRow(call, transition, generic, env);
                 return true;
             }
             if (named)
-                _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
+                _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry, transition.Called.Index));
             else
             {
                 Hole(entry, $"`{transition.Entry}` names no transition of "
@@ -8219,9 +8232,7 @@ internal sealed partial class HirTyping
                     ? new Symbol.Declaration(module, parts[count - 1])
                     : null;
             if (constant is not null)
-                return (count, constant, ConstantNamed(constant.Module, constant.Name) is { Type: { } written }
-                    ? _analysis.BindTypeIn(written, constant.Module)
-                    : null);
+                return (count, constant, TypeOfConstant(constant));
         }
         return null;
     }

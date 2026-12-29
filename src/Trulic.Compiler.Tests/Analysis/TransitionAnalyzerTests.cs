@@ -4644,6 +4644,123 @@ public class TransitionAnalyzerTests
             slots.Select(slot => (slot.Name, slot.Declared!.Head)));
     }
 
+    private const string OverloadsOfOneCount = """
+        module Test.Overloads
+
+        type Cents: Integer
+        type Euros: Integer
+        enum Way { Card, Cash }
+        enum Side { Left, Card }
+        const Fee: Euros = 3
+        const Count: Integer = 3
+        pure Half(n: Integer): Rational {
+          return n / 2
+          verify "half" {
+            (4) == 2
+          }
+        }
+
+        {{union}}
+          transitions {
+            using [Moment]
+            {{first}}
+            {{second}}
+            {{union rows}}
+          }
+        }
+        {{shape rows}}
+        """;
+
+    // Each source calls one of two transitions `Go` that take the same number of inputs.
+    private static ParsedModule Overloads(string first, string second, string input, bool decorated)
+    {
+        string Rows(string state) => $$"""
+            verify "go" {
+                Go({{state}}, {{input}}, Moment: "2026-01-01T00:00:00Z") rejects NotAllowed
+              }
+            """;
+        return TrulicParser.Parse(OverloadsOfOneCount
+            .Replace("{{union}}", "union Light {\n  Off\n  On", StringComparison.Ordinal)
+            .Replace("{{first}}", first, StringComparison.Ordinal)
+            .Replace("{{second}}", second, StringComparison.Ordinal)
+            .Replace("{{union rows}}", decorated ? "" : Rows("Off"), StringComparison.Ordinal)
+            .Replace("{{shape rows}}", !decorated ? "" : $$"""
+                shape Lamp {
+                  State: Light
+                  example Dark { State: Light.Off }
+                  transitions on State {
+                    {{Rows("Lamp.Dark")}}
+                  }
+                }
+                """, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("n: Integer", "text: String", "1", "n")]
+    [InlineData("n: Integer", "text: String", "\"a\"", "text")]
+    [InlineData("n: Integer", "text: String", "(\"a\")", "text")]
+    [InlineData("n: Decimal", "text: String", "1", "n")]
+    [InlineData("n: Decimal", "whole: Integer", "1", "whole")]
+    [InlineData("n: Decimal", "whole: Integer", "1.5", "n")]
+    [InlineData("share: Rational", "n: Decimal", "1", "n")]
+    [InlineData("cents: Cents", "n: Integer", "1", "n")]
+    [InlineData("cents: Cents", "euros: Euros", "Fee", "euros")]
+    [InlineData("cents: Cents", "text: String", "1", "cents")]
+    [InlineData("n: Integer", "share: Rational", "Half(3)", "share")]
+    [InlineData("n: Integer", "share: Rational", "Count + 1", "n")]
+    [InlineData("n: Integer", "share: Rational", "Count / 2", "share")]
+    [InlineData("way: Way", "side: Side", "Left", "side")]
+    [InlineData("way: Way", "side: Side", "Cash", "way")]
+    [InlineData("way: Way", "side: Side", "Side.Card", "side")]
+    [InlineData("text: String", "all: List<Integer>", "[]", "all")]
+    [InlineData("all: List<String>", "numbers: List<Decimal>", "[1, 2]", "numbers")]
+    [InlineData("text: String", "maybe: Option<Integer>", "None", "maybe")]
+    [InlineData("n: Integer", "at: Instant", "\"2026-02-01T10:00:00Z\"", "at")]
+    [InlineData("text: String", "at: Instant", "\"2026-02-01T10:00:00Z\"", "text")]
+    public void TheInputTypesSelectTheOverload(string first, string second, string input, string selected)
+    {
+        foreach (var decorated in new[] { false, true })
+            foreach (var (one, other) in new[] { (first, second), (second, first) })
+            {
+                var module = Overloads($"Go({one}): On => Off", $"Go({other}): On => Off", input, decorated);
+                Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+                var row = module.Declarations
+                    .Select(d => d switch
+                    {
+                        UnionDeclarationSyntax union => union.Transitions,
+                        ShapeDeclarationSyntax shape => shape.Transitions,
+                        _ => null,
+                    })
+                    .Single(t => t is { VerifyBlocks.Count: 1 })!.VerifyBlocks[0].Assertions.Single();
+                Assert.Equal([decorated ? "Lamp" : "Light", selected, "Moment"],
+                    ModuleAnalysis.Build(module, [module]).Facts.RowSlotsOf(row).Select(slot => slot.Name));
+            }
+    }
+
+    [Theory]
+    [InlineData("Go(cents: Cents): On => Off", "Go(euros: Euros): On => Off", "1", "TRULIC2157",
+        "the inputs fit more than one `Go`: `Go(cents: Cents)` and `Go(euros: Euros)`. "
+        + "To choose one, pass a constant that has the type of its parameter")]
+    [InlineData("Go(way: Way): On => Off", "Go(side: Side): On => Off", "Card", "TRULIC2133",
+        "Variant 'Card' is written without its union, and its position does not give one union. "
+        + "'Way' and 'Side' each declare it; write the union: 'Way.Card' or 'Side.Card'.")]
+    [InlineData("Go(a: Integer, b: Decimal): On => Off", "Go(a: Decimal, b: Integer): On => Off", "1, 2", "TRULIC2157",
+        "the inputs fit more than one `Go`: `Go(a: Integer, b: Decimal)` and `Go(a: Decimal, b: Integer)`. "
+        + "To choose one, pass a constant that has the type of its parameter")]
+    [InlineData("Go(n: Integer): On => Off", "Go(text: String): On => Off", "true", "TRULIC2115",
+        "no `Go` takes these inputs. The overloads are `Go(n: Integer)` and `Go(text: String)`")]
+    public void InputsThatSelectNoOverload_AreOneError(
+        string first, string second, string input, string code, string message)
+    {
+        foreach (var decorated in new[] { false, true })
+        {
+            var errors = SemanticAnalyzer.Analyze([Overloads(first, second, input, decorated)]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error);
+            var error = Assert.Single(errors);
+            Assert.Equal((code, message), (error.Code, error.Message));
+        }
+    }
+
     private const string Overloaded = """
         module Test.Overloaded
 

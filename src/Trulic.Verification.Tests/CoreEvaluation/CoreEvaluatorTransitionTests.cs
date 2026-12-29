@@ -87,6 +87,67 @@ public sealed class CoreEvaluatorTransitionTests(ITestOutputHelper output)
         Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.Result!.State));
     }
 
+    [Theory]
+    [InlineData("""
+        module Test.Union
+        union Status {
+          Draft
+          Paid
+          Sent
+          transitions {
+            init Draft
+            Pay(amount: Integer): Draft => Paid
+            Pay(note: String): Paid => Sent
+            verify "pay" {
+              Pay(Draft, 3) == Paid
+              Pay(Paid, "a") == Sent
+              Pay(Draft, "a") rejects NotAllowed
+              Pay(Paid, 3) rejects NotAllowed
+              Pay(Draft, 3) == Paid
+                then Pay("a") == Sent
+            }
+          }
+        }
+        """)]
+    [InlineData("""
+        module Test.Entity
+        union Status {
+          Draft
+          Paid
+          Sent
+        }
+        entity Invoice {
+          Id: String
+          Status: Status
+          Total: Decimal
+          transitions on Status {
+            init Draft
+            Pay(amount: Decimal): Draft => Paid with { Total: amount }
+            Pay(note: String): Paid => Sent
+            verify "pay" {
+              Pay(Invoice { Id: "1", Status: Status.Draft, Total: 0 }, 3) is { Status: Status.Paid, Total: 3 }
+              Pay(Invoice { Id: "1", Status: Status.Paid, Total: 0 }, "a") is { Status: Status.Sent }
+              Pay(Invoice { Id: "1", Status: Status.Draft, Total: 0 }, "a") rejects NotAllowed
+              Pay(Invoice { Id: "1", Status: Status.Paid, Total: 0 }, 3) rejects NotAllowed
+              Pay(Invoice { Id: "1", Status: Status.Draft, Total: 0 }, 3) is { Status: Status.Paid }
+                then Pay("a") is { Status: Status.Sent, Total: 3 }
+            }
+          }
+        }
+        """)]
+    public void ARowCallsTheOverloadThatItsInputsFit(string source)
+    {
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("orders.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran && comparison.Compared == 6, comparison.Report);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Empty(comparison.Refusals);
+        var evaluator = Trulic.Compiler.CoreIr.Evaluation.CoreEvaluator.Build(modules, paths, config: null);
+        var rows = CoreEvaluatorParity.Run(evaluator, filter: null, default);
+        Assert.Equal(6, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.Result!.State));
+    }
+
     internal const string Fixture = """
         module Probe.Transitions
 

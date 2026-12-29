@@ -33,17 +33,14 @@ internal sealed record DisclosedRow(
 
 internal static class DocRowDisclosure
 {
-    /// <summary><paramref name="row"/> as a page shows it: the values of the inputs <paramref name="redacted"/> lists
-    /// and, with <paramref name="result"/>, the expected value hidden, the payload fields <paramref name="events"/>
-    /// and <paramref name="rejections"/> name hidden in each expected event and the expected rejection, and every
-    /// value a tagged field or a protected argument holds replaced.</summary>
+    /// <summary><paramref name="row"/> as a page shows it, with each value that <see cref="Hidden"/> lists
+    /// replaced.</summary>
     public static DisclosedRow Disclose(
-        BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result,
-        TaintAnalyzer.HiddenPayloadFields? events, TaintAnalyzer.HiddenPayloadFields? rejections,
-        bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
+        BoundVerifyRow row, BoundFunctionDecl? function, bool transitionRows, BoundModule module,
+        IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields, TaintAnalyzer.ProtectedResults results)
     {
         var (taggedRedacted, shownRedacted, payloadRedacted) =
-            Hidden(row, redacted, result, events, rejections, transitionRows, hir, redactingTagNames, fields);
+            Hidden(row, function, transitionRows, module, redactingTagNames, fields, results);
         DisclosedValue Disclosed(BoundExpr display, BoundExpr bound) =>
             new(shownRedacted is not null && (shownRedacted.Contains(display.Syntax) || shownRedacted.Contains(HirBinder.Unwrap(display).Syntax))
                 ? null
@@ -70,7 +67,7 @@ internal static class DocRowDisclosure
                 : null;
         return new DisclosedRow(
             inputs,
-            from is null ? null : DocBoundSpelling.Format(from, taggedRedacted),
+            from is null ? null : DocBoundSpelling.Format(from, shownRedacted),
             bound.Equality is { } equality ? DisclosedExpr(equality) : null,
             bound.Emits is { } emits
                 ? emits.Select(v => DocBoundSpelling.Format(v, payloadRedacted)).ToList()
@@ -92,16 +89,71 @@ internal static class DocRowDisclosure
         };
     }
 
-    /// <summary>The values of <paramref name="row"/> that <see cref="Disclose"/> hides: <c>Tagged</c> by a tagged field
-    /// or a protected argument, <c>Shown</c> with the inputs and the result, and <c>All</c> with the payload fields.</summary>
+    /// <summary>The values of <paramref name="row"/> that a page hides. <c>Tagged</c> holds each value of a tagged field
+    /// or a protected argument. <c>Shown</c> adds the inputs of a protected parameter, the expected value that depends on
+    /// a protected value and each condition that reads one. <c>All</c> adds the payload fields that the function fills
+    /// from a protected value. An expected value that still names a protected value states what the inputs give, so both
+    /// then hide the literals of the inputs. <paramref name="function"/> is the function the row calls, or null for a
+    /// row of a type alias or a <c>transitions</c> block.</summary>
     public static (HashSet<SyntaxNode>? Tagged, HashSet<SyntaxNode>? Shown, HashSet<SyntaxNode>? All) Hidden(
-        BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result,
-        TaintAnalyzer.HiddenPayloadFields? events, TaintAnalyzer.HiddenPayloadFields? rejections,
-        bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
+        BoundVerifyRow row, BoundFunctionDecl? function, bool transitionRows, BoundModule module,
+        IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields, TaintAnalyzer.ProtectedResults results)
     {
-        var tagged = fields.CollectRedacted(hir, row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
-        var shown = AddShownRedactions(row, tagged, redacted, result);
-        return (tagged, shown, AddPayloadRedactions(row.Expectation, events, rejections, hir.Analysis, shown));
+        var tagged = fields.CollectRedacted(module, row, ProtectedArguments(row, transitionRows, module, redactingTagNames));
+        if (results.IsEmpty)
+            return (tagged, tagged, tagged);
+        var shown = AddShownRedactions(row, tagged, RedactedInputs(function, redactingTagNames, row), results.HidesExpectation(function, row));
+        var binders = row.Synthesized || row.Syntax.Parent is not { } parent || module.Node(parent) is not BoundForall claim ? []
+            : ProtectedBinders(claim, function, transitionRows, module, redactingTagNames, fields);
+        // The tagged values above hold each pattern item that tests a protected field of the result.
+        bool Reads(BoundNode node) => node is not (BoundFieldReference or BoundPath { Head: BoundFieldSymbol })
+            && ReadsHiddenAt(node, binders, results, module, fields);
+        shown = With(shown, Conditions(row.Expectation).Where(condition => HirWalk.DescendantsAndSelf(condition).Any(Reads)));
+        var all = AddPayloadRedactions(row.Expectation,
+            results.HiddenPayload(function, row, PayloadKind.Event),
+            results.HiddenPayload(function, row, PayloadKind.Rejection), module.Analysis, shown);
+        if (!Names(row.Expectation))
+            return (tagged, shown, all);
+        var literals = row.Inputs.SelectMany(input => HirWalk.DescendantsAndSelf(input)).OfType<BoundLiteral>().ToList();
+        return (tagged, With(shown, literals), With(all, literals));
+
+        bool Names(BoundNode node) =>
+            !(node is BoundExpr value && IsHidden(value, all)) && (Reads(node) || HirWalk.Children(node).Any(Names));
+    }
+
+    /// <summary>The law and the conditions of the pattern items that <paramref name="expected"/> checks.</summary>
+    private static IEnumerable<BoundExpr> Conditions(BoundExpectation expected) =>
+        HirWalk.DescendantsAndSelf(expected).OfType<BoundExpectationItem>().Select(item => item.Predicate).Append(expected.Law).OfType<BoundExpr>();
+
+    private static HashSet<SyntaxNode>? With(HashSet<SyntaxNode>? existing, IEnumerable<BoundExpr> values)
+    {
+        var added = values.Where(value => !value.Synthesized).Select(value => value.Syntax).ToList();
+        if (added.Count == 0)
+            return existing;
+        var combined = new HashSet<SyntaxNode>(existing ?? [], RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        combined.UnionWith(added);
+        return combined;
+    }
+
+    /// <summary>The binders of <paramref name="claim"/> that its rows pass where a page hides the input: to a protected
+    /// parameter or a tagged field.</summary>
+    public static HashSet<string> ProtectedBinders(
+        BoundForall claim, BoundFunctionDecl? function, bool transitionRows, BoundModule module,
+        IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in claim.Rows)
+        {
+            var hidden = AddShownRedactions(row,
+                fields.CollectRedacted(module, row, ProtectedArguments(row, transitionRows, module, redactingTagNames)),
+                RedactedInputs(function, redactingTagNames, row), result: false);
+            if (hidden is null)
+                continue;
+            names.UnionWith(HirWalk.DescendantsAndSelf(row)
+                .Where(node => hidden.Contains(node.Syntax)).SelectMany(HirWalk.DescendantsAndSelf)
+                .OfType<BoundParameterReference>().Select(read => read.Name));
+        }
+        return names;
     }
 
     private static bool IsHidden(BoundExpr value, HashSet<SyntaxNode>? hidden) =>
@@ -223,7 +275,8 @@ internal static class DocRowDisclosure
     }
 
     internal static BoundFunctionDecl? CalledFunction(BoundCall call, BoundModule hir) =>
-        call.Target is BoundDeclarationSymbol symbol && hir.Analysis.FunctionIn(symbol.Module, symbol.Name) is { } declared
+        (call.Target ?? (HirBinder.Unwrap(call.Callee) as BoundIt)?.Applied) is BoundDeclarationSymbol symbol
+            && hir.Analysis.FunctionIn(symbol.Module, symbol.Name) is { } declared
             ? hir.Declaring(declared.Module).Declaration<BoundFunctionDecl>(declared.Name)
             : null;
 
@@ -353,9 +406,10 @@ internal static class DocRowDisclosure
             BoundFieldReference field => names.Contains(field.Name)
                 || (field.WrittenWithSelf && (names.Contains("self") || fields.Protects(module, field))),
             BoundConstReference { Symbol: BoundDeclarationSymbol constant } => results.Contains(constant),
-            BoundReference reference => names.Contains(reference.Name),
+            BoundReference reference => names.Contains(reference.Name)
+                || reference is BoundExampleReference or BoundParameterReference && results.Contains(module, reference),
             BoundPath path => path.Parts.Length > 0
-                && (names.Contains(path.Parts[0]) || fields.Protects(module, path)),
+                && (names.Contains(path.Parts[0]) || fields.Protects(module, path) || results.Contains(module, path)),
             BoundMemberAccess member => fields.Protects(module, member.Object.Type, member.Member),
             BoundCall call => results.Contains(CalledFunction(call, module)),
             _ => false,

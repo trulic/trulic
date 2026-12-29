@@ -236,6 +236,25 @@ public static partial class TaintAnalyzer
         public BoundConstDecl? FindConstant(string name) =>
             _hir.Declaration<BoundConstDecl>(name);
 
+        /// <summary>An example of the shape or entity <paramref name="owner"/>, with the context of its module.</summary>
+        public (BoundExample Example, TaintContext Home)? FindExample(BoundType owner, string name)
+        {
+            if (Analysis.ResolvedDeclarationOf(owner) is not { Declaration: RecordDeclarationSyntax { Name: { } record } } declared)
+                return null;
+            var home = ContextForModule(declared.Module.Name);
+            return home._hir.Declaration<BoundRecordDecl>(record)?.Examples.FirstOrDefault(each => each.Name == name) is { } example
+                ? (example, home)
+                : null;
+        }
+
+        /// <summary>The claim whose binder <paramref name="reference"/> reads.</summary>
+        public BoundForall? ClaimOf(BoundReference reference) =>
+            reference is BoundParameterReference { Synthesized: false }
+            && reference.Syntax.FirstAncestor(SyntaxKind.VerifyForallBlock) is { } block
+            && _hir.Node(block) is BoundForall claim && claim.Bindings.Any(binding => binding.Name == reference.Name)
+                ? claim
+                : null;
+
         public BoundType? Bind(WrittenType? type) =>
             type is null ? null : _hir.Analysis.BindType(type);
 
@@ -268,6 +287,8 @@ public static partial class TaintAnalyzer
 
         public (BoundType Owner, int Length)? ExampleRoot(BoundPath path)
         {
+            if (path.Symbol is BoundExampleSymbol named)
+                return (named.Owner, path.Parts.Length);
             if (path.Symbol is BoundMemberSymbol { ExampleOwner: { } owner })
                 return (owner, Analysis.ExampleRoot(path.Parts)?.Length ?? 2);
 
@@ -1178,12 +1199,17 @@ public static partial class TaintAnalyzer
                 tags.UnionWith(ConstantTags(constant, ctx));
                 break;
 
+            case BoundExampleReference { Symbol: BoundExampleSymbol named }:
+                tags.UnionWith(ExampleTags(named, null, ctx));
+                break;
+
             case BoundReference { SelfObject: null } reference:
                 if (locals.TryGetTags(reference.Name, out var localTags))
                 {
                     tags.UnionWith(localTags);
                     break;
                 }
+                tags.UnionWith(FilterTags(reference, ctx));
 
                 // Parameter with propagating tags
                 var param = func?.Parameters.FirstOrDefault(p => p.Name == reference.Name);
@@ -1204,6 +1230,8 @@ public static partial class TaintAnalyzer
 
             case BoundPath path when ctx.ExampleRoot(path) is { } example:
                 var (owner, start) = example;
+                tags.UnionWith(ExampleTags(
+                    new(owner, path.Parts[start - 1]), start < path.Parts.Length ? path.Parts[start] : null, ctx));
                 for (var i = start; i < path.Parts.Length; i++)
                 {
                     if (ctx.GetFieldTags(owner)?.TryGetValue(path.Parts[i], out var field) == true)
@@ -1363,7 +1391,7 @@ public static partial class TaintAnalyzer
                 if (locals.IsBound(reference.Name))
                     return new HashSet<string>(locals.GetDirectTags(reference.Name));
 
-                var directTags = new HashSet<string>();
+                var directTags = FilterTags(reference, ctx);
                 var param = func?.Parameters.FirstOrDefault(p => p.Name == reference.Name);
                 if (param is not null)
                 {
@@ -1467,6 +1495,63 @@ public static partial class TaintAnalyzer
         finally
         {
             owner.InProgress.Remove(key);
+        }
+    }
+
+    /// <summary>The tags a read of a named example carries: those of the values it writes, or of the value it writes to
+    /// <paramref name="field"/>.</summary>
+    private static HashSet<string> ExampleTags(BoundExampleSymbol read, string? field, TaintContext ctx)
+    {
+        if (ctx.FindExample(read.Owner, read.Name) is not var (example, home))
+            return [];
+        var key = (home.ModuleName, $"example {read.Owner.Name.Head}.{read.Name}.{field}");
+        if (home.OutputTagsCache.TryGetValue(key, out var cached))
+            return cached;
+        if (!home.InProgress.Add(key))
+            return [];
+        try
+        {
+            return home.OutputTagsCache[key] = [.. example.Fields.Where(given => field is null || given.Path[0] == field)
+                .SelectMany(given => InferExpressionTags(given.Value, null, home, new LocalScope()))];
+        }
+        finally
+        {
+            home.InProgress.Remove(key);
+        }
+    }
+
+    /// <summary>The tags that the filter of a claim gives its binder <paramref name="reference"/>: those of the other
+    /// values in each equation that reads it, because <c>n == Pin</c> makes <c>n</c> the value of <c>Pin</c>.</summary>
+    private static HashSet<string> FilterTags(BoundReference reference, TaintContext ctx)
+    {
+        var tags = new HashSet<string>();
+        if (!ctx.HidesValues || ctx.ClaimOf(reference) is not { Where: { } filter } claim)
+            return tags;
+        var key = (ctx.ModuleName, $"forall {claim.Location} {reference.Name}");
+        if (!ctx.InProgress.Add(key))
+            return tags;
+        try
+        {
+            foreach (var conjunct in RestatedGuards.Conjuncts(filter))
+                if (conjunct is BoundBinary { Operator: "==" } && ReadsBinder(conjunct))
+                    AddOthers(conjunct);
+            return tags;
+        }
+        finally
+        {
+            ctx.InProgress.Remove(key);
+        }
+
+        bool ReadsBinder(BoundNode node) =>
+            HirWalk.DescendantsAndSelf(node).Any(each => each is BoundParameterReference read && read.Name == reference.Name);
+
+        void AddOthers(BoundNode node)
+        {
+            if (ReadsBinder(node))
+                foreach (var child in HirWalk.Children(node))
+                    AddOthers(child);
+            else if (node is BoundExpr other)
+                tags.UnionWith(InferExpressionTags(other, null, ctx, new LocalScope()));
         }
     }
 
@@ -1821,6 +1906,12 @@ public static partial class TaintAnalyzer
         public bool Contains(BoundDeclarationSymbol constant) =>
             _modules.TryGetValue(constant.Module, out var context)
             && ConstantTags(constant, context).Overlaps(_protectedTags);
+
+        /// <summary>Whether <paramref name="value"/>, a named example or a binder of a claim, holds a protected
+        /// value.</summary>
+        public bool Contains(BoundModule module, BoundExpr value) =>
+            _modules.TryGetValue(module.Name, out var context)
+            && InferExpressionTags(value, null, context, new LocalScope()).Overlaps(_protectedTags);
 
         private readonly HashSet<SyntaxNode> _protectedReceivers = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 

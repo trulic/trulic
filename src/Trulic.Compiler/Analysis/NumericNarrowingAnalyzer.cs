@@ -287,57 +287,7 @@ public static class NumericNarrowingAnalyzer
     private static Dictionary<string, string> TransitionClaimScope(
         BoundForall block, BoundTransitions transitions, string hostName)
     {
-        ImmutableArray<BoundParameter>? parameters = null;
-        if (transitions.Decorating)
-        {
-            var capabilities = transitions.CapabilitiesInForce.IsDefaultOrEmpty
-                ? transitions.Capabilities
-                : transitions.CapabilitiesInForce;
-            BoundLentTransition? found = null;
-            foreach (var row in block.Rows)
-            {
-                if (row.Inputs.Length != 1 || row.CalledTransition is not { } name
-                    || UnwrapExpr(row.Inputs[0].Value) is not BoundCall call)
-                {
-                    continue;
-                }
-                var lent = MatchTransition(
-                    transitions.Lent, name, call, capabilities.Length,
-                    static t => t.Name, static t => 1 + t.Parameters.Length);
-                if (lent is null || (found is not null && !ReferenceEquals(found, lent)))
-                {
-                    found = null;
-                    break;
-                }
-                found = lent;
-            }
-            if (found is not null)
-                parameters = found.BoundParameters;
-        }
-        else
-        {
-            BoundTransitionEntry? found = null;
-            foreach (var row in block.Rows)
-            {
-                if (row.Inputs.Length != 1 || row.CalledTransition is not { } name
-                    || UnwrapExpr(row.Inputs[0].Value) is not BoundCall call)
-                {
-                    continue;
-                }
-                var entry = MatchTransition(
-                    transitions.Entries, name, call, transitions.Capabilities.Length,
-                    static e => e.Name, static e => (e.IsCreation ? 0 : 1) + e.Parameters.Length);
-                if (entry is null || (found is not null && !ReferenceEquals(found, entry)))
-                {
-                    found = null;
-                    break;
-                }
-                found = entry;
-            }
-            if (found is not null)
-                parameters = found.Parameters;
-        }
-
+        var parameters = transitions.ParametersCalledBy(block);
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var binding in block.Bindings)
         {
@@ -359,34 +309,6 @@ public static class NumericNarrowingAnalyzer
             scope[binding.Name] = declared ?? "";
         }
         return scope;
-    }
-
-    private static T? MatchTransition<T>(
-        ImmutableArray<T> candidates,
-        string name,
-        BoundCall call,
-        int capabilityCount,
-        Func<T, string> nameOf,
-        Func<T, int> leastOf) where T : class
-    {
-        var named = new List<T>();
-        foreach (var candidate in candidates)
-            if (string.Equals(nameOf(candidate), name, StringComparison.Ordinal))
-                named.Add(candidate);
-        if (named.Count <= 1)
-            return named.Count == 1 ? named[0] : null;
-
-        var positional = 0;
-        foreach (var argument in call.Arguments)
-            if (UnwrapExpr(argument) is not BoundFieldInit)
-                positional++;
-
-        var exact = named.FindAll(c => leastOf(c) == positional);
-        if (exact.Count > 0)
-            return exact.Count == 1 ? exact[0] : null;
-        var withCapabilities = named.FindAll(c =>
-            positional > leastOf(c) && positional <= leastOf(c) + capabilityCount);
-        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
     }
 
     private static WrittenType Spelled(BoundTypeRef type) => type.WrittenType;

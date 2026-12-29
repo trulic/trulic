@@ -116,7 +116,7 @@ internal sealed class ProtectedValues(BoundModule hir)
             foreach (var row in RowsOf(transitions.Verify, transitions.Forall))
                 if (row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall head)
                     for (var i = 0; i < head.Arguments.Length; i++)
-                        if (Tagged(transitions.ParameterPassedBy(row, i)))
+                        if (transitions.ParametersPassedBy(row, i).Any(Tagged))
                             Hide(head.Arguments[i]);
         }
 

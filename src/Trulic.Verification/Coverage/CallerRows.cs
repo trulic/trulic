@@ -160,14 +160,8 @@ public static class CallerRows
         source = located?.Row;
         if (located is not { } at) return null;
         var function = at.Function ? FunctionOf(modules, row.TargetFunction) : at.Row.ObservationIn(at.Module);
-        var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row);
-        var tagged = secrets.TaggedFields.CollectRedacted(at.Module, at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, at.Module, secrets.RedactingTagNames));
-        var redacted = DocRowDisclosure.AddPayloadRedactions(
-            at.Row.Expectation,
-            secrets.Results.HiddenPayload(function, at.Row, PayloadKind.Event),
-            secrets.Results.HiddenPayload(function, at.Row, PayloadKind.Rejection),
-            at.Module.Analysis,
-            DocRowDisclosure.AddShownRedactions(at.Row, tagged, inputs, secrets.Results.HidesExpectation(function, at.Row)));
+        var redacted = DocRowDisclosure.Hidden(
+            at.Row, function, at.TransitionRows, at.Module, secrets.RedactingTagNames, secrets.TaggedFields, secrets.Results).All;
         var owner = at.Function ? VerifyRowOwner.Function : at.TransitionRows ? VerifyRowOwner.Transitions : VerifyRowOwner.TypeAlias;
         return TryFormatVerifyRow(at.Module, at.Row, owner, redacted)
             ?? FormatVerifyRowFallback(at.Module, at.Row, owner, redacted);

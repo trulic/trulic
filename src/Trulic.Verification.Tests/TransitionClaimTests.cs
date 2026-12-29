@@ -154,6 +154,50 @@ public sealed class TransitionClaimTests : IDisposable
         }
         """;
 
+    // The two transitions `Go` take the same number of inputs, so the type of the second input selects one.
+    private const string OverloadedMachine = """
+        module Test
+        error StageError { Late }
+        union Stage {
+          Free
+          Held(Days: Integer)
+          transitions {
+            Go(by: Integer): Held(d) => Held(d + by)
+            Go(rate: Decimal): Held(_) => Free
+              check rate < 9.5 rejects StageError.Late
+            verify "T whole number" forall (n: Integer, by) where n > 0 && n < 9 && by > 0 && by < 9 {
+              Go(Held(n), by) == Held(n + by)
+            }
+            verify "F whole number" forall (n: Integer, by) where n > 0 && n < 9 && by > 0 && by < 9 {
+              Go(Held(n), by) == Free
+            }
+            verify "T decimal" forall (n: Integer, rate) where rate < 9.5 {
+              Go(Held(n), rate) == Free
+            }
+            verify "F decimal" forall (n: Integer, low: Decimal) where low < 9.5 {
+              Go(Held(n), low) == Held(n)
+            }
+            verify "T check" forall (n: Integer, high: Decimal) where high > 9.5 {
+              Go(Held(n), high) rejects StageError.Late
+            }
+            verify "F check" forall (n: Integer, by) where by > 9 {
+              Go(Held(n), by) rejects StageError.Late
+            }
+          }
+        }
+        shape Order {
+          At: Stage
+          transitions on At {
+            verify "T taken over" forall (n: Integer, by) where n > 0 && n < 9 && by > 0 && by < 9 {
+              Go(Order { At: Held(n) }, by) == Order { At: Held(n + by) }
+            }
+            verify "F taken over" forall (n: Integer, rate) where n > 0 && n < 9 && rate < 9.5 {
+              Go(Order { At: Held(n) }, rate) == Order { At: Held(n) }
+            }
+          }
+        }
+        """;
+
     private const string TypeCaseMachine = """
         module Test
         error LoanError { Short }
@@ -234,6 +278,7 @@ public sealed class TransitionClaimTests : IDisposable
     [InlineData(UnionMachine, 8)]
     [InlineData(RecordMachine, 8)]
     [InlineData(DecoratedMachine, 3)]
+    [InlineData(OverloadedMachine, 8)]
     [InlineData(TypeCaseMachine, 6)]
     public void AClaimIsAnswered_WhateverItsCommandReadsOffTheState(string source, int count)
     {

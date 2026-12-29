@@ -359,7 +359,9 @@ internal sealed record BoundExampleSymbol(BoundType Owner, string Name) : BoundS
 
 internal sealed record BoundMemberSymbol(BoundType? Owner, string Name, BoundType? ExampleOwner) : BoundSymbol(Name);
 
-internal sealed record BoundTransitionSymbol(BoundType? Owner, string Name) : BoundSymbol(Name);
+/// <summary>A transition that a row calls. <see cref="Index"/> is its index in the block, or in the transitions a
+/// decorating block takes over; null when the inputs select none.</summary>
+internal sealed record BoundTransitionSymbol(BoundType? Owner, string Name, int? Index) : BoundSymbol(Name);
 
 /// <summary>A built-in operation, such as an intrinsic member or a built-in constructor.</summary>
 internal sealed record BoundIntrinsicSymbol(string Name) : BoundSymbol(Name);

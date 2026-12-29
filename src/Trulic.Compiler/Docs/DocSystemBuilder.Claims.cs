@@ -159,13 +159,17 @@ public static partial class DocSystemBuilder
         scope.Context.Run.Evidence?.Rows.TryGetValue(row, out var taken) == true ? taken : null;
 
     private static DocForallClaim Forall(
-        ModuleScope scope, BoundForall block, string target, BoundFunctionDecl? function, bool transitionRows = false) =>
-        new(block.Name,
+        ModuleScope scope, BoundForall block, string target, BoundDecl host)
+    {
+        var function = host as BoundFunctionDecl;
+        var where = block.Where is not { } filter ? null
+            : scope.Context.Redaction.HidesFilter(scope.Hir, host, block) ? DocRedaction.Placeholder : scope.Disclose(filter);
+        return new(block.Name,
             Docs(block.Doc),
             ResultOf(scope, target, DocVerificationStatus.Forall, block.Location),
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.TypeSpelling))],
-            block.Where is { } where ? scope.Disclose(where) : null,
-            [.. block.Rows.Select(row => Assertion(scope, row, function, notAllowed: null, taken: null, transitionRows))],
+            where,
+            [.. block.Rows.Select(row => Assertion(scope, row, function, notAllowed: null, taken: null, transitionRows: function is null))],
             block.Fulfills.ToList())
         {
             DecisionTarget = Attached(scope, block.Syntax),
@@ -173,8 +177,9 @@ public static partial class DocSystemBuilder
             NarrowedBy = ClaimDomain.NarrowedBy(scope.Hir, block, target, function),
             Line = block.Location.Line,
             BindingUses = [.. block.Bindings.SelectMany(binding => scope.Context.Code.Uses(binding.Type)).Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal)],
-            WhereUses = block.Where is { } filter && !Hides(scope.Disclose(filter)) ? scope.Context.Code.Uses(scope.Hir, [filter]) : [],
+            WhereUses = block.Where is { } read && !Hides(where) ? scope.Context.Code.Uses(scope.Hir, [read]) : [],
         };
+    }
 
     private static bool Hides(string? shown) => shown is null || shown.Contains(DocRedaction.Placeholder);
 

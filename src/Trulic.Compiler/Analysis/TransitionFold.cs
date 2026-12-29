@@ -48,36 +48,12 @@ public sealed class TransitionFold
                 ? TransitionChains.OverloadName(lent.Declared.Name ?? "", lent.Index)
                 : lent.Declared.Name ?? "";
 
-        /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>
-        public LentTransition? EntryCalledBy(CallExpressionSyntax call)
-        {
-            if (call.Target is not NameExpressionSyntax { Name: { } targetName })
-                return null;
-            var positional = 0;
-            foreach (var argument in call.Arguments)
-                if (argument is not FieldAssignmentSyntax)
-                    positional++;
-            return EntryCalledBy(targetName, positional);
-        }
-
-        /// <summary>The lent transition named <paramref name="name"/> taking <paramref name="positional"/> positional arguments.</summary>
-        public LentTransition? EntryCalledBy(string name, int positional)
-        {
-            var named = new List<LentTransition>();
-            foreach (var lent in Transitions)
-                if (string.Equals(lent.Declared.Name, name, StringComparison.Ordinal))
-                    named.Add(lent);
-            if (named.Count <= 1)
-                return named.Count == 1 ? named[0] : null;
-
-            static int Least(LentTransition lent) => 1 + lent.Parameters.Length;
-            var exact = named.FindAll(lent => Least(lent) == positional);
-            if (exact.Count > 0)
-                return exact.Count == 1 ? exact[0] : null;
-            var withCapabilities = named.FindAll(lent =>
-                positional > Least(lent) && positional <= Least(lent) + CapabilitiesInForce.Length);
-            return withCapabilities.Count == 1 ? withCapabilities[0] : null;
-        }
+        /// <summary>The transitions that <see cref="TransitionOverloads.Taking"/> leaves for a call of
+        /// <paramref name="name"/> with <paramref name="passed"/> positional inputs.</summary>
+        internal (IReadOnlyList<int> Exact, IReadOnlyList<int> WithCapabilities) Taking(string name, int passed) =>
+            TransitionOverloads.Taking(
+                Transitions, static lent => lent.Declared.Name, static lent => 1 + lent.Parameters.Length,
+                name, passed, CapabilitiesInForce.Length);
     }
 
     /// <summary>A parameter of a <see cref="LentTransition"/>, carrying its effective (substituted) type.</summary>
