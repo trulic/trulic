@@ -891,7 +891,7 @@ public sealed class Basket : global::System.IEquatable<Basket>, global::System.I
                 rejection: Basket.NegativeCount);
         if (!(__Check1(Count, Capacity)))
             throw new global::Trulic.Runtime.RecordValidationException(
-                new global::Trulic.Runtime.ValidationError("Basket", "OutOfRange", "Count cannot exceed capacity"),
+                new global::Trulic.Runtime.ValidationError("Basket", "Custom:OverCapacity", "Count cannot exceed capacity"),
                 "Snapshot.Parsers.Basket.OverCapacity", null, null,
                 "Not a valid Basket: Count cannot exceed capacity",
                 rejection: Basket.OverCapacity);

@@ -186,7 +186,6 @@ public class SuggestedRowQuickFixTests
             }
 
             """.ReplaceLineEndings("\n");
-        const string Missing = "Gate: then branch of `n == Pin() + 5 ? …` (line 16) is reached by no verify row. ";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new NullPublisher(), configuredSeverities: null);
@@ -197,7 +196,7 @@ public class SuggestedRowQuickFixTests
             await coordinator.WorkIdle.WaitAsync(Trulic.Testing.HangGuard.Bound);
             var missing = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
                 d => d.Code?.String == DiagnosticCodes.UntakenOutcome);
-            Assert.Equal((15, 28, Missing + (redacts
+            Assert.Equal((15, 28, $"Gate: then branch of `{(redacts ? "[redacted]" : "n == Pin() + 5")} ? …` (line 16) is reached by no verify row. " + (redacts
                     ? "An input reaches it, but the hint leaves it out, because a protected value decides it"
                     : "The inputs (n = 917338) reach it: `trulic compile fix` adds the row `(917338) == ___`, and the expected value is yours to state")),
                 (missing.Range.Start.Line, missing.Range.Start.Character, missing.Message));

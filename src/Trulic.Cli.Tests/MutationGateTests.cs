@@ -629,9 +629,12 @@ public sealed class MutationGateTests : IDisposable
             .Replace("verify \"g\" { (1) == 0 }", "verify \"g\" {\n        (1) == 0\n        (917338) == ___\n    }", StringComparison.Ordinal)
             .Replace("verify \"p\" { (1) == false }", "verify \"p\" {\n        (1) == false\n        (917333) == ___\n    }", StringComparison.Ordinal), shown.Fixed);
 
-        // The hints of a public value, with each input and row withheld as for a protected value.
+        // The hints of a public value, with each input, row and decision withheld as for a protected value.
         static string Withheld(string output)
         {
+            output = System.Text.RegularExpressions.Regex.Replace(output, @"`if \(n == Pin(\(\))?( \+ 5)?\) \{ … \}` -> `\(removed\)`", "[redacted]");
+            output = System.Text.RegularExpressions.Regex.Replace(output, @"n == Pin(\(\))?( \+ 5)?", "[redacted]")
+                .Replace("table row `(5, _)", "table row `([redacted], _)", StringComparison.Ordinal);
             const string Untold = "The versions differ. Trulic hides the input to protect a value. "
                 + "Add a verify row that pins the intended outcome.";
             output = System.Text.RegularExpressions.Regex.Replace(output,
