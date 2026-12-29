@@ -249,6 +249,8 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     /// another value do not change the verdict, and the error shows no such value.</summary>
     [Theory]
     [InlineData("kg: Integer", "match kg { n when n > 20 => 12, n when n < 20 => 5 }", "(21) == 12", "kg = 20")]
+    [InlineData("kg: Integer, n: String", "match kg { n when n > 20 => 12, n when n < 20 => 5 }", "(21, \"a\") == 12", "kg = 20")]
+    [InlineData("kg: Integer, n: Boolean", "match kg { n when n > 20 => 12, _ when kg < 20 || n => 5 }", "(21, true) == 12", "kg = 20, n = false")]
     [InlineData("region: Region", "match region { Domestic => 5, Abroad when false => 12 }", "(Region.Domestic) == 5", "region = Region.Abroad")]
     [InlineData("region: Region, kg: Weight", "match region { Domestic => 5, Abroad when kg > 1 => 12 }",
         "(Region.Domestic, 1) == 5", "region = Region.Abroad, kg = 1")]

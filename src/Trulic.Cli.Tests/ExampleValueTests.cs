@@ -10,7 +10,7 @@ namespace Trulic.Cli.Tests;
 /// </summary>
 public sealed class ExampleValueTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-example-value-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-example-value_" + Guid.NewGuid().ToString("N"));
 
     private const string Common = """
         module Shop.Lines
@@ -565,8 +565,11 @@ public sealed class ExampleValueTests : IDisposable
             .Select(line => line[line.IndexOf('(', StringComparison.Ordinal)..])
             .OrderBy(line => int.Parse(line[1..line.IndexOf(',', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture));
 
+    /// <summary>The lines of <paramref name="output"/> without the time of the run, which also sets the width of the
+    /// summary table.</summary>
     private static IEnumerable<string> WithoutTime(string output) =>
-        output.Split('\n').Where(line => !line.Contains("│ Time", StringComparison.Ordinal));
+        output.Split('\n').Where(line => !line.Contains("│ Time", StringComparison.Ordinal))
+            .Select(line => System.Text.RegularExpressions.Regex.Replace(line, "[ ─]+", " "));
 
     /// <summary>The tag is on what the function returns, so the untagged field and the row name of the example show no
     /// sign of it.</summary>
@@ -609,6 +612,48 @@ public sealed class ExampleValueTests : IDisposable
                 "Build failed.",
             ],
             CliCommandHarness.DiagnosticsAndVerdict(output));
+        AssertHidden("-7234567", output);
+    }
+
+    /// <summary>The tag is on a field of an item, which the update reaches through a position in the list.</summary>
+    [Fact]
+    public void AProtectedValueWrittenThroughAnIndex_StaysOutOfEverySurface()
+    {
+        File.WriteAllText(Path.Combine(_root, "Wallets.trulic"), """
+            module Shop.Wallets
+
+            tag Secret
+
+            type Pin: Integer
+                check value > 0 rejects NotPositive
+
+                verify "positive" {
+                    (1) == 1
+                    (0) rejects NotPositive
+                }
+
+            pure Less(n: Integer): Integer {
+                return n - 7234568
+
+                verify "less" { (7234569) == 1 }
+            }
+
+            shape Card { @Secret Pin: Pin }
+
+            shape Wallet { Cards: List<Card> }
+
+            pure Change(w: Wallet): Wallet {
+                if (w.Cards.Length == 0) { return w }
+                return w with { Cards[0].Pin: Less(1) }
+
+                verify "no card" { (Wallet { Cards: [] }) is { Cards: [] } }
+            }
+            """);
+
+        var (exit, output) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(["(25,35): This value may not be a valid Pin: [redacted]"], Landings(output));
         AssertHidden("-7234567", output);
     }
 

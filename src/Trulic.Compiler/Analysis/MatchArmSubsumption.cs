@@ -120,7 +120,12 @@ internal static class MatchArmSubsumption
     {
         var heads = new SortedSet<string>(System.StringComparer.Ordinal);
         foreach (var arm in GuardCoverArms(match, analysis))
-            FreeIdentifiers.CollectHeads(arm.Guard, heads);
+        {
+            var read = new HashSet<string>(System.StringComparer.Ordinal);
+            FreeIdentifiers.CollectHeads(arm.Guard, read);
+            read.ExceptWith(HirReader.ArmBoundNames(match, arm));
+            heads.UnionWith(read);
+        }
         return heads.Where(name => name != subject.Name && site.Scope.ContainsKey(name)).ToList();
     }
 
