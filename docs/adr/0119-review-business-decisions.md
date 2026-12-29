@@ -11,8 +11,28 @@ A refund rule and its examples can change together and still pass verification (
 Keep the latest explicit review of each target beside the module that defines the decision.
 The team can compare a checkout offline, including a source archive without Git history.
 Ordinary builds must leave that evidence intact. The repository controls write access and retains earlier reviews.
-A digest lets the comparison detect a difference without copying the rule, the answer or customer values into a second file.
-It cannot explain the old behavior. Use version control for that comparison.
+A digest lets the comparison detect a difference without copying the rule or the answer into a second file.
+Use version control to read an old rule.
+
+A person who accepts an example accepts a case, and that case must survive an edit to it.
+When a rule and its example change together, the build passes and the current source no longer holds the agreed result (#1756, #2135).
+A digest alone can only say that something changed. A source archive without Git history cannot supply the rest.
+Keep the text of a public example beside its digest. A protected example keeps only the digest.
+Protection can arrive after the approval, so the current protection decides whether Trulic shows the stored text.
+That text stays in the file and in Git until another review replaces it.
+
+A review answers two questions: whether the target still fits the answer, and whether the example is still the case that the person accepted.
+A new wording of the answer reopens the first question and leaves the agreed case alone.
+One status for both made a lost case look like an editorial change.
+Give each example an approval that depends only on the example and its result. The review still covers the whole target.
+One command and one file serve both. A separate approval would ask the same person about the same case twice.
+An approval needs a settled answer, because an open question gives nothing to approve against.
+
+A lost approval has its own diagnostic, so a team can block a release on a changed case while rule reviews stay advisory.
+A failed or absent result cannot receive approval at any severity.
+
+An equivalent rewrite of a rule still asks for a review. A search that finds no difference cannot establish equivalence.
+Reconsider this when Trulic can prove it across the approved inputs (#78).
 
 A whole function hash would force review after an edit to an unrelated branch.
 The review of a rule covers the construct, what controls its execution and its executable dependencies.
@@ -26,6 +46,7 @@ See [Review a settled decision](../language-reference.md#review-a-settled-decisi
 
 A location alone cannot identify a target after a move. Match unchanged content within a module only when the pairing is unambiguous.
 A false match can hide the need for review. A missed match costs another review.
+An example with the same inputs is the same case, even when an edit expects another result. That match can only report a lost approval.
 A function can lose its last review while it remains in the project.
 Keep its identity as a digest so that a later comparison cannot mistake it for a renamed function and transfer approval.
 

@@ -6,6 +6,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.DecisionPolicy;
 using static Trulic.Verification.DecisionFingerprintBuilder;
@@ -13,7 +14,12 @@ using static Trulic.Verification.DecisionFingerprintBuilder;
 namespace Trulic.Verification;
 
 internal sealed record Acknowledgement(string[] Entries, string Reviewer, DateOnly Date, string Reason);
-internal sealed record PendingReview(string Path, ReviewedTarget Previous, string Change, string Selector);
+internal sealed record PendingReview(string Path, ReviewedTarget Previous, string Change, string Selector)
+{
+    /// <summary>The decision of a lost approval whose text Trulic can show.</summary>
+    internal BusinessDecision? Decision { get; init; }
+    internal DocLostApproval? Approval { get; init; }
+}
 
 internal sealed class DecisionLedger
 {
@@ -53,8 +59,9 @@ internal sealed class DecisionLedger
             DiagnosticSeverity.Error, group?.First().Marker.Location ?? new SourceLocation(1, 1))
         { RestrictedDecision = group is null || group.Any(d => d.Restricted) });
 
-    internal void FindPending(DecisionIndex index, Action<ModuleDiagnostic> report)
+    internal void FindPending(DecisionIndex index, Action<ModuleDiagnostic> report, DecisionExamples? examples = null)
     {
+        foreach (var entry in index.Entries) entry.LostApprovals.Clear();
         foreach (var (path, file) in Files)
         {
             for (var i = 0; i < file.Reviews.Length; i++)
@@ -63,15 +70,28 @@ internal sealed class DecisionLedger
                 if (_matched.Contains(prior)) continue;
                 var old = prior.Fingerprint;
                 var entry = index.Entries.FirstOrDefault(e => Digest(e.Module) == old.Definition && Digest(e.Marker.Name) == old.Decision);
-                var change = _ambiguous.Contains(prior) ? "Ambiguous match"
-                    : DecisionPolicyFunctions.PendingChange(entry is not null, entry?.Settled == true);
-                // The old record may have been protected. Do not recover its name or location for display.
+                var ambiguous = _ambiguous.Contains(prior);
+                var change = ambiguous ? "Ambiguous match" : DecisionPolicyFunctions.PendingChange(entry is not null, entry?.Settled == true);
                 var id = Digest(new { prior.Fingerprint, change, File = Path.GetFileName(path), Index = i });
-                Pending.Add(new(path, prior, change, id[..16]));
-                report(new(null, new Diagnostic(DiagnosticCodes.DecisionNeedsReview,
-                    change == "Ambiguous match" ? "A prior review has several possible targets. Resolve the match or acknowledge it."
-                        : $"{change} of a reviewed target needs acknowledgement.", DiagnosticSeverity.Warning,
+                var pending = new PendingReview(path, prior, change, id[..16]);
+                var code = old.Evidence is null ? DiagnosticCodes.DecisionNeedsReview : DiagnosticCodes.DecisionApprovalLost;
+                if (entry is not null && examples?.Stored(prior, entry) is { } text)
+                {
+                    var reason = ambiguous ? "Several current examples match it." : entry.Settled ? "No current example matches it."
+                        : "The question is open again.";
+                    pending = pending with { Decision = entry, Approval = new(text, reason) };
+                    entry.LostApprovals.Add(pending.Approval);
+                    if (entry.Review is { } review && !review.Reasons.Contains(DecisionReviews.LostApproval))
+                        entry.Review = new(DocReviewStatus.NeedsReview, [.. review.Reasons, DecisionReviews.LostApproval]);
+                    report(new(entry.Module, new Diagnostic(code, $"Decision #{entry.Module}.{entry.Marker.Name}. Approval lost. {reason} {DecisionReviews.Approved(text)}",
+                        DiagnosticSeverity.Warning, entry.Marker.Location)));
+                }
+                // The old record may have been protected. Do not recover its name or location for display.
+                else report(new(null, new Diagnostic(code,
+                    ambiguous ? "A prior review has several possible targets. Resolve the match or acknowledge it."
+                        : $"{change} of {(old.Evidence is null ? "a reviewed target" : "an approved example")} needs acknowledgement.", DiagnosticSeverity.Warning,
                     new SourceLocation(1, 1)) { RestrictedDecision = true }));
+                Pending.Add(pending);
             }
         }
     }

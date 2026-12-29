@@ -904,8 +904,8 @@ See [ADR-0117](adr/0117-business-decisions.md).
 
 Settlement records the business answer. A review confirms one target against that answer.
 For example, change the refund rule from `days <= 14` to `days < 14`.
-Update the examples to accept day 13 and reject day 14. The examples pass.
-The rule and the changed example still need review.
+Update the example to reject day 14. The examples pass.
+The rule needs a review, and the example loses its approval.
 
 On each build, Trulic compares each settled target with its last explicit review.
 The file beside the definition has the same base name, for example `Refunds.decisions.json` beside `Refunds.trulic`.
@@ -913,12 +913,12 @@ The build reads this file offline and never updates it. An unreadable or invalid
 
 | Status | Meaning | Default diagnostic |
 | --- | --- | --- |
-| Needs review | A review is missing, ambiguous or different. | `TRULIC4028` warning |
+| Needs review | A review is missing, ambiguous or different. | `TRULIC4028` warning, or `TRULIC4031` for a lost approval |
 | Unconfirmed | The build cannot confirm the current evidence. | `TRULIC4029` warning |
 | Current | The comparison matches the review. | Silent |
 
 The first applicable status wins. The guide keeps the reasons for all targets.
-Both warnings can apply at once. Set their severities independently in the project configuration.
+Several warnings can apply at once. Set their severities independently in the project configuration.
 When the evidence returns, a match restores **Current** automatically.
 
 - A rule includes its nested logic, the conditions and bindings that lead to it, and its executable dependencies.
@@ -938,6 +938,36 @@ When the evidence returns, a match restores **Current** automatically.
 - Formatting and comments in Trulic source do not affect review. An unambiguous rename or move within a module can retain a review.
   A move to another module needs a new review.
 
+#### Approval of an example
+
+A review of an example, a verification block or a claim also approves that case.
+The approval depends only on the case and its result. Its status stands beside the example in the guide.
+
+| Approval | Meaning | Default diagnostic |
+| --- | --- | --- |
+| Not approved | No review covers this example. | `TRULIC4028` warning |
+| Lost | Its inputs, expected result, dependencies or observed result changed, or no current example matches it. | `TRULIC4031` warning |
+| Unconfirmed | It fails or gives no result. | `TRULIC4029` warning |
+| Approved | It is the case that the reviewer accepted, with the same result. | Silent |
+
+For example, a reviewer approves days 13, 14 and 15. An edit then changes both the rule and the example for day 14.
+The build passes. Days 13 and 15 keep their approval. The decision log shows both versions of day 14:
+
+```text
+Eligible · verify row · Approval lost (one example) — The specification changed. The result changed.
+  Approved: Eligible(14) == true
+  Current: Eligible(14) == false
+  Result: agrees with the rule [verified] — returned false
+```
+
+- If only the rule changes, the example for day 14 fails. It still states the approved result and stays unconfirmed until the rule gives it again.
+- If the example disappears or loses its marker, the log shows the approved text with **No current result**.
+- A new wording of the answer asks for a review of each target. The approvals stay.
+- The text in parentheses gives the scope of the approval, such as one example, a block of three examples or every input of a proven claim.
+- **No linked example states the expected result** means that nothing is there to approve. Attach the decision to a row, a block or a claim.
+
+An approval says that a person accepted the case. It does not verify the rule and gives no permission in the host application.
+
 ### Record a review
 
 Settlement records the business answer. A review confirms one implementation or specification against that answer.
@@ -954,13 +984,16 @@ An ambiguous match, failed verification or missing evidence blocks approval of t
 A failure in a separate example does not block the review. The command needs a project that parses and binds.
 
 The review file holds the latest review per target, with the reviewer, UTC date and optional `--reason`.
+For a public example it also holds the text, so that a later build can show what the reviewer approved.
+It never holds the text of a rule, an answer or a protected example. If you protect an example after its approval, Trulic stops showing the stored text.
+The old text stays in the file until the next review of that example, and in Git after that.
 When you approve a renamed decision or function, Trulic also updates its name in other matching reviews, even across files.
 Those reviews keep their evidence, reviewers and dates.
 Commit all affected review files together. If a file is read-only, Trulic refuses the update.
 Keep sensitive data out of comments. Commit the file with the source. Repository permissions control who can approve.
 Git retains prior reviews. Public reports omit reviewer details. For a protected decision, supply the selector directly from source.
 
-Removing a reviewed decision, removing one of its targets or reopening it gives `TRULIC4028`.
+Removing a reviewed decision, removing one of its targets or reopening it gives `TRULIC4028`, or `TRULIC4031` for an approved example.
 The warning persists while the change remains unacknowledged, even if only the review file remains.
 Use the opaque selector from the pending changes in `trulic decisions list`.
 Preview `trulic decisions acknowledge <selector> --reviewer "River" --reason "Contract ended"`.
@@ -982,9 +1015,11 @@ Each command accepts `--json`. The list gives totals before and after the filter
 It never writes a review. An incomplete analysis or an error gives a nonzero exit code.
 To require review in CI, add this property to the project configuration.
 Set `TRULIC4026` to `error` too if open questions must block CI.
+Set only `TRULIC4031` to block a changed or removed case that a reviewer approved.
+No setting lets a failed or missing result receive approval.
 
 ```json
-{ "diagnostics": { "TRULIC4028": "error", "TRULIC4029": "error" } }
+{ "diagnostics": { "TRULIC4028": "error", "TRULIC4029": "error", "TRULIC4031": "error" } }
 ```
 
 See [ADR-0119](adr/0119-review-business-decisions.md).

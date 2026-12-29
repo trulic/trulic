@@ -89,6 +89,9 @@ Put a question such as `[#"Does the last day count?"]` after the example row.
 The decision log keeps that question open even when the row passes.
 Run `trulic decisions list --open` to find these questions. After settlement,
 `trulic decisions list --needs-review` shows which targets need a review.
+A reviewer approves an example with `trulic decisions review`. If a later edit changes
+the rule and that example together, the build passes with the warning `TRULIC4031`,
+and the log shows the approved case beside the new one.
 Use `trulic decisions check` to check the decisions without a guide or a Git checkout.
 
 Prefer a proof for a statement about all inputs. When the build reports a sample, the

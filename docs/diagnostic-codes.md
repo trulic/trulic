@@ -316,6 +316,7 @@
 | <a id="trulic4028"></a>TRULIC4028 | DecisionNeedsReview |
 | <a id="trulic4029"></a>TRULIC4029 | DecisionUnconfirmed |
 | <a id="trulic4030"></a>TRULIC4030 | InvalidDecisionReview |
+| <a id="trulic4031"></a>TRULIC4031 | DecisionApprovalLost |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

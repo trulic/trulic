@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.77",
+      "const": "0.78",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -141,6 +141,36 @@
             "$ref": "#/$defs/fieldEffect"
           },
           "description": "Per-field effect across every declared field of the record, in declaration order."
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "description": "A person's approval of one linked example. A change to the decision's answer or references leaves it alone.",
+      "required": [
+        "status",
+        "reasons"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "notApproved",
+            "lost",
+            "unconfirmed",
+            "approved"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Why the approval is lost or unconfirmed."
+        },
+        "text": {
+          "type": "string",
+          "description": "The example as the person approved it. Absent when Trulic has no public text for it."
         }
       }
     },
@@ -1102,6 +1132,56 @@
           "items": {
             "$ref": "#/$defs/decisionTarget"
           }
+        },
+        "lostApprovals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lostApproval"
+          }
+        },
+        "missingExpectation": {
+          "type": "boolean",
+          "description": "True for a settled answer when no linked example or claim states an expected result."
+        }
+      }
+    },
+    "decisionExample": {
+      "type": "object",
+      "description": "A linked example, its result in this build and its approval.",
+      "required": [
+        "scope",
+        "result",
+        "execution",
+        "approval"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "type": "string",
+          "description": "What one approval covers, such as `one example` or `every input of the claim`."
+        },
+        "result": {
+          "$ref": "#/$defs/claimResult"
+        },
+        "execution": {
+          "enum": [
+            "unknown",
+            "returned",
+            "rejected",
+            "threw"
+          ],
+          "description": "How the example's call ended. Unknown when no single call gives the result."
+        },
+        "approval": {
+          "$ref": "#/$defs/approval"
+        },
+        "text": {
+          "type": "string",
+          "description": "The example as the source states it now, one line for each step or row."
+        },
+        "observed": {
+          "type": "string",
+          "description": "The value that the call returned, or the rejection."
         }
       }
     },
@@ -1194,6 +1274,10 @@
         },
         "review": {
           "$ref": "#/$defs/decisionReview"
+        },
+        "example": {
+          "$ref": "#/$defs/decisionExample",
+          "description": "Present for an example, a verification block or a claim after verification ran."
         }
       }
     },
@@ -2689,6 +2773,24 @@
             "$ref": "#/$defs/actionFieldEffects"
           },
           "description": "For records with transitions: per-action field mutation table showing which fields each action changes and which it preserves (including `=> unchanged` edits)."
+        }
+      }
+    },
+    "lostApproval": {
+      "type": "object",
+      "description": "An approved example that no current example matches.",
+      "required": [
+        "text",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The example as the person approved it."
+        },
+        "reason": {
+          "type": "string"
         }
       }
     },

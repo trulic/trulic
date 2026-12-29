@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Syntax.Tree;
@@ -13,6 +14,57 @@ public enum DocReviewStatus { NeedsReview, Unconfirmed, Current }
 
 public sealed record DocDecisionReview(DocReviewStatus Status, IReadOnlyList<string> Reasons);
 
+[JsonConverter(typeof(DocEnumConverter<DocApprovalStatus>))]
+public enum DocApprovalStatus { NotApproved, Lost, Unconfirmed, Approved }
+
+[Description("A person's approval of one linked example. A change to the decision's answer or references leaves it alone.")]
+public sealed record DocApproval(DocApprovalStatus Status,
+    [property: Description("Why the approval is lost or unconfirmed.")] IReadOnlyList<string> Reasons)
+{
+    [DocOptional]
+    [Description("The example as the person approved it. Absent when Trulic has no public text for it.")]
+    public string? Text { get; init; }
+}
+
+[Description("A linked example, its result in this build and its approval.")]
+public sealed record DocDecisionExample(
+    [property: Description("What one approval covers, such as `one example` or `every input of the claim`.")] string Scope,
+    ClaimResult Result,
+    [property: Description("How the example's call ended. Unknown when no single call gives the result.")] DocExecution Execution,
+    DocApproval Approval)
+{
+    [DocOptional]
+    [Description("The example as the source states it now, one line for each step or row.")]
+    public string? Text { get; init; }
+
+    [DocOptional]
+    [Description("The value that the call returned, or the rejection.")]
+    public string? Observed { get; init; }
+
+    /// <summary>The approval in words, with what it covers.</summary>
+    internal string ApprovalText() => Approval.Status switch
+    {
+        DocApprovalStatus.NotApproved => "Not approved",
+        DocApprovalStatus.Lost => "Approval lost",
+        DocApprovalStatus.Unconfirmed => "Approval unconfirmed",
+        DocApprovalStatus.Approved => "Approved",
+        _ => throw new ArgumentOutOfRangeException(nameof(Approval)),
+    } + $" ({Scope})";
+
+    /// <summary>The end of the call in words, with <paramref name="code"/> around the value. Null when it is unknown.</summary>
+    internal string? OutcomeText(Func<string, string>? code = null) => Execution switch
+    {
+        DocExecution.Returned => "returned " + (Observed is null ? "a value" : code?.Invoke(Observed) ?? Observed),
+        DocExecution.Rejected => "rejected" + (Observed is null ? "" : " with " + (code?.Invoke(Observed) ?? Observed)),
+        DocExecution.Threw => "threw an exception",
+        _ => null,
+    };
+}
+
+[Description("An approved example that no current example matches.")]
+public sealed record DocLostApproval(
+    [property: Description("The example as the person approved it.")] string Text, string Reason);
+
 public sealed record DocDecision(DocDecisionStatus Status, bool Restricted)
 {
     [DocOptional] public DocDecisionReview? Review { get; init; }
@@ -21,6 +73,13 @@ public sealed record DocDecision(DocDecisionStatus Status, bool Restricted)
     [DocOptional] public DocDecisionLocation? Definition { get; init; }
     [DocOptional] public IReadOnlyList<DocDecisionField> Fields { get; init; } = [];
     [DocOptional] public IReadOnlyList<DocDecisionTarget> Targets { get; init; } = [];
+
+    [DocOptional]
+    public IReadOnlyList<DocLostApproval> LostApprovals { get; init; } = [];
+
+    [DocOptional]
+    [Description("True for a settled answer when no linked example or claim states an expected result.")]
+    public bool? MissingExpectation { get; init; }
 }
 
 public sealed record DocDecisionLocation(string Module, int Line, int Column);
@@ -29,6 +88,14 @@ public sealed record DocDecisionTarget(DocDecisionLocation Location, string Kind
     [property: DocOptional] string? Declaration)
 {
     [DocOptional] public DocDecisionReview? Review { get; init; }
+
+    [DocOptional]
+    [Description("Present for an example, a verification block or a claim after verification ran.")]
+    public DocDecisionExample? Example { get; init; }
+
+    /// <summary>The reasons for review that the approval of the example does not give.</summary>
+    internal static IEnumerable<string> OwnReasons(DocDecisionReview? review, DocDecisionExample? example) =>
+        review is null ? [] : example is null ? review.Reasons : review.Reasons.Except(example.Approval.Reasons, StringComparer.Ordinal);
 }
 
 public sealed record DocDecisionField(string Kind, string Text,
@@ -74,7 +141,10 @@ public static partial class DocSystemBuilder
                 Targets = [.. decision.Targets.Where(t => documented is null || documented.Contains(t.Module))
                     .OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Owner.Span.Start)
                     .Select(t => new DocDecisionTarget(new(t.Module, t.Owner.Location.Line, t.Owner.Location.Column),
-                        t.Owner.Kind.ToString(), t.Declaration) { Review = t.Review })],
+                        t.Owner.Kind.ToString(), t.Declaration) { Review = t.Review, Example = t.Example })],
+                LostApprovals = [.. decision.LostApprovals],
+                MissingExpectation = decision.Settled && !decision.Targets.Any(t => t.StatesExpectation) &&
+                    decision.LostApprovals.Count == 0 ? true : null,
             });
         }
         return [.. entries.OrderBy(e => e.Status).ThenBy(e => e.Id, StringComparer.Ordinal)];

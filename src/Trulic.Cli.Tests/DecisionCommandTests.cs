@@ -112,6 +112,110 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Equal(1, Run(0, "check").GetProperty("reused").GetInt32());
     }
 
+    private string Text(int exit, params string[] args)
+    {
+        var result = CheckCommandTests.RunIn(_root, ["decisions", .. args]);
+        Assert.True(exit == result.Exit, result.Output);
+        return result.Output.ReplaceLineEndings("\n");
+    }
+
+    [Fact]
+    public void TheListAndThePreviewShowTheApprovedCaseBesideTheCurrentOne()
+    {
+        Approve("Orders.Window@Orders:3:5");
+        Approve("Orders.Window@Orders:5:9");
+        File.WriteAllText(FileName, Source.Replace("<= 14", "< 14").Replace("(14) == true", "(14) == false"));
+        Assert.Equal("""
+            Orders.Window  NeedsReview  How long?
+              Orders:9:2
+              decision  Fourteen days.
+              date  2026-10-12
+              because  Contract
+              Orders.Window@Orders:3:5  ReturnStatement Refund  NeedsReview  The rule changed.
+              Orders.Window@Orders:5:9  VerifyRow Refund  NeedsReview
+                Approval lost (one example). The specification changed. The result changed.
+                Approved: Refund(14) == true
+                Current:  Refund(14) == false
+                Result:   verified, returned false
+            1 of 1 decisions, 2 of 2 public targets.
+            Warning TRULIC4028  Orders.trulic(3,23) Decision #Orders.Window. Needs review. The rule changed.
+            Warning TRULIC4031  Orders.trulic(5,24) Decision #Orders.Window. Approval lost. The specification changed. The result changed. Approved: Refund(14) == true.
+
+            """, Text(0, "show", "Orders.Window"));
+        var preview = Text(0, "review", "Orders.Window@Orders:5:9", "--reviewer", "River");
+        Assert.Equal("""
+            Orders.Window@Orders:5:9
+            Question: How long?
+            Answer:   Fourteen days.
+            Approved: Refund(14) == true
+            Current:  Refund(14) == false
+            Result:   verified, returned false
+            Approval: Approval lost (one example). The specification changed. The result changed.
+            Review:   NeedsReview
+
+            """, preview[..preview.IndexOf("Repeat", StringComparison.Ordinal)]);
+
+        File.WriteAllText(FileName, Source.ReplaceLineEndings("\n").Replace("        (14) == true [#Window]\n", ""));
+        var pending = Assert.Single(Run(0, "list").GetProperty("pending").EnumerateArray());
+        var selector = pending.GetProperty("selector").GetString()!;
+        Assert.Equal($$"""{"selector":"{{selector}}","changeKind":"Detachment","decision":"Orders.Window","approved":"Refund(14) == true","reason":"No current example matches it."}""",
+            JsonSerializer.Serialize(pending, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        Assert.Contains($"""
+            {selector}  Detachment requires acknowledgement.
+              Orders.Window  Approval lost. No current example matches it. No current result.
+              Approved: Refund(14) == true
+
+            """, Text(0, "list"), StringComparison.Ordinal);
+        Assert.StartsWith($"{selector} · Detachment\nDecision: Orders.Window\nApproved: Refund(14) == true\n",
+            Text(0, "acknowledge", selector, "--reviewer", "River", "--reason", "Contract ended"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("warning", 0)]
+    [InlineData("error", 1)]
+    [InlineData("none", 0)]
+    public void TheProjectSetsTheSeverityOfALostApproval(string severity, int exit)
+    {
+        Approve("Orders.Window@Orders:3:5");
+        Approve("Orders.Window@Orders:5:9");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), $$$"""{"diagnostics":{"TRULIC4028":"none","TRULIC4031":"{{{severity}}}"}}""");
+        Assert.Empty(Run(0, "check").GetProperty("diagnostics").EnumerateArray());
+        File.WriteAllText(FileName, Source.Replace("(14) == true", "(12) == true"));
+        var check = Run(exit, "check");
+        Assert.Equal(severity == "none" ? [] : new[] { "TRULIC4031" },
+            check.GetProperty("diagnostics").EnumerateArray().Select(d => d.GetProperty("code").GetString()));
+        Assert.Equal("Lost", check.GetProperty("decisions")[0].GetProperty("targets")[1].GetProperty("example").GetProperty("approval").GetString());
+    }
+
+    [Fact]
+    public void ACachedExampleStillStatesItsResult()
+    {
+        string First() => Run(0, "list").GetProperty("decisions")[0].GetProperty("targets")[1].GetProperty("example").GetRawText();
+        var fresh = First();
+        Assert.Contains("\"outcome\":\"returned true\"", fresh, StringComparison.Ordinal);
+        Assert.Equal(fresh, First());
+        Assert.Equal(1, Run(0, "list").GetProperty("reused").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("error")]
+    public void NoSettingApprovesAFailedCase(string severity)
+    {
+        Approve("Orders.Window@Orders:5:9");
+        var saved = File.ReadAllText(Reviews);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"),
+            $$$"""{"diagnostics":{"TRULIC4028":"{{{severity}}}","TRULIC4029":"{{{severity}}}","TRULIC4031":"{{{severity}}}"}}""");
+        File.WriteAllText(FileName, Source.Replace("<= 14", "< 14"));
+        string[] command = ["review", "Orders.Window@Orders:5:9", "--reviewer", "River"];
+        var preview = Run(1, command);
+        Assert.False(preview.GetProperty("eligible").GetBoolean());
+        Assert.Contains("Current:  Refund(14) == true\nResult:   failed, returned false\nApproval: Approval unconfirmed (one example). Verification failed.",
+            preview.GetProperty("changes")[0].GetString(), StringComparison.Ordinal);
+        Run(1, [.. command, "--confirm", preview.GetProperty("confirmation").GetString()!]);
+        Assert.Equal(saved, File.ReadAllText(Reviews));
+    }
+
     [Fact]
     public void NamespaceChangesRequireFreshObservations()
     {
@@ -500,6 +604,7 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Contains("The rule changed.", changes[0].GetString(), StringComparison.Ordinal);
         Assert.Contains("The specification changed. The result changed.", changes[1].GetString(), StringComparison.Ordinal);
         Assert.Equal(saved, File.ReadAllText(Reviews));
+        Assert.Contains("\"example\": \"Refund(14) == true\"", saved, StringComparison.Ordinal);
     }
 
     [Theory]

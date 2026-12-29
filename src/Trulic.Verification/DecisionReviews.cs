@@ -17,7 +17,12 @@ internal sealed record ReviewSubject(string Module, string Declaration)
     internal static ReviewSubject Of(ReviewedTarget review) => new(review.Fingerprint.Module, review.Fingerprint.Declaration);
 }
 
-internal sealed record ReviewedTarget(DecisionFingerprint Fingerprint, string Reviewer, DateOnly Date, string? Comment = null);
+internal sealed record ReviewedTarget(DecisionFingerprint Fingerprint, string Reviewer, DateOnly Date, string? Comment = null)
+{
+    /// <summary>The text of a public example, so that a later build can show what the reviewer approved.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Example { get; init; }
+}
 internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -48,7 +53,8 @@ internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
             var file = JsonSerializer.Deserialize<ReviewFile>(File.ReadAllText(path), Options);
             if (file is { Version: 1 } && file.OtherSubjects.All(s => s is not null) && file.Reviews.All(r => r is not null &&
                 !string.IsNullOrWhiteSpace(r.Reviewer) && r.Date != default &&
-                r.Fingerprint.Complete)) return file;
+                r.Fingerprint.Complete && (r.Example is null || r.Fingerprint.Evidence is not null && !string.IsNullOrWhiteSpace(r.Example))))
+                return file;
         }
         catch (FileNotFoundException) { return new(1, []); }
         catch (DirectoryNotFoundException) { return new(1, []); }
@@ -72,10 +78,10 @@ internal static class DecisionReviews
     internal static IReadOnlyList<DecisionComparison> Compare(AnalysisResult analysis,
         IReadOnlyDictionary<string, string> files, string? root, IReadOnlyList<VerificationResult> results,
         Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null, IReadOnlyList<ImplFile>? implementations = null, DecisionLedger? ledger = null,
-        IReadOnlyList<string>? reviewFiles = null)
+        IReadOnlyList<string>? reviewFiles = null, DecisionExamples? examples = null)
     {
         var builder = new DecisionFingerprintBuilder(analysis, root, implementations ?? []);
-        var redaction = new Lazy<DocDiagnosticRedaction>(() => DocDiagnosticRedaction.ForBoundModules(analysis.Hir));
+        examples ??= new(analysis);
         var all = new List<DecisionComparison>();
         var groups = analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
             .GroupBy(d => d.Module).ToDictionary(g => Path.ChangeExtension(files[g.Key], ".decisions.json"), ProjectFolders.Comparer);
@@ -97,7 +103,7 @@ internal static class DecisionReviews
                 var record = builder.Record(decision);
                 foreach (var target in decision.Targets)
                 {
-                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction, analysis);
+                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, examples, analysis);
                     var fingerprint = builder.Target(decision, target, record, evidence);
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
@@ -124,9 +130,17 @@ internal static class DecisionReviews
                     var differences = Differences(item).ToArray();
                     var missing = Missing(item).ToArray();
                     item.Target.Review = Review(differences, missing);
+                    if (item.Evidence is null) changed.AddRange(differences);
+                    else
+                    {
+                        var lost = item.Previous is null ? [] : TargetDifferences(item).ToArray();
+                        item.Target.Example = examples.Describe(decision, item.Target, item.Evidence, Approval(item, lost));
+                        if (lost.Length != 0) Warn(item, DiagnosticCodes.DecisionApprovalLost, "Approval lost", lost);
+                        differences = [.. differences.Except(lost)];
+                        changed.AddRange(lost.Length == 0 ? differences : [.. differences, LostApproval]);
+                    }
                     if (differences.Length != 0) Warn(item, DiagnosticCodes.DecisionNeedsReview, "Needs review", differences);
                     if (missing.Length != 0) Warn(item, DiagnosticCodes.DecisionUnconfirmed, "Unconfirmed", missing);
-                    changed.AddRange(differences);
                     unavailable.AddRange(missing);
                 }
                 decision.Review = Review(changed, unavailable);
@@ -135,10 +149,26 @@ internal static class DecisionReviews
         }
         return all;
 
+        DocApproval Approval(DecisionComparison item, string[] lost)
+        {
+            var unavailable = Missing(item).Where(reason => reason != UnavailableReference).ToArray();
+            string[] reasons = item.Previous is not null ? [.. lost, .. unavailable] : item.Ambiguous ? [AmbiguousTarget] : [];
+            return new(DecisionPolicyFunctions.Approval(item.Previous is not null, lost.Length != 0, unavailable.Length != 0) switch
+            {
+                ApprovalStatus.Variants.NotApproved => DocApprovalStatus.NotApproved,
+                ApprovalStatus.Variants.Lost => DocApprovalStatus.Lost,
+                ApprovalStatus.Variants.Unconfirmed => DocApprovalStatus.Unconfirmed,
+                ApprovalStatus.Variants.Approved => DocApprovalStatus.Approved,
+                _ => throw new InvalidOperationException(),
+            }, reasons) { Text = item.Previous is { } prior ? examples.Stored(prior, item.Decision) : null };
+        }
+
         void Warn(DecisionComparison item, string code, string status, string[] reasons)
         {
             var message = item.Decision.Restricted ? $"Restricted decision. {status}."
                 : $"Decision #{item.Decision.Module}.{item.Decision.Marker.Name}. {status}. {string.Join(" ", reasons)}";
+            if (code == DiagnosticCodes.DecisionApprovalLost && item.Target.Example!.Approval.Text is { } approved)
+                message += " " + Approved(approved);
             report(new(item.Target.Module, new Diagnostic(code, message, DiagnosticSeverity.Warning,
                 item.Target.Marker.Location) { RestrictedDecision = item.Decision.Restricted }));
         }
@@ -156,11 +186,18 @@ internal static class DecisionReviews
         return new(status, changes.Concat(missing).Distinct(StringComparer.Ordinal).ToArray());
     }
 
+    internal const string LostApproval = "An example lost its approval.";
+    private const string AmbiguousTarget = "Several targets match the review.";
+    private const string UnavailableReference = "A reference is unavailable.";
+
+    /// <summary>The approved text in one sentence of a message.</summary>
+    internal static string Approved(string text) => $"Approved: {text.Replace("\n", "; ", StringComparison.Ordinal)}.";
+
     private static IEnumerable<string> Differences(DecisionComparison item)
     {
         if (item.Previous is not { Fingerprint: var old })
         {
-            yield return item.Ambiguous ? "Several targets match the review." : "No review for this target.";
+            yield return item.Ambiguous ? AmbiguousTarget : "No review for this target.";
             yield break;
         }
         var now = item.Current;
@@ -168,6 +205,13 @@ internal static class DecisionReviews
         if (!now.References.Select(r => r.Identity).SequenceEqual(old.References.Select(r => r.Identity)) ||
             now.References.Zip(old.References).Any(pair => pair.First.Contents is { } hash && hash != pair.Second.Contents))
             yield return "A reference changed.";
+        foreach (var difference in TargetDifferences(item)) yield return difference;
+    }
+
+    /// <summary>What changed in the target itself. For an example, each of these ends its approval.</summary>
+    private static IEnumerable<string> TargetDifferences(DecisionComparison item)
+    {
+        var (now, old) = (item.Current, item.Previous!.Fingerprint);
         if (now.Content != old.Content) yield return item.Evidence is null ? "The rule changed." : "The specification changed.";
         if (now.Dependencies != old.Dependencies || now.Implementations is { } hosts && hosts != old.Implementations)
             yield return "A dependency changed.";
@@ -182,7 +226,7 @@ internal static class DecisionReviews
     private static IEnumerable<string> Missing(DecisionComparison item)
     {
         if (item.Current.Implementations is null) yield return "An implementation is unavailable.";
-        if (!item.Available) yield return "A reference is unavailable.";
+        if (!item.Available) yield return UnavailableReference;
         if (item.Evidence is { Complete: false } evidence)
             yield return evidence.Counterexample ?? (evidence.Failed ? "Verification failed." : "Verification evidence is unavailable.");
     }
@@ -209,6 +253,9 @@ internal static class DecisionReviews
         Pair(f => (f.Decision, f.Declaration, f.Section, f.Content));
         Pair(f => (f.Decision, f.Declaration, f.Content));
         Pair(f => (f.Decision, f.Content));
+        // The same inputs are the same case, whatever the edit expects of them. A proof covers inputs without listing them.
+        // The passes above decide unchanged content, so this pass can only find a lost approval.
+        Pair(f => (f.Decision, f.Declaration, Inputs(f)), sameCase: true);
         Pair(f => (f.Decision, f.Declaration, f.Section));
         Pair(f => (f.Decision, f.Declaration));
         Pair(f => f.Decision);
@@ -231,17 +278,21 @@ internal static class DecisionReviews
             savedSubjects is not null && !savedSubjects.Contains(new(item.Current.Module, item.Current.Declaration)) &&
             !ledger.LiveSubjects.Contains(ReviewSubject.Of(match));
 
-        void Pair<T>(Func<DecisionFingerprint, T> identity, bool rename = false)
+        static string? Inputs(DecisionFingerprint f) => f.Evidence is { Length: > 0 } rows && rows.All(row => row?.Strength == "example")
+            ? string.Concat(rows.Select(row => row!.Inputs)) : null;
+
+        void Pair<T>(Func<DecisionFingerprint, T> identity, bool rename = false, bool sameCase = false)
         {
             (string, string, string, T) Key(DecisionFingerprint f) => (f.Definition, f.Module, f.Kind, identity(f));
-            var candidates = remaining.Where(r => !rename || !liveNames.Contains((r.Fingerprint.Definition, r.Fingerprint.Decision)))
+            var candidates = remaining.Where(r => !sameCase || Inputs(r.Fingerprint) is not null).Where(r => !rename || !liveNames.Contains((r.Fingerprint.Definition, r.Fingerprint.Decision)))
                 .ToLookup(r => Key(r.Fingerprint));
-            var unpaired = current.Where(c => c.Previous is null &&
+            var unpaired = current.Where(c => c.Previous is null && (!sameCase || Inputs(c.Current) is not null) &&
                 (!rename || !savedNames.Contains((c.Current.Definition, c.Current.Decision))));
             foreach (var group in unpaired.GroupBy(c => Key(c.Current)))
             foreach (var item in group)
             {
-                var matches = candidates[group.Key].Where(match => CanMove(item, match)).ToArray();
+                var matches = candidates[group.Key].Where(match => CanMove(item, match) &&
+                    (!sameCase || match.Fingerprint.Content != item.Current.Content)).ToArray();
                 if (matches.Length == 0) continue;
                 if (matches.Length != 1 || group.Any(other => !ReferenceEquals(other, item) && CanMove(other, matches[0])))
                 {
@@ -251,7 +302,7 @@ internal static class DecisionReviews
                 }
                 var match = matches[0];
                 // A missing peer may be the reviewed target. A weaker match must not consume its acknowledgement.
-                if (match.Fingerprint.PeerCount > item.Current.PeerCount &&
+                if (!sameCase && match.Fingerprint.PeerCount > item.Current.PeerCount &&
                     (match.Fingerprint.Content != item.Current.Content || match.Fingerprint.Section != item.Current.Section ||
                     match.Fingerprint.Declaration != item.Current.Declaration))
                     continue;

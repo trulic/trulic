@@ -39,12 +39,60 @@ public static partial class DocumentationMarkdownEmitter
                 {
                     var at = target.Location;
                     sb.Append("- [").Append(TargetName(target)).Append("](").Append(at.Module).Append(".md#")
-                        .Append(TargetAnchor(at)).Append(") · ").Append(Location(docs, at)).Append(ReviewText(target.Review)).Append('\n');
+                        .Append(TargetAnchor(at)).Append(") · ").Append(Location(docs, at));
+                    if (target.Example is null) sb.Append(ReviewText(target.Review)).Append('\n');
+                    else WriteExample(sb, target.Review, target.Example);
                 }
+                foreach (var lost in entry.LostApprovals)
+                {
+                    sb.Append("- **Approval lost** — ").Append(EscapeInline(lost.Reason)).Append(" No current result.\n");
+                    WriteText(sb, "Approved", lost.Text);
+                }
+                if (entry.MissingExpectation == true)
+                    sb.Append("- No linked example states the expected result.\n");
                 sb.Append('\n');
             }
         }
         return sb.ToString();
+    }
+
+    private static void WriteExample(StringBuilder sb, DocDecisionReview? review, DocDecisionExample example)
+    {
+        var approval = example.Approval;
+        sb.Append(" · ").Append(EscapeInline(example.ApprovalText()));
+        if (approval.Reasons.Count > 0) sb.Append(" — ").Append(string.Join(" ", approval.Reasons.Select(EscapeInline)));
+        sb.Append(DecisionReasons(review, example)).Append('\n');
+        if (approval.Text is { } approved && approved != example.Text) WriteText(sb, "Approved", approved);
+        else if (approval is { Status: DocApprovalStatus.Lost, Text: null }) sb.Append("  - The approved text is not available.\n");
+        if (example.Text is { } text) WriteText(sb, "Current", text);
+        sb.Append("  - Result: ").Append(example.Result switch
+        {
+            ClaimResult.Failed => "disagrees with the rule",
+            ClaimResult.NotRun or ClaimResult.NoResult or ClaimResult.Skipped or ClaimResult.Refused or ClaimResult.Unverified => "not available",
+            _ => "agrees with the rule",
+        }).Append(" _[").Append(example.Result.Label()).Append("]_");
+        if (example.OutcomeText(InlineCode) is { } outcome) sb.Append(" — ").Append(outcome);
+        sb.Append('\n');
+    }
+
+    private static void WriteText(StringBuilder sb, string label, string text)
+    {
+        var lines = text.Split('\n');
+        sb.Append("  - ").Append(label).Append(':');
+        if (lines.Length == 1) sb.Append(' ').Append(InlineCode(text)).Append('\n');
+        else
+        {
+            sb.Append('\n');
+            foreach (var line in lines) sb.Append("    - ").Append(InlineCode(line)).Append('\n');
+        }
+    }
+
+    // The approval names its own reasons. The answer of the decision can still ask for a review.
+    private static string DecisionReasons(DocDecisionReview? review, DocDecisionExample example)
+    {
+        var reasons = DocDecisionTarget.OwnReasons(review, example).ToArray();
+        return reasons.Length == 0 || example.Approval.Status == DocApprovalStatus.NotApproved ? ""
+            : ReviewText(new(review!.Status, reasons));
     }
 
     private static string ReviewText(DocDecisionReview? review)
@@ -111,8 +159,18 @@ public static partial class DocumentationMarkdownEmitter
             if (_written.Add(location)) sb.Append(page.Anchor(TargetAnchor(location)));
             foreach (var (target, entry) in _targets[location])
                 sb.Append(" · ").Append(entry.Status).Append(" [").Append(EscapeInline(entry.Question!)).Append("](")
-                    .Append(DecisionLink(docs, entry.Id!)).Append(')').Append(ReviewText(target.Review));
+                    .Append(DecisionLink(docs, entry.Id!)).Append(')').Append(Status(target));
             return sb.ToString();
+
+            static string Status(DocDecisionTarget target)
+            {
+                if (target.Example is not { } example) return ReviewText(target.Review);
+                var approval = example.Approval;
+                return " · " + EscapeInline(example.ApprovalText())
+                    + (approval.Reasons.Count == 0 ? "" : " — " + string.Join(" ", approval.Reasons.Select(EscapeInline)))
+                    + (approval.Text is { } approved && approved != example.Text ? " Approved: " + InlineCode(approved.Replace("\n", "; ")) : "")
+                    + DecisionReasons(target.Review, example);
+            }
         }
 
         public void Remaining(Page page, string? declaration = null)

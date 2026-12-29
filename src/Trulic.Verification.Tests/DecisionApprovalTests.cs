@@ -1,0 +1,342 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
+using Xunit;
+using static Trulic.Compiler.Docs.DocApprovalStatus;
+
+namespace Trulic.Verification.Tests;
+
+public sealed class DecisionApprovalTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory().FullName;
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private const string Settlement = """
+
+        [#Window]: "How long can a customer claim a refund?" {
+            decision "Through day 14."
+            date "2026-12-12"
+            because "The contract includes the last day."
+        }
+        """;
+
+    private static readonly string Refund = """
+        module Refunds
+        pure Eligible(days: Integer): Boolean {
+            return days <= 14 [#Window]
+            verify "refund window" {
+                (13) == true [#Window]
+                (14) == true [#Window]
+                (15) == false [#Window]
+            }
+        }
+        """.ReplaceLineEndings("\n") + Settlement.ReplaceLineEndings("\n");
+
+    private string PathOfReview => Path.Combine(_root, "Refunds.decisions.json");
+
+    private VerifyRun Run(string source)
+    {
+        var path = Path.Combine(_root, "Refunds.trulic");
+        File.WriteAllText(path, source);
+        var run = VerifyRunner.RunParsed([ParsedSource.Parse(path, source)], _root, config: null, configDirectory: _root, proofClaimSink: null,
+            CancellationToken.None, reviewFiles: File.Exists(PathOfReview) ? [PathOfReview] : []);
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        return run;
+    }
+
+    /// <summary>Approves each target of the source, as the review command records it.</summary>
+    private void Approve(string source)
+    {
+        var file = new ReviewFile(1, [.. Run(source).DecisionReviews.Select(r =>
+            new ReviewedTarget(r.Current, "River", new DateOnly(2026, 12, 13)) { Example = r.Target.Example?.Text })]);
+        File.WriteAllText(PathOfReview, JsonSerializer.Serialize(file, ReviewFile.Options));
+    }
+
+    private static DocSystem Docs(VerifyRun run) => DocSystemBuilder.Build(run.Modules, run.Analysis).System;
+
+    private static DocDecisionExample[] Examples(VerifyRun run) =>
+        [.. Assert.Single(Docs(run).Decisions).Targets.Where(t => t.Example is not null).Select(t => t.Example!)];
+
+    private static string[] Codes(VerifyRun run) =>
+        [.. run.Diagnostics.Select(d => d.Code).Where(c => c.StartsWith("TRULIC40", StringComparison.Ordinal)).Order()];
+
+    [Fact]
+    public void TheAgreedCaseStaysVisibleInEveryFormatWhenItsRuleAndExampleChange()
+    {
+        Approve(Refund);
+        var run = Run(Refund.Replace("<= 14", "< 14").Replace("(14) == true", "(14) == false"));
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        var system = Docs(run);
+        var log = DocumentationMarkdownEmitter.EmitDecisions(system)!;
+        Assert.Equal("""
+            # Decision log
+
+            ## Decision records
+
+            <a id="/decision/Refunds.Window"></a>
+
+            ### How long can a customer claim a refund?
+
+            `Refunds.Window` · Refunds (10,2) · Needs review — The rule changed. An example lost its approval.
+
+            - **Decision** Through day 14.
+            - **Date** 2026-12-12
+            - **Because** The contract includes the last day.
+
+            - [Eligible · return statement](Refunds.md#/target/3-5) · Refunds (3,5) · Needs review — The rule changed.
+            - [Eligible · verify row](Refunds.md#/target/5-9) · Refunds (5,9) · Approved (one example)
+              - Current: `Eligible(13) == true`
+              - Result: agrees with the rule _[verified]_ — returned `true`
+            - [Eligible · verify row](Refunds.md#/target/6-9) · Refunds (6,9) · Approval lost (one example) — The specification changed. The result changed.
+              - Approved: `Eligible(14) == true`
+              - Current: `Eligible(14) == false`
+              - Result: agrees with the rule _[verified]_ — returned `false`
+            - [Eligible · verify row](Refunds.md#/target/7-9) · Refunds (7,9) · Approved (one example)
+              - Current: `Eligible(15) == false`
+              - Result: agrees with the rule _[verified]_ — returned `false`
+
+
+            """.ReplaceLineEndings("\n"), log);
+
+        var page = DocumentationMarkdownEmitter.Emit(system, system.Modules.Single());
+        var row = Assert.Single(page.Split('\n'), line => line.Contains("id=\"/target/6-9\"", StringComparison.Ordinal));
+        Assert.EndsWith(" · Approval lost (one example) — The specification changed. The result changed. Approved: `Eligible(14) == true`", row, StringComparison.Ordinal);
+
+        var html = DocumentationHtmlEmitter.Emit(system, [new("decisions", "Decision log", log, null),
+            .. DocumentationMarkdownEmitter.ModulePages(system, "mark")], "", "mark");
+        Assert.Contains("<li>Approved: <code>Eligible(14) == true</code></li>", html, StringComparison.Ordinal);
+        Assert.Contains("<li>Current: <code>Eligible(14) == false</code></li>", html, StringComparison.Ordinal);
+
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(system));
+        var decision = Assert.Single(json.RootElement.GetProperty("decisions").EnumerateArray());
+        Assert.False(decision.TryGetProperty("missingExpectation", out _));
+        Assert.Equal("""{"scope":"one example","result":{"kind":"verified"},"execution":"returned","approval":{"status":"lost","reasons":["The specification changed.","The result changed."],"text":"Eligible(14) == true"},"text":"Eligible(14) == false","observed":"false"}""",
+            JsonSerializer.Serialize(decision.GetProperty("targets")[2].GetProperty("example"), Compact));
+
+        var warning = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.DecisionApprovalLost);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal("Decision #Refunds.Window. Approval lost. The specification changed. The result changed. Approved: Eligible(14) == true.", warning.Message);
+    }
+
+    private static readonly JsonSerializerOptions Compact = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    [Theory]
+    [InlineData("same", "Approved Approved Approved", "")]
+    [InlineData("title", "Approved Approved Approved", "")]
+    [InlineData("equivalent rule", "Approved Approved Approved", "TRULIC4028")]
+    [InlineData("answer", "Approved Approved Approved", "TRULIC4028 TRULIC4028 TRULIC4028 TRULIC4028")]
+    [InlineData("rule", "Approved Unconfirmed Approved", "TRULIC4028 TRULIC4029")]
+    [InlineData("expectation", "Approved Lost Approved", "TRULIC4029 TRULIC4031")]
+    [InlineData("input", "Approved Lost Approved", "TRULIC4031")]
+    public void OnlyAChangeToTheExampleEndsItsApproval(string edit, string approvals, string codes)
+    {
+        Approve(Refund);
+        var run = Run(edit switch
+        {
+            "title" => Refund.Replace("\"refund window\"", "\"window\""),
+            "equivalent rule" => Refund.Replace("days <= 14", "days < 15"),
+            "answer" => Refund.Replace("Through day 14.", "Up to and including day 14."),
+            "rule" => Refund.Replace("<= 14", "< 14"),
+            "expectation" => Refund.Replace("(14) == true", "(14) == false"),
+            "input" => Refund.Replace("(14) == true", "(12) == true"),
+            _ => Refund,
+        });
+        Assert.Equal(approvals, string.Join(" ", Examples(run).Select(e => e.Approval.Status)));
+        Assert.Equal(codes, string.Join(" ", Codes(run)));
+        Assert.Equal(["Eligible(13) == true", "Eligible(14) == true", "Eligible(15) == false"], Examples(run).Select(e => e.Approval.Text));
+        Assert.Empty(Assert.Single(Docs(run).Decisions).LostApprovals);
+        if (codes.Contains("4029", StringComparison.Ordinal))
+            Assert.False(run.DecisionReviews.Single(r => r.Evidence is { Failed: true }).Eligible);
+    }
+
+    [Theory]
+    [InlineData("removal", "No current example matches it.")]
+    [InlineData("detachment", "No current example matches it.")]
+    [InlineData("reopening", "The question is open again.")]
+    [InlineData("ambiguity", "Several current examples match it.")]
+    public void AnApprovedCaseWithoutACurrentExampleKeepsItsText(string edit, string reason)
+    {
+        var source = Refund.Replace("        (15) == false [#Window]\n", "").Replace("(13) == true [#Window]", "(13) == true");
+        Approve(source);
+        var run = Run(edit switch
+        {
+            "removal" => source.Replace("        (14) == true [#Window]\n", ""),
+            "detachment" => source.Replace("(14) == true [#Window]", "(14) == true"),
+            "reopening" => source[..source.IndexOf("[#Window]:", StringComparison.Ordinal)] + "[#Window]: \"How long can a customer claim a refund?\"",
+            _ => source.Replace("(14) == true [#Window]", "(11) == true [#Window]\n        (12) == true [#Window]"),
+        });
+        var system = Docs(run);
+        var decision = Assert.Single(system.Decisions);
+        Assert.Equal([new DocLostApproval("Eligible(14) == true", reason)], decision.LostApprovals);
+        Assert.Null(decision.MissingExpectation);
+        Assert.Contains($"- **Approval lost** — {reason} No current result.\n  - Approved: `Eligible(14) == true`\n",
+            DocumentationMarkdownEmitter.EmitDecisions(system)!, StringComparison.Ordinal);
+        Assert.Contains(run.Diagnostics, d => d.Code == DiagnosticCodes.DecisionApprovalLost &&
+            d.Message == $"Decision #Refunds.Window. Approval lost. {reason} Approved: Eligible(14) == true.");
+        if (edit != "reopening") Assert.Contains("An example lost its approval.", decision.Review!.Reasons);
+    }
+
+    [Fact]
+    public void AnEditedCaseFindsItsOwnApprovalWhenAnApprovedPeerIsGone()
+    {
+        Approve(Refund);
+        var run = Run(Refund.Replace("<= 14", "< 14").Replace("        (13) == true [#Window]\n", "").Replace("(14) == true", "(14) == false"));
+        Assert.Equal([(Lost, "Eligible(14) == true"), (Approved, "Eligible(15) == false")],
+            Examples(run).Select(e => (e.Approval.Status, e.Approval.Text)));
+        Assert.Equal("Eligible(13) == true", Assert.Single(Assert.Single(Docs(run).Decisions).LostApprovals).Text);
+    }
+
+    [Theory]
+    [InlineData("nothing", true)]
+    [InlineData("decision", false)]
+    [InlineData("subject", false)]
+    [InlineData("removed subject", false)]
+    [InlineData("removed decision", false)]
+    public void ApprovedTextStaysOutOfEveryOutputOnceItsExampleIsProtected(string protection, bool shown)
+    {
+        var source = Refund.Replace("pure Eligible", "tag Secret redacts\npure Eligible") + """
+
+            pure Kept(n: Integer): Integer { return n; verify "kept" { (1) == 1 [#Window] } }
+            pure Other(n: Integer): Integer { return n; verify "other" { (1) == 1 } }
+            """;
+        Approve(source);
+        Assert.Contains("Eligible(14) == true", File.ReadAllText(PathOfReview), StringComparison.Ordinal);
+        var edited = source.Replace("(14) == true [#Window]", "(12) == true [#Window]");
+        var start = source.IndexOf("pure Eligible", StringComparison.Ordinal);
+        var end = source.IndexOf("\n[#Window]:", StringComparison.Ordinal);
+        var gone = source[..start] + source[(end + 1)..];
+        var run = Run(protection switch
+        {
+            "nothing" => gone,
+            "decision" => edited.Replace("[#Window]:", "@Secret\n[#Window]:"),
+            "subject" => edited.Replace("days: Integer", "days: @Secret Integer"),
+            "removed subject" => gone.Replace("Other(n: Integer", "Other(n: @Secret Integer"),
+            _ => source[..end].Replace(" [#Window]", ""),
+        });
+        var system = Docs(run);
+        var log = DocumentationMarkdownEmitter.EmitDecisions(system) ?? "";
+        // The page of a module can still show a public row that nothing links to the decision.
+        foreach (var output in new[] { log, DocumentationJsonEmitter.Emit(system with { Modules = [] }), string.Join("\n", run.Diagnostics.Select(d => d.Message)) })
+            Assert.Equal(shown, output.Contains("Eligible(14)", StringComparison.Ordinal));
+        Assert.Contains(DiagnosticCodes.DecisionApprovalLost, Codes(run));
+    }
+
+    [Fact]
+    public void AProtectedExampleLeavesNoTextInTheReviewFile()
+    {
+        Approve(Refund.Replace("pure Eligible(days: Integer)", "tag Secret redacts\npure Eligible(days: @Secret Integer)"));
+        var saved = File.ReadAllText(PathOfReview);
+        Assert.DoesNotContain("Eligible", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"example\":", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReviewWithoutTextStillFindsALostApproval()
+    {
+        var file = new ReviewFile(1, [.. Run(Refund).DecisionReviews.Select(r => new ReviewedTarget(r.Current, "River", new DateOnly(2026, 12, 13)))]);
+        File.WriteAllText(PathOfReview, JsonSerializer.Serialize(file, ReviewFile.Options));
+        var run = Run(Refund.Replace("<= 14", "< 14").Replace("(14) == true", "(14) == false"));
+        Assert.Equal([Approved, Lost, Approved], Examples(run).Select(e => e.Approval.Status));
+        Assert.Contains("  - The approved text is not available.\n  - Current: `Eligible(14) == false`\n",
+            DocumentationMarkdownEmitter.EmitDecisions(Docs(run))!, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, "Eligible(14) == true")]
+    [InlineData(1, " ")]
+    public void ReviewTextMustBelongToAnExample(int target, string text)
+    {
+        Approve(Refund);
+        var file = ReviewFile.Read(PathOfReview);
+        file.Reviews[target] = file.Reviews[target] with { Example = text };
+        File.WriteAllText(PathOfReview, JsonSerializer.Serialize(file, ReviewFile.Options));
+        File.WriteAllText(Path.Combine(_root, "Refunds.trulic"), Refund);
+        var run = VerifyRunner.RunFiles([Path.Combine(_root, "Refunds.trulic")], cacheRoot: _root, configDirectory: _root);
+        Assert.Contains(run.Diagnostics, d => d.Code == DiagnosticCodes.InvalidDecisionReview);
+        Assert.All(Examples(run), e => Assert.Equal(NotApproved, e.Approval.Status));
+    }
+
+    [Fact]
+    public void AMissingExpectationAnUnavailableResultAndADisagreementStayDistinct()
+    {
+        var unlinked = Docs(Run(Refund.Replace("== true [#Window]", "== true").Replace("== false [#Window]", "== false")));
+        Assert.True(Assert.Single(unlinked.Decisions).MissingExpectation);
+        Assert.Contains("\n- No linked example states the expected result.\n", DocumentationMarkdownEmitter.EmitDecisions(unlinked)!, StringComparison.Ordinal);
+
+        var open = Docs(Run(Refund[..Refund.IndexOf("[#Window]:", StringComparison.Ordinal)] + "[#Window]: \"How long?\""));
+        Assert.Null(Assert.Single(open.Decisions).MissingExpectation);
+
+        Approve(Refund);
+        var run = Run(Refund.Replace("<= 14", "< 14"));
+        var failed = Examples(run)[1];
+        Assert.IsType<ClaimResult.Failed>(failed.Result);
+        Assert.Equal((DocExecution.Returned, "false"), (failed.Execution, failed.Observed));
+        Assert.Contains("  - Result: disagrees with the rule _[failed]_ — returned `false`\n",
+            DocumentationMarkdownEmitter.EmitDecisions(Docs(run))!, StringComparison.Ordinal);
+
+        run = Run(Refund);
+        DecisionReviews.Compare(run.Analysis!, run.ModuleFiles, _root, [], _ => { });
+        Assert.All(Examples(run), e => Assert.Equal((Unconfirmed, DocExecution.Unknown), (e.Approval.Status, e.Execution)));
+        Assert.Equal(3, DocumentationMarkdownEmitter.EmitDecisions(Docs(run))!.Split("  - Result: not available _[").Length - 1);
+    }
+
+    [Fact]
+    public void AnApprovalStatesTheTextAndTheScopeOfEachKindOfExample()
+    {
+        var run = Run("""
+            module Refunds
+            type Days: Integer
+              check value >= 0 rejects Negative
+              verify "days" {
+                (-1) rejects Negative [#Window]
+                (0) == 0
+              }
+
+            union Status { Draft, Paid, Sent }
+            entity Order {
+                Id: Integer
+                Status: Status
+                transitions on Status {
+                    init Draft
+                    Pay: Draft => Paid
+                    Send: Paid => Sent
+                    verify "row" { Pay(Order.Draft) is { Status: Status.Paid } [#Window] }
+                    verify "history" {
+                        Pay(Order.Draft) is { Status: Status.Paid }
+                        then Send is { Status: Status.Sent } [#Window]
+                    }
+                }
+                example Draft [#Window] { Id: 1, Status: Status.Draft }
+            }
+
+            pure Double(n: Integer): Integer {
+                return n * 2
+                verify "block" [#Window] {
+                    (1) == 2
+                    (n: 2) == 4
+                }
+                verify "claim" forall (n) where n > 0 && n < 100 [#Window] { (n) == n + n }
+                verify "assertions" forall (n: Integer) where n > 0 && n < 100 {
+                    (n) == n + n [#Window]
+                }
+            }
+            """ + Settlement);
+        const string paid = "returned Order { Id = 1, Status = Paid }", sent = "returned Order { Id = 1, Status = Sent }";
+        Assert.Equal<(string, string?, string?)>([
+            ("one example", "Days(-1) rejects Negative", null),
+            ("one example", "Pay(Order.Draft) is { Status: Status.Paid }", paid),
+            ("a history of 2 steps", "Pay(Order.Draft) is { Status: Status.Paid }\nthen Send() is { Status: Status.Sent }", sent),
+            ("one named example", "Order.Draft { Id: 1, Status: Status.Draft }", null),
+            ("a block of 2 examples", "Double(1) == 2\nDouble(n: 2) == 4", null),
+            ("every input of the claim", "forall (n) where n > 0 && n < 100: Double(n) == n + n", null),
+            ("every input of the claim", "forall (n: Integer) where n > 0 && n < 100: Double(n) == n + n", null),
+        ], Examples(run).Select(e => (e.Scope, e.Text, e.OutcomeText())));
+        Assert.Contains("  - Current:\n    - `Double(1) == 2`\n    - `Double(n: 2) == 4`\n",
+            DocumentationMarkdownEmitter.EmitDecisions(Docs(run))!, StringComparison.Ordinal);
+    }
+}
