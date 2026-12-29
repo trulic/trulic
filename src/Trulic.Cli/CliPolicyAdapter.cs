@@ -73,12 +73,13 @@ internal static class CliPolicyAdapter
         bool hasPriorEntry,
         bool hasPriorTargetHash,
         bool targetHashChanged,
+        bool dependencyLogicHashChanged,
         bool rowOwnHashChanged,
+        bool referencedExampleChanged,
         bool blockRenamed,
-        bool rowHashChanged,
         bool priorDetailMissing) =>
         FromPolicyInvalidation(CheckPolicy.CheckPolicyFunctions.ClassifyEntryInvalidation(
-            hasPriorEntry, hasPriorTargetHash, targetHashChanged, rowOwnHashChanged, blockRenamed, rowHashChanged, priorDetailMissing));
+            hasPriorEntry, hasPriorTargetHash, targetHashChanged, dependencyLogicHashChanged, rowOwnHashChanged, referencedExampleChanged, blockRenamed, priorDetailMissing));
 
     public static string InvalidationReasonText(CheckInvalidationKind kind) =>
         CheckPolicy.CheckPolicyFunctions.InvalidationReasonText(ToPolicyInvalidation(kind));

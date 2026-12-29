@@ -25,7 +25,7 @@ To target edits across separate CLI invocations, `trulic check` keeps a hash-key
 - When the snapshot is missing, unreadable, partial, or invalidated by a toolchain, globalization, configuration, host `impl`, or structural change, an affected run widens to all own examples and states why.
 - A narrow named run (`trulic check <target>`) updates only its freshly executed entries in the snapshot and clears the file-hash fast path when files differ, so an unrelated edit or failure always remains visible to both a later `trulic check` and `trulic compile`.
 
-Every run reports its selected scope, one dependency path per affected rule, fresh results, reused results, unselected rules, and omitted checks, and leaves source files, `docs/generated/`, and `mutation-baseline.json` untouched.
+Every run reports its selected scope, one dependency path per affected rule, fresh results, reused results, unselected rules, and omitted checks, and leaves source files, `docs/generated/`, and `mutation-baseline.json` untouched. With `--explain`, it also lists each selected example's reuse or invalidation reason.
 
 ## Rejected alternatives
 
@@ -37,5 +37,5 @@ Every run reports its selected scope, one dependency path per affected rule, fre
 
 - This record depends on the [Logic Hash](../language-reference.md#67-logic-hash) and per-row hash capturing every semantic dependency of an example.
 - Compact structured JSON diagnostics and repeat-command generation remain in `#2114`.
-- Persistent cross-call verification sessions and detailed reuse/invalidation reasons remain in `#2116`.
+- Persistent cross-call verification sessions were evaluated and declined in `#2116`.
 - Optional time limits remain in `#2108`.

@@ -1616,14 +1616,14 @@ public sealed class CheckCommandTests : IDisposable
             }
             """);
 
-        // Fresh failure run with --explain
-        var fresh = RunIn(dir, "check", "--explain");
+        // Fresh failure run with --explain and --verbose
+        var fresh = RunIn(dir, "check", "--explain", "--verbose");
         Assert.Equal(1, fresh.Exit);
         Assert.Contains("Fresh: 4 ran (2 passed, 2 failed)", fresh.Output, StringComparison.Ordinal);
         AssertRedacted(fresh.Output);
 
-        // Reused failure run with --explain must match fresh redaction (no verify block label or value leak)
-        var reused = RunIn(dir, "check", "--explain");
+        // Reused failure run with --explain and --verbose must match fresh redaction (no verify block label or value leak)
+        var reused = RunIn(dir, "check", "--explain", "--verbose");
         Assert.Equal(1, reused.Exit);
         Assert.Contains("Reused (4):", reused.Output, StringComparison.Ordinal);
         Assert.Contains("Reused: 4 current (2 passed, 2 failed)", reused.Output, StringComparison.Ordinal);
@@ -1643,7 +1643,284 @@ public sealed class CheckCommandTests : IDisposable
             Assert.DoesNotContain("654321", text, StringComparison.Ordinal);
             Assert.DoesNotContain("111222", text, StringComparison.Ordinal);
             Assert.DoesNotContain("secret param block label", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("secret_param_block_label", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("secret impl block label", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("secret_impl_block_label", text, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [Fact]
+    public void MixedProtectedVerifyBlock_RedactsSiblingRowLabelAcrossFreshReusedAndFiltered()
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", "{}");
+        WriteFile(dir, "SecretBlock.trulic", """
+            module Demo.SecretBlock
+
+            tag Secret propagates redacts
+
+            @Secret
+            const Pin: Integer = 987654
+
+            pure Score(x: Integer): Integer {
+              return x
+
+              verify "Pin987654" {
+                (Pin) == 987654
+                (2) == 2
+              }
+            }
+            """);
+
+        var fresh = RunIn(dir, "check", "--explain", "--verbose");
+        Assert.Equal(0, fresh.Exit);
+        Assert.DoesNotContain("Pin987654", fresh.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", fresh.Output, StringComparison.Ordinal);
+
+        var reused = RunIn(dir, "check", "--explain", "--verbose");
+        Assert.Equal(0, reused.Exit);
+        Assert.DoesNotContain("Pin987654", reused.Output, StringComparison.Ordinal);
+
+        // Filtered to only the unprotected sibling row (line 13: "(2) == 2") must still redact the shared block label.
+        var filtered = RunIn(dir, "check", "--line", "13", "--fresh", "--explain", "--verbose");
+        Assert.Equal(0, filtered.Exit);
+        Assert.DoesNotContain("Pin987654", filtered.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExternFailure_RedactsTaggedParameterBlockLabel()
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", """{"layout":"in-host"}""");
+        WriteFile(dir, "Types.trulic", """
+            module Demo.Types
+
+            tag Secret propagates redacts
+
+            shape PinReq {
+              @Secret
+              Pin: Integer
+            }
+            """);
+        WriteFile(dir, "Timeout.trulic", """
+            extern module Demo.Timeout impl "Timeout.impl.cs"
+            import Demo.Types
+
+            public extern CheckTimeout(req: PinReq): Boolean
+              because "test timeout harness"
+              verify "secret timeout label" {
+                (PinReq { Pin: 987654 }) == true
+              }
+            """);
+        WriteFile(dir, "Timeout.impl.cs", """
+            using Demo.Types;
+
+            namespace Demo.Timeout;
+
+            public static partial class TimeoutFunctions
+            {
+                private static partial bool CheckTimeout__Impl(PinReq req) =>
+                    throw new System.TimeoutException("simulated timeout");
+            }
+            """);
+
+        var res = RunIn(dir, "check", "--explain", "--verbose");
+        Assert.Equal(1, res.Exit);
+        Assert.Contains("Fresh: 1 ran (0 passed, 1 failed)", res.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", res.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret timeout label", res.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("secret_timeout_label", res.Output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void RepeatedNamedCheck_AttributesExampleEditAndSecondConstantEditAccurately()
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", "{}");
+        WriteFile(dir, "Chain.trulic", """
+            module Demo.Chain
+
+            const Limit: Integer = 5
+            const Alpha: Integer = 10
+            const Beta: Integer = 20
+
+            pure Middle(x: Integer): Boolean {
+              return x >= Limit
+
+              verify "middle" {
+                (10) == true
+              }
+            }
+
+            pure Fee(x: Integer): Integer {
+              return Middle(x) ? 0 : 490
+
+              verify "fee rows" {
+                (5) == 0
+                (2) == 490
+              }
+            }
+
+            pure Sum(x: Integer): Integer {
+              return x >= Alpha ? (x >= Beta ? 2 : 1) : 0
+
+              verify "sum row" {
+                (20) == 2
+              }
+            }
+            """);
+
+        // Warm full snapshot
+        var warm = RunIn(dir, "check");
+        Assert.True(warm.Exit == 0, warm.Output);
+
+        // 1. Edit Limit, run narrow named check with --callers, then edit ONLY Fee's second row.
+        var path = Path.Combine(dir, "Chain.trulic");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("const Limit: Integer = 5", "const Limit: Integer = 6"));
+        var narrow1 = RunIn(dir, "check", "Limit", "--callers", "--explain");
+        Assert.Equal(1, narrow1.Exit);
+        Assert.Contains("changed Logic Hash (via Demo.Chain.Limit -> Demo.Chain.Middle -> Demo.Chain.Fee)", narrow1.Output, StringComparison.Ordinal);
+
+        File.WriteAllText(path, File.ReadAllText(path).Replace("(2) == 490", "(3) == 490"));
+        var rowEdit = RunIn(dir, "check", "Limit", "--callers", "--explain");
+        Assert.Contains("Fee_fee_rows_Case2 — edited example", rowEdit.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fee_fee_rows_Case2 — changed Logic Hash", rowEdit.Output, StringComparison.Ordinal);
+
+        // Bare check after narrow run must also report edited example for Fee_fee_rows_Case1 when edited.
+        File.WriteAllText(path, File.ReadAllText(path).Replace("(5) == 0", "(6) == 0"));
+        var bareAfterNarrow = RunIn(dir, "check", "--explain");
+        Assert.True(bareAfterNarrow.Exit == 0, bareAfterNarrow.Output);
+        Assert.Contains("Fee_fee_rows_Case1 — edited example", bareAfterNarrow.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fee_fee_rows_Case1 — changed Logic Hash", bareAfterNarrow.Output, StringComparison.Ordinal);
+
+        // 2. Edit Alpha -> narrow check Sum -> edit ONLY Beta -> narrow check Sum --explain must blame Beta, not Alpha.
+        File.WriteAllText(path, File.ReadAllText(path).Replace("const Alpha: Integer = 10", "const Alpha: Integer = 11"));
+        Assert.Equal(0, RunIn(dir, "check", "Sum").Exit);
+
+        File.WriteAllText(path, File.ReadAllText(path).Replace("const Beta: Integer = 20", "const Beta: Integer = 21"));
+        var secondConst = RunIn(dir, "check", "Sum", "--explain");
+        Assert.Equal(1, secondConst.Exit);
+        Assert.Contains("Sum_sum_row — changed Logic Hash (via Demo.Chain.Beta -> Demo.Chain.Sum)", secondConst.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("via Demo.Chain.Alpha", secondConst.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Explain_DoesNotClaimChangedLogicHash_ForReferencedExampleEarlierStepOrExternComment()
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", """{"layout":"in-host"}""");
+        WriteFile(dir, "Models.trulic", """
+            module Demo.Models
+
+            shape Input {
+              Amount: Integer
+
+              example Small {
+                Amount: 2
+              }
+            }
+
+            pure IsSmall(i: Input): Boolean {
+              return i.Amount <= 2
+
+              verify "uses small" {
+                (Input.Small) == true
+              }
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Shipped
+            }
+
+            entity Order {
+              Id: Uuid
+              PaidAt: Option<Instant>
+              Status: OrderStatus
+
+              transitions on Status {
+                using [Moment]
+
+                init Draft
+                Pay: Draft => Paid
+                  with { PaidAt: Some(Moment) }
+                Ship: Paid => Shipped
+
+                verify "life" {
+                  Pay(Order.Draft, Moment: "2026-03-01T12:00:00Z") is { Status: OrderStatus.Paid }
+                  then Ship() is { Status: OrderStatus.Shipped }
+                }
+              }
+
+              example Draft {
+                Id: "00000000-0000-0000-0000-000000000001"
+                PaidAt: None
+                Status: OrderStatus.Draft
+              }
+            }
+            """);
+        WriteFile(dir, "HostMath.trulic", """
+            extern module Demo.Math impl "HostMath.impl.cs"
+
+            public extern AddOne(x: Integer): Integer
+              because "test extern"
+              verify "adds one" {
+                (1) == 2
+              }
+            """);
+        WriteFile(dir, "HostMath.impl.cs", """
+            namespace Demo.Math;
+
+            public static partial class MathFunctions
+            {
+                private static partial long AddOne__Impl(long x) => x + 1;
+            }
+            """);
+        WriteFile(dir, "Unrelated.trulic", """
+            module Demo.Unrelated
+
+            const Unused: Integer = 1
+            """);
+
+        // Warm snapshot
+        var warm = RunIn(dir, "check");
+        Assert.True(warm.Exit == 0, warm.Output);
+
+        // 1. Edit referenced example Input.Small only -> must NOT claim changed Logic Hash.
+        var modelsPath = Path.Combine(dir, "Models.trulic");
+        File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("Amount: 2", "Amount: 3"));
+        var exEdit = RunIn(dir, "check", "IsSmall", "--explain");
+        Assert.Equal(1, exEdit.Exit);
+        Assert.Contains("IsSmall_uses_small — edited example (referenced example Demo.Models.Input)", exEdit.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsSmall_uses_small — changed Logic Hash", exEdit.Output, StringComparison.Ordinal);
+        File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("Amount: 3", "Amount: 2"));
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        // 2. Edit step 1 of a chained transitions verify block -> step 2 must report edited example (earlier step), NOT changed Logic Hash.
+        File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("2026-03-01T12:00:00Z", "2026-03-02T12:00:00Z"));
+        var stepEdit = RunIn(dir, "check", "Order", "--explain");
+        Assert.Equal(0, stepEdit.Exit);
+        Assert.Contains("Order_life_Case1 — edited example", stepEdit.Output, StringComparison.Ordinal);
+        Assert.Contains("Order_life_Case2 — edited example (earlier step)", stepEdit.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Order_life_Case2 — changed Logic Hash", stepEdit.Output, StringComparison.Ordinal);
+
+        // 3. Append a comment to an unrelated module -> extern row must report unknown reason, NOT changed Logic Hash.
+        var unrelatedPath = Path.Combine(dir, "Unrelated.trulic");
+        File.WriteAllText(unrelatedPath, File.ReadAllText(unrelatedPath) + "\n// harmless comment\n");
+        var extEdit = RunIn(dir, "check", "AddOne", "--explain");
+        Assert.Equal(0, extEdit.Exit);
+        Assert.Contains("AddOne_adds_one — unknown reason (extern-dependent source changed)", extEdit.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddOne_adds_one — changed Logic Hash", extEdit.Output, StringComparison.Ordinal);
+    }
+
+    private string CreateTempDir()
+    {
+        var dir = Path.Combine(_root, "check-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static void WriteFile(string dir, string relativePath, string content) =>
+        File.WriteAllText(Path.Combine(dir, relativePath), content);
 }

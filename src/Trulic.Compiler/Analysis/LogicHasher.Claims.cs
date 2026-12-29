@@ -93,8 +93,7 @@ public static partial class LogicHasher
         if (exampleOwners.Count == 0)
             return combined;
         var pendingExamples = new HashSet<string>(exampleOwners, StringComparer.Ordinal);
-        var expandedRefs = new HashSet<string>(references, StringComparer.Ordinal);
-        return WithExamples(combined, new StringBuilder(), expandedRefs, pendingExamples, self, hashes);
+        return WithExamples(combined, new StringBuilder(), references, pendingExamples, self, hashes, exampleOwners);
     }
 
     /// <summary>The hash of an attached record <c>example</c> value judgement, folding its own body, referenced
@@ -121,8 +120,7 @@ public static partial class LogicHasher
         if (exampleOwners.Count == 0)
             return combined;
         var pendingExamples = new HashSet<string>(exampleOwners, StringComparer.Ordinal);
-        var expandedRefs = new HashSet<string>(references, StringComparer.Ordinal);
-        return WithExamples(combined, new StringBuilder(), expandedRefs, pendingExamples, ownerFqn, hashes);
+        return WithExamples(combined, new StringBuilder(), references, pendingExamples, ownerFqn, hashes, exampleOwners);
     }
 
     /// <summary>The hash of a transitions <c>init</c> seed value judgement, folding its field initializers, referenced
@@ -150,15 +148,14 @@ public static partial class LogicHasher
         if (exampleOwners.Count == 0)
             return combined;
         var pendingExamples = new HashSet<string>(exampleOwners, StringComparer.Ordinal);
-        var expandedRefs = new HashSet<string>(references, StringComparer.Ordinal);
-        return WithExamples(combined, new StringBuilder(), expandedRefs, pendingExamples, ownerFqn, hashes);
+        return WithExamples(combined, new StringBuilder(), references, pendingExamples, ownerFqn, hashes, exampleOwners);
     }
 
     /// <summary><paramref name="seed"/> with <paramref name="text"/> and the examples of the records
     /// <paramref name="examples"/> names, which can use other examples. Their values do not enter a type's Logic
     /// Hash.</summary>
     private static ulong WithExamples(
-        ulong seed, StringBuilder text, HashSet<string> references, HashSet<string> examples, string self, SourceHashes? hashes)
+        ulong seed, StringBuilder text, HashSet<string> references, HashSet<string> examples, string self, SourceHashes? hashes, HashSet<string>? collectedExamples = null)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         while (hashes is not null && examples.Count > 0)
@@ -175,6 +172,7 @@ public static partial class LogicHasher
                 foreach (var example in record.Examples) nested.Node(example);
             }
         }
+        collectedExamples?.UnionWith(seen);
         var key = Combine(seed, HashText(text.ToString()));
         return hashes is null ? key : FoldQualified(key, references, self, hashes);
     }
