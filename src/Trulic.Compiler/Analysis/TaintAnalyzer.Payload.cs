@@ -303,10 +303,7 @@ public static partial class TaintAnalyzer
             {
                 case BoundLet let:
                     CollectValuePayload(let.Value, kind, function, ctx, locals, flow, reached);
-                    locals.Bind(let.Name,
-                        InferExpressionTags(let.Value, function, ctx, locals),
-                        InferDirectTags(let.Value, function, ctx, locals),
-                        LetType(let, function, ctx, locals));
+                    BindLet(let, function, ctx, locals);
                     break;
                 case BoundEmit emit when kind == PayloadKind.Event:
                     reached.Add(emit.Syntax);

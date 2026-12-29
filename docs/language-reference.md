@@ -11558,8 +11558,9 @@ non-configurable policy:
   the expected result if the return declares a protected tag or the result
   depends on a protected value. Only declared tags appear in `returnTags`.
   A tag protects the field it is on, in each shape, entity or case that
-  declares the field. A shape also protects a field with the name of a tagged
-  field of its trait. A field with that name in another type stays visible. If
+  declares the field. A trait field and the field that a shape gives for it,
+  by name or in an `implement` block, hold one value, so a tag on one protects
+  both. A field with that name in another type stays visible. If
   the guide cannot tell which type holds a field, it hides the value.
   A rejection keeps its own field tags. A transition hides protected command
   arguments and writes to protected fields in `init` and `with`. A rejection

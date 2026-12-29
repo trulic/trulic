@@ -808,6 +808,20 @@ public class DocSurfacingAndRedactionTests
               Serial: Integer
               implement Numbered { Serial = Serial }
             }
+            trait Coded { Code: Integer }
+            shape Badge : Coded {
+              @Secret Plate: Integer
+              implement Coded { Code = Plate }
+            }
+            trait Shown { NUMBER: Integer }
+            shape Ticket : Shown {
+              NUMBER: Integer
+              implement Shown { NUMBER = NUMBER }
+            }
+            pure ThroughTrait(shown: Shown): Line {
+              return Line { NUMBER: shown.NUMBER == 121 ? 122 : 123 }
+              verify "rows" { (Ticket { NUMBER: 121 }) == Line { NUMBER: 122 } }
+            }
 
             pure Built(n: Integer): Line {
               return Line { NUMBER: 102 }
@@ -888,7 +902,7 @@ public class DocSurfacingAndRedactionTests
             markdown);
         Assert.DoesNotContain("666", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("666", EmitJson(shared), StringComparison.Ordinal);
-        for (var number = 101; number <= 120; number++)
+        for (var number = 101; number <= 123; number++)
             Assert.True(markdown.Contains(number.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{number} is hidden:\n{markdown}");
     }
 
@@ -903,6 +917,13 @@ public class DocSurfacingAndRedactionTests
 
             shape Card { @Secret Number: Integer, Level: Integer }
             type Pass: Card
+            trait Sided { Right: Integer }
+            shape Pair : Sided {
+              @Secret Number: Integer
+              Left: Integer
+              Right: Integer
+              implement Sided { Right = Left }
+            }
             shape Holder { Card: Card, Level: Integer }
             shape Sealed { @Secret Card: Card, Level: Integer }
             @Secret shape Vault { Number: Integer }
@@ -916,6 +937,21 @@ public class DocSurfacingAndRedactionTests
             shape Stamp : Marked {
               @Secret Mark: Integer
               implement Marked { Mark = Mark }
+            }
+            trait Identified { Id: Integer }
+            shape Ticket : Identified {
+              @Secret Serial: Integer
+              implement Identified { Id = Serial }
+            }
+            trait Keyed { Key: Integer }
+            shape Folder : Keyed {
+              Card: Card
+              implement Keyed { Key = Card.Number }
+            }
+            trait Coded { @Secret Code: Integer }
+            shape Badge : Coded {
+              Plate: Integer
+              implement Coded { Code = Plate }
             }
             shape Line { Number: Integer }
             union Slot { Held(Card: Card), Free }
@@ -999,6 +1035,32 @@ public class DocSurfacingAndRedactionTests
               return Line { Number: marked.Mark }
               verify "rows" { (Stamp { Mark: 666019 }) == Line { Number: 666019 } }
             }
+            pure Renamed(ticket: Identified): Line {
+              return Line { Number: ticket.Id }
+              verify "rows" { (Ticket { Serial: 666023 }) == Line { Number: 666023 } }
+            }
+            pure RenamedDecision(ticket: Identified): Line {
+              return Line { Number: ticket.Id == 666024 ? 1 : 0 }
+              verify "rows" { (Ticket { Serial: 1 }) == Line { Number: 0 } }
+            }
+            pure RenamedWithin(folder: Keyed): Line {
+              return Line { Number: folder.Key }
+              verify "rows" { (Folder { Card: Card { Number: 666025, Level: 1 } }) == Line { Number: 666025 } }
+            }
+            pure GivenToTrait(badge: Badge): Line {
+              return Line { Number: badge.Plate }
+              verify "rows" { (Badge { Plate: 666027 }) == Line { Number: 666027 } }
+            }
+            pure BuiltBeside(card: Card): Line {
+              let built = Pair { Number: 1, Left: card.Number, Right: 104 }
+              return Line { Number: built.Right }
+              verify "rows" { (Card { Number: 666028, Level: 1 }) == Line { Number: 104 } }
+            }
+            pure BuiltAsTrait(card: Card): Line {
+              let built: Sided = Pair { Number: 1, Left: card.Number, Right: 1 }
+              return Line { Number: built.Right }
+              verify "rows" { (Card { Number: 666026, Level: 1 }) == Line { Number: 666026 } }
+            }
             pure Decided(part: Part): Line {
               return Line { Number: ThroughTrait(part).Number == 666020 ? 1 : 0 }
               verify "rows" { (Part { Number: 1 }) == Line { Number: 0 } }
@@ -1022,6 +1084,7 @@ public class DocSurfacingAndRedactionTests
         Assert.Equal([], System.Text.RegularExpressions.Regex.Matches(markdown + EmitJson(source), "6660[0-9]{2}").Select(match => match.Value));
         Assert.Contains("== Line { Number: 101 }", markdown, StringComparison.Ordinal);
         Assert.Contains("== Line { Number: 103 }", markdown, StringComparison.Ordinal);
+        Assert.Contains("== Line { Number: 104 }", markdown, StringComparison.Ordinal);
         Assert.Contains("Level: 102", markdown, StringComparison.Ordinal);
     }
 

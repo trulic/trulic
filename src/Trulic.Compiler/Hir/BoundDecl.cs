@@ -56,17 +56,30 @@ internal abstract record BoundRecordDecl(
         Tags.IsEmpty ? Fields : [.. Fields.Select(held => held with { Tags = held.Tags.AddRange(Tags) })];
 
     /// <summary><see cref="ProtectedFields()"/> for a page of <paramref name="declaring"/>, the module of the record. A
-    /// field also carries the tags of the trait field with its name, whose value it gives.</summary>
+    /// field also carries the tags of each trait field that it gives the value of.</summary>
     public ImmutableArray<BoundField> ProtectedFields(BoundModule declaring)
     {
         var fields = ProtectedFields();
-        foreach (var trait in Traits)
-            if (trait.Type is { } named && declaring.Analysis.ResolvedDeclarationOf(named) is { } found
-                && declaring.Declaring(found.Module).Declaration<BoundTraitDecl>(found.Name) is { } declared)
-                fields = [.. fields.Select(held => declared.Fields.FirstOrDefault(field => field.Name == held.Name) is { Tags.IsEmpty: false } given
+        foreach (var (_, trait) in TraitsIn(declaring))
+            foreach (var given in trait.Fields.Where(field => !field.Tags.IsEmpty))
+                fields = [.. fields.Select(held => held.Name == SourceOf(trait, given.Name)[0]
                     ? held with { Tags = held.Tags.AddRange(given.Tags) } : held)];
         return fields;
     }
+
+    /// <summary>The traits that this record of <paramref name="declaring"/> lists, each with its module.</summary>
+    public IEnumerable<(BoundModule Module, BoundTraitDecl Trait)> TraitsIn(BoundModule declaring)
+    {
+        foreach (var listed in Traits)
+            if (listed.Type is { } named && declaring.Analysis.ResolvedDeclarationOf(named) is { } found
+                && declaring.Declaring(found.Module) is var module && module.Declaration<BoundTraitDecl>(found.Name) is { } trait)
+                yield return (module, trait);
+    }
+
+    /// <summary>The path in this record that gives the field <paramref name="field"/> of <paramref name="trait"/>.</summary>
+    public ImmutableArray<string> SourceOf(BoundTraitDecl trait, string field) =>
+        Implementations.Where(block => block.Trait == trait.Name).SelectMany(block => block.Mappings)
+            .FirstOrDefault(mapping => mapping.TraitField == field).Source is { IsDefaultOrEmpty: false } source ? source : [field];
 }
 
 internal sealed record BoundShapeDecl(

@@ -17,7 +17,9 @@ internal sealed class DocTaggedFields
 
     private readonly IReadOnlyCollection<string> _redacting;
 
-    private DocTaggedFields(IReadOnlyCollection<string> redacting) => _redacting = redacting;
+    private readonly ProtectedTraitFields _traits;
+
+    private DocTaggedFields(IReadOnlyCollection<string> redacting, ProtectedTraitFields traits) => (_redacting, _traits) = (redacting, traits);
 
     /// <summary>Whether a tag redacts the field <paramref name="name"/> of <paramref name="owner"/>. An owner that this
     /// cannot resolve protects each field that shares its name with a redacted one.</summary>
@@ -27,9 +29,12 @@ internal sealed class DocTaggedFields
         if (owner?.Identity is BoundTypeIdentity.Case { CaseName: var caseName } && module.Analysis.UnionOfCase(owner) is { } union)
             return PayloadOf(module, union, caseName)?.FirstOrDefault(field => field.Name == name) is not { } held || IsRedacted(held);
         owner = owner is null ? null : module.Analysis.ResolveBaseType(owner)?.Base ?? owner;
-        return owner is null
-            || module.Analysis.ResolvedDeclarationOf(owner) is not { Declaration: RecordDeclarationSyntax record } declared
-            || Protects(module.Declaring(declared.Module), record, name);
+        return (owner is null ? null : module.Analysis.ResolvedDeclarationOf(owner)) switch
+        {
+            { Declaration: RecordDeclarationSyntax record } declared => Protects(module.Declaring(declared.Module), record, name),
+            { Declaration: TraitDeclarationSyntax } trait => _traits.Contains(trait.ModuleName, trait.Name, name),
+            _ => true,
+        };
     }
 
     private bool Protects(BoundModule declaring, RecordDeclarationSyntax record, string name) =>
@@ -116,16 +121,17 @@ internal sealed class DocTaggedFields
 
     /// <summary>The fields of <paramref name="modules"/> whose tags redact them: by name, and for a case of a union or
     /// an error, by position.</summary>
-    public static DocTaggedFields Of(IEnumerable<BoundModule> modules, IReadOnlyCollection<string> redacting)
+    public static DocTaggedFields Of(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> redacting)
     {
-        var fields = new DocTaggedFields(redacting);
+        var traits = new ProtectedTraitFields(modules, redacting);
+        var fields = new DocTaggedFields(redacting, traits);
         foreach (var module in modules)
             foreach (var declaration in module.Declarations)
             {
                 switch (declaration)
                 {
                     case BoundRecordDecl record:
-                        fields.Add(null, record.ProtectedFields(), redacting);
+                        fields.Add(null, record.ProtectedFields(module), redacting);
                         break;
                     case BoundUnionDecl union:
                         foreach (var variant in union.Variants)
@@ -136,7 +142,7 @@ internal sealed class DocTaggedFields
                             fields.Add(variant.Name, variant.Fields, redacting);
                         break;
                     case BoundTraitDecl trait:
-                        fields.Add(null, trait.Fields, redacting);
+                        fields._names.UnionWith(traits.Of(module.Name, trait));
                         break;
                     case BoundTagDecl tag:
                         fields.Add(null, tag.Fields, redacting);
