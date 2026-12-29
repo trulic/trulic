@@ -1561,16 +1561,25 @@ public sealed class FailedBuildDocsTests : IDisposable
             pure Share(pin: {{tag}}Integer, n: Integer): Rational {
                 return n > 1 ? 100 / (pin - 7770001) : Missing(pin)
             }
+
+            pure Route(pin: {{tag}}Integer, level: Integer): Integer {
+                return match (pin == 7770001, level) {
+                    (true, 2) => 4
+                    (_, _) => 0
+                }
+            }
             """);
 
         var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
         Assert.Equal(1, exit);
         using var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
-        var messages = docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray().ToDictionary(
+        var messages = docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray().ToLookup(
             d => d.GetProperty("code").GetString()!, d => d.GetProperty("message").GetString()!);
         Assert.Equal(tag.Length > 0 ? "[redacted]"
-            : "divisor `pin - 7770001` is not guaranteed to be non-zero, so this division can throw at runtime", messages["TRULIC2053"]);
-        Assert.Contains(messages, message => message.Value.Contains("Missing", StringComparison.Ordinal));
+            : "divisor `pin - 7770001` is not guaranteed to be non-zero, so this division can throw at runtime", Assert.Single(messages["TRULIC2053"]));
+        Assert.Equal(tag.Length > 0 ? "[redacted]"
+            : "the input `pin == 7770001` of a `match` over several inputs is not a name or a field path", Assert.Single(messages["TRULIC2226"]));
+        Assert.Contains(messages.SelectMany(message => message), message => message.Contains("Missing", StringComparison.Ordinal));
         foreach (var file in new[] { "README.md", "docs.json", "index.html" })
             Assert.Equal(tag.Length == 0, ReadGenerated(root, file).Contains("7770001", StringComparison.Ordinal));
     }

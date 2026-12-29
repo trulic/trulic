@@ -912,6 +912,11 @@ public class DocSurfacingAndRedactionTests
               implement Numbered { Number = Number }
               example Usual { Number: 666001 }
             }
+            trait Marked { Mark: Integer }
+            shape Stamp : Marked {
+              @Secret Mark: Integer
+              implement Marked { Mark = Mark }
+            }
             shape Line { Number: Integer }
             union Slot { Held(Card: Card), Free }
 
@@ -967,6 +972,37 @@ public class DocSurfacingAndRedactionTests
               return Line { Number: part.Number }
               verify "rows" { (Part { Number: 666013 }) == Line { Number: 666013 } }
             }
+            pure Copied(n: Integer): Integer {
+              let line = Line { Number: n }
+              return match line { { Number: copy } => copy }
+              verify "rows" { (1) == 1 }
+            }
+            pure Rebuilt(card: Card): Line {
+              return Line { Number: Copied(card.Number) }
+              verify "rows" { (Card { Number: 666017, Level: 1 }) == Line { Number: 666017 } }
+            }
+            pure Built(card: Card): Line {
+              let built = Card { Number: 1, Level: card.Number }
+              return Line { Number: built.Level }
+              verify "rows" { (Card { Number: 666021, Level: 1 }) == Line { Number: 666021 } }
+            }
+            pure BuiltSafe(card: Card): Line {
+              let built = Card { Number: card.Number, Level: 103 }
+              return Line { Number: built.Level }
+              verify "rows" { (Card { Number: 666022, Level: 1 }) == Line { Number: 103 } }
+            }
+            pure ThroughTrait(numbered: Numbered): Line {
+              return Line { Number: numbered.Number }
+              verify "rows" { (Part { Number: 666018 }) == Line { Number: 666018 } }
+            }
+            pure ThroughPublicTrait(marked: Marked): Line {
+              return Line { Number: marked.Mark }
+              verify "rows" { (Stamp { Mark: 666019 }) == Line { Number: 666019 } }
+            }
+            pure Decided(part: Part): Line {
+              return Line { Number: ThroughTrait(part).Number == 666020 ? 1 : 0 }
+              verify "rows" { (Part { Number: 1 }) == Line { Number: 0 } }
+            }
             pure Below(held: Sealed): Integer {
               return match held {
                 { Card.Number: 666014 } => 1
@@ -984,7 +1020,8 @@ public class DocSurfacingAndRedactionTests
 
         var markdown = EmitMarkdown(source);
         Assert.Equal([], System.Text.RegularExpressions.Regex.Matches(markdown + EmitJson(source), "6660[0-9]{2}").Select(match => match.Value));
-        Assert.Contains("Line { Number: 101 }", markdown, StringComparison.Ordinal);
+        Assert.Contains("== Line { Number: 101 }", markdown, StringComparison.Ordinal);
+        Assert.Contains("== Line { Number: 103 }", markdown, StringComparison.Ordinal);
         Assert.Contains("Level: 102", markdown, StringComparison.Ordinal);
     }
 

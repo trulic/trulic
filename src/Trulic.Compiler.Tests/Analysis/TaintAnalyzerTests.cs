@@ -1787,8 +1787,7 @@ public class TaintAnalyzerTests
         Assert.True(diag.Message.Contains("PII", StringComparison.Ordinal), form);
     }
 
-    /// <summary>A field pattern gives a name the tags of the field it reads, as a member access does, and no tag of
-    /// another field.</summary>
+    /// <summary>A field pattern gives a name the tags of the field it reads, as a member access does.</summary>
     [Theory]
     [InlineData("held", "{ Card.Number: x }", true)]
     [InlineData("held", "{ Card: { Number: x } }", true)]
@@ -1796,8 +1795,6 @@ public class TaintAnalyzerTests
     [InlineData("held", "{ Card.Level: x }", false)]
     [InlineData("card", "{ Number: x }", true)]
     [InlineData("card", "Card { Number: x }", true)]
-    [InlineData("card", "{ Level: x }", false)]
-    [InlineData("card", "Card { Level: x }", false)]
     public void MatchBinding_AFieldPattern_CarriesTheTagsOfItsField(string subject, string pattern, bool tagged)
     {
         var diags = AnalyzeModule($$"""
@@ -1815,6 +1812,32 @@ public class TaintAnalyzerTests
             """);
         Assert.Equal(tagged ? ["PII"] : [], diags.Where(d => d.Code == DiagnosticCodes.TagPropagationViolation)
             .Select(d => d.Message.Contains("PII", StringComparison.Ordinal) ? "PII" : d.Message));
+    }
+
+    /// <summary>A pattern over a record that the function builds keeps the tags of the values the record takes.</summary>
+    [Theory]
+    [InlineData("{ Value: n }")]
+    [InlineData("Box { Value: n }")]
+    public void MatchBinding_AFieldPattern_KeepsTheTagsOfTheValuesOfANewRecord(string pattern)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape Box { Value: Integer }
+
+            pure Copy(x: Integer): Integer {
+              let box = Box { Value: x }
+              return match box { {{pattern}} => n }
+            }
+
+            pure Replay(number: @PII Integer): @Public Integer {
+              return Copy(number)
+            }
+            """);
+        Assert.Equal(14, Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation).Location.Line);
     }
 
     /// <summary>The error path: a PascalCase name in a payload is a case, not

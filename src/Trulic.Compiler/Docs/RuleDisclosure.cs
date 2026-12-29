@@ -107,6 +107,7 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
                     break;
                 case BoundTable table:
                     var columns = table.Inputs.Select(column => Reads(column, bound)).ToArray();
+                    foreach (var column in table.Inputs.Where((input, i) => columns[i] && !IsNamePath(input))) Hide(column);
                     foreach (var row in table.Rows)
                     {
                         var inner = new HashSet<string>(bound, StringComparer.Ordinal);

@@ -117,6 +117,7 @@ public static partial class TaintAnalyzer
     {
         private readonly BoundModule _hir;
         private readonly IReadOnlyCollection<string>? _protectedTags;
+        private readonly HashSet<string>? _protectedNames;
         private readonly SymbolTable? _symbols;
         private readonly string _moduleName;
         private readonly IReadOnlyDictionary<string, SymbolTable>? _allTables;
@@ -137,13 +138,18 @@ public static partial class TaintAnalyzer
 
         public SymbolTable? Symbols => _symbols;
 
+        /// <summary>Whether this follows the values that a page hides, instead of the tags that propagate.</summary>
+        public bool HidesValues => _protectedTags is not null;
+
         public TaintContext(
             BoundModule hir,
             SymbolTable? symbols,
             IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
-            IReadOnlyCollection<string>? protectedTags = null)
+            IReadOnlyCollection<string>? protectedTags = null,
+            HashSet<string>? protectedNames = null)
         {
             _protectedTags = protectedTags;
+            _protectedNames = protectedNames;
             _hir = hir;
             _symbols = symbols;
             _moduleName = hir.Name;
@@ -168,6 +174,7 @@ public static partial class TaintAnalyzer
             _symbols = symbols;
             _moduleName = moduleName;
             _protectedTags = sessionRoot._protectedTags;
+            _protectedNames = sessionRoot._protectedNames;
             _allTables = sessionRoot._allTables;
             _moduleContexts = sessionRoot._moduleContexts;
             OutputTagsCache = sessionRoot.OutputTagsCache;
@@ -332,6 +339,9 @@ public static partial class TaintAnalyzer
                 RecordDeclarationSyntax record when _protectedTags is null => CollectFieldTags(record.Fields),
                 RecordDeclarationSyntax { Name: { } name } when defining._hir.Declaration<BoundRecordDecl>(name) is { } declared =>
                     CollectFieldTags(defining.FieldsOf(declared)),
+                // A shape can protect the value that a trait reads, so a trait protects each field that shares its name.
+                TraitDeclarationSyntax trait when _protectedNames is { } names => trait.Fields.Select(field => field.Name).OfType<string>()
+                    .Where(names.Contains).Distinct().ToDictionary(name => name, _ => new HashSet<string>(_protectedTags!)),
                 _ => new Dictionary<string, HashSet<string>>(),
             }, declaringModule);
         }
@@ -901,13 +911,11 @@ public static partial class TaintAnalyzer
 
             case BoundRecordPattern { Scalar: null } record
                 when (record.Head is { } head ? head.Type : record.Slot ?? subjectType) is { } read:
-                // A field pattern reads the field, as a member access does.
                 var owner = read.Identity is BoundTypeIdentity.Case ? read : ctx.Analysis.ResolveBaseType(read)?.Base ?? read;
-                var ownerTags = owner.Identity is BoundTypeIdentity.Case ? subjectTags : subjectDirect;
                 var fieldTags = ctx.GetFieldTags(owner);
                 foreach (var field in record.Fields)
                 {
-                    var tags = fieldTags?.TryGetValue(field.Path[0], out var own) == true ? new HashSet<string>(ownerTags.Concat(own)) : ownerTags;
+                    var tags = fieldTags?.TryGetValue(field.Path[0], out var own) == true ? new HashSet<string>(subjectTags.Concat(own)) : subjectTags;
                     BindArmPattern(field.Pattern, tags, tags, ctx.Analysis.MemberTypeOf(owner, field.Path[0]), ctx, scope);
                 }
                 break;
@@ -1362,6 +1370,12 @@ public static partial class TaintAnalyzer
                 }
                 return directTags;
 
+            // A page shows what a public field of a built record takes, so a read of the record can give it.
+            case BoundRecord { Type: { } built } record when ctx.HidesValues:
+                var protectedFields = ctx.GetFieldTags(built);
+                return [.. record.Fields.Where(field => protectedFields?.ContainsKey(field.Path[0]) != true)
+                    .SelectMany(field => InferExpressionTags(field.Value, func, ctx, locals))];
+
             // A fresh construct's taint is entirely structural.
             case BoundRecord or BoundMap:
                 return new HashSet<string>();
@@ -1534,9 +1548,15 @@ public static partial class TaintAnalyzer
                     (owner.Lent?.BoundParameters ?? owner.Command?.Parameters ?? [])
                         .Any(parameter => parameter.Tags.Any(tag => protectedTags.Contains(tag.Name))))))
                 return;
+            var names = new HashSet<string>(modules.SelectMany(module => module.Declarations).SelectMany(declaration => declaration switch
+            {
+                BoundRecordDecl record => record.ProtectedFields(),
+                BoundTraitDecl trait => trait.Fields,
+                _ => [],
+            }).Where(field => field.Tags.Any(tag => protectedTags.Contains(tag.Name))).Select(field => field.Name), StringComparer.Ordinal);
             foreach (var module in modules)
             {
-                var context = _modules[module.Name] = new TaintContext(module, null, null, protectedTags);
+                var context = _modules[module.Name] = new TaintContext(module, null, null, protectedTags, names);
                 foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
                     _contexts[function] = context;
             }
