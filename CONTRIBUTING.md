@@ -449,7 +449,7 @@ Leave the environment blank. Each job exchanges its GitHub identity for a short-
    For a private repository, [Marketplace requires the first exchange within 48 hours](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
    Check the NuGet policy status before release. If activation is still pending, NuGet allows seven days and lets you restart that window.
 
-A full run requires all seven packages, their symbols and the extension. A missing asset, failed sign-in or duplicate version fails the run.
+A full run requires all seven packages, the CLI runtime packages, their symbols and the extension. A missing asset, failed sign-in or duplicate version fails the run.
 Each NuGet package and each symbol package has its own job. Use **Re-run failed jobs** to retry failed uploads without repeating successful ones.
 If a retry reports a duplicate version, check NuGet.org. The registry may have accepted the earlier upload before the connection failed.
 To start a new full run, select **publish** and supply the tag of a published release.

@@ -148,6 +148,23 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+      - name: Pack and smoke-test ReadyToRun CLI
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          version=$(dotnet msbuild src/Trulic.Cli/Trulic.Cli.csproj -t:MinVer -getProperty:MinVerVersion)
+          dotnet pack src/Trulic.Cli/Trulic.Cli.csproj -c Release -o artifacts/cli-pack
+          test -s "artifacts/cli-pack/Trulic.Cli.$version.nupkg"
+          test ! -e "artifacts/cli-pack/Trulic.Cli.$version.snupkg"
+          for rid in linux-x64 linux-arm64 any; do
+            test -s "artifacts/cli-pack/Trulic.Cli.$rid.$version.nupkg"
+            test -s "artifacts/cli-pack/Trulic.Cli.$rid.$version.snupkg"
+          done
+          dotnet tool install Trulic.Cli --version "$version" \
+            --source "$PWD/artifacts/cli-pack" --tool-path "$RUNNER_TEMP/cli-r2r"
+          test "$("$RUNNER_TEMP/cli-r2r/trulic" --version)" = "$version"
+          (cd examples && "$RUNNER_TEMP/cli-r2r/trulic" check --fresh)
+
       - name: Documentation checks
         if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
         run: |
@@ -532,6 +549,12 @@ jobs:
       - name: Counterexample culture and proof-log handle tests
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
+
+      - name: Pack and smoke-test Windows ReadyToRun CLI
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/pack-cli-rids
+        with:
+          version: 0.0.0-ci.0
 
   macos-collation:
     if: github.event_name != 'pull_request'

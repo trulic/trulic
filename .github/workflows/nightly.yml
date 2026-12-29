@@ -74,6 +74,10 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.select.outputs.sha }}
+      previous: ${{ steps.select.outputs.previous }}
+      version: ${{ steps.release.outputs.version }}
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -94,6 +98,7 @@ jobs:
         run: git switch --detach "${{ steps.select.outputs.sha }}"
 
       - uses: ./.github/actions/build-release
+        id: release
         if: steps.select.outputs.sha
         with:
           sha: ${{ steps.select.outputs.sha }}
@@ -106,15 +111,79 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: steps.select.outputs.sha
+        with:
+          name: nightly-part-base
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 1
+
+  pack-cli-rids:
+    needs: build
+    if: needs.build.outputs.sha != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/pack-cli-rids
+        with:
+          version: ${{ needs.build.outputs.version }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-part-cli-rids-${{ matrix.os }}
+          path: artifacts/cli-rids/
+          if-no-files-found: error
+          retention-days: 1
+
+  assemble:
+    needs: [build, pack-cli-rids]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      ((needs.build.outputs.sha != '' && needs.pack-cli-rids.result == 'success') ||
+       (needs.build.outputs.sha == '' && needs.build.outputs.previous != ''))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        if: needs.build.outputs.sha != ''
+        with:
+          pattern: nightly-part-*
+          merge-multiple: true
+          path: artifacts/release
+
+      - name: Verify complete CLI runtime packages
+        if: needs.build.outputs.sha != ''
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -s "artifacts/release/Trulic.Cli.$VERSION.nupkg"
+          for rid in win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64 osx-x64 any; do
+            test -s "artifacts/release/Trulic.Cli.$rid.$VERSION.nupkg"
+            test -s "artifacts/release/Trulic.Cli.$rid.$VERSION.snupkg"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: needs.build.outputs.sha != ''
         id: upload
         with:
-          name: trulic-nightly-${{ steps.select.outputs.sha }}
+          name: trulic-nightly-${{ needs.build.outputs.sha }}
           path: artifacts/release/
           if-no-files-found: error
           retention-days: 30
 
       - name: Link the latest nightly
-        if: steps.upload.outputs.artifact-url || steps.select.outputs.previous
+        if: steps.upload.outputs.artifact-url || needs.build.outputs.previous
         env:
-          DOWNLOAD: ${{ steps.upload.outputs.artifact-url || steps.select.outputs.previous }}
+          DOWNLOAD: ${{ steps.upload.outputs.artifact-url || needs.build.outputs.previous }}
         run: echo "[Download the latest nightly]($DOWNLOAD)" >> "$GITHUB_STEP_SUMMARY"

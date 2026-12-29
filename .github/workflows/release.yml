@@ -33,15 +33,38 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  pack-cli-rids:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/pack-cli-rids
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-cli-rids-${{ matrix.os }}
+          path: artifacts/cli-rids/
+          if-no-files-found: error
+          retention-days: 7
+
   release:
-    needs: build
+    needs: [build, pack-cli-rids]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release-assets
+          pattern: release-*
+          merge-multiple: true
           path: artifacts
 
       - name: Draft GitHub Release
@@ -53,6 +76,12 @@ jobs:
             echo "::error::The tag no longer points to the checked commit $GITHUB_SHA."
             exit 1
           fi
+          version=${GITHUB_REF_NAME#v}
+          test -s "artifacts/Trulic.Cli.$version.nupkg"
+          for rid in win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64 osx-x64 any; do
+            test -s "artifacts/Trulic.Cli.$rid.$version.nupkg"
+            test -s "artifacts/Trulic.Cli.$rid.$version.snupkg"
+          done
           assets=(artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html artifacts/trulic-site-*.zip artifacts/trulic-skill-*.zip)
           preview=false
           if [[ "$GITHUB_REF_NAME" == *-preview.* ]]; then preview=true; fi
