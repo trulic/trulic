@@ -43,6 +43,10 @@ public static class CSharpEmitter
         internal required IReadOnlyCollection<string> OwnedInCSharp { get; init; }
         internal required IReadOnlyCollection<string> MemberNames { get; init; }
         internal bool FoldDecorations { get; init; }
+        internal EmitContext? SharedEmitContext { get; init; }
+        internal HashSet<string>? SharedRedactingTags { get; init; }
+        internal IReadOnlyDictionary<string, IReadOnlyList<TransitionOwnership.Governor>>? SharedGovernors { get; init; }
+        internal Dictionary<string, string>? SharedRejectingFunctions { get; init; }
     }
 
     private const int PreparedCachePerModule = 4;
@@ -77,7 +81,12 @@ public static class CSharpEmitter
         string? sourceFile,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
         ModuleAnalysis? precomputedAnalysis = null,
-        bool foldDecorations = false)
+        bool foldDecorations = false,
+        Dictionary<string, string>? precomputedNamespaces = null,
+        EmitContext? precomputedEmitContext = null,
+        HashSet<string>? precomputedRedactingTags = null,
+        IReadOnlyDictionary<string, IReadOnlyList<TransitionOwnership.Governor>>? precomputedGovernors = null,
+        Dictionary<string, string>? precomputedRejectingFunctions = null)
     {
         if (PreparedCache.TryGetValue(module, out var cachedEntries))
         {
@@ -100,12 +109,13 @@ public static class CSharpEmitter
 
         var lookupForNamespaces = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
-        var boundTypeNamespaces = (allModules ?? [module])
-            .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key,
-                group => EmitNamespaceResolver.Resolve(group.First(), config),
-                StringComparer.Ordinal);
+        var boundTypeNamespaces = precomputedNamespaces
+            ?? (allModules ?? [module])
+                .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    group => group.Key,
+                    group => EmitNamespaceResolver.Resolve(group.First(), config),
+                    StringComparer.Ordinal);
         var source = module;
         var scope = allModules ?? [source];
         ModuleAnalysis sourceAnalysis;
@@ -121,12 +131,16 @@ public static class CSharpEmitter
             sourceAnalysis = Analysis.ModuleAnalysis.Build(source, analysisScope);
         }
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
-        var hir = Hir.HirBinder.BindOver(source, sourceAnalysis);
+        var hir = (!sourceAnalysis.ReadsShadowedSubjectsByName && sourceAnalysis.HeadReadWhole is null
+                   && sourceAnalysis.OwnerSet?.TryGetBound(source) is { } existingBound)
+            ? existingBound
+            : Hir.HirBinder.BindOver(source, sourceAnalysis);
         var docCrefs = XmlDocMarkdown.CrefsOf(hir, allModules, config);
         var core = CoreIr.CoreLowerer.Lower(hir);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
             module, lookupForNamespaces ?? Analysis.ModuleVisibility.BuildModuleLookup([module]));
-        var memberNames = EmittedMemberNames(hir, module, allModules);
+        var governors = precomputedGovernors ?? TransitionOwnership.Governors(allModules ?? [module]);
+        var memberNames = EmittedMemberNames(hir, module, governors);
         var prepared = new PreparedModule
         {
             Module = module,
@@ -144,6 +158,10 @@ public static class CSharpEmitter
             OwnedInCSharp = ownedInCSharp,
             MemberNames = memberNames,
             FoldDecorations = foldDecorations,
+            SharedEmitContext = precomputedEmitContext,
+            SharedRedactingTags = precomputedRedactingTags,
+            SharedGovernors = governors,
+            SharedRejectingFunctions = precomputedRejectingFunctions,
         };
         var scopeSnapshot = allModules is null ? [source] : allModules.ToArray();
         var entries = PreparedCache.GetValue(source, static _ => []);
@@ -203,7 +221,9 @@ public static class CSharpEmitter
             memberNames: prepared.MemberNames);
         var variantModules = allModules ?? (IReadOnlyList<ParsedModule>)[module];
         session.Expressions.SetVariantOwnerCSharpNames(
-            session.Expressions.BuildVariantOwnerCSharpNames(Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces)));
+            session.Expressions.BuildVariantOwnerCSharpNames(
+                prepared.SourceAnalysis.DomainsOfModule(module.Name)
+                ?? Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces)));
         session.Expressions.SetCalleeScope(prepared.Hir, allModules, lookupForNamespaces);
 
         var hir = prepared.Hir;
@@ -217,12 +237,16 @@ public static class CSharpEmitter
         // and ExternContracts.RejectingFunctions.
         var types = hir.DeclarationsOf<Hir.BoundTypeAliasDecl>().ToList();
         var traitSource = allModules ?? (IReadOnlyList<ParsedModule>)[module];
-        var emitContext = EmitContext.Build(traitSource);
+        var emitContext = prepared.SharedEmitContext ?? EmitContext.Build(traitSource);
+        var redactingTags = prepared.SharedRedactingTags ?? CollectRedactingTags(traitSource);
+        session.RedactingTags = redactingTags;
         session.SetProjectConfig(config);
         var unions = hir.DeclarationsOf<Hir.BoundUnionDecl>().ToList();
         var enums = hir.DeclarationsOf<Hir.BoundEnumDecl>().ToList();
         var parserModules = allModules ?? (IReadOnlyList<ParsedModule>)[module];
-        var parserRegistry = ParserEmitter.Registry.Build(module, parserModules, config, session);
+        var parserRegistry = ParserEmitter.Registry.Build(
+            module, parserModules, config, session,
+            prepared.SourceAnalysis, boundTypeNamespaces, redactingTags);
         var errors = hir.DeclarationsOf<Hir.BoundErrorDecl>().ToList();
         var shapes = hir.DeclarationsOf<Hir.BoundShapeDecl>().ToList();
         var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
@@ -238,8 +262,6 @@ public static class CSharpEmitter
 
         var moduleLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
-        var redactingTags = CollectRedactingTags(traitSource);
-        session.RedactingTags = redactingTags;
         var rejectionScope = RejectionScope.For(module, traitSource);
         foreach (var decl in types)
         {
@@ -278,7 +300,7 @@ public static class CSharpEmitter
         }
 
         var eventNames = eventUnionNames
-            ?? IntentInferrer.EventContracts(variantModules, m => ModuleAnalysis.Build(m, variantModules), config);
+            ?? IntentInferrer.EventContracts(variantModules, m => prepared.SourceAnalysis.InModule(m), config);
 
         var calleeCapabilities =
             ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
@@ -300,7 +322,7 @@ public static class CSharpEmitter
             writer.WriteLine("}");
         }
 
-        var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
+        var governors = prepared.SharedGovernors ?? TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
         foreach (var decl in unions)
         {
             using var typeParameters = session.Common.EmittingTypeParameters(decl.Name, GenericParameterEmission.For(decl));
@@ -377,7 +399,7 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        var rejectingFunctions = ExternContracts.RejectingFunctions(traitSource);
+        var rejectingFunctions = prepared.SharedRejectingFunctions ?? ExternContracts.RejectingFunctions(traitSource);
 
         // Emit functions and constants as a static class per module
         if (functions.Count > 0 || constants.Count > 0)
@@ -469,9 +491,9 @@ public static class CSharpEmitter
         return tags;
     }
 
-    private static HashSet<string> EmittedMemberNames(Hir.BoundModule hir, ParsedModule module, IReadOnlyList<ParsedModule>? allModules)
+    private static HashSet<string> EmittedMemberNames(
+        Hir.BoundModule hir, ParsedModule module, IReadOnlyDictionary<string, IReadOnlyList<TransitionOwnership.Governor>> governors)
     {
-        var governors = TransitionOwnership.Governors(allModules ?? [module]);
         var names = new HashSet<string>(ReservedMemberNames.ObjectMemberNames, StringComparer.Ordinal);
         names.UnionWith(TransitionEmitSession.EmittedMemberNames(hir));
         foreach (var declaration in hir.Declarations)

@@ -24,6 +24,8 @@ public sealed record VerifyRun(
 
     public AnalysisResult? Analysis { get; init; }
 
+    internal IReadOnlyList<Coverage.FunctionCoverage>? OutcomeCoverage { get; init; }
+
     internal IReadOnlyList<DecisionComparison> DecisionReviews { get; init; } = [];
     internal int ReusedRows { get; init; }
     internal DecisionLedger Ledger { get; init; } = new();

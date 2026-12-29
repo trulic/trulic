@@ -256,7 +256,6 @@ internal static class FocusedCheck
                 && request.ExampleFilter is null
                 && request.LineFilter is null
                 && cachedSnapshot.ImplStamps.Count == 0
-                && !cachedSnapshot.HasFlowParticipations
                 && !libraryHasStandaloneCs)
             {
                 if (TryRunChangedComponent(
@@ -481,6 +480,11 @@ internal static class FocusedCheck
         if (componentIndices.Count == 0 || componentIndices.Count >= allPaths.Length)
             return null;
 
+        // If any module in the changed undirected import component previously participated in flows,
+        // fall back to full-project analysis so project-wide Flow.Run routes stay consistent.
+        if (snapshot.FlowModules.Count > 0 && snapshot.FlowModules.Any(componentModules.Contains))
+            return null;
+
         // Parse ONLY the files in this component (reusing already-parsed changed files).
         var componentSources = new ParsedSource[componentIndices.Count];
         if (componentIndices.Count >= 4)
@@ -604,7 +608,8 @@ internal static class FocusedCheck
                 Version = CheckSnapshot.CurrentVersion,
                 Complete = mergedEntries.Count == expectedTotal,
                 HasOwnDiagnostics = effectiveDiags.Count > 0,
-                HasFlowParticipations = false,
+                HasFlowParticipations = snapshot.HasFlowParticipations,
+                FlowModules = snapshot.FlowModules,
                 ToolchainKey = snapshot.ToolchainKey,
                 Globalization = snapshot.Globalization,
                 ConfigFingerprint = snapshot.ConfigFingerprint,
@@ -1794,14 +1799,20 @@ internal static class FocusedCheck
             foreach (var kv in freshCached)
                 mergedEntries[kv.Key] = kv.Value;
 
-            var hasFlowParticipations = parsedModules.Any(m =>
-                m.SyntaxTree is { } tree && TransitionFacts.Participates(ModuleSyntax.Of(tree)));
+            var flowModules = parsedModules
+                .Where(m => m.SyntaxTree is { } tree && TransitionFacts.Participates(ModuleSyntax.Of(tree)))
+                .Select(m => m.Name)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
+            var hasFlowParticipations = flowModules.Count > 0;
             var snapshot = new CheckSnapshot
             {
                 Version = CheckSnapshot.CurrentVersion,
                 Complete = mergedEntries.Count == allExamples.Count,
                 HasOwnDiagnostics = hasOwnDiagnostics,
                 HasFlowParticipations = hasFlowParticipations,
+                FlowModules = flowModules,
                 ToolchainKey = TrulicVersion.ProofCacheKey,
                 Globalization = CheckSnapshotStore.CurrentGlobalization,
                 ConfigFingerprint = configFingerprint,
@@ -1841,6 +1852,7 @@ internal static class FocusedCheck
                 Complete = prior.Complete,
                 HasOwnDiagnostics = prior.HasOwnDiagnostics,
                 HasFlowParticipations = prior.HasFlowParticipations,
+                FlowModules = prior.FlowModules,
                 ToolchainKey = prior.ToolchainKey,
                 Globalization = prior.Globalization,
                 ConfigFingerprint = prior.ConfigFingerprint,
@@ -1861,14 +1873,20 @@ internal static class FocusedCheck
         }
         else
         {
-            var hasFlowParticipations = parsedModules.Any(m =>
-                m.SyntaxTree is { } tree && TransitionFacts.Participates(ModuleSyntax.Of(tree)));
+            var flowModules = parsedModules
+                .Where(m => m.SyntaxTree is { } tree && TransitionFacts.Participates(ModuleSyntax.Of(tree)))
+                .Select(m => m.Name)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
+            var hasFlowParticipations = flowModules.Count > 0;
             var partial = new CheckSnapshot
             {
                 Version = CheckSnapshot.CurrentVersion,
                 Complete = false,
                 HasOwnDiagnostics = hasOwnDiagnostics,
                 HasFlowParticipations = hasFlowParticipations,
+                FlowModules = flowModules,
                 ToolchainKey = TrulicVersion.ProofCacheKey,
                 Globalization = CheckSnapshotStore.CurrentGlobalization,
                 ConfigFingerprint = configFingerprint,

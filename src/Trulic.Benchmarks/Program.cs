@@ -30,5 +30,11 @@ if (args is ["--verification-work"])
 if (args is ["--focused-check"])
     return await FocusedCheckBenchmarks.MeasureAsync().ConfigureAwait(false);
 
+if (args is ["--compile-stages"])
+    return await BaselineSuite.RunCompileStagesAsync().ConfigureAwait(false);
+
+if (args.Length > 0 && args[0] == "--baseline")
+    return await BaselineSuite.RunBaselineAsync(args[1..]).ConfigureAwait(false);
+
 BenchmarkSwitcher.FromAssembly(typeof(LexerBenchmarks).Assembly).Run(args);
 return 0;

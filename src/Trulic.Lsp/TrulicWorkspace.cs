@@ -1030,9 +1030,9 @@ public sealed class TrulicWorkspace
         }
         else
         {
-            tables = BuildSymbolTables(modules);
             var analysisResult = SemanticAnalyzer.AnalyzeProject(modules, modules.Count == _documents.Count,
                 _projectConfig, null, RootPath, null);
+            tables = TablesFromAnalysis(modules, analysisResult);
             resultModules = analysisResult.Modules;
             moduleDiagnostics = analysisResult.ModuleDiagnostics;
             hir = analysisResult.Hir;
@@ -1328,14 +1328,12 @@ public sealed class TrulicWorkspace
         return true;
     }
 
-    private AnalyzedProjectEntry AnalyzeProjectWithCache(ProjectRun planned)
+    private AnalyzedProjectEntry? TryAnalyzeProjectFromCache(
+        ProjectRun planned, List<string> paths, List<string> uris, string[] boundaryKey)
     {
         var project = planned.Project;
         var run = planned.Run;
         var modules = planned.Modules;
-        var paths = run.Select(f => f.Path).ToList();
-        var uris = run.Select(f => f.Uri).ToList();
-        var boundaryKey = BoundaryKeyOf(planned.Boundaries);
 
         if (_projectRunCache.TryGetValue(project.Directory, out var cached) && cached.Complete == planned.Complete)
         {
@@ -1365,8 +1363,16 @@ public sealed class TrulicWorkspace
                     planned, paths, incModules, incDiagnostics, incHir, cached.Decisions, incRewrites, incTables);
             }
         }
+        return null;
+    }
 
-        var (analysis, tables) = AnalyzeRun(planned);
+    private AnalyzedProjectEntry CacheAnalyzedProject(
+        ProjectRun planned, List<string> paths, List<string> uris, string[] boundaryKey,
+        AnalysisResult analysis, Dictionary<string, SymbolTable> tables)
+    {
+        var project = planned.Project;
+        var run = planned.Run;
+        var modules = planned.Modules;
         var resultModules = analysis.Modules.Count == modules.Count ? analysis.Modules : modules;
         var incremental = BuildIncrementalBaseline(
             modules, uris, project.Config, tables, analysis, analysis.Hir, planned.Complete, paths, planned.Boundaries);
@@ -1409,8 +1415,10 @@ public sealed class TrulicWorkspace
             byProject.TryGetValue(project.Directory, out var files) ? files : [];
 
         // Pass 1: analyze each owned project once (reusing per-project cache and incremental baselines).
+        // Uncached full-project analyses run in parallel across owned projects for fast workspace init.
         var analyzedOwned = new Dictionary<string, AnalyzedProjectEntry>(ProjectFolders.Comparer);
         var orderedOwned = new List<(TrulicRoot Project, AnalyzedProjectEntry Entry)>(set.Owned.Count);
+        var plannedList = new List<(TrulicRoot Project, ProjectRun Planned, List<string> Paths, List<string> Uris, string[] BoundaryKey)>(set.Owned.Count);
         foreach (var project in set.Owned)
         {
             if (PlanRun(set, project, FilesOf) is not { } planned)
@@ -1418,7 +1426,46 @@ public sealed class TrulicWorkspace
                 _projectRunCache.Remove(project.Directory);
                 continue;
             }
-            var entry = AnalyzeProjectWithCache(planned);
+            plannedList.Add((project, planned, [.. planned.Run.Select(f => f.Path)], [.. planned.Run.Select(f => f.Uri)], BoundaryKeyOf(planned.Boundaries)));
+        }
+
+        var entries = new AnalyzedProjectEntry?[plannedList.Count];
+        var cacheMissIndices = new List<int>();
+        for (var i = 0; i < plannedList.Count; i++)
+        {
+            var (project, planned, paths, uris, boundaryKey) = plannedList[i];
+            if (TryAnalyzeProjectFromCache(planned, paths, uris, boundaryKey) is { } hit)
+                entries[i] = hit;
+            else
+                cacheMissIndices.Add(i);
+        }
+
+        if (cacheMissIndices.Count >= 2)
+        {
+            var freshResults = new (AnalysisResult Analysis, Dictionary<string, SymbolTable> Tables)[cacheMissIndices.Count];
+            System.Threading.Tasks.Parallel.For(0, cacheMissIndices.Count, m =>
+            {
+                freshResults[m] = AnalyzeRun(plannedList[cacheMissIndices[m]].Planned);
+            });
+            for (var m = 0; m < cacheMissIndices.Count; m++)
+            {
+                var idx = cacheMissIndices[m];
+                var (_, planned, paths, uris, boundaryKey) = plannedList[idx];
+                entries[idx] = CacheAnalyzedProject(planned, paths, uris, boundaryKey, freshResults[m].Analysis, freshResults[m].Tables);
+            }
+        }
+        else if (cacheMissIndices.Count == 1)
+        {
+            var idx = cacheMissIndices[0];
+            var (_, planned, paths, uris, boundaryKey) = plannedList[idx];
+            var (analysis, tables) = AnalyzeRun(planned);
+            entries[idx] = CacheAnalyzedProject(planned, paths, uris, boundaryKey, analysis, tables);
+        }
+
+        for (var i = 0; i < plannedList.Count; i++)
+        {
+            var project = plannedList[i].Project;
+            var entry = entries[i]!;
             analyzedOwned[project.Directory] = entry;
             orderedOwned.Add((project, entry));
         }
@@ -1549,10 +1596,27 @@ public sealed class TrulicWorkspace
         return new ProjectRun(project, run, own.Count, referenceFiles, boundaries) { Complete = own.Count == files.Count };
     }
 
-    private static (AnalysisResult Analysis, Dictionary<string, SymbolTable> Tables) AnalyzeRun(ProjectRun run) =>
-        (SemanticAnalyzer.AnalyzeProject(run.Modules, run.Complete, run.Project.Config,
-            [.. run.Run.Select(f => f.Path)], run.Project.Directory, run.Boundaries),
-            BuildSymbolTables(run.Modules));
+    private static (AnalysisResult Analysis, Dictionary<string, SymbolTable> Tables) AnalyzeRun(ProjectRun run)
+    {
+        var analysis = SemanticAnalyzer.AnalyzeProject(run.Modules, run.Complete, run.Project.Config,
+            [.. run.Run.Select(f => f.Path)], run.Project.Directory, run.Boundaries, ownModuleCount: run.OwnCount);
+        return (analysis, TablesFromAnalysis(run.Modules, analysis));
+    }
+
+    private static Dictionary<string, SymbolTable> TablesFromAnalysis(List<ParsedModule> writtenModules, AnalysisResult analysis)
+    {
+        if (analysis.Program?.Tables is not { } programTables || analysis.Modules.Count != writtenModules.Count)
+            return BuildSymbolTables(writtenModules);
+        var tables = new Dictionary<string, SymbolTable>(writtenModules.Count, StringComparer.Ordinal);
+        for (var i = 0; i < writtenModules.Count; i++)
+        {
+            if (programTables.TryGetValue(analysis.Modules[i].Name, out var table))
+                tables[writtenModules[i].Name] = table;
+            else
+                return BuildSymbolTables(writtenModules);
+        }
+        return tables;
+    }
 
     private bool IsReadOnlyLocked(string uri) =>
         _projects is { } set && UriToPath(uri) is { } path && set.ProjectAt(path) is { } project && !set.Owns(project);

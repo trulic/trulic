@@ -379,6 +379,19 @@ internal sealed partial class HirReader
         public ISet<string> UntypedCallbacks { get; } = untypedCallbacks;
     }
 
+    private static readonly Dictionary<string, string> EmptyStringMap = new(0, StringComparer.Ordinal);
+    private static readonly Dictionary<string, WrittenType> EmptyWrittenMap = new(0, StringComparer.Ordinal);
+    private static readonly Dictionary<string, BoundType> EmptyBoundMap = new(0, StringComparer.Ordinal);
+    private static readonly HashSet<string> EmptyStringSet = new(StringComparer.Ordinal);
+    private static readonly ScopeSnapshot EmptySnapshot = new(
+        new TypedScope(EmptyStringMap, EmptyWrittenMap, EmptyBoundMap, EmptyStringSet),
+        EmptyWrittenMap,
+        EmptyBoundMap,
+        EmptyLets,
+        EmptyBindingInitializers,
+        EmptyStringSet,
+        EmptyUntypedCallbacks);
+
     private static ScopeSnapshot BuildSnapshot(
         Dictionary<string, string> scope,
         ScopeTypes types,
@@ -388,9 +401,12 @@ internal sealed partial class HirReader
         ISet<string> untypedCallbacks,
         ModuleAnalysis analysis)
     {
+        if (scope.Count == 0 && types.Count == 0 && lets.Count == 0
+            && bindingInitializers.Count == 0 && inScope.Count == 0 && untypedCallbacks.Count == 0)
+            return EmptySnapshot;
         var boundTypes = types.BindAll(analysis);
-        var siteTypes = new Dictionary<string, WrittenType>(types.Written, StringComparer.Ordinal);
-        var siteBinders = new HashSet<string>(inScope, StringComparer.Ordinal);
+        var siteTypes = types.Written.Count == 0 ? EmptyWrittenMap : new Dictionary<string, WrittenType>(types.Written, StringComparer.Ordinal);
+        var siteBinders = inScope.Count == 0 ? EmptyStringSet : new HashSet<string>(inScope, StringComparer.Ordinal);
         IReadOnlyDictionary<string, SyntaxView> siteLets = EmptyLets;
         if (lets.Count != 0)
         {
@@ -402,7 +418,7 @@ internal sealed partial class HirReader
         }
         return new ScopeSnapshot(
             new TypedScope(
-                new Dictionary<string, string>(scope, StringComparer.Ordinal),
+                scope.Count == 0 ? EmptyStringMap : new Dictionary<string, string>(scope, StringComparer.Ordinal),
                 siteTypes, boundTypes, siteBinders),
             siteTypes,
             boundTypes,

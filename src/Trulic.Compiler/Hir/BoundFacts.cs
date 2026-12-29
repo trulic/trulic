@@ -899,64 +899,154 @@ internal sealed class BoundFacts
         public int GetHashCode(SyntaxNode obj) => RuntimeHelpers.GetHashCode(obj);
     }
 
-    /// <summary>A fact per node, kept on the node itself and at its place. <see cref="Set"/> and
-    /// <see cref="Forget"/> write both; the indexer and <see cref="Remove"/> only the node.</summary>
+    /// <summary>A fact per node, kept on the node itself and lazily indexed at its place on first place-based lookup.
+    /// <see cref="Set"/> and <see cref="Forget"/> apply to both; the indexer and <see cref="Remove"/> apply only to the node.</summary>
     private sealed class NodeTable<T> : IEnumerable<KeyValuePair<SyntaxNode, T>>
     {
-        private readonly Dictionary<SyntaxNode, T> _byNode = new(ByReference.Instance);
-        private readonly Dictionary<SiteKey, T> _bySite = new();
+        private Dictionary<SyntaxNode, T>? _byNode;
+        private Dictionary<SiteKey, T>? _bySite;
+        private HashSet<SyntaxNode>? _nodeOnly;
 
-        public T this[SyntaxNode node] { set => _byNode[node] = value; }
+        public T this[SyntaxNode node]
+        {
+            set
+            {
+                _byNode ??= new(ByReference.Instance);
+                _byNode[node] = value;
+                if (_bySite is null)
+                {
+                    _nodeOnly ??= new(ByReference.Instance);
+                    _nodeOnly.Add(node);
+                }
+            }
+        }
 
-        public IEnumerable<T> Values => _byNode.Values;
+        public IEnumerable<T> Values => _byNode is null ? Array.Empty<T>() : _byNode.Values;
 
         public void Set(SyntaxNode node, T value)
         {
+            _byNode ??= new(ByReference.Instance);
             _byNode[node] = value;
-            _bySite[SiteKey.Of(node)] = value;
+            _nodeOnly?.Remove(node);
+            if (_bySite is not null)
+                _bySite[SiteKey.Of(node)] = value;
         }
 
         public void Forget(SyntaxNode node)
         {
-            _byNode.Remove(node);
-            _bySite.Remove(SiteKey.Of(node));
+            _byNode?.Remove(node);
+            _nodeOnly?.Remove(node);
+            _bySite?.Remove(SiteKey.Of(node));
         }
 
-        public bool Remove(SyntaxNode node) => _byNode.Remove(node);
+        public bool Remove(SyntaxNode node)
+        {
+            if (_byNode is null) return false;
+            if (_bySite is null)
+            {
+                // Preserve pre-existing site entry if node was previously written via Set before Remove.
+                if (_nodeOnly is null || !_nodeOnly.Remove(node))
+                {
+                    if (_byNode.TryGetValue(node, out var existing))
+                    {
+                        EnsureSiteIndex();
+                        _byNode.Remove(node);
+                        return true;
+                    }
+                }
+            }
+            return _byNode.Remove(node);
+        }
 
-        public bool TryGetValue(SyntaxNode node, out T value) => _byNode.TryGetValue(node, out value!);
+        public bool TryGetValue(SyntaxNode node, out T value)
+        {
+            if (_byNode is not null)
+                return _byNode.TryGetValue(node, out value!);
+            value = default!;
+            return false;
+        }
 
-        public bool TryGetAt(SyntaxNode node, out T value) => _bySite.TryGetValue(SiteKey.Of(node), out value!);
+        public bool TryGetAt(SyntaxNode node, out T value)
+        {
+            if (_bySite is null)
+            {
+                if (_byNode is null || _byNode.Count == 0)
+                {
+                    value = default!;
+                    return false;
+                }
+                EnsureSiteIndex();
+            }
+            return _bySite!.TryGetValue(SiteKey.Of(node), out value!);
+        }
 
-        public bool ContainsKey(SyntaxNode node) => _byNode.ContainsKey(node);
+        public bool ContainsKey(SyntaxNode node) => _byNode is not null && _byNode.ContainsKey(node);
 
-        public bool ContainsAt(SyntaxNode node) => _bySite.ContainsKey(SiteKey.Of(node));
+        public bool ContainsAt(SyntaxNode node)
+        {
+            if (_bySite is null)
+            {
+                if (_byNode is null || _byNode.Count == 0)
+                    return false;
+                EnsureSiteIndex();
+            }
+            return _bySite!.ContainsKey(SiteKey.Of(node));
+        }
 
-        public IEnumerator<KeyValuePair<SyntaxNode, T>> GetEnumerator() => _byNode.GetEnumerator();
+        private void EnsureSiteIndex()
+        {
+            var site = new Dictionary<SiteKey, T>(_byNode?.Count ?? 0);
+            if (_byNode is not null)
+            {
+                foreach (var pair in _byNode)
+                {
+                    if (_nodeOnly is not null && _nodeOnly.Contains(pair.Key))
+                        continue;
+                    site[SiteKey.Of(pair.Key)] = pair.Value;
+                }
+            }
+            _bySite = site;
+        }
+
+        public IEnumerator<KeyValuePair<SyntaxNode, T>> GetEnumerator() =>
+            (_byNode ?? (IEnumerable<KeyValuePair<SyntaxNode, T>>)Array.Empty<KeyValuePair<SyntaxNode, T>>()).GetEnumerator();
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    /// <summary>A mark per node, kept on the node itself and at its place.</summary>
+    /// <summary>A mark per node, kept on the node itself and lazily indexed at its place.</summary>
     private sealed class NodeSet
     {
-        private readonly HashSet<SyntaxNode> _byNode = new(ByReference.Instance);
-        private readonly HashSet<SiteKey> _bySite = new();
+        private HashSet<SyntaxNode>? _byNode;
+        private HashSet<SiteKey>? _bySite;
 
         public void Include(SyntaxNode node)
         {
+            _byNode ??= new(ByReference.Instance);
             _byNode.Add(node);
-            _bySite.Add(SiteKey.Of(node));
+            _bySite?.Add(SiteKey.Of(node));
         }
 
         public void Forget(SyntaxNode node)
         {
-            _byNode.Remove(node);
-            _bySite.Remove(SiteKey.Of(node));
+            _byNode?.Remove(node);
+            _bySite?.Remove(SiteKey.Of(node));
         }
 
-        public bool Contains(SyntaxNode node) => _byNode.Contains(node);
+        public bool Contains(SyntaxNode node) => _byNode is not null && _byNode.Contains(node);
 
-        public bool ContainsAt(SyntaxNode node) => _bySite.Contains(SiteKey.Of(node));
+        public bool ContainsAt(SyntaxNode node)
+        {
+            if (_bySite is null)
+            {
+                if (_byNode is null || _byNode.Count == 0)
+                    return false;
+                var site = new HashSet<SiteKey>();
+                foreach (var n in _byNode)
+                    site.Add(SiteKey.Of(n));
+                _bySite = site;
+            }
+            return _bySite.Contains(SiteKey.Of(node));
+        }
     }
 }

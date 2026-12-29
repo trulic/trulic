@@ -1,4 +1,5 @@
 using Trulic.Compiler.Config;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Verification.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -43,6 +44,7 @@ internal static partial class ProjectExploration
             var module = prebound is not null && prebound.TryGetValue(source.Name, out var existing) && ReferenceEquals(existing.Syntax, source)
                 ? existing
                 : EngineModules.Bind(source, run.Modules);
+            BoundModule? claims = null;
             foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
             {
                 if (fn.Synthesized || fn.Kind is not (FunctionKind.Pure or FunctionKind.Contextual) || fn.Body is null) continue;
@@ -50,7 +52,7 @@ internal static partial class ProjectExploration
                 if (config.Rule is not null && target != config.Rule) continue;
                 yield return new(module, fn, null, 0, false);
                 if (!config.Claims || fn.Forall.IsEmpty) continue;
-                var claims = EngineModules.BindForPropertyClaims(source, run.Modules);
+                claims ??= EngineModules.BindForPropertyClaims(source, run.Modules);
                 var owner = claims.Declaration<BoundFunctionDecl>(fn.Name)!;
                 foreach (var claim in owner.Forall)
                 {
@@ -78,14 +80,26 @@ internal static partial class ProjectExploration
         var canShareStage = config.Engines == "both" && groups.Length > 1 && !run.Modules.Any(m => m.IsExtern);
         Func<ExecutionStage.LoadResult>? sharedCompile = canShareStage
             ? () => sharedStage ??= ExecutionStage.Load(
-                run.Modules, run.ModulePaths, run.Config, VerificationPipeline.BuildReferences(), token)
+                run.Modules, run.ModulePaths, run.Config, VerificationPipeline.BuildReferences(), token,
+                precomputedAnalyses: run.Analysis?.Analyses)
             : null;
+        CoreProgram? sharedProgram = null;
+        CoreBranchSites? sharedSites = null;
+        if (groups.Length > 0 && !run.Modules.Any(m => m.IsExtern))
+        {
+            var allBound = run.Analysis?.Bound is { Count: > 0 } existingBound && existingBound.Count == run.Modules.Count
+                ? existingBound
+                : HirBinder.Bind(run.Modules);
+            sharedProgram = CoreProgram.Build(allBound, extraFunctions: null, run.ModulePaths, run.Config);
+            sharedSites = CoreBranchSites.Of(sharedProgram);
+        }
         try
         {
         foreach (var group in groups)
         {
             using var batch = new EngineBatch(group.First().Module, run.ModulePaths, run.Config,
-                compile: sharedCompile, ownsStage: !canShareStage, token: token);
+                compile: sharedCompile, ownsStage: !canShareStage,
+                sharedProgram: sharedProgram, sharedSites: sharedSites, token: token);
             Search? calls = null;
             foreach (var q in group)
             {

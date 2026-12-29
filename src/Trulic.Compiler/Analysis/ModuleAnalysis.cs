@@ -2491,10 +2491,21 @@ internal sealed class ModuleAnalysis
 
     internal ModuleAnalysis AnalysisOwning(SyntaxView node) => AnalysisOwning(node.Node);
 
+    internal ModuleAnalysisSet? OwnerSet { get; set; }
+
     internal ModuleAnalysis InModule(ParsedModule module) =>
         ReferenceEquals(module, Module)
             ? this
-            : _foreignAnalyses.GetOrAdd(module, owner => Build(owner, BuiltOver));
+            : HeadReadWhole is null && OwnerSet is { } ownerSet
+                ? (ReadsShadowedSubjectsByName
+                    ? ownerSet.GetOrAddPropertyClaimAnalysis(module)
+                    : ownerSet.TryFor(module) is { } sibling
+                        ? sibling
+                        : _foreignAnalyses.GetOrAdd(module, owner =>
+                            ownerSet.SharedContext is { } shared
+                                ? BuildShared(owner, shared)
+                                : Build(owner, BuiltOver)))
+                : _foreignAnalyses.GetOrAdd(module, owner => Build(owner, BuiltOver));
 
     internal bool NamesAliasIn(SyntaxNode target, BoundType alias, ParsedModule scope) =>
         SyntaxView.Of(target) is { } view && NamesAliasIn(view, alias, scope);

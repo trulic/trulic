@@ -47,7 +47,14 @@ internal sealed class CoreJudge
     private BoundModule Bound(ParsedModule module)
     {
         if (!_bound.TryGetValue(module, out var bound))
-            _bound[module] = bound = HirBinder.BindOver(module, _analysisOf(module));
+        {
+            var analysis = _analysisOf(module);
+            bound = (!analysis.ReadsShadowedSubjectsByName && analysis.HeadReadWhole is null
+                     && analysis.OwnerSet?.TryGetBound(module) is { } existing)
+                ? existing
+                : HirBinder.BindOver(module, analysis);
+            _bound[module] = bound;
+        }
         return bound;
     }
 

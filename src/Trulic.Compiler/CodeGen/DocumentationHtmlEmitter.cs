@@ -32,12 +32,24 @@ public static class DocumentationHtmlEmitter
         if (mermaidScript is null) throw new ArgumentNullException(nameof(mermaidScript));
 
         var modules = docs.Modules;
+        var modulesByName = new Dictionary<string, DocModule>(modules.Count, StringComparer.Ordinal);
+        foreach (var m in modules)
+            if (!modulesByName.ContainsKey(m.Name))
+                modulesByName[m.Name] = m;
         var failed = docs.Build is { Outcome: DocBuildOutcome.Failed } buildStatus ? buildStatus : null;
+        var failedModules = failed is null ? null : new HashSet<string>(failed.Diagnostics.Select(d => d.Module).OfType<string>(), StringComparer.Ordinal);
         var noModel = failed is not null && modules.Count == 0;
         var tags = TagsByDeclaration(docs);
         var requirements = RequirementsByDeclaration(docs);
         var usedIds = new HashSet<string>(StringComparer.Ordinal);
-        var pageIds = pages.Where(p => p.Module is not null).ToDictionary(p => p.Module + ".md", p => p.Id, StringComparer.Ordinal);
+        var pageIds = new Dictionary<string, string>(pages.Count, StringComparer.Ordinal);
+        var presentPageIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in pages)
+        {
+            presentPageIds.Add(p.Id);
+            if (p.Module is not null)
+                pageIds[p.Module + ".md"] = p.Id;
+        }
 
         var decisionUrls = DocumentationMarkdownEmitter.DecisionUrls(docs);
         var views = new[]
@@ -52,12 +64,12 @@ public static class DocumentationHtmlEmitter
             var hash = url.IndexOf('#');
             var path = hash < 0 ? url : url.Substring(0, hash);
             if (views.TryGetValue(path, out var viewId))
-                return pages.Any(p => p.Id == viewId) ? "#" + viewId +
+                return presentPageIds.Contains(viewId) ? "#" + viewId +
                     (hash >= 0 && viewId == "decisions" ? url.Substring(hash + 1) : "") : null;
             return path switch
             {
                 "README.md" => "#index",
-                "EVENT-FLOW.md" => pages.Any(p => p.Id == "event-flow") ? "#event-flow" : null,
+                "EVENT-FLOW.md" => presentPageIds.Contains("event-flow") ? "#event-flow" : null,
                 // A check anchor's fragment starts with `/` (#210); its id on this page carries the page's id.
                 _ when pageIds.TryGetValue(path, out var id) =>
                     hash >= 0 && url.Length > hash + 1 && url[hash + 1] == '/' ? "#" + id + url.Substring(hash + 1) : "#" + id,
@@ -99,7 +111,7 @@ public static class DocumentationHtmlEmitter
         Line("<span id=\"count\" role=\"status\"></span><ul id=\"matches\"></ul>");
         Line("<ul>");
         foreach (var page in pages)
-            Line($"<li><a href=\"#{MarkdownHtml.Attribute(page.Id)}\">{Dot(docs, modules, page)}{MarkdownHtml.Text(page.Title)}</a></li>");
+            Line($"<li><a href=\"#{MarkdownHtml.Attribute(page.Id)}\">{Dot(failed, failedModules, modulesByName, page)}{MarkdownHtml.Text(page.Title)}</a></li>");
         if (failed is not null)
         {
             foreach (var unavailable in failed.UnavailableModules)
@@ -150,11 +162,12 @@ public static class DocumentationHtmlEmitter
 
         foreach (var page in pages)
         {
-            var module = page.Module is null ? null : modules.FirstOrDefault(m => m.Name == page.Module);
+            var module = page.Module is not null && modulesByName.TryGetValue(page.Module, out var foundMod) ? foundMod : null;
+            var moduleIndex = module is null ? null : ModuleAttrIndex.Build(module);
             var source = module is null ? null : DocumentationMarkdownEmitter.SourceUrl(module);
             var options = new MarkdownHtml.Options(
                 url => url == source || (hasJson && url == "docs.json") ? url : LinkTarget(url),
-                module is null ? null : raw => DeclarationAttributes(module, raw, tags, requirements, usedIds),
+                moduleIndex is null ? null : raw => DeclarationAttributes(moduleIndex, raw, tags, requirements, usedIds),
                 page.Id,
                 badgeMark.Length == 0 ? null : text => Badge(text, badgeMark), page.Reader);
             Line($"<section id=\"{MarkdownHtml.Attribute(page.Id)}\" class=\"{(module is null ? "page" : "page module")}\">");
@@ -210,17 +223,16 @@ public static class DocumentationHtmlEmitter
             : $"<em>[{MarkdownHtml.Text(label)}]</em>";
     }
 
-    private static string Dot(DocSystem docs, IReadOnlyList<DocModule> modules, HtmlDocPage page)
+    private static string Dot(DocBuildStatus? failed, HashSet<string>? failedModules, Dictionary<string, DocModule> modulesByName, HtmlDocPage page)
     {
-        if (docs.Build is { Outcome: DocBuildOutcome.Failed } failed)
+        if (failed is not null)
         {
             if (page.Id == "index")
                 return "<span class=\"status failed\" role=\"img\" aria-label=\"build failed\" title=\"build failed\"></span>";
-            if (page.Module is not null
-                && failed.Diagnostics.Any(d => string.Equals(d.Module, page.Module, StringComparison.Ordinal)))
+            if (page.Module is not null && failedModules!.Contains(page.Module))
                 return "<span class=\"status failed\" role=\"img\" aria-label=\"build failed\" title=\"build failed\"></span>";
         }
-        if (page.Module is null || modules.FirstOrDefault(m => m.Name == page.Module)?.Badge is not { } badge)
+        if (page.Module is null || !modulesByName.TryGetValue(page.Module, out var mod) || mod.Badge is not { } badge)
             return "";
         var label = DocumentationMarkdownEmitter.BadgeText(badge);
         return BadgeClass(label) is { } css
@@ -239,27 +251,87 @@ public static class DocumentationHtmlEmitter
         ("obligation-map", "Obligation map"),
     ];
 
+    private sealed class ModuleAttrIndex
+    {
+        public DocModule Module { get; }
+        public Dictionary<string, DocDeclarationTarget?> ByAnchor { get; }
+        public Dictionary<(string Declaration, DeclarationSide Side), List<string>> TrustKinds { get; }
+        public Dictionary<string, DocFunction> Functions { get; }
+        public HashSet<string> TypeNames { get; }
+
+        private ModuleAttrIndex(
+            DocModule module,
+            Dictionary<string, DocDeclarationTarget?> byAnchor,
+            Dictionary<(string Declaration, DeclarationSide Side), List<string>> trustKinds,
+            Dictionary<string, DocFunction> functions,
+            HashSet<string> typeNames)
+        {
+            Module = module;
+            ByAnchor = byAnchor;
+            TrustKinds = trustKinds;
+            Functions = functions;
+            TypeNames = typeNames;
+        }
+
+        public static ModuleAttrIndex Build(DocModule module)
+        {
+            var byAnchor = new Dictionary<string, DocDeclarationTarget?>(module.DeclarationLinks.Count, StringComparer.Ordinal);
+            foreach (var link in module.DeclarationLinks)
+            {
+                var anchor = link.Target.Anchor;
+                if (byAnchor.ContainsKey(anchor))
+                    byAnchor[anchor] = null; // match SingleOrDefault ambiguity semantics
+                else
+                    byAnchor[anchor] = link.Target;
+            }
+            var functions = new Dictionary<string, DocFunction>(module.Functions.Count, StringComparer.Ordinal);
+            foreach (var f in module.Functions)
+                if (!functions.ContainsKey(f.Name))
+                    functions[f.Name] = f;
+            var trustKinds = new Dictionary<(string, DeclarationSide), List<string>>();
+            foreach (var entry in module.Trust)
+            {
+                var side = SideOf(module, entry);
+                var k = (entry.Declaration, side);
+                if (!trustKinds.TryGetValue(k, out var list))
+                    trustKinds[k] = list = [];
+                var kindName = DocJson.NameOf(entry.Kind).ToLowerInvariant();
+                if (!list.Contains(kindName))
+                    list.Add(kindName);
+            }
+            var typeNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var d in module.Types) typeNames.Add(d.Name);
+            foreach (var d in module.Traits) typeNames.Add(d.Name);
+            foreach (var d in module.Unions) typeNames.Add(d.Name);
+            foreach (var d in module.Enums) typeNames.Add(d.Name);
+            foreach (var d in module.Errors) typeNames.Add(d.Name);
+            foreach (var d in module.Shapes) typeNames.Add(d.Name);
+            foreach (var d in module.Entities) typeNames.Add(d.Name);
+            return new ModuleAttrIndex(module, byAnchor, trustKinds, functions, typeNames);
+        }
+    }
+
     private static string? DeclarationAttributes(
-        DocModule module,
+        ModuleAttrIndex index,
         string identity,
         Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> tags,
         Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> requirements,
         HashSet<string> usedIds)
     {
-        var target = module.DeclarationLinks.Select(d => d.Target).SingleOrDefault(t => t.Anchor == identity);
+        var module = index.Module;
+        index.ByAnchor.TryGetValue(identity, out var target);
         var name = target?.Name ?? DeclarationName(identity);
         if (name is null) return null;
         var side = target is null ? SideOf(identity)
             : target.Kind == "function" ? DeclarationSide.Function : DeclarationSide.Type;
         var key = (Module: module.Name, Side: side, Declaration: name);
-        var heading = HeadingId(module, key.Side, name);
+        var heading = "d-" + module.Name + "." + name + (key.Side == DeclarationSide.Function && index.TypeNames.Contains(name) ? "-function" : "");
         var id = heading;
         for (var n = 2; !usedIds.Add(id); n++)
             id = heading + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var kinds = module.Trust.Where(e => e.Declaration == name && SideOf(module, e) == key.Side)
-            .Select(e => DocJson.NameOf(e.Kind).ToLowerInvariant()).Distinct();
+        IEnumerable<string> kinds = index.TrustKinds.TryGetValue((name, key.Side), out var tk) ? tk : [];
         IEnumerable<string> missing = key.Side == DeclarationSide.Function
-            && module.Functions.FirstOrDefault(f => f.Name == name)?.Obligations is { IsMet: false } o
+            && index.Functions.TryGetValue(name, out var fn) && fn.Obligations is { IsMet: false } o
             ? [UnmetObligation, .. o.Missing.Select(v => v.ToLowerInvariant())]
             : [];
         var sb = new StringBuilder();

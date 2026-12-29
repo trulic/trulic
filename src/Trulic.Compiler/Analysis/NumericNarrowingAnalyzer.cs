@@ -41,11 +41,7 @@ public static class NumericNarrowingAnalyzer
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
         IReadOnlyList<ParsedModule> modules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [analysis.Module];
-
-        var lookup = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
-        foreach (var m in modules)
-            if (!lookup.ContainsKey(m.Name))
-                lookup[m.Name] = m;
+        var lookup = analysis.ModuleLookup;
 
         var unannotatedLets = UnannotatedLetValues(hir);
         var ctx = new Context(
@@ -59,7 +55,7 @@ public static class NumericNarrowingAnalyzer
         {
             InferredLetValues = unannotatedLets.Values,
             InferredLetLeaves = unannotatedLets.Leaves,
-            VisibleAliases = precomputedVisibleAliases ?? VisibleAliases.For(analysis.Module, modules),
+            VisibleAliases = precomputedVisibleAliases ?? VisibleAliases.For(analysis.Module, modules, lookup),
         };
 
         foreach (var decl in hir.TargetDeclarations)
@@ -2513,7 +2509,8 @@ public static class NumericNarrowingAnalyzer
         private VisibleAliases(HashSet<string> names) => _names = names;
 
         public static VisibleAliases For(
-            ParsedModule module, IReadOnlyList<ParsedModule>? scope)
+            ParsedModule module, IReadOnlyList<ParsedModule>? scope,
+            IReadOnlyDictionary<string, ParsedModule>? precomputedLookup = null)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             var moduleSyntax = VariantDomains.TryModuleSyntax(module);
@@ -2522,18 +2519,28 @@ public static class NumericNarrowingAnalyzer
                     if (alias.Name is { } aliasName)
                         names.Add(aliasName);
 
-            if (scope is null || moduleSyntax is null)
+            if (scope is null || moduleSyntax is null || moduleSyntax.Imports.Count == 0)
                 return new VisibleAliases(names);
 
-            var byPath = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
-            foreach (var other in scope)
-                if (!ReferenceEquals(other, module) && !byPath.ContainsKey(other.Name))
-                    byPath[other.Name] = other;
+            IReadOnlyDictionary<string, ParsedModule> byPath;
+            if (precomputedLookup is not null)
+            {
+                byPath = precomputedLookup;
+            }
+            else
+            {
+                var built = new Dictionary<string, ParsedModule>(scope.Count, StringComparer.Ordinal);
+                foreach (var other in scope)
+                    if (!ReferenceEquals(other, module) && !built.ContainsKey(other.Name))
+                        built[other.Name] = other;
+                byPath = built;
+            }
 
             foreach (var import in moduleSyntax.Imports)
             {
                 if (import.ModulePath is not { } path
                     || !byPath.TryGetValue(path, out var imported)
+                    || ReferenceEquals(imported, module)
                     || VariantDomains.TryModuleSyntax(imported) is not { } importedSyntax)
                     continue;
                 var selective = import.TypeList.Count > 0

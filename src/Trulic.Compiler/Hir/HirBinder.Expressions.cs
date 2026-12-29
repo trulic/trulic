@@ -633,7 +633,7 @@ internal sealed partial class HirBinder
             || _analysis.ResolveBaseType(named.Case.Owner)?.Base is not { } owner)
             return null;
         var name = dotted.Parts[dotted.Parts.Count - 1];
-        var lookup = _analysis.BuiltOver.Count > 0 ? ModuleVisibility.BuildModuleLookup(_analysis.BuiltOver) : null;
+        var lookup = _analysis.ModuleLookup;
         foreach (var (declaration, module) in ModuleVisibility.VisibleDeclarations(_analysis.Module, _analysis.BuiltOver, lookup))
         {
             if (declaration is FunctionDeclarationSyntax { Params.Count: > 0 } function && function.Name == name

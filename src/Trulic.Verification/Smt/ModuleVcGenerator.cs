@@ -25,10 +25,25 @@ public static class ModuleVcGenerator
         IReadOnlySet<string>? witnessedVariants = null,
         int maxParallelSmt = 1,
         LandingProofCache? landingCache = null,
+        CancellationToken cancellationToken = default) =>
+        Run(modules, modulePaths, verifiedProofs, limitToModules, witnessedVariants, maxParallelSmt, landingCache, preboundModules: null, cancellationToken);
+
+    internal static Output Run(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        IReadOnlyDictionary<string, VerificationResult>? verifiedProofs,
+        IReadOnlySet<string>? limitToModules,
+        IReadOnlySet<string>? witnessedVariants,
+        int maxParallelSmt,
+        LandingProofCache? landingCache,
+        IReadOnlyList<BoundModule>? preboundModules,
         CancellationToken cancellationToken = default)
     {
+        Func<int, BoundModule?>? prebound = preboundModules is { Count: > 0 } && preboundModules.Count == modules.Count
+            ? i => ReferenceEquals(preboundModules[i].Syntax, modules[i]) ? preboundModules[i] : null
+            : null;
         var output = Discharge(
-            CollectSubjects(modules, modulePaths, limitToModules, landingCache, cancellationToken: cancellationToken),
+            CollectSubjects(modules, modulePaths, limitToModules, landingCache, claimFilter: null, prebound: prebound, cancellationToken: cancellationToken),
             verifiedProofs, witnessedVariants, maxParallelSmt, cancellationToken);
         landingCache?.Commit();
         return output;
@@ -63,13 +78,16 @@ public static class ModuleVcGenerator
 
         bool Wants(ModuleVcClaim claim) => claimFilter is null || claimFilter.Contains(claim);
 
+        ModuleAnalysisSet? sharedAnalyses = null;
         var subjects = new List<ModuleVcSubject>();
         for (int i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
-            var hir = prebound?.Invoke(i) ?? EngineModules.Bind(modules[i], modules);
+            // Bypass HirBinder.BoundCache: MutationRunner caches function overlays whose syntax index is the baseline's.
+            var hir = prebound?.Invoke(i)
+                ?? HirBinder.BindOver(modules[i], (sharedAnalyses ??= ModuleAnalysisSet.Build(modules)).For(modules[i]));
             var sourceFile = modulePaths[i];
 
             if (Wants(ModuleVcClaim.CheckSatisfiability))

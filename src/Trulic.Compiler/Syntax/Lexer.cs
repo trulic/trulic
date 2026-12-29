@@ -10,7 +10,7 @@ public static class Lexer
 {
     public static LexResult Tokenize(string source)
     {
-        var tokens = new List<Token>();
+        var tokens = new List<Token>(Math.Max(16, source.Length >> 2));
         var diagnostics = new List<Diagnostic>();
         var trivia = new List<TriviaToken>();
         int pos = 0;
@@ -82,15 +82,15 @@ public static class Lexer
                         col++;
                     }
 
-                    var sb = new StringBuilder();
+                    int textStart = pos;
                     while (pos < source.Length && source[pos] != '\n' && source[pos] != '\r')
                     {
-                        sb.Append(source[pos]);
                         pos++;
                         col++;
                     }
 
-                    tokens.Add(new Token(TokenKind.DocComment, sb.ToString(), line, startCol, line, col) { Start = tokenStart, End = pos });
+                    var docText = pos == textStart ? string.Empty : source.Substring(textStart, pos - textStart);
+                    tokens.Add(new Token(TokenKind.DocComment, docText, line, startCol, line, col) { Start = tokenStart, End = pos });
                     continue;
                 }
 
@@ -181,12 +181,20 @@ public static class Lexer
                 int startCol = col;
                 pos++;
                 col++;
-                var sb = new StringBuilder();
+                int contentStart = pos;
+                bool isAscii = true;
+                StringBuilder? sb = null;
                 while (pos < source.Length && source[pos] != '"' && source[pos] != '\n' && source[pos] != '\r')
                 {
-                    if (source[pos] == '\\' && pos + 1 < source.Length
+                    char ch = source[pos];
+                    if (ch == '\\' && pos + 1 < source.Length
                         && source[pos + 1] != '\n' && source[pos + 1] != '\r')
                     {
+                        if (sb is null)
+                        {
+                            sb = new StringBuilder(pos - contentStart + 16);
+                            sb.Append(source, contentStart, pos - contentStart);
+                        }
                         int escCol = col; // column of the backslash, for diagnostics
                         char esc = source[pos + 1];
                         switch (esc)
@@ -206,6 +214,7 @@ public static class Lexer
                                     && AllHexDigits(source, pos + 2, need))
                                 {
                                     int code = ParseHex(source, pos + 2, need);
+                                    if (code >= 0x80) isAscii = false;
                                     sb.Append((char)code);
                                     pos += 2 + need;
                                     col += 2 + need;
@@ -232,6 +241,7 @@ public static class Lexer
                                     + @"\n \t \r \0 \\ \"" \xNN \uXXXX",
                                     DiagnosticSeverity.Error,
                                     new SourceLocation(line, escCol)));
+                                if (esc >= 0x80) isAscii = false;
                                 sb.Append(esc);
                                 pos += 2;
                                 col += 2;
@@ -240,11 +250,13 @@ public static class Lexer
                     }
                     else
                     {
-                        sb.Append(source[pos]);
+                        if (ch >= 0x80) isAscii = false;
+                        sb?.Append(ch);
                         pos++;
                         col++;
                     }
                 }
+                int contentEnd = pos;
                 if (pos < source.Length && source[pos] == '"') // skip closing quote
                 {
                     pos++;
@@ -263,7 +275,8 @@ public static class Lexer
                             + "use `\\n` for a line break",
                     });
                 }
-                tokens.Add(new Token(TokenKind.StringLiteral, TrulicString.Nfc(sb.ToString()), line, startCol, line, col) { Start = tokenStart, End = pos });
+                var rawLit = sb is not null ? sb.ToString() : (contentEnd == contentStart ? string.Empty : source.Substring(contentStart, contentEnd - contentStart));
+                tokens.Add(new Token(TokenKind.StringLiteral, isAscii ? rawLit : TrulicString.Nfc(rawLit), line, startCol, line, col) { Start = tokenStart, End = pos });
                 continue;
             }
 
@@ -302,35 +315,56 @@ public static class Lexer
 
                 // Integer part
                 int intStart = pos;
-                while (pos < source.Length && (IsAsciiDigit(source[pos]) || source[pos] == '_'))
+                bool intHasUnderscore = false;
+                while (pos < source.Length)
                 {
-                    pos++;
-                    col++;
+                    char nc = source[pos];
+                    if (IsAsciiDigit(nc)) { pos++; col++; }
+                    else if (nc == '_') { intHasUnderscore = true; pos++; col++; }
+                    else break;
                 }
-                string intDigits = source.Substring(intStart, pos - intStart);
+                int intEnd = pos;
 
                 if (pos < source.Length && source[pos] == '.' && StartsFractionDigits(source, pos + 1))
                 {
                     pos++;
                     col++;
                     int fracStart = pos;
-                    while (pos < source.Length && (IsAsciiDigit(source[pos]) || source[pos] == '_'))
+                    bool fracHasUnderscore = false;
+                    while (pos < source.Length)
                     {
-                        pos++;
-                        col++;
+                        char nc = source[pos];
+                        if (IsAsciiDigit(nc)) { pos++; col++; }
+                        else if (nc == '_') { fracHasUnderscore = true; pos++; col++; }
+                        else break;
                     }
-                    string fracDigits = source.Substring(fracStart, pos - fracStart);
-                    if (!ValidDigitGroup(intDigits) || !ValidDigitGroup(fracDigits))
-                        diagnostics.Add(SeparatorDiagnostic(line, startCol));
-                    tokens.Add(new Token(TokenKind.DecimalLiteral,
-                        intDigits.Replace("_", "") + "." + fracDigits.Replace("_", ""),
-                        line, startCol, line, col) { Start = tokenStart, End = pos });
+                    if (!intHasUnderscore && !fracHasUnderscore)
+                    {
+                        tokens.Add(new Token(TokenKind.DecimalLiteral,
+                            source.Substring(intStart, pos - intStart),
+                            line, startCol, line, col) { Start = tokenStart, End = pos });
+                    }
+                    else
+                    {
+                        string intDigits = source.Substring(intStart, intEnd - intStart);
+                        string fracDigits = source.Substring(fracStart, pos - fracStart);
+                        if (!ValidDigitGroup(intDigits) || !ValidDigitGroup(fracDigits))
+                            diagnostics.Add(SeparatorDiagnostic(line, startCol));
+                        tokens.Add(new Token(TokenKind.DecimalLiteral,
+                            (intHasUnderscore ? intDigits.Replace("_", "") : intDigits) + "." + (fracHasUnderscore ? fracDigits.Replace("_", "") : fracDigits),
+                            line, startCol, line, col) { Start = tokenStart, End = pos });
+                    }
                 }
                 else
                 {
-                    if (!ValidDigitGroup(intDigits))
-                        diagnostics.Add(SeparatorDiagnostic(line, startCol));
-                    tokens.Add(new Token(TokenKind.IntegerLiteral, intDigits.Replace("_", ""), line, startCol, line, col) { Start = tokenStart, End = pos });
+                    string intDigits = source.Substring(intStart, intEnd - intStart);
+                    if (intHasUnderscore)
+                    {
+                        if (!ValidDigitGroup(intDigits))
+                            diagnostics.Add(SeparatorDiagnostic(line, startCol));
+                        intDigits = intDigits.Replace("_", "");
+                    }
+                    tokens.Add(new Token(TokenKind.IntegerLiteral, intDigits, line, startCol, line, col) { Start = tokenStart, End = pos });
                 }
                 continue;
             }
@@ -354,18 +388,35 @@ public static class Lexer
                 continue;
             }
 
-            if (char.IsLetter(c)
+            if ((c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z'))
+                || (c >= 0x80 && char.IsLetter(c))
                 || c == '_' && pos + 1 < source.Length
-                    && (char.IsLetterOrDigit(source[pos + 1]) || source[pos + 1] == '_'))
+                    && ((source[pos + 1] is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_')
+                        || (source[pos + 1] >= 0x80 && char.IsLetterOrDigit(source[pos + 1]))))
             {
                 int startCol = col;
                 int startPos = pos;
-                while (pos < source.Length && TrulicIdentifier.IsContinue(source[pos]))
+                bool isAscii = c < 0x80;
+                pos++;
+                col++;
+                while (pos < source.Length)
                 {
-                    pos++;
-                    col++;
+                    char ic = source[pos];
+                    if (ic is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_')
+                    {
+                        pos++;
+                        col++;
+                    }
+                    else if (ic >= 0x80 && TrulicIdentifier.IsContinue(ic))
+                    {
+                        isAscii = false;
+                        pos++;
+                        col++;
+                    }
+                    else break;
                 }
-                string word = TrulicIdentifier.Canonicalize(source.Substring(startPos, pos - startPos));
+                string rawWord = source.Substring(startPos, pos - startPos);
+                string word = isAscii ? rawWord : TrulicIdentifier.Canonicalize(rawWord);
 
                 if (word.StartsWith("__", StringComparison.Ordinal)
                     && !string.Equals(word, TrulicIdentifier.RowBlank, StringComparison.Ordinal))
@@ -471,60 +522,60 @@ public static class Lexer
                 continue;
             }
 
-            // Two-character operators
+            // Two-character operators (zero-allocation lookahead)
             if (pos + 1 < source.Length)
             {
-                string two = source.Substring(pos, 2);
-                TokenKind? twoKind = two switch
+                char c2 = source[pos + 1];
+                (TokenKind Kind, string Text)? twoMatch = (c, c2) switch
                 {
-                    "=>" => TokenKind.Arrow,
-                    "==" => TokenKind.EqualEqual,
-                    "!=" => TokenKind.NotEqual,
-                    "<=" => TokenKind.LessEqual,
-                    ">=" => TokenKind.GreaterEqual,
-                    "&&" => TokenKind.AndAnd,
-                    "||" => TokenKind.OrOr,
+                    ('=', '>') => (TokenKind.Arrow, "=>"),
+                    ('=', '=') => (TokenKind.EqualEqual, "=="),
+                    ('!', '=') => (TokenKind.NotEqual, "!="),
+                    ('<', '=') => (TokenKind.LessEqual, "<="),
+                    ('>', '=') => (TokenKind.GreaterEqual, ">="),
+                    ('&', '&') => (TokenKind.AndAnd, "&&"),
+                    ('|', '|') => (TokenKind.OrOr, "||"),
                     _ => null,
                 };
-                if (twoKind.HasValue)
+                if (twoMatch is { } tm)
                 {
-                    tokens.Add(new Token(twoKind.Value, two, line, col, line, col + 2) { Start = tokenStart, End = tokenStart + 2 });
+                    tokens.Add(new Token(tm.Kind, tm.Text, line, col, line, col + 2) { Start = tokenStart, End = tokenStart + 2 });
                     pos += 2;
                     col += 2;
                     continue;
                 }
             }
 
-            // Single-character tokens
-            TokenKind? singleKind = c switch
+            // Single-character tokens (static string literals — zero allocation)
+            (TokenKind Kind, string Text)? singleMatch = c switch
             {
-                '{' => TokenKind.LBrace,
-                '}' => TokenKind.RBrace,
-                '(' => TokenKind.LParen,
-                ')' => TokenKind.RParen,
-                '#' when bracketDepth > 0 => TokenKind.Hash,
-                '[' => TokenKind.LBracket,
-                ']' => TokenKind.RBracket,
-                ',' => TokenKind.Comma,
-                ':' => TokenKind.Colon,
-                '.' => TokenKind.Dot,
-                '@' => TokenKind.At,
-                ';' => TokenKind.Semicolon,
-                '+' => TokenKind.Plus,
-                '-' => TokenKind.Minus,
-                '*' => TokenKind.Star,
-                '<' => TokenKind.LessThan,
-                '>' => TokenKind.GreaterThan,
-                '!' => TokenKind.Bang,
-                '=' => TokenKind.Equals,
-                '|' => TokenKind.Pipe,
-                '?' => TokenKind.Question,
+                '{' => (TokenKind.LBrace, "{"),
+                '}' => (TokenKind.RBrace, "}"),
+                '(' => (TokenKind.LParen, "("),
+                ')' => (TokenKind.RParen, ")"),
+                '#' when bracketDepth > 0 => (TokenKind.Hash, "#"),
+                '[' => (TokenKind.LBracket, "["),
+                ']' => (TokenKind.RBracket, "]"),
+                ',' => (TokenKind.Comma, ","),
+                ':' => (TokenKind.Colon, ":"),
+                '.' => (TokenKind.Dot, "."),
+                '@' => (TokenKind.At, "@"),
+                ';' => (TokenKind.Semicolon, ";"),
+                '+' => (TokenKind.Plus, "+"),
+                '-' => (TokenKind.Minus, "-"),
+                '*' => (TokenKind.Star, "*"),
+                '<' => (TokenKind.LessThan, "<"),
+                '>' => (TokenKind.GreaterThan, ">"),
+                '!' => (TokenKind.Bang, "!"),
+                '=' => (TokenKind.Equals, "="),
+                '|' => (TokenKind.Pipe, "|"),
+                '?' => (TokenKind.Question, "?"),
                 _ => null,
             };
 
-            if (singleKind.HasValue)
+            if (singleMatch is { } sm)
             {
-                switch (singleKind.Value)
+                switch (sm.Kind)
                 {
                     case TokenKind.LBrace: braceDepth++; break;
                     case TokenKind.RBrace:
@@ -536,7 +587,7 @@ public static class Lexer
                     case TokenKind.LBracket: bracketDepth++; break;
                     case TokenKind.RBracket: if (bracketDepth > 0) bracketDepth--; break;
                 }
-                tokens.Add(new Token(singleKind.Value, c.ToString(), line, col, line, col + 1) { Start = tokenStart, End = tokenStart + 1 });
+                tokens.Add(new Token(sm.Kind, sm.Text, line, col, line, col + 1) { Start = tokenStart, End = tokenStart + 1 });
                 pos++;
                 col++;
                 continue;

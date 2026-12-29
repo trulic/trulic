@@ -149,14 +149,20 @@ public sealed partial class TypeChecker
         bool skipRoot = false)
     {
         var unwrappedRoot = root is BoundExpr rootExpr ? HirBinder.Unwrap(rootExpr) : root;
+        if (unwrappedRoot is BoundLiteral or BoundNone or BoundIt)
+            return;
         // A `return` in a lambda block gives the lambda's value; the callback's slot judges it, not the function.
-        var lambdaReturns = new HashSet<BoundNode>(
-            HirWalk.EvaluatedDescendantsAndSelf(root).OfType<BoundLambda>()
-                .SelectMany(lambda => HirWalk.DescendantsAndSelf(lambda.Body)).OfType<BoundReturn>(),
-            RejectionSites.ReferenceComparer<BoundNode>.Instance);
+        HashSet<BoundNode>? lambdaReturns = null;
         foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
         {
-            if (node is BoundReturn && lambdaReturns.Contains(node))
+            if (node is BoundLambda lambda)
+            {
+                foreach (var inner in HirWalk.DescendantsAndSelf(lambda.Body))
+                    if (inner is BoundReturn)
+                        (lambdaReturns ??= new(RejectionSites.ReferenceComparer<BoundNode>.Instance)).Add(inner);
+                continue;
+            }
+            if (node is BoundReturn && lambdaReturns is not null && lambdaReturns.Contains(node))
                 continue;
             if (node is BoundConversion or BoundLanding or BoundPresentRead)
                 continue;
@@ -1466,9 +1472,9 @@ public sealed partial class TypeChecker
         _originScopes[origin] = placeholder;
 
         var allModules = ActiveAllModules;
-        _allModuleLookup ??= allModules.Count > 0
+        _allModuleLookup ??= _activeAnalysis?.ModuleLookup ?? (allModules.Count > 0
             ? ModuleVisibility.BuildModuleLookup(allModules)
-            : null;
+            : null);
         var domains = _activeAnalysis?.DomainsOfModule(origin.Name)
             ?? VariantDomains.BuildIndex(origin, allModules.Count > 0 ? allModules : null, _allModuleLookup);
 

@@ -100,24 +100,90 @@ public sealed class SymbolGraph
             boundModules.TryAdd(hir.Name, hir);
         }
 
+        var perDocInputs = new (string Uri, SymbolTable? Table, IReadOnlyList<Token> Tokens, BoundModule Hir,
+            DecisionIndex Decisions, string? Project, SymbolKey SelfModule, Dictionary<string, SymbolKey>? ImportModules)[documents.Count];
         for (var index = 0; index < documents.Count; index++)
         {
             var document = documents[index];
             var table = workspace.GetSymbolTable(document.Uri);
-            var tokens = workspace.GetTokens(document.Uri);
             if (table is null)
                 continue;
-
+            var tokens = workspace.GetTokens(document.Uri);
             var hir = boundByIndex[index];
-            var subjectUnions = ForeignVariantPatternAnalyzer.SubjectUnions(hir.Syntax, table, modules, hir.Analysis);
-            var walker = new DocumentSymbolWalker(
-                workspace, document.Uri, table, tokens, hir,
-                subject => subjectUnions.TryGetValue(subject.Syntax, out var union) ? union : null,
-                boundModules);
-            walker.Walk(definitions, references, parameterScopes, linkedFields);
             var (decisions, project) = workspace.DecisionsFor(document.Uri);
-            if (decisions != DecisionIndex.Empty && DecisionIndex.MayHaveDecisions(hir.Syntax))
-                AddDecisions(document.Uri, hir.Syntax, decisions, project, definitions, references, hiddenUses);
+            var selfModule = workspace.ModuleSymbol(document.Uri);
+            Dictionary<string, SymbolKey>? importModules = null;
+            if (!hir.Imports.IsEmpty)
+            {
+                importModules = new Dictionary<string, SymbolKey>(hir.Imports.Length, StringComparer.Ordinal);
+                foreach (var import in hir.Imports)
+                    if (!importModules.ContainsKey(import.Module))
+                        importModules[import.Module] = workspace.ModuleSymbol(document.Uri, import.Module);
+            }
+            perDocInputs[index] = (document.Uri, table, tokens, hir, decisions, project, selfModule, importModules);
+        }
+
+        if (documents.Count >= 8)
+        {
+            var slotDefs = new List<SymbolDefinition>?[documents.Count];
+            var slotRefs = new List<SymbolReference>?[documents.Count];
+            var slotScopes = new List<TransitionParameterScope>?[documents.Count];
+            var slotLinks = new List<(SymbolKey, SymbolKey)>?[documents.Count];
+            var slotHidden = new HashSet<SymbolKey>?[documents.Count];
+
+            System.Threading.Tasks.Parallel.For(0, documents.Count, index =>
+            {
+                var doc = perDocInputs[index];
+                if (doc.Table is null)
+                    return;
+                var localDefs = new List<SymbolDefinition>();
+                var localRefs = new List<SymbolReference>();
+                var localScopes = new List<TransitionParameterScope>();
+                var localLinks = new List<(SymbolKey, SymbolKey)>();
+                var subjectUnions = ForeignVariantPatternAnalyzer.SubjectUnions(doc.Hir, doc.Table);
+                var walker = new DocumentSymbolWalker(
+                    doc.SelfModule, doc.ImportModules, doc.Uri, doc.Table, doc.Tokens, doc.Hir,
+                    subject => subjectUnions.TryGetValue(subject.Syntax, out var union) ? union : null,
+                    boundModules);
+                walker.Walk(localDefs, localRefs, localScopes, localLinks);
+                if (doc.Decisions != DecisionIndex.Empty && DecisionIndex.MayHaveDecisions(doc.Hir.Syntax))
+                {
+                    var localHidden = new HashSet<SymbolKey>();
+                    AddDecisions(doc.Uri, doc.Hir.Syntax, doc.Decisions, doc.Project, localDefs, localRefs, localHidden);
+                    if (localHidden.Count > 0)
+                        slotHidden[index] = localHidden;
+                }
+                slotDefs[index] = localDefs;
+                slotRefs[index] = localRefs;
+                slotScopes[index] = localScopes;
+                slotLinks[index] = localLinks;
+            });
+
+            for (var index = 0; index < documents.Count; index++)
+            {
+                if (slotDefs[index] is { } d) definitions.AddRange(d);
+                if (slotRefs[index] is { } r) references.AddRange(r);
+                if (slotScopes[index] is { } s) parameterScopes.AddRange(s);
+                if (slotLinks[index] is { } l) linkedFields.AddRange(l);
+                if (slotHidden[index] is { } h) hiddenUses.UnionWith(h);
+            }
+        }
+        else
+        {
+            for (var index = 0; index < documents.Count; index++)
+            {
+                var doc = perDocInputs[index];
+                if (doc.Table is null)
+                    continue;
+                var subjectUnions = ForeignVariantPatternAnalyzer.SubjectUnions(doc.Hir, doc.Table);
+                var walker = new DocumentSymbolWalker(
+                    doc.SelfModule, doc.ImportModules, doc.Uri, doc.Table, doc.Tokens, doc.Hir,
+                    subject => subjectUnions.TryGetValue(subject.Syntax, out var union) ? union : null,
+                    boundModules);
+                walker.Walk(definitions, references, parameterScopes, linkedFields);
+                if (doc.Decisions != DecisionIndex.Empty && DecisionIndex.MayHaveDecisions(doc.Hir.Syntax))
+                    AddDecisions(doc.Uri, doc.Hir.Syntax, doc.Decisions, doc.Project, definitions, references, hiddenUses);
+            }
         }
 
         return new SymbolGraph(definitions, references, parameterScopes, linkedFields, hiddenUses);
@@ -257,10 +323,12 @@ internal sealed class DocumentSymbolWalker
     // The typed IR of the module; every declaration, expression, pattern and resolution comes from it.
     private readonly BoundModule _hir;
 
-    private readonly TrulicWorkspace _workspace;
+    private readonly SymbolKey _selfModule;
+    private readonly Dictionary<string, SymbolKey>? _importModules;
 
     public DocumentSymbolWalker(
-        TrulicWorkspace workspace,
+        SymbolKey selfModule,
+        Dictionary<string, SymbolKey>? importModules,
         string uri,
         SymbolTable table,
         IReadOnlyList<Token> tokens,
@@ -268,7 +336,8 @@ internal sealed class DocumentSymbolWalker
         Func<BoundExpr, VariantDomain?> subjectUnionOf,
         IReadOnlyDictionary<string, BoundModule> boundModules)
     {
-        _workspace = workspace;
+        _selfModule = selfModule;
+        _importModules = importModules;
         _hir = hir;
         _uri = uri;
         _table = table;
@@ -277,6 +346,13 @@ internal sealed class DocumentSymbolWalker
         _subjectUnionOf = subjectUnionOf;
         _boundModules = boundModules;
     }
+
+    private SymbolKey ModuleSymbol(string? import = null) =>
+        import is null
+            ? _selfModule
+            : _importModules is not null && _importModules.TryGetValue(import, out var key)
+                ? key
+                : new SymbolKey(SymbolKind.Module, "", "", import);
 
     public void Walk(
         List<SymbolDefinition> definitions, List<SymbolReference> references, List<TransitionParameterScope> parameterScopes,
@@ -300,7 +376,7 @@ internal sealed class DocumentSymbolWalker
     {
         var span = FindNameSpan(_hir.Syntax.Location, _hir.Name);
         if (span is not null)
-            _definitions.Add(new SymbolDefinition(_workspace.ModuleSymbol(_uri), span));
+            _definitions.Add(new SymbolDefinition(ModuleSymbol(), span));
     }
 
     private void WalkImports()
@@ -308,7 +384,7 @@ internal sealed class DocumentSymbolWalker
         foreach (var import in _hir.Imports)
         {
             // The module path references the imported module
-            var importedModule = _workspace.ModuleSymbol(_uri, import.Module);
+            var importedModule = ModuleSymbol(import.Module);
             var moduleSpan = importedModule.Module.Length == 0 ? FindNameSpan(import.Location, import.Module)
                 : FindDottedNameSpan(import.Location, import.Module, importedModule.Module.Count(c => c == '.'));
             if (moduleSpan is not null)
@@ -2839,7 +2915,7 @@ internal sealed class DocumentSymbolWalker
     {
         var key = kind switch
         {
-            SymbolKind.Module => _workspace.ModuleSymbol(_uri),
+            SymbolKind.Module => ModuleSymbol(),
             SymbolKind.Local => new SymbolKey(SymbolKind.Local, _hir.Name, container.Length > 0 ? container : _containerFunction, name),
             _ => new SymbolKey(kind, _hir.Name, container, name),
         };

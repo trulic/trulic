@@ -107,7 +107,7 @@ public static partial class DocSystemBuilder
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
         var rawRun = run ?? new DocRunFacts();
-        var revision = ComputeRevision(modules, rawRun.EvidenceRevision, rawRun.HasEvidence, rawRun.Toolchain) with
+        var revision = ComputeRevision(modules, rawRun.EvidenceRevision, rawRun.HasEvidence, rawRun.Toolchain, analysed.Analyses) with
         {
             ImplDigest = rawRun.ImplDigest,
             Settings = [.. (rawRun.Settings ?? EffectiveSetting.Of(config ?? TrulicProjectConfig.Empty)).Select(setting => new DocSetting(null, setting.Name, setting.Value))],
@@ -179,13 +179,16 @@ public static partial class DocSystemBuilder
     public static string SourceDigest(IReadOnlyList<ParsedModule> modules) =>
         Digest.OfParts(modules
             .OrderBy(m => m.Name, StringComparer.Ordinal)
-            .Select(m => $"{m.Name}\n{m.SyntaxTree?.Root.ToFullString().Replace("\r\n", "\n") ?? ""}"));
+            .Select(m => $"{m.Name}\n{(m.SyntaxTree?.Text ?? "").Replace("\r\n", "\n")}"));
 
     internal static DocRevision ComputeRevision(IReadOnlyList<ParsedModule> modules, string? evidenceRevision = null, bool hasEvidence = false,
-        string toolchain = DocRevision.DevelopmentBuild)
+        string toolchain = DocRevision.DevelopmentBuild, ModuleAnalysisSet? analyses = null)
     {
         var sourceDigest = SourceDigest(modules);
-        var hashes = LogicHasher.ComputeTargetHashes(modules);
+        var hashes = analyses is not null && analyses.Modules.Count == modules.Count
+            && modules.All(m => analyses.TryFor(m) is not null)
+            ? LogicHasher.ComputeTargetHashes(modules, analyses)
+            : LogicHasher.ComputeTargetHashes(modules);
         var logicDigest = Digest.OfParts(hashes
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => $"{kv.Key}={kv.Value:x16}"));

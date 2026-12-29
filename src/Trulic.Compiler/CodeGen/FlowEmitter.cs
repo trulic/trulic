@@ -15,12 +15,12 @@ internal static class FlowEmitter
         var modules = prepared.AllModules ?? [prepared.Module];
         var project = prepared.Config?.ProjectOf(prepared.Module.Name);
 
-        var protectedProject = TransitionFacts.ProtectsFlow(modules, CSharpEmitter.CollectRedactingTags(modules));
+        var protectedProject = TransitionFacts.ProtectsFlow(modules, prepared.SharedRedactingTags ?? CSharpEmitter.CollectRedactingTags(modules));
         var identities = new StringBuilder();
         var equalities = new StringBuilder();
         var routes = new StringBuilder();
         var owners = modules.Where(m => prepared.Config?.ProjectOf(m.Name) == project && VariantDomains.TryModuleSyntax(m)?.Declarations.OfType<EntityDeclarationSyntax>().Any() == true)
-            .Select(m => m == prepared.Module ? prepared.Hir : HirBinder.BindOver(m, ModuleAnalysis.Build(m, modules)))
+            .Select(m => ReferenceEquals(m, prepared.Module) ? prepared.Hir : prepared.Hir.Declaring(m))
             .SelectMany(hir => hir.DeclarationsOf<BoundEntityDecl>().Where(e => e.TypeParameters.IsEmpty && !e.Identity.IsEmpty)
                 .Select(entity => (hir, entity, name: $"{hir.Name}.{entity.Name}")))
             .OrderBy(x => x.name, StringComparer.Ordinal);

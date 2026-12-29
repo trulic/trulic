@@ -517,7 +517,7 @@ internal static class ProjectBuild
             ? null
             : new HashSet<string>(resolved.Select(m => m.Name).Where(name => !ownership.ReferenceModules.Contains(name)), StringComparer.Ordinal);
         foreach (var (hintName, sourceText) in CodeGenPipeline.EmitProject(
-            resolved, paths, emitConfig, options.ProductionEmit ? EmitMode.Production : EmitMode.Verification, emitOnly))
+            resolved, paths, emitConfig, options.ProductionEmit ? EmitMode.Production : EmitMode.Verification, emitOnly, analysis.Analyses))
         {
             report.Context.AddSource(hintName, sourceText);
         }
