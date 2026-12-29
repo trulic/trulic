@@ -87,7 +87,7 @@ internal static class DecisionReviews
         var groups = analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
             .GroupBy(d => d.Module).ToDictionary(g => Path.ChangeExtension(files[g.Key], ".decisions.json"), ProjectFolders.Comparer);
         ledger ??= new DecisionLedger();
-        ledger.Fingerprints = builder;
+        (ledger.Fingerprints, ledger.Examples) = (builder, examples);
         var complete = ledger.Load(groups.Keys.Concat(reviewFiles ?? []), report, groups);
         // A different definition file can establish that a subject already existed before a rename.
         var savedSubjects = ledger.Files.Values.SelectMany(file => file.Subjects()).ToHashSet();
@@ -107,7 +107,6 @@ internal static class DecisionReviews
                 {
                     var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, examples, analysis);
                     var fingerprint = builder.Target(decision, target, record, evidence);
-                    if (evidence is not null) fingerprint = fingerprint with { Protection = examples.Protection };
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
             }
@@ -140,7 +139,8 @@ internal static class DecisionReviews
                     else
                     {
                         var lost = item.Previous is null ? [] : TargetDifferences(item).ToArray();
-                        item.Target.Example = examples.Describe(decision, item.Target, item.Evidence, Approval(item, lost));
+                        var text = examples.Text(decision, item.Target);
+                        item.Target.Example = examples.Describe(decision, item.Target, item.Evidence, text, Approval(item, lost, text));
                         if (lost.Length != 0) Warn(item, DiagnosticCodes.DecisionApprovalLost, "Approval lost", lost);
                         differences = [.. differences.Except(lost)];
                         changed.AddRange(lost.Length == 0 ? differences : [.. differences, LostApproval]);
@@ -158,7 +158,7 @@ internal static class DecisionReviews
         static (string, string, string, string, string) Example(DecisionComparison c) =>
             (c.Current.Decision, c.Current.Module, c.Current.Kind, c.Current.Declaration, c.Current.Content);
 
-        DocApproval Approval(DecisionComparison item, string[] lost)
+        DocApproval Approval(DecisionComparison item, string[] lost, string? text)
         {
             var unavailable = Missing(item).Where(reason => reason != DocDecisionReview.UnavailableReference).ToArray();
             string[] reasons = item.Previous is not null ? [.. lost, .. unavailable] : item.Ambiguous ? [AmbiguousTarget] : [];
@@ -169,7 +169,7 @@ internal static class DecisionReviews
                 ApprovalStatus.Variants.Unconfirmed => DocApprovalStatus.Unconfirmed,
                 ApprovalStatus.Variants.Approved => DocApprovalStatus.Approved,
                 _ => throw new InvalidOperationException(),
-            }, reasons) { Text = item.Previous is { } prior ? examples.Stored(prior, item.Decision, examples.Text(item.Decision, item.Target)) : null };
+            }, reasons) { Text = item.Previous is { } prior ? examples.Stored(prior, item.Decision, text) : null };
         }
 
         void Warn(DecisionComparison item, string code, string status, string[] reasons)

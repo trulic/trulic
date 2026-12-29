@@ -35,7 +35,7 @@ internal sealed class DecisionExamples(AnalysisResult analysis)
         return (exit, shown is not null && Hides(module, new(row.Line, row.Column), null, shown, exit == CallExit.Rejected) ? null : shown);
     }
 
-    internal DocDecisionExample Describe(BusinessDecision decision, DecisionTarget target, DecisionEvidence evidence, DocApproval approval)
+    internal DocDecisionExample Describe(BusinessDecision decision, DecisionTarget target, DecisionEvidence evidence, string? text, DocApproval approval)
     {
         var rows = decision.Restricted ? [] : Rows(target.Owner).ToArray();
         var cases = rows.Length < 2 ? [] : rows.Select((row, i) =>
@@ -47,7 +47,7 @@ internal sealed class DecisionExamples(AnalysisResult analysis)
         var (exit, shown) = target.Owner.Kind == SyntaxKind.VerifyBlock && rows.Length != 1 || evidence.Runs.Length == 0
             ? (DocExecution.Unknown, null) : Ending(evidence.Runs[^1].Run);
         return new(Scope(target, evidence.Result), evidence.Result, exit, approval)
-        { Text = Text(decision, target), Observed = shown, Cases = cases };
+        { Text = text, Observed = shown, Cases = cases };
 
         (DocExecution, string?) Ending(VerificationResult? run)
         {
@@ -82,7 +82,7 @@ internal sealed class DecisionExamples(AnalysisResult analysis)
     /// <summary>The approved text, while the tags protect the same places as at the approval. The old values have no place in
     /// the current source, so nothing can tell whether another tag covers one of them.</summary>
     internal string? Stored(ReviewedTarget review, BusinessDecision decision, string? current = null) =>
-        !decision.Restricted && (review.Example == current || review.Fingerprint.Protection == Protection) ? review.Example : null;
+        review.Example is { } text && !decision.Restricted && (text == current || review.Fingerprint.Protection == Protection) ? text : null;
 
     private static string? ProtectedPlaces(AnalysisResult analysis)
     {

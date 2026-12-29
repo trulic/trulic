@@ -54,7 +54,7 @@ public sealed class DecisionApprovalTests : IDisposable
     {
         var run = Run(source);
         var file = new ReviewFile(1, []).WithReviews([.. run.DecisionReviews.Where(which ?? (_ => true)).Select(r =>
-            new ReviewedTarget(r.Current, "River", new DateOnly(2026, 12, 13)) { Example = r.Target.Example?.Text })], run.Ledger);
+            run.Ledger.Reviewed(r, "River", new DateOnly(2026, 12, 13)))], run.Ledger);
         File.WriteAllText(PathOfReview, JsonSerializer.Serialize(file, ReviewFile.Options));
     }
 

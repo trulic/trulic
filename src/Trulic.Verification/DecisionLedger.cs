@@ -25,6 +25,13 @@ internal sealed class DecisionLedger
 {
     internal HashSet<ReviewSubject> LiveSubjects { get; } = [];
     internal DecisionFingerprintBuilder? Fingerprints { get; set; }
+    internal DecisionExamples? Examples { get; set; }
+
+    /// <summary>The review of a target as the file keeps it.</summary>
+    internal ReviewedTarget Reviewed(DecisionComparison item, string reviewer, DateOnly date, string? comment = null) =>
+        item.Target.Example?.Text is { } text
+            ? new(item.Current with { Protection = Examples?.Protection }, reviewer, date, comment) { Example = text }
+            : new(item.Current, reviewer, date, comment);
     internal Dictionary<string, ReviewFile> Files { get; } = new(ProjectFolders.Comparer);
     private readonly HashSet<ReviewedTarget> _ambiguous = new(ReferenceEqualityComparer.Instance);
     internal List<PendingReview> Pending { get; } = [];

@@ -475,7 +475,7 @@ public static class DecisionCommands
                 var keep = file.Reviews.Where(p => !selected.Any(c => ReferenceEquals(c.Item.Previous, p))
                     && !removed.Any(r => ReferenceEquals(r.Pending.Previous, p)))
                     .Select(p => retained.TryGetValue(p, out var identity) ? p with { Fingerprint = identity } : p);
-                var added = selected.Select(c => new ReviewedTarget(c.Item.Current, settings.Reviewer!, today, settings.Reason) { Example = c.Item.Target.Example?.Text });
+                var added = selected.Select(c => project.Reviewed(c.Item, settings.Reviewer!, today, settings.Reason));
                 var updated = file.WithReviews([.. keep, .. added], project);
                 if (removed.Length > 0) updated = updated with
                 {
