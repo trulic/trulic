@@ -953,6 +953,12 @@ public class DocSurfacingAndRedactionTests
               Plate: Integer
               implement Coded { Code = Plate }
             }
+            trait Stamped { @Secret Mark: Integer }
+            shape Plate { Mark: Integer, Rank: Integer }
+            shape Frame : Stamped {
+              Plate: Plate
+              implement Stamped { Mark = Plate.Mark }
+            }
             shape Line { Number: Integer }
             union Slot { Held(Card: Card), Free }
 
@@ -1051,6 +1057,14 @@ public class DocSurfacingAndRedactionTests
               return Line { Number: badge.Plate }
               verify "rows" { (Badge { Plate: 666027 }) == Line { Number: 666027 } }
             }
+            pure GivenToTraitWithin(frame: Frame): Line {
+              return Line { Number: frame.Plate.Mark }
+              verify "rows" { (Frame { Plate: Plate { Mark: 666033, Rank: 105 } }) == Line { Number: 666033 } }
+            }
+            pure BesideTheGivenField(frame: Frame): Line {
+              return Line { Number: frame.Plate.Rank }
+              verify "rows" { (Frame { Plate: Plate { Mark: 666034, Rank: 106 } }) == Line { Number: 106 } }
+            }
             pure BuiltBeside(card: Card): Line {
               let built = Pair { Number: 1, Left: card.Number, Right: 104 }
               return Line { Number: built.Right }
@@ -1100,6 +1114,7 @@ public class DocSurfacingAndRedactionTests
         Assert.Contains("== Line { Number: 101 }", markdown, StringComparison.Ordinal);
         Assert.Contains("== Line { Number: 103 }", markdown, StringComparison.Ordinal);
         Assert.Contains("== Line { Number: 104 }", markdown, StringComparison.Ordinal);
+        Assert.Contains("`Frame { Plate: Plate { Mark: [redacted], Rank: 106 } }` == Line { Number: 106 }", markdown, StringComparison.Ordinal);
         Assert.Contains("Level: 102", markdown, StringComparison.Ordinal);
     }
 

@@ -55,18 +55,6 @@ internal abstract record BoundRecordDecl(
     public ImmutableArray<BoundField> ProtectedFields() =>
         Tags.IsEmpty ? Fields : [.. Fields.Select(held => held with { Tags = held.Tags.AddRange(Tags) })];
 
-    /// <summary><see cref="ProtectedFields()"/> for a page of <paramref name="declaring"/>, the module of the record. A
-    /// field also carries the tags of each trait field that it gives the value of.</summary>
-    public ImmutableArray<BoundField> ProtectedFields(BoundModule declaring)
-    {
-        var fields = ProtectedFields();
-        foreach (var (_, trait) in TraitsIn(declaring))
-            foreach (var given in trait.Fields.Where(field => !field.Tags.IsEmpty))
-                fields = [.. fields.Select(held => held.Name == SourceOf(trait, given.Name)[0]
-                    ? held with { Tags = held.Tags.AddRange(given.Tags) } : held)];
-        return fields;
-    }
-
     /// <summary>The traits that this record of <paramref name="declaring"/> lists, each with its module.</summary>
     public IEnumerable<(BoundModule Module, BoundTraitDecl Trait)> TraitsIn(BoundModule declaring)
     {

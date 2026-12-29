@@ -259,6 +259,10 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
               return Step(line.Id)
               verify "line" { (Line { Id: 101 }) == 102 }
             }
+            pure OfLinePattern(line: Line): Integer {
+              return match line { { Id: k } => Step(k) }
+              verify "line pattern" { (Line { Id: 105 }) == 106 }
+            }
             pure Failing(n: Integer): Line {
               return Line { Id: n }
               verify "wrong" { (103) == Line { Id: 104 } }
@@ -273,6 +277,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
             "- `Step([redacted]) → [redacted] (via OfPass \"pass\": (Pass { Serial: [redacted] }) == [redacted])`",
             "- `Step([redacted]) → [redacted] (via OfPattern \"pattern\": (Pass { Serial: [redacted] }) == [redacted])`",
             "- `Step(101) → 102 (via OfLine \"line\": (Line { Id: 101 }) == 102)`",
+            "- `Step(105) → 106 (via OfLinePattern \"line pattern\": (Line { Id: 105 }) == 106)`",
         ], markdown.Split('\n').Where(line => line.StartsWith("- `Step(", StringComparison.Ordinal)));
         Assert.Contains("expected Line { Id = 104 }", output, StringComparison.Ordinal);
         Assert.Contains("Actual:   Line { Id = 103 }", File.ReadAllText(Path.Combine(_root, "cases.xml")), StringComparison.Ordinal);

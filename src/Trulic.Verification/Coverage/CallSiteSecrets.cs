@@ -231,7 +231,7 @@ internal sealed class CallSiteSecrets
                 {
                     case BoundFieldReference field:
                         names.Add(field.Name);
-                        if (field.WrittenWithSelf && owner._redaction.Fields.Contains(field.Name))
+                        if (field.WrittenWithSelf && owner.TaggedFields.Prints(field.Name))
                             names.Add(Tagged);
                         break;
                     case BoundConstReference { Symbol: BoundDeclarationSymbol constant } when owner.Results.Contains(constant):
@@ -279,12 +279,13 @@ internal sealed class CallSiteSecrets
                     n = HirBinder.Unwrap(expr);
                 switch (n)
                 {
-                    case BoundRecordPatternField { Path.Length: > 0 } field
-                        when owner._redaction.Fields.Contains(field.Path[^1]):
-                        names.AddRange(Names(field.Pattern));
+                    case BoundRecordPattern record:
+                        foreach (var field in record.Fields)
+                            if (owner.TaggedFields.ProtectsRead(module, record, field)) names.AddRange(Names(field.Pattern));
+                            else Visit(field.Pattern);
                         return;
                     case BoundFieldInit { IsMapEntry: false, Path.Length: > 0 } field
-                        when owner._redaction.Fields.Contains(field.Path[^1]):
+                        when owner.TaggedFields.Prints(field.Path[^1]):
                         names.AddRange(Names(field.Value));
                         return;
                     case BoundVariantPattern variant

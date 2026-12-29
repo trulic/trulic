@@ -20,9 +20,9 @@ internal sealed class DocTaggedFields
 
     private readonly IReadOnlyCollection<string> _redacting;
 
-    private readonly ProtectedTraitFields _traits;
+    private readonly TraitProtection _traits;
 
-    private DocTaggedFields(IReadOnlyCollection<string> redacting, ProtectedTraitFields traits) => (_redacting, _traits) = (redacting, traits);
+    private DocTaggedFields(IReadOnlyCollection<string> redacting, TraitProtection traits) => (_redacting, _traits) = (redacting, traits);
 
     /// <summary>Whether a tag redacts the field <paramref name="name"/> of <paramref name="owner"/>. An owner that this
     /// cannot resolve protects each field that shares its name with a redacted one.</summary>
@@ -35,14 +35,15 @@ internal sealed class DocTaggedFields
         return (owner is null ? null : module.Analysis.ResolvedDeclarationOf(owner)) switch
         {
             { Declaration: RecordDeclarationSyntax record } declared => Protects(module.Declaring(declared.Module), record, name),
-            { Declaration: TraitDeclarationSyntax } trait => _traits.Contains(trait.ModuleName, trait.Name, name),
+            { Declaration: TraitDeclarationSyntax } trait => _traits.Protects(trait.ModuleName, trait.Name, name),
             _ => true,
         };
     }
 
     private bool Protects(BoundModule declaring, RecordDeclarationSyntax record, string name) =>
-        declaring.Declaration<BoundRecordDecl>(record.Name ?? "")?.ProtectedFields(declaring)
-            .FirstOrDefault(field => field.Name == name) is not { } held || DocRedaction.ShouldRedact(held.Tags, _redacting);
+        declaring.Declaration<BoundRecordDecl>(record.Name ?? "") is not { } declared
+        || _traits.FieldsOf(declaring, declared).FirstOrDefault(field => field.Name == name) is not { } held
+        || DocRedaction.ShouldRedact(held.Tags, _redacting);
 
     public bool Protects(BoundModule module, BoundPath path)
     {
@@ -126,7 +127,7 @@ internal sealed class DocTaggedFields
     /// an error, by position.</summary>
     public static DocTaggedFields Of(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> redacting)
     {
-        var traits = new ProtectedTraitFields(modules, redacting);
+        var traits = new TraitProtection(modules, redacting);
         var fields = new DocTaggedFields(redacting, traits);
         foreach (var module in modules)
             foreach (var declaration in module.Declarations)
@@ -134,7 +135,7 @@ internal sealed class DocTaggedFields
                 switch (declaration)
                 {
                     case BoundRecordDecl record:
-                        fields.Add(null, record.ProtectedFields(module), redacting);
+                        fields.Add(null, traits.FieldsOf(module, record), redacting);
                         break;
                     case BoundUnionDecl union:
                         foreach (var variant in union.Variants)
@@ -145,7 +146,7 @@ internal sealed class DocTaggedFields
                             fields.Add(variant.Name, variant.Fields, redacting);
                         break;
                     case BoundTraitDecl trait:
-                        fields._names.UnionWith(traits.Of(module.Name, trait));
+                        fields._names.UnionWith(traits.FieldsOf(module.Name, trait));
                         break;
                     case BoundTagDecl tag:
                         fields.Add(null, tag.Fields, redacting);
@@ -169,6 +170,15 @@ internal sealed class DocTaggedFields
     }
 
     public bool Contains(string name) => _names.Contains(name);
+
+    /// <summary>Whether a printed value can show a redacted field <paramref name="name"/>.</summary>
+    public bool Prints(string name) => _printed.Contains(name);
+
+    /// <summary>Whether a page hides the value that <paramref name="field"/> of <paramref name="pattern"/> reads.</summary>
+    public bool ProtectsRead(BoundModule module, BoundRecordPattern pattern, BoundRecordPatternField field) =>
+        ProtectsAlong(module, OwnerOf(pattern), Steps(field.Path));
+
+    private static BoundType? OwnerOf(BoundRecordPattern pattern) => pattern.Head?.Type ?? pattern.Type ?? pattern.Slot;
 
     public HashSet<int>? PositionsOf(string variant) => _positions.TryGetValue(variant, out var at) ? at : null;
 
@@ -251,7 +261,7 @@ internal sealed class DocTaggedFields
                     VisitChildren(with, HirBinder.Unwrap(with.Base).Type ?? with.Type);
                     return;
                 case BoundRecordPattern pattern:
-                    VisitChildren(pattern, pattern.Head?.Type ?? pattern.Type ?? pattern.Slot);
+                    VisitChildren(pattern, OwnerOf(pattern));
                     return;
                 case BoundFieldInit field:
                     if (field.Key is not null)

@@ -117,7 +117,7 @@ public static partial class TaintAnalyzer
     {
         private readonly BoundModule _hir;
         private readonly IReadOnlyCollection<string>? _protectedTags;
-        private readonly ProtectedTraitFields? _protectedTraits;
+        private readonly TraitProtection? _protectedTraits;
         private readonly SymbolTable? _symbols;
         private readonly string _moduleName;
         private readonly IReadOnlyDictionary<string, SymbolTable>? _allTables;
@@ -146,7 +146,7 @@ public static partial class TaintAnalyzer
             SymbolTable? symbols,
             IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
             IReadOnlyCollection<string>? protectedTags = null,
-            ProtectedTraitFields? protectedTraits = null)
+            TraitProtection? protectedTraits = null)
         {
             _protectedTags = protectedTags;
             _protectedTraits = protectedTraits;
@@ -281,7 +281,7 @@ public static partial class TaintAnalyzer
         /// <summary>The fields of <paramref name="record"/> with the tags this analysis reads. A tag of the record
         /// protects the value of each field and does not propagate from it.</summary>
         public ImmutableArray<BoundField> FieldsOf(BoundRecordDecl record) =>
-            _protectedTags is null ? record.Fields : record.ProtectedFields(_hir);
+            _protectedTraits is null ? record.Fields : _protectedTraits.FieldsOf(_hir, record);
 
         public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
         {
@@ -341,7 +341,7 @@ public static partial class TaintAnalyzer
                     CollectFieldTags(defining.FieldsOf(declared)),
                 TraitDeclarationSyntax { Name: { } name } when _protectedTraits is not null
                     && defining._hir.Declaration<BoundTraitDecl>(name) is { } trait =>
-                    _protectedTraits.Of(defining._moduleName, trait).Distinct().ToDictionary(field => field, _ => new HashSet<string>(_protectedTags!)),
+                    _protectedTraits.FieldsOf(defining._moduleName, trait).Distinct().ToDictionary(field => field, _ => new HashSet<string>(_protectedTags!)),
                 _ => new Dictionary<string, HashSet<string>>(),
             }, declaringModule);
         }
@@ -1571,7 +1571,7 @@ public static partial class TaintAnalyzer
                     (owner.Lent?.BoundParameters ?? owner.Command?.Parameters ?? [])
                         .Any(parameter => parameter.Tags.Any(tag => protectedTags.Contains(tag.Name))))))
                 return;
-            var traits = new ProtectedTraitFields(modules, protectedTags);
+            var traits = new TraitProtection(modules, protectedTags);
             foreach (var module in modules)
             {
                 var context = _modules[module.Name] = new TaintContext(module, null, null, protectedTags, traits);
