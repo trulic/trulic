@@ -161,3 +161,4 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0112. Bind a package to its evidence with a release record](0112-bind-a-package-to-its-evidence.md)
 - [0115. Ship the language guide in the CLI](0115-the-language-guide-ships-in-the-cli.md)
 - [0120. Preview release migrations before any edit](0120-preview-release-migrations.md)
+- [0123. Preview project instructions before an edit](0123-project-instructions.md)

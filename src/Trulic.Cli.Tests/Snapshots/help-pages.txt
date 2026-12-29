@@ -23,6 +23,7 @@ COMMANDS:
     release <PACKAGE>      Write a record that binds a package of a domain library to the evidence for its exact rules
     explain <CODE>         Print what a diagnostic code means, with an example that raises it and how to correct it
     guide                  Print a short guide to the language, or one topic of it. It needs no project and no network
+    instructions           Preview project instructions for coding agents
     lsp                    Start the Trulic language server over stdio
 
 === trulic check --help (exit 0) ===
@@ -274,6 +275,25 @@ OPTIONS:
         --in-host        Allow handwritten C# beside .trulic files (writes "layout": "in-host" in trulic.json instead of the default standalone library)
         --workspace      Scaffold a workspace instead: a trulic.json whose projects are the folders below that hold a trulic.json
         --force          Overwrite files that already exist (default: existing files are left untouched)
+
+=== trulic instructions --help (exit 0) ===
+DESCRIPTION:
+Preview project instructions for coding agents
+
+USAGE:
+    trulic instructions [FILE] [OPTIONS]
+
+EXAMPLES:
+    trulic instructions
+    trulic instructions CLAUDE.md --remove
+
+ARGUMENTS:
+    [FILE]    UTF-8 file relative to the project root (default: AGENTS.md)
+
+OPTIONS:
+    -h, --help             Prints help information
+        --remove           Preview removal of the Trulic block
+        --apply <TOKEN>    Apply the change from this preview
 
 === trulic lsp --help (exit 0) ===
 DESCRIPTION:

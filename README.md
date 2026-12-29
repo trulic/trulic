@@ -284,6 +284,8 @@ For the editor, install [Trulic from the Visual Studio Marketplace](https://mark
 
 To try changes before the next stable release, [install a preview or nightly](docs/getting-started.md#previews-and-nightlies).
 
+With a recent nightly, [preview project instructions for a coding agent](docs/getting-started.md#project-instructions-for-coding-agents).
+
 To build the toolchain from this repository instead, run these commands. The first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
 
 ```bash
