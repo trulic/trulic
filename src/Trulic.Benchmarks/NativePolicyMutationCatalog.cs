@@ -119,6 +119,10 @@ internal static class NativePolicyMutationCatalog
             "source == \"0.4\" && target == \"0.5\"", "source == \"0.4\" || target == \"0.5\"", "&&", "||"),
         new("SupportsMigration", "RelationalSwap", "return source == \"0.4\" && target == \"0.5\"", "source == \"0.4\"", "source != \"0.4\"", "==", "!="),
         new("SupportsMigration", "RelationalSwap", "return source == \"0.4\" && target == \"0.5\"", "target == \"0.5\"", "target != \"0.5\"", "==", "!="),
+        Cell("PlanInstructions", "(Conflict, _)", "InstructionEdit.Decline", "InstructionEdit.Add"),
+        Cell("PlanInstructions", "(Absent, false)", "InstructionEdit.Add", "InstructionEdit.Remove"),
+        Cell("PlanInstructions", "(Intact, true)", "InstructionEdit.Remove", "InstructionEdit.Unchanged"),
+        Cell("PlanInstructions", "(_, _)", "InstructionEdit.Unchanged", "InstructionEdit.Decline"),
     ];
 
     private static readonly NativeMutationSite[] LspSites =
@@ -155,6 +159,9 @@ internal static class NativePolicyMutationCatalog
                 "SeverityRank(a) >= SeverityRank(b) ? a : b",
                 "SeverityRank(b) >= SeverityRank(a) ? b : a")),
     ];
+
+    private static NativeMutationSite Cell(string function, string pattern, string before, string after) =>
+        new(function, "TableCellFlip", pattern + " => " + before, before, after);
 
     private static NativeMutationSite Arm(string function, string pattern, string before, string after) =>
         new(function, "MatchArmResultStep", pattern + " => " + before, before, after);

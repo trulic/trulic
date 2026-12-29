@@ -129,3 +129,35 @@ pure SupportsMigration(source: String, target: String): Boolean {
     (source: "0.3", target: "0.5") == false
   }
 }
+
+union InstructionBlock {
+  Absent
+  Intact
+  Conflict
+}
+
+union InstructionEdit {
+  Add
+  Remove
+  Unchanged
+  Decline
+}
+
+/// Only a single, intact block belongs to the CLI.
+pure PlanInstructions(block: InstructionBlock, remove: Boolean): InstructionEdit {
+  return match (block, remove) {
+    (Conflict, _) => InstructionEdit.Decline
+    (Absent, false) => InstructionEdit.Add
+    (Intact, true) => InstructionEdit.Remove
+    (_, _) => InstructionEdit.Unchanged
+  }
+
+  verify "preserve local edits and allow repeated setup or removal" {
+    (block: InstructionBlock.Absent, remove: false) == InstructionEdit.Add
+    (block: InstructionBlock.Absent, remove: true) == InstructionEdit.Unchanged
+    (block: InstructionBlock.Intact, remove: false) == InstructionEdit.Unchanged
+    (block: InstructionBlock.Intact, remove: true) == InstructionEdit.Remove
+    (block: InstructionBlock.Conflict, remove: false) == InstructionEdit.Decline
+    (block: InstructionBlock.Conflict, remove: true) == InstructionEdit.Decline
+  }
+}

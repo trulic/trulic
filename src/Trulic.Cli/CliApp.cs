@@ -121,6 +121,11 @@ public static class CliApp
             .WithExample("guide")
             .WithExample("guide", "traps");
 
+        AddRoot<InstructionsCommand>("instructions")
+            .WithDescription("Preview project instructions for coding agents")
+            .WithExample("instructions")
+            .WithExample("instructions", "CLAUDE.md", "--remove");
+
         AddRoot<LspCommand>("lsp")
             .WithDescription("Start the Trulic language server over stdio");
     }

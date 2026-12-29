@@ -2034,6 +2034,40 @@
       },
       "Variants": []
     },
+    "Trulic.Cli.CliPolicy.InstructionBlock": {
+      "Logic": "fdc40b03907d8441",
+      "Rows": "31556a006f0b59d6",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Cli.CliPolicy.InstructionEdit": {
+      "Logic": "5a442d89e98ac571",
+      "Rows": "31556a006f0b59d6",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Cli.CliPolicy.MemberSource": {
       "Logic": "7d0d6310fb764fad",
       "Rows": "51dc567472af1e20",
@@ -2233,6 +2267,108 @@
           "OracleRows": 8,
           "DisqualifiedRows": 0,
           "ExecutedRows": 8,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Cli.CliPolicy.PlanInstructions": {
+      "Logic": "3b85af0cd376ee9d",
+      "Rows": "c734d5fde024b77c",
+      "Verdicts": {
+        "Variants": 4,
+        "ByRow": 4,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "Owners": [
+            "Trulic.Cli.CliPolicy.PlanInstructions"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "InstructionEdit.Decline -> InstructionEdit.Add",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "Owners": [
+            "Trulic.Cli.CliPolicy.PlanInstructions"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "InstructionEdit.Add -> InstructionEdit.Remove",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "Owners": [
+            "Trulic.Cli.CliPolicy.PlanInstructions"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "InstructionEdit.Remove -> InstructionEdit.Unchanged",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.CliPolicy.PlanInstructions",
+          "Owners": [
+            "Trulic.Cli.CliPolicy.PlanInstructions"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "InstructionEdit.Unchanged -> InstructionEdit.Decline",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
           "SiteReached": true,
           "InDenominator": true
         }

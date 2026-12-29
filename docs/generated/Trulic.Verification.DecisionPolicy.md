@@ -11,7 +11,7 @@ _Project: `src/Trulic.Verification`_
 - Review one target · `CanReview` · verified
 - The decision no longer covers the target · `PendingChange` · verified
 
-**Evidence in this build** · source `89d99c434cdd`
+**Evidence in this build** · source `6300a720edac`
 
 - **Build:** passed
 - **Examples:** 24 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 8, [CanReview](Trulic.Verification.DecisionPolicy.md#/declarations/function/43616e526576696577) 8, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
