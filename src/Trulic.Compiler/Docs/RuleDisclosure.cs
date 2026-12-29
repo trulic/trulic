@@ -170,30 +170,10 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
         return subject;
     }
 
-    /// <summary>The names a pattern binds below a field whose tags redact it, or below a case whose spelling the
-    /// page redacts.</summary>
-    private HashSet<string> Binders(BoundPattern pattern)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        void Walk(BoundPattern node)
-        {
-            var destructures = node is BoundVariantPattern { Head: not null } or BoundRecordPattern or BoundSomePattern;
-            var spelled = destructures && node.Positions.Any(position => position.Field is null)
-                && redaction.Fields.Redacts(module, node);
-            foreach (var position in node.Positions)
-            {
-                var tagged = position.Field is { } field
-                    ? field.Tags.Any(tag => tag.Name is { } tagName && redaction.Tags.Contains(tagName))
-                    : spelled;
-                if (tagged)
-                    names.UnionWith(position.Pattern.Binders.Select(binder => binder.Name));
-                else
-                    Walk(position.Pattern);
-            }
-        }
-        Walk(pattern);
-        return names;
-    }
+    /// <summary>The names that a pattern gives to a value of a protected field.</summary>
+    private HashSet<string> Binders(BoundPattern pattern) => redaction.Fields.CollectRedacted(module, pattern) is not { } hidden ? []
+        : new(pattern.Descendants().Where(below => hidden.Contains(below.Syntax)).SelectMany(below => below.Binders)
+            .Select(binder => binder.Name), StringComparer.Ordinal);
 
     /// <summary>Whether <paramref name="node"/> names a value and states nothing of it.</summary>
     public static bool IsNamePath(BoundExpr node) => HirBinder.Unwrap(node) switch

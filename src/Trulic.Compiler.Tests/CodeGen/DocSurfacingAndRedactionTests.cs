@@ -840,6 +840,7 @@ public class DocSurfacingAndRedactionTests
             pure Opened(door: Door): Door {
               return match door {
                 OPEN(111) => Door.OPEN(112)
+                OPEN { Code: 120 } => Door.Locked
                 _ => Door.Locked
               }
               verify "rows" { (Door.OPEN(111)) == Door.OPEN(112) }
@@ -887,8 +888,104 @@ public class DocSurfacingAndRedactionTests
             markdown);
         Assert.DoesNotContain("666", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("666", EmitJson(shared), StringComparison.Ordinal);
-        for (var number = 101; number <= 119; number++)
+        for (var number = 101; number <= 120; number++)
             Assert.True(markdown.Contains(number.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{number} is hidden:\n{markdown}");
+    }
+
+    /// <summary>A value read from a protected field stays hidden in the result and in the rest of the rule, whatever form
+    /// reads it: the field can have the tag, or its shape or its trait.</summary>
+    [Fact]
+    public void AValueReadFromAProtectedField_StaysHidden()
+    {
+        const string source = """
+            module Test.Reads
+            tag Secret
+
+            shape Card { @Secret Number: Integer, Level: Integer }
+            type Pass: Card
+            shape Holder { Card: Card, Level: Integer }
+            shape Sealed { @Secret Card: Card, Level: Integer }
+            @Secret shape Vault { Number: Integer }
+            trait Numbered { @Secret Number: Integer }
+            shape Part : Numbered {
+              Number: Integer
+              implement Numbered { Number = Number }
+              example Usual { Number: 666001 }
+            }
+            shape Line { Number: Integer }
+            union Slot { Held(Card: Card), Free }
+
+            pure Bare(card: Card): Line {
+              return match card { { Number: n } => Line { Number: n } }
+              verify "rows" { (Card { Number: 666002, Level: 1 }) == Line { Number: 666002 } }
+            }
+            pure Aliased(pass: Pass): Line {
+              return match pass { { Number: n } => Line { Number: n } }
+              verify "rows" { (Card { Number: 666003, Level: 1 }) == Line { Number: 666003 } }
+            }
+            pure Dotted(held: Holder): Line {
+              return match held { { Card.Number: n } => Line { Number: n } }
+              verify "rows" { (Holder { Card: Card { Number: 666004, Level: 1 }, Level: 1 }) == Line { Number: 666004 } }
+            }
+            pure Nested(held: Holder): Line {
+              return match held { Holder { Card: { Number: n } } => Line { Number: n } }
+              verify "rows" { (Holder { Card: Card { Number: 666005, Level: 1 }, Level: 1 }) == Line { Number: 666005 } }
+            }
+            pure InCase(slot: Slot): Line {
+              return match slot {
+                Held({ Number: n }) => Line { Number: n }
+                Free => Line { Number: 0 }
+              }
+              verify "rows" { (Slot.Held(Card { Number: 666006, Level: 1 })) == Line { Number: 666006 } }
+            }
+            pure InOption(card: Option<Card>): Line {
+              return match card {
+                Some({ Number: n }) => Line { Number: n }
+                None => Line { Number: 0 }
+              }
+              verify "rows" { (Some(Card { Number: 666007, Level: 1 })) == Line { Number: 666007 } }
+            }
+            pure InTable(card: Card, n: Integer): Line {
+              return match (card, n) { ({ Number: k }, _) => Line { Number: k } }
+              verify "rows" { (Card { Number: 666008, Level: 1 }, 1) == Line { Number: 666008 } }
+            }
+            pure OfShape(vault: Vault): Line {
+              return match vault {
+                { Number: n } when n == 666009 => Line { Number: 0 }
+                { Number: n } => Line { Number: n }
+              }
+              verify "rows" { (Vault { Number: 666010 }) == Line { Number: 666010 } }
+            }
+            pure OfTrait(part: Part): Line {
+              return match part {
+                { Number: n } when n == 666011 => Line { Number: 0 }
+                { Number: n } => Line { Number: n }
+              }
+              verify "rows" { (Part { Number: 666012 }) == Line { Number: 666012 } }
+            }
+            pure Member(part: Part): Line {
+              return Line { Number: part.Number }
+              verify "rows" { (Part { Number: 666013 }) == Line { Number: 666013 } }
+            }
+            pure Below(held: Sealed): Integer {
+              return match held {
+                { Card.Number: 666014 } => 1
+                { Card.Level: 666015, Level: 102 } => 2
+                _ => 0
+              }
+              verify "rows" { (Sealed { Card: Card { Number: 1, Level: 1 }, Level: 1 }) == 0 }
+            }
+            pure Public(held: Holder): Line {
+              return match held { { Card.Level: n } => Line { Number: n } }
+              verify "rows" { (Holder { Card: Card { Number: 666016, Level: 101 }, Level: 1 }) == Line { Number: 101 } }
+            }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
+
+        var markdown = EmitMarkdown(source);
+        Assert.Equal([], System.Text.RegularExpressions.Regex.Matches(markdown + EmitJson(source), "6660[0-9]{2}").Select(match => match.Value));
+        Assert.Contains("Line { Number: 101 }", markdown, StringComparison.Ordinal);
+        Assert.Contains("Level: 102", markdown, StringComparison.Ordinal);
     }
 
     [Fact]

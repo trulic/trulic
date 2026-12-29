@@ -1787,6 +1787,36 @@ public class TaintAnalyzerTests
         Assert.True(diag.Message.Contains("PII", StringComparison.Ordinal), form);
     }
 
+    /// <summary>A field pattern gives a name the tags of the field it reads, as a member access does, and no tag of
+    /// another field.</summary>
+    [Theory]
+    [InlineData("held", "{ Card.Number: x }", true)]
+    [InlineData("held", "{ Card: { Number: x } }", true)]
+    [InlineData("held", "Holder { Card.Number: x }", true)]
+    [InlineData("held", "{ Card.Level: x }", false)]
+    [InlineData("card", "{ Number: x }", true)]
+    [InlineData("card", "Card { Number: x }", true)]
+    [InlineData("card", "{ Level: x }", false)]
+    [InlineData("card", "Card { Level: x }", false)]
+    public void MatchBinding_AFieldPattern_CarriesTheTagsOfItsField(string subject, string pattern, bool tagged)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Card { @PII Number: Integer, Level: Integer }
+            shape Holder { Card: Card, Level: Integer }
+            shape Publick { Value: Integer }
+
+            pure Launder(held: Holder, card: Card): Publick {
+              return match {{subject}} { {{pattern}} => Publick { Value: x } }
+            }
+            """);
+        Assert.Equal(tagged ? ["PII"] : [], diags.Where(d => d.Code == DiagnosticCodes.TagPropagationViolation)
+            .Select(d => d.Message.Contains("PII", StringComparison.Ordinal) ? "PII" : d.Message));
+    }
+
     /// <summary>The error path: a PascalCase name in a payload is a case, not
     /// a binder (D16), so it carries no taint into the arm.</summary>
     [Fact]

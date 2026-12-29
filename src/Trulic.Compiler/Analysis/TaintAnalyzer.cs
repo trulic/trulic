@@ -274,7 +274,7 @@ public static partial class TaintAnalyzer
         /// <summary>The fields of <paramref name="record"/> with the tags this analysis reads. A tag of the record
         /// protects the value of each field and does not propagate from it.</summary>
         public ImmutableArray<BoundField> FieldsOf(BoundRecordDecl record) =>
-            _protectedTags is null ? record.Fields : record.ProtectedFields();
+            _protectedTags is null ? record.Fields : record.ProtectedFields(_hir);
 
         public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
         {
@@ -324,12 +324,17 @@ public static partial class TaintAnalyzer
         }
 
         private Dictionary<string, HashSet<string>> PropagatingFieldTags(
-            DeclarationSyntax? declaration, string? declaringModule) =>
-            PropagatingFieldTags(
-                declaration is RecordDeclarationSyntax record
-                    ? CollectFieldTags(record.Fields, _protectedTags is null ? [] : record.Tags)
-                    : new Dictionary<string, HashSet<string>>(),
-                declaringModule);
+            DeclarationSyntax? declaration, string? declaringModule)
+        {
+            var defining = declaringModule is null ? this : ContextForModule(declaringModule);
+            return PropagatingFieldTags(declaration switch
+            {
+                RecordDeclarationSyntax record when _protectedTags is null => CollectFieldTags(record.Fields),
+                RecordDeclarationSyntax { Name: { } name } when defining._hir.Declaration<BoundRecordDecl>(name) is { } declared =>
+                    CollectFieldTags(defining.FieldsOf(declared)),
+                _ => new Dictionary<string, HashSet<string>>(),
+            }, declaringModule);
+        }
 
         private Dictionary<string, HashSet<string>> PropagatingFieldTags(
             Dictionary<string, HashSet<string>> rawFieldTags, string? declaringModule)
@@ -398,13 +403,13 @@ public static partial class TaintAnalyzer
         }
 
         private static Dictionary<string, HashSet<string>> CollectFieldTags(
-            IReadOnlyList<FieldDeclarationSyntax> fields, IReadOnlyList<TagApplicationSyntax> recordTags)
+            IReadOnlyList<FieldDeclarationSyntax> fields)
         {
             var fieldTags = new Dictionary<string, HashSet<string>>();
             foreach (var field in fields)
             {
-                if (field.Name is { } name && field.Tags.Count + recordTags.Count > 0)
-                    fieldTags[name] = new HashSet<string>(field.Tags.Concat(recordTags).Select(t => t.Name).OfType<string>());
+                if (field.Name is { } name && field.Tags.Count > 0)
+                    fieldTags[name] = new HashSet<string>(field.Tags.Select(t => t.Name).OfType<string>());
             }
             return fieldTags;
         }
@@ -894,6 +899,19 @@ public static partial class TaintAnalyzer
                 BindVariantPattern(variant, subjectTags, subjectType, ctx, scope);
                 break;
 
+            case BoundRecordPattern { Scalar: null } record
+                when (record.Head is { } head ? head.Type : record.Slot ?? subjectType) is { } read:
+                // A field pattern reads the field, as a member access does.
+                var owner = read.Identity is BoundTypeIdentity.Case ? read : ctx.Analysis.ResolveBaseType(read)?.Base ?? read;
+                var ownerTags = owner.Identity is BoundTypeIdentity.Case ? subjectTags : subjectDirect;
+                var fieldTags = ctx.GetFieldTags(owner);
+                foreach (var field in record.Fields)
+                {
+                    var tags = fieldTags?.TryGetValue(field.Path[0], out var own) == true ? new HashSet<string>(ownerTags.Concat(own)) : ownerTags;
+                    BindArmPattern(field.Pattern, tags, tags, ctx.Analysis.MemberTypeOf(owner, field.Path[0]), ctx, scope);
+                }
+                break;
+
             case BoundRecordPattern record:
                 BindVariantPattern(record, subjectTags, subjectType, ctx, scope);
                 break;
@@ -926,13 +944,6 @@ public static partial class TaintAnalyzer
         var domain = errors ?? (owner is not null ? ctx.VariantDomainOf(owner) : null);
         var fields = variant is not null ? domain?.PayloadOf(variant) : null;
         var declaringModule = domain?.DeclaringModule;
-        if (errors is null
-            && pattern is BoundRecordPattern { Head.Type: { } read }
-            && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: RecordDeclarationSyntax recordDecl } record)
-        {
-            fields = [.. recordDecl.Fields.Select(VariantField.Of)];
-            declaringModule = record.Module.Name;
-        }
 
         IEnumerable<(VariantField? Field, BoundPattern Pattern)> positions = pattern switch
         {
@@ -1655,7 +1666,7 @@ public static partial class TaintAnalyzer
                 return ([], true);
 
             var domain = context.VariantDomainOf(union);
-            var fields = record?.ProtectedFields() ?? [];
+            var fields = record is null ? [] : context.FieldsOf(record);
             var current = new HashSet<string>();
             var state = ProtectedPayload(carried);
             if (carried?.Whole == true)

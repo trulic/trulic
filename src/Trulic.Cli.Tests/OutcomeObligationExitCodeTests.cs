@@ -264,6 +264,15 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
                 verify "small" { (1) is { Level: 1 } }
             }
 
+            pure Step(pin: @Vault Integer): Integer {
+                let code = match pin {
+                    7000014 => 1
+                    _ => 0
+                }
+                return code
+                verify "small" { (1) == 0 }
+            }
+
             pure Issued(n: Integer): @Vault Integer {
                 return match n {
                     10 => 7000012
@@ -293,6 +302,7 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
                 "Row: table row `(4, [redacted]) => 1`",
                 "Made: arm `5 => Card { Pin: [redacted], Level: 6 }`",
                 "Public: then branch of `if (n > 8)`",
+                "Step: arm `[redacted]`",
                 "Issued: arm `10 => [redacted]`",
             ],
             lines.Where(line => line.Contains("TRULIC3005", StringComparison.Ordinal))

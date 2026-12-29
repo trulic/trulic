@@ -54,6 +54,19 @@ internal abstract record BoundRecordDecl(
     /// of each field, so each field carries it here.</summary>
     public ImmutableArray<BoundField> ProtectedFields() =>
         Tags.IsEmpty ? Fields : [.. Fields.Select(held => held with { Tags = held.Tags.AddRange(Tags) })];
+
+    /// <summary><see cref="ProtectedFields()"/> for a page of <paramref name="declaring"/>, the module of the record. A
+    /// field also carries the tags of the trait field with its name, whose value it gives.</summary>
+    public ImmutableArray<BoundField> ProtectedFields(BoundModule declaring)
+    {
+        var fields = ProtectedFields();
+        foreach (var trait in Traits)
+            if (trait.Type is { } named && declaring.Analysis.ResolvedDeclarationOf(named) is { } found
+                && declaring.Declaring(found.Module).Declaration<BoundTraitDecl>(found.Name) is { } declared)
+                fields = [.. fields.Select(held => declared.Fields.FirstOrDefault(field => field.Name == held.Name) is { Tags.IsEmpty: false } given
+                    ? held with { Tags = held.Tags.AddRange(given.Tags) } : held)];
+        return fields;
+    }
 }
 
 internal sealed record BoundShapeDecl(

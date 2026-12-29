@@ -383,8 +383,11 @@ public static class OutcomeObligationRule
 
         private string Condition(BoundExpr condition) => $"`if ({FormatExpr(condition)})`";
 
+        private bool Hides(BoundNode node) => _hidden is not null && DocHiddenSource.Hides(_hidden, node.Syntax);
+
         private string FormatMatchArm(BoundMatchArm arm)
         {
+            if (Hides(arm)) return DocRedaction.Placeholder;
             if (!arm.Synthesized && !ReferenceEquals(arm.Syntax, Synthesis.NoSyntax))
                 return Formatter.FormatMatchArmNode(arm.Syntax, _hidden);
             var guard = arm.Guard is null ? "" : " when " + FormatExpr(arm.Guard);
@@ -395,6 +398,7 @@ public static class OutcomeObligationRule
 
         private string FormatTableRow(BoundTableRow row)
         {
+            if (Hides(row)) return DocRedaction.Placeholder;
             if (!row.Synthesized && !ReferenceEquals(row.Syntax, Synthesis.NoSyntax))
                 return Formatter.FormatTableRowNode(row.Syntax, _hidden);
             return Formatter.FormatTableRow($"({string.Join(", ", row.Patterns.Select(FormatPattern))}) => {FormatExpr(row.Result)}");
@@ -410,7 +414,7 @@ public static class OutcomeObligationRule
         private string FormatExpr(BoundExpr node)
         {
             if (_hidden is { Count: > 0 } && !node.Synthesized && !ReferenceEquals(node.Syntax, Synthesis.NoSyntax))
-                return DocHiddenSource.Hides(_hidden, node.Syntax) ? DocRedaction.Placeholder : DocBoundSpelling.Format(node, _hidden);
+                return Hides(node) ? DocRedaction.Placeholder : DocBoundSpelling.Format(node, _hidden);
             if (IsSimpleScalarExpr(node))
             {
                 var spelled = AstShape.Format(node);

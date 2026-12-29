@@ -881,13 +881,10 @@ public static partial class DocSystemBuilder
 
     private static DocExample Example(ModuleScope scope, BoundExample example, BoundRecordDecl owner)
     {
-        var fields = owner.ProtectedFields();
-        var redacting = scope.Context.Redaction.Tags;
         var assignments = example.Fields.Select(assignment =>
         {
-            var field = assignment.Path.Length > 0 ? fields.FirstOrDefault(f => f.Name == assignment.Path[0]) : null;
             var path = string.Join(".", assignment.Path);
-            return field is not null && DocRedaction.ShouldRedact(field.Tags, redacting)
+            return scope.Context.Redaction.Fields.ProtectsWrite(scope.Hir, assignment)
                 ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
                 : new DocExampleAssignment(path,
                     scope.Context.Redaction.Fields.Disclosed(scope.Hir, assignment.Value, scope.ProtectedArguments) is { } shown

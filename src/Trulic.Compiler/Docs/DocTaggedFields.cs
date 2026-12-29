@@ -26,21 +26,15 @@ internal sealed class DocTaggedFields
         if (!_names.Contains(name)) return false;
         if (owner?.Identity is BoundTypeIdentity.Case { CaseName: var caseName } && module.Analysis.UnionOfCase(owner) is { } union)
             return PayloadOf(module, union, caseName)?.FirstOrDefault(field => field.Name == name) is not { } held || IsRedacted(held);
+        owner = owner is null ? null : module.Analysis.ResolveBaseType(owner)?.Base ?? owner;
         return owner is null
             || module.Analysis.ResolvedDeclarationOf(owner) is not { Declaration: RecordDeclarationSyntax record } declared
             || Protects(module.Declaring(declared.Module), record, name);
     }
 
-    private bool Protects(BoundModule declaring, RecordDeclarationSyntax record, string name)
-    {
-        var field = record.Fields.FirstOrDefault(f => f.Name == name);
-        return field is null
-            || field.Tags.Concat(record.Tags).Any(tag => tag.Name is null || _redacting.Contains(tag.Name))
-            // The field also holds the value of a trait field of its name.
-            || declaring.Declaration<BoundRecordDecl>(record.Name ?? "")?.Traits.Any(trait =>
-                trait.Type is not { } named || declaring.Analysis.ResolvedDeclarationOf(named)?.Declaration is not TraitDeclarationSyntax declared
-                || declared.Fields.Any(f => f.Name == name && f.Tags.Any(tag => tag.Name is null || _redacting.Contains(tag.Name)))) != false;
-    }
+    private bool Protects(BoundModule declaring, RecordDeclarationSyntax record, string name) =>
+        declaring.Declaration<BoundRecordDecl>(record.Name ?? "")?.ProtectedFields(declaring)
+            .FirstOrDefault(field => field.Name == name) is not { } held || DocRedaction.ShouldRedact(held.Tags, _redacting);
 
     public bool Protects(BoundModule module, BoundPath path)
     {
@@ -210,7 +204,15 @@ internal sealed class DocTaggedFields
     {
         public HashSet<SyntaxNode>? Redacted { get; private set; }
 
-        private void Hide(BoundNode node) => Hide(node.Syntax);
+        private void Hide(BoundNode node)
+        {
+            // A dotted pattern such as `Card.Pin: 1` writes only the leaf of the record patterns that it stands for.
+            if (node is BoundRecordPattern { Synthesized: true } dotted)
+                foreach (var field in dotted.Fields)
+                    Hide(field.Pattern);
+            else
+                Hide(node.Syntax);
+        }
 
         private void Hide(SyntaxNode node) => (Redacted ??= new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)).Add(node);
 
@@ -239,7 +241,7 @@ internal sealed class DocTaggedFields
                     VisitChildren(with, HirBinder.Unwrap(with.Base).Type ?? with.Type);
                     return;
                 case BoundRecordPattern pattern:
-                    VisitChildren(pattern, pattern.Type);
+                    VisitChildren(pattern, pattern.Head?.Type ?? pattern.Type ?? pattern.Slot);
                     return;
                 case BoundFieldInit field:
                     if (field.Key is not null)
