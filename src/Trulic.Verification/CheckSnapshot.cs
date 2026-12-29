@@ -551,11 +551,16 @@ internal static class CheckSnapshotStore
             if (IsOwnProtected(desc, result, redaction, boundModules)
                 || (result is null && priorEntries is not null
                     && priorEntries.TryGetValue(desc.EntryKey, out var cached)
-                    && cached.ProtectedByResult && cached.RowHash == desc.RowHash))
+                    && cached.RowHash == desc.RowHash && NeedsResultProtection(cached, redaction)))
                 blocks.Add((desc.TargetFunction, desc.BlockName));
         }
         return blocks;
     }
+
+    internal static bool NeedsResultProtection(CachedCheckEntry entry, DocDiagnosticRedaction redaction) =>
+        entry.ProtectedByResult || (entry.State != VerificationState.Verified
+            && redaction.ProtectsResult(null, new SourceLocation(entry.Line, entry.Column),
+                entry.Message, entry.Actual, entry.Expected));
 
     internal static CachedCheckEntry ApplyBlockProtection(
         CachedCheckEntry entry,

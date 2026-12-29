@@ -1784,6 +1784,95 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Contains("Square_squares_Case1 — missing result (prior failure detail not cached)", restored.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChangedTag_RefreshesProtectionFromPrintedFields(bool forceFresh)
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", "{}");
+        const string tags = """
+            module Demo.Tags
+            tag Secret propagates redacts
+            shape Locker {
+              @Secret
+              Pin: Integer
+            }
+            """;
+        WriteFile(dir, "Tags.trulic", tags);
+        WriteFile(dir, "Position.trulic", """
+            module Demo.Costs
+            shape Position { Pin: Integer }
+            pure Square(n: Integer): Position {
+              return Position { Pin: n * n }
+              verify "display" {
+                (2) == Position { Pin: 3 }
+                (-5000000000) == Position { Pin: 0 }
+              }
+            }
+            """);
+        for (var i = 1; i <= 2; i++)
+            WriteFile(dir, $"Other{i}.trulic", $"module Demo.Other{i}\nconst Value: Integer = {i}\n");
+
+        void ExpectProtected()
+        {
+            var check = RunIn(dir, "check", "--explain");
+            Assert.Equal(1, check.Exit);
+            Assert.DoesNotContain("display", check.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("overflow", check.Output, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Pin = ", check.Output, StringComparison.Ordinal);
+        }
+
+        ExpectProtected();
+        WriteFile(dir, "Tags.trulic", tags.Replace("@Secret", ""));
+        var restored = forceFresh ? RunIn(dir, "check", "--fresh") : RunIn(dir, "check");
+        Assert.Equal(1, restored.Exit);
+        Assert.Contains("Square \"display\" row 1", restored.Output, StringComparison.Ordinal);
+        Assert.Contains("overflow", restored.Output, StringComparison.OrdinalIgnoreCase);
+        WriteFile(dir, "Tags.trulic", tags);
+        var filtered = RunIn(dir, "check", "--line", "7", "--explain");
+        Assert.Equal(1, filtered.Exit);
+        Assert.DoesNotContain("overflow", filtered.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("display", filtered.Output, StringComparison.Ordinal);
+        ExpectProtected();
+    }
+
+    [Fact]
+    public void RuleSummary_ReportsTheChangedDependencyAcrossNewAndPartiallyCheckedRows()
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", "{}");
+        const string source = """
+            module Demo.Chain
+            const Limit: Integer = 5
+            pure Fee(x: Integer): Boolean {
+              return x >= Limit
+              verify "fee" {
+                (10) == true
+              }
+            }
+            """;
+        WriteFile(dir, "Chain.trulic", source);
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        var twoRows = source.Replace("= 5", "= 6").Replace("(10) == true", "(10) == true\n    (2) == false");
+        WriteFile(dir, "Chain.trulic", twoRows);
+        const string headline = "Demo.Chain.Limit -> Demo.Chain.Fee (2 fresh)";
+        var expanded = RunIn(dir, "check");
+        Assert.Equal(0, expanded.Exit);
+        Assert.Contains(headline, expanded.Output, StringComparison.Ordinal);
+
+        var next = twoRows.Replace("= 6", "= 7");
+        WriteFile(dir, "Chain.trulic", next);
+        Assert.Equal(0, RunIn(dir, "check", "Fee", "--line", "6").Exit);
+        WriteFile(dir, "Chain.trulic", next.Replace("(10)", "(11)"));
+        var partial = RunIn(dir, "check", "--explain");
+        Assert.Equal(0, partial.Exit);
+        Assert.Contains(headline, partial.Output, StringComparison.Ordinal);
+        Assert.Contains("Fee_fee_Case1 — edited example", partial.Output, StringComparison.Ordinal);
+        Assert.Contains("Fee_fee_Case2 — changed Logic Hash (via Demo.Chain.Limit -> Demo.Chain.Fee)", partial.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void BuildFreshCacheAndProtection_RecordsProtectionForOperationalResourceFailureWithoutCaching()
     {
@@ -1888,6 +1977,11 @@ public sealed class CheckCommandTests : IDisposable
         Assert.DoesNotContain("987654", res.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("secret timeout label", res.Output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("secret_timeout_label", res.Output, StringComparison.OrdinalIgnoreCase);
+
+        File.AppendAllText(Path.Combine(dir, "Types.trulic"), "\n// comment\n");
+        var edited = RunIn(dir, "check", "--explain");
+        Assert.Equal(1, edited.Exit);
+        Assert.Contains("— unknown reason (extern-dependent source changed)", edited.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2107,6 +2201,12 @@ public sealed class CheckCommandTests : IDisposable
         Assert.DoesNotContain("referenced example Demo.Models.Alpha", nestedEdit.Output, StringComparison.Ordinal);
         File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("example One {\n    Amount: 5", "example One {\n    Amount: 2"));
         Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("000000000001", "000000000002"));
+        var ownExample = RunIn(dir, "check", "--explain");
+        Assert.Equal(0, ownExample.Exit);
+        Assert.Contains("Demo.Models.Order (example edited;", ownExample.Output, StringComparison.Ordinal);
+        Assert.Contains("edited example (referenced example Demo.Models.Order)", ownExample.Output, StringComparison.Ordinal);
 
         // 1c. Directly edit Fee when its verify row calls Helper (which calls Fee) -> must NOT emit self-cyclic path Fee -> Helper -> Fee.
         File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("return x >= 1 ? 2 : 0", "return x >= 1 ? 3 : 0"));
