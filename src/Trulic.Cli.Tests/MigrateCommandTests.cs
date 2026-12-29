@@ -27,7 +27,7 @@ public sealed class MigrateCommandTests : IDisposable
         }
         union Input(Request, Integer)
         """;
-    private const string Caller = "using Shop.Refunds;\r\n_ = new InputWireForm(); // InputWireForm\r\nDays limit = 30L;\r\n";
+    private const string Caller = "using Shop.Refunds;\r\n_ = new global::Shop.Refunds.InputWireForm(); // InputWireForm\r\nDays limit = 30L;\r\n";
     private const string Header = """
         Trulic 0.4 to 0.5
         JSON converters for unions with type cases have new names. C# requires explicit conversion into an alias.
@@ -62,9 +62,9 @@ public sealed class MigrateCommandTests : IDisposable
         File.WriteAllText(baseline, "accepted");
         var preview = Run(0);
         var token = Token(preview);
-        const string rename = "Rename Host.cs:2:9: InputWireForm -> __Trulic5InputWireForm";
+        const string rename = "Rename Host.cs:2:30: InputWireForm -> __Trulic5InputWireForm";
         const string question = """
-            Review Host.cs:3:14: Shop.Refunds.Days needs an explicit conversion. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:3:14: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
             Related Rules.trulic:2:1: Shop.Refunds.Days
             Related Rules.trulic:9:10: Shop.Refunds.Days
             """;
@@ -73,7 +73,7 @@ public sealed class MigrateCommandTests : IDisposable
         Assert.Equal(Caller, File.ReadAllText(Host));
         Assert.Equal($"{Header}\n{findings}\nApplied 1 safe edit(s).\n{Footer}", Run(0, "--apply", token));
         Assert.Equal($"{Header}\n{question}\nNo safe edits. No files changed.\n{Footer}", Run(0));
-        Assert.Equal(Encoding.UTF8.GetBytes("\uFEFF" + Caller.Replace("new Input", "new __Trulic5Input")), File.ReadAllBytes(Host));
+        Assert.Equal(Encoding.UTF8.GetBytes("\uFEFF" + Caller.Replace("Refunds.Input", "Refunds.__Trulic5Input")), File.ReadAllBytes(Host));
         Assert.Equal(Source, File.ReadAllText(Rules));
         Assert.Equal("accepted", File.ReadAllText(baseline));
         Assert.Equal(4, Directory.GetFileSystemEntries(_root).Length);
@@ -87,7 +87,7 @@ public sealed class MigrateCommandTests : IDisposable
     public void AChangedInputStopsEveryEdit(string change)
     {
         var other = Path.Combine(_root, "Other.cs");
-        File.WriteAllText(other, "class C { object Read() => new Shop.Refunds.InputWireForm(); }");
+        File.WriteAllText(other, "class C { object Read() => new global::Shop.Refunds.InputWireForm(); }");
         var token = Token(Run(0));
         File.AppendAllText(Path.Combine(_root, change), " ");
         var before = Directory.GetFiles(_root).ToDictionary(p => p, File.ReadAllBytes);
@@ -109,10 +109,65 @@ public sealed class MigrateCommandTests : IDisposable
     }
 
     [Fact]
+    public void AConditionalTypeInAnotherFileCanShadowAnUnqualifiedName()
+    {
+        File.WriteAllText(Host, "using Shop.Refunds;\n_ = new InputWireForm();");
+        File.WriteAllText(Path.Combine(_root, "Conditional.cs"), "#if CUSTOM\nclass InputWireForm {}\n#endif");
+        Assert.Equal($"{Header}\nReview Host.cs:2:9: check the reference to InputWireForm manually.\nRelated Rules.trulic:11:1: Shop.Refunds.Input\nNo safe edits. No files changed.\n{Footer}", Run(0));
+    }
+
+    [Fact]
+    public void UncheckedAliasHasNoRejectionToHandle()
+    {
+        File.WriteAllText(Rules, "module Shop.Refunds\ntype Id: Integer");
+        File.WriteAllText(Host, "using Shop.Refunds;\nId id = 1L;");
+        Assert.Equal($"{Header}\nReview Host.cs:2:9: 0.4 implicitly converted this value to Shop.Refunds.Id. Review the intended type and use an explicit conversion.\nRelated Rules.trulic:2:1: Shop.Refunds.Id\nNo safe edits. No files changed.\n{Footer}", Run(0));
+    }
+
+    [Fact]
     public void NoGuessAboutAnUnresolvedName()
     {
         File.WriteAllText(Host, "_ = new InputWireForm();");
         Assert.Equal($"{Header}\nReview Host.cs:1:9: check the reference to InputWireForm manually.\nNo safe edits. No files changed.\n{Footer}", Run(0));
+    }
+
+    [Fact]
+    public void ShowComparisonsUpdatesAndChecksOnABaseAlias()
+    {
+        File.WriteAllText(Rules, Source + "\ntype Trial: Days");
+        File.WriteAllText(Host, """
+            using Shop.Refunds;
+            class Caller {
+                bool Eq(Days d) => d == -1L;
+                Trial Raw() => -1L;
+                void Update(Days d, (long, int) values) {
+                    d += 15L;
+                    d++;
+                    (Days a, int b) = values;
+                }
+                async Task<Days> Load() { return 5L; }
+            }
+            """);
+        const string report = """
+            Review Host.cs:3:29: 0.4 implicitly converted this value to Shop.Refunds.Days. In 0.5 the comparison uses base values and skips this conversion. Check the intended behavior.
+            Review Host.cs:4:20: 0.4 implicitly converted this value to Shop.Refunds.Trial. Check each alias in the chain. A cast can throw.
+            Review Host.cs:6:9: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:7:9: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:8:10: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:10:11: unresolved C# names can hide calls. Check imports and dependencies in the host build.
+            Related Rules.trulic:2:1: Shop.Refunds.Days
+            Related Rules.trulic:9:10: Shop.Refunds.Days
+            Related Rules.trulic:12:1: Shop.Refunds.Trial
+            Related Rules.trulic:12:13: Shop.Refunds.Days
+            """;
+        Assert.Equal($"{Header}\n{report}\nNo safe edits. No files changed.\n{Footer}", Run(0));
+    }
+
+    [Fact]
+    public void NameAnUnreadableInput()
+    {
+        File.WriteAllBytes(Host, [0xff]);
+        Assert.Equal("Migration stopped. Host.cs is not valid UTF-8.", Run(1));
     }
 
     [Theory]

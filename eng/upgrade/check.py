@@ -61,7 +61,8 @@ class Build:
             host.write_text(host.read_text() + """
 _ = new global::Shop.Refunds.RefundInputWireForm();
 ElapsedDays limit = 30L;
-_ = RefundsFunctions.Refund(new Request(limit));
+if (limit.Value != 30L || !RefundsFunctions.Refund(new Request(limit)).Match(approved => approved, _ => false))
+    throw new InvalidOperationException("The trusted limit must give approval on day 30.");
 """)
         steps = [self.install]
         if migration == "apply":
@@ -86,7 +87,7 @@ _ = RefundsFunctions.Refund(new Request(limit));
         preview = self.run(*args, cwd="Domain")
         print(f"```text\n{preview.strip()}\n```\n")
         token = re.search(r"--apply ([A-F0-9]+)", preview)
-        if not token or "Shop.Refunds.ElapsedDays needs an explicit conversion" not in preview or host.read_text() != source:
+        if not token or "0.4 implicitly converted this value to Shop.Refunds.ElapsedDays" not in preview or host.read_text() != source:
             raise Unavailable("expected a preview with a rename and a question about ElapsedDays")
         applied = self.run(*args, "--apply", token[1], cwd="Domain")
         print(f"```text\n{applied.strip()}\n```\n")
@@ -149,7 +150,9 @@ def evidence(old, new, tool, expect_loss=False):
                           cwd=OUTPUT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=os.environ | {"NO_COLOR": "1"})
     print(f"```text\n{done.stdout.strip()}\n```\n")
     if expect_loss:
-        if done.returncode != 1 or "1 lost, 0 changed, 0 unmatched." not in done.stdout:
+        summary = "1 lost, 0 changed, 0 unmatched. 5 claims kept their evidence, and 0 are new."
+        if (done.returncode != 1 or not done.stdout.rstrip().endswith("\n" + summary)
+                or '"refund window": (Request { Days: 29 }) == true   (verified)' not in done.stdout):
             return "the missing example must lose one claim without a change of decision"
         return None
     return f"{new.title} lost evidence of {old.title}, or the comparison found no match for a claim" if done.returncode else None
@@ -202,17 +205,18 @@ def main():
     if evidence(new, exclusive, tool) is None:
         failures.append("a failed verification must leave the evidence comparison unavailable")
 
-    print("## Migration from 0.4 to 0.5\n")
-    before = Build("Before migration", OUTPUT / "before", NUGET, baseline["version"], migration="preview")
-    after = Build("After migration", OUTPUT / "after", str(feed), version, migration="apply")
-    for build, reference in ((before, old), (after, new)):
-        failures += [f"{build.title}: {problem}" for problem in build.problems]
-        if build.hashes != reference.hashes:
-            failures.append(f"{build.title}: the packages differ from the upgrade check")
-        if build.decisions != EXPECTED:
-            failures.append(f"{build.title}: the host did not give each expected decision")
-    decisions(before, after)
-    failures += filter(None, [evidence(before, after, tool)])
+    if baseline["version"] == "0.4.0" and version.startswith("0.5."):
+        print("## Migration from 0.4 to 0.5\n")
+        before = Build("Before migration", OUTPUT / "before", NUGET, baseline["version"], migration="before")
+        after = Build("After migration", OUTPUT / "after", str(feed), version, migration="apply")
+        for build, reference in ((before, old), (after, new)):
+            failures += [f"{build.title}: {problem}" for problem in build.problems]
+            if build.hashes != reference.hashes:
+                failures.append(f"{build.title}: the packages differ from the upgrade check")
+            if build.decisions != EXPECTED:
+                failures.append(f"{build.title}: the host did not give each expected decision")
+        decisions(before, after)
+        failures += filter(None, [evidence(before, after, tool)])
 
     print("## Control: remove the example for day 29\n")
     fewer = Build("One fewer example", OUTPUT / "fewer", str(feed), version, ("    (Request { Days: 29 }) == true\n", ""))

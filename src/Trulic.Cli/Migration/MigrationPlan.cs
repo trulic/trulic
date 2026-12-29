@@ -59,7 +59,14 @@ internal sealed class MigrationPlan(TrulicRoot project, string host)
     internal string Text(string path)
     {
         var bytes = Files[path].AsSpan();
-        return Utf8.GetString(bytes.StartsWith(Encoding.UTF8.Preamble) ? bytes[Encoding.UTF8.Preamble.Length..] : bytes);
+        try
+        {
+            return Utf8.GetString(bytes.StartsWith(Encoding.UTF8.Preamble) ? bytes[Encoding.UTF8.Preamble.Length..] : bytes);
+        }
+        catch (DecoderFallbackException ex)
+        {
+            throw new InvalidDataException($"{Relative(path)} is not valid UTF-8.", ex);
+        }
     }
 
     internal string Relative(string path) => Path.GetRelativePath(project.Directory, path).Replace('\\', '/');

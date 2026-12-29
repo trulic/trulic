@@ -1,10 +1,12 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Verification;
 using Trulic.Verification.Internal;
@@ -14,8 +16,11 @@ namespace Trulic.Cli.Migration;
 
 internal static class Upgrade04
 {
-    private sealed record Subject(string Module, string Name, string Namespace, bool Converter)
+    private sealed record Subject(BoundModule Owner, BoundDecl Declaration, string Namespace)
     {
+        internal string Module => Owner.Name;
+        internal string Name => Declaration.Name;
+        internal bool Converter => Declaration is BoundUnionDecl;
         internal string FullName => Namespace + "." + Name;
         internal string Old => Name + "WireForm";
         internal string New => WireFormWriter.UnionConverterName(Name);
@@ -38,8 +43,7 @@ internal static class Upgrade04
         var subjects = (from module in analysis.Hir
                         from decl in module.Declarations
                         where decl is BoundUnionDecl { TypeCases.Length: > 0, TypeParameters.Length: 0 } or BoundTypeAliasDecl
-                        select new Subject(module.Name, decl.Name, EmitNamespaceResolver.Resolve(module, config),
-                            decl is BoundUnionDecl)).ToList();
+                        select new Subject(module, decl, EmitNamespaceResolver.Resolve(module, config))).ToList();
         var converters = subjects.Where(s => s.Converter).ToLookup(s => s.Old, StringComparer.Ordinal);
         var renames = subjects.Where(s => s.Converter).ToLookup(s => s.New, StringComparer.Ordinal);
         var aliases = subjects.Where(s => !s.Converter).ToDictionary(s => s.FullName, StringComparer.Ordinal);
@@ -67,16 +71,59 @@ internal static class Upgrade04
             {
                 if (expression is IdentifierNameSyntax id && converters.Contains(id.Identifier.ValueText))
                     Converter(id);
-                if (expression.Parent is CastExpressionSyntax || aliases.Count == 0)
-                    continue;
-                if (old.GetConversion(expression, cancellationToken) is { IsImplicit: true, MethodSymbol: { Name: "op_Implicit" } op } &&
-                    SymbolEqualityComparer.Default.Equals(op.ReturnType, op.ContainingType) &&
-                    op.DeclaringSyntaxReferences.Length == 1 && priorTrees.Contains(op.DeclaringSyntaxReferences[0].SyntaxTree) &&
-                    aliases.TryGetValue(op.ContainingType.ToDisplayString(), out var alias))
+                if (aliases.Count == 0) continue;
+                if (expression.Parent is not CastExpressionSyntax &&
+                    old.GetConversion(expression, cancellationToken) is { IsImplicit: true, MethodSymbol: { } op })
+                    Converted(expression, op);
+                if (expression is AssignmentExpressionSyntax assignment)
                 {
-                    affected.Add(alias);
-                    report.Add($"Review {At(expression)}: {alias.FullName} needs an explicit conversion. Handle rejection with Create or cast a trusted value.");
+                    if (assignment.Left is TupleExpressionSyntax tuple)
+                        Deconstruct(tuple, old.GetDeconstructionInfo(assignment));
+                    else if (!assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
+                             old.GetOperation(assignment, cancellationToken) is ICompoundAssignmentOperation compound)
+                        Converted(assignment, compound.OutConversion.MethodSymbol);
                 }
+                if (expression.Kind() is SyntaxKind.PostIncrementExpression or SyntaxKind.PreIncrementExpression
+                    or SyntaxKind.PostDecrementExpression or SyntaxKind.PreDecrementExpression &&
+                    old.GetOperation(expression, cancellationToken) is IIncrementOrDecrementOperation { Target.Type: { } type } &&
+                    aliases.TryGetValue(type.ToDisplayString(), out var updated))
+                    AliasEntry(expression, updated);
+            }
+            var missing = now.GetDiagnostics(cancellationToken: cancellationToken)
+                .FirstOrDefault(d => d.Id is "CS0246" or "CS0234" or "CS0012" or "CS0103" &&
+                    !converters.Contains(root.FindToken(d.Location.SourceSpan.Start).ValueText));
+            if (missing is not null)
+                report.Add($"Review {At(root.FindToken(missing.Location.SourceSpan.Start).Parent!)}: unresolved C# names can hide calls. Check imports and dependencies in the host build.");
+
+            void Deconstruct(ExpressionSyntax left, DeconstructionInfo info)
+            {
+                if (info.Conversion is { MethodSymbol: { } method }) Converted(left, method);
+                if (left is TupleExpressionSyntax targets && !info.Nested.IsDefaultOrEmpty)
+                    foreach (var (target, item) in targets.Arguments.Zip(info.Nested))
+                        Deconstruct(target.Expression, item);
+            }
+
+            void Converted(ExpressionSyntax expression, IMethodSymbol? op)
+            {
+                if (op is { Name: "op_Implicit", DeclaringSyntaxReferences.Length: 1 } &&
+                    SymbolEqualityComparer.Default.Equals(op.ReturnType, op.ContainingType) &&
+                    priorTrees.Contains(op.DeclaringSyntaxReferences[0].SyntaxTree) &&
+                    aliases.TryGetValue(op.ContainingType.ToDisplayString(), out var alias))
+                    AliasEntry(expression, alias);
+            }
+
+            void AliasEntry(ExpressionSyntax expression, Subject alias)
+            {
+                affected.Add(alias);
+                var advice = Advice(alias);
+                if (expression.Parent is BinaryExpressionSyntax binary &&
+                    binary.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression or
+                        SyntaxKind.LessThanExpression or SyntaxKind.GreaterThanExpression or
+                        SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanOrEqualExpression &&
+                    now.GetConversion(expression, cancellationToken).MethodSymbol is null &&
+                    now.GetSymbolInfo(binary, cancellationToken).Symbol is IMethodSymbol { MethodKind: MethodKind.BuiltinOperator })
+                    advice = "In 0.5 the comparison uses base values and skips this conversion. Check the intended behavior.";
+                report.Add($"Review {At(expression)}: 0.4 implicitly converted this value to {alias.FullName}. {advice}");
             }
 
             string At(SyntaxNode node)
@@ -94,7 +141,9 @@ internal static class Upgrade04
                 if (subject is null && symbol is not null) return;
                 var name = id.Parent is QualifiedNameSyntax q && q.Right == id ? (NameSyntax)q : id;
                 if (subject is not null) affected.Add(subject);
-                if (editable && subject is not null && name.Parent is ObjectCreationExpressionSyntax creation &&
+                // Imports and conditional declarations outside the active syntax tree can shadow a short name.
+                if (editable && subject is not null && name.ToString() == $"global::{subject.Namespace}.{subject.Old}" &&
+                    name.Parent is ObjectCreationExpressionSyntax creation &&
                     creation.Type == name && symbol is { DeclaringSyntaxReferences.Length: 1 } &&
                     priorTrees.Contains(symbol.DeclaringSyntaxReferences[0].SyntaxTree) &&
                     now.GetSymbolInfo(id, cancellationToken) is { Symbol: null, CandidateSymbols.Length: 0 } &&
@@ -138,5 +187,16 @@ internal static class Upgrade04
                 (token.IsKind(SyntaxKind.ExplicitKeyword) ? SyntaxFactory.Token(SyntaxKind.ImplicitKeyword)
                     : SyntaxFactory.Identifier(renames[token.ValueText].First().Old)).WithTriviaFrom(token)), tree.Options);
         }
+    }
+
+    private static string Advice(Subject alias)
+    {
+        if (alias.Declaration is BoundTypeAliasDecl { Checks.Length: > 0 })
+            return "Handle rejection with Create or cast a trusted value.";
+        var analysis = alias.Owner.Analysis;
+        if (analysis.BindTypeNamed(alias.Name, alias.Declaration.Location) is { } type &&
+            AliasDefaultClassifier.ChainHasChecks(type, analysis))
+            return "Check each alias in the chain. A cast can throw.";
+        return "Review the intended type and use an explicit conversion.";
     }
 }

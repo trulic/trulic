@@ -480,7 +480,8 @@ Exploration found [overflows in five rules](https://github.com/trulic/trulic/iss
 
 ### Upgrade from 0.4 to 0.5
 
-First build the application with the old packages. Keep its verified `docs.json` in a separate folder.
+First build the application with the old packages. Include `"json"` in `docs.formats` and run the old `trulic compile`.
+Keep the verified `docs.json` in a separate folder.
 Run the 0.5 CLI in the Trulic project. For a workspace, run it in each member.
 Include `--host` if the C# application lives outside the project.
 
@@ -493,8 +494,11 @@ This release covers two changes.
 
 | In 0.4 | In 0.5 | Action |
 |---|---|---|
-| A union with type cases such as `union Input(Request, Integer)` has a JSON converter called `InputWireForm`. | Its name is `__Trulic5InputWireForm`. | The CLI can rename a direct constructor call when both names resolve to the generated types. Review other references. |
+| A union with type cases such as `union Input(Request, Integer)` has a JSON converter called `InputWireForm`. | Its name is `__Trulic5InputWireForm`. | The CLI can rename a direct call such as `new global::Shop.Refunds.InputWireForm()` when both names resolve to the generated types. Review short names and other references. |
 | C# accepts `ElapsedDays days = 30L`. | [Entry into an alias requires an explicit conversion](adr/0109-an-alias-is-entered-by-a-cast-in-csharp.md). | Decide how to handle invalid input. Use `ElapsedDays.Create(value)` to handle rejection. A cast can throw. |
+
+A comparison can still compile and give a different result. In 0.4, `days == -1L` can put the number into `ElapsedDays` and throw.
+In 0.5, C# can compare the underlying numbers without that check. Decide whether the application must reject the input first.
 
 Review the proposed edits. Repeat the command with `--apply` and the token it prints.
 If an input changes, preview again. The CLI leaves questions open and preserves examples, baselines, package versions and layout.
@@ -503,6 +507,7 @@ A new preview after the edit can still show questions.
 The scan reads UTF-8 C# files under the project and host folders. It skips hidden folders, folder links, `bin`, `obj` and `node_modules`.
 It uses the available source and the generated API. It does not evaluate MSBuild, restore dependencies or run the application.
 External types, conditional code and project-specific imports can leave calls unresolved or invisible.
+The CLI flags unresolved names in each affected file. It cannot see inactive branches or model every overload.
 Use one host at a time. Review the diff before you update the packages.
 
 Exit 0 means the preview or edit succeeded. Exit 1 indicates an unsupported release pair, an expired preview or a scan or write failure.
