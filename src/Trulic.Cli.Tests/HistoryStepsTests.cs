@@ -444,9 +444,55 @@ public sealed class HistoryStepsTests : IDisposable
             ("Good", "Idle", "rolledBack"), ("Good", "Idle", "verified")], attempts);
     }
 
+    [Fact]
+    public void AnInheritedCommandLinksToItsOwnDecisionAtCoincidentLocations()
+    {
+        File.WriteAllText(Path.Combine(_root, "Lifecycle.trulic"), """
+            module Test.Lifecycle
+            union Status {
+              Open, Shut
+              transitions {
+                init Open
+                Close: Open => Shut [#Lock]
+                verify "close" { Close(Open) == Shut }
+              }
+            }
+            [#Lock]: "When does the door lock?"
+            """);
+        var (exit, output) = Compile("""
+            module Test.Door
+            import Test.Lifecycle { Status }
+            union Light {
+              On, Off
+              transitions {
+                Switch: On => Off [#Light]
+                verify "off" { Switch(On) == Off }
+              }
+            }
+            [#Light]: "When does the light go out?"
+            shape Door {
+              Status: Status
+              Number: Integer
+              transitions on Status {
+                Close(n: Integer)
+                  with { Number: n }
+                verify "close" { Close(Door { Status: Status.Open, Number: 1 }, 2) is { Status: Status.Shut, Number: 2 } }
+              }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var door = docs.RootElement.GetProperty("modules").EnumerateArray().Single(m => m.GetProperty("name").GetString() == "Test.Door");
+        string? DecisionModule(string kind) => Assert.Single(door.GetProperty(kind)[0].GetProperty("transitionGraph")
+            .GetProperty("transitions")[0].GetProperty("decisionTargets").EnumerateArray()).GetProperty("module").GetString();
+        Assert.Equal("Test.Lifecycle", DecisionModule("shapes"));
+        Assert.Equal("Test.Door", DecisionModule("unions"));
+    }
+
     [Theory]
     [InlineData("Number: 41", "Number")]
     [InlineData("Place: { Number: 41 }", "Place.Number")]
+    [InlineData("Number: > 41", "Number > 41")]
     public void AQueryComparesTheReturnedFieldAndKeepsTheReceiver(string check, string path)
     {
         var (exit, output) = Compile($$"""
@@ -473,10 +519,11 @@ public sealed class HistoryStepsTests : IDisposable
             [#Lock]: "When does the door lock?"
             """);
         Assert.True(exit == 1 && output.Contains("mismatch at " + path, StringComparison.Ordinal), output);
-        var mismatch = $"First mismatch · {path} · expected 41 · observed 40 · Before Shut · After Shut";
+        var expected = check.Contains('>') ? path : path + " · expected 41";
+        var mismatch = $"First mismatch · {expected} · observed 40 · Before Shut · After Shut";
         Assert.Contains(mismatch, Page("Test.md"));
         var html = Page("index.html");
-        Assert.Contains(mismatch, html);
+        Assert.Contains(mismatch.Replace(">", "&gt;", StringComparison.Ordinal), html);
         var detail = html.Split("data-detail=\"0\"")[1].Split("</section>")[0];
         Assert.Contains("href=\"#decisions/decision/Test.Lock\"", detail);
     }

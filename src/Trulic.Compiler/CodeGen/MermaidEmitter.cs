@@ -35,8 +35,9 @@ public static class MermaidEmitter
         var edgeIndex = 0;
         var neverEdges = new List<int>();
 
-        if (graph.InitState is not null || graph.Transitions.Any(edge => edge.From == DocTransitionGraph.Entry))
-            sb.Append($"    {StartNode}((\" \"))\n");
+        const string startNode = $"    {StartNode}((\" \"))\n";
+        var hasStart = graph.InitState is not null || graph.Transitions.Any(edge => edge.From == DocTransitionGraph.Entry);
+        if (hasStart) sb.Append(startNode);
         if (graph.InitState is { } start)
         {
             sb.Append($"    {StartNode} --> {start}\n");
@@ -63,7 +64,7 @@ public static class MermaidEmitter
             var edge = $"    {source} {key}-->|{EdgeLabel(name, transition.When)}| {transition.To}";
             if (!interactive && !drawn.Add(edge)) continue;
             var count = loop ? 2 : 1;
-            Reserve(count, bend.Length + edge.Length + 1);
+            Reserve(source, count, bend.Length + edge.Length + 1);
             sb.Append(bend).Append(edge).Append('\n');
             edgeIndex += count;
         }
@@ -76,7 +77,7 @@ public static class MermaidEmitter
                 var kind = claim.Ever ? "never, by any route" : "never";
                 var text = claim.Reason is null ? kind : $"{kind}: {claim.Reason}";
                 var edge = $"    {source} -.->|{Label(text)}| {claim.To}\n";
-                Reserve(1, edge.Length);
+                Reserve(source, 1, edge.Length);
                 sb.Append(edge);
                 neverEdges.Add(edgeIndex++);
             }
@@ -91,14 +92,23 @@ public static class MermaidEmitter
             return sb.ToString();
         }
 
-        void Reserve(int count, int length)
+        void Reserve(string source, int count, int length)
         {
+            if (diagrams is null) return;
             // Keep both halves of a loop together and leave room for linkStyle.
-            if (diagrams is null || edgeIndex + count <= 500 && sb.Length + length + 4 * neverEdges.Count <= 49_900) return;
-            diagrams.Add(Finish());
-            sb.Clear().Append(header);
-            edgeIndex = 0;
-            neverEdges.Clear();
+            if (edgeIndex + count > 500 || sb.Length + length + 4 * neverEdges.Count > 49_900)
+            {
+                diagrams.Add(Finish());
+                sb.Clear().Append(header);
+                edgeIndex = 0;
+                neverEdges.Clear();
+                hasStart = false;
+            }
+            if (!hasStart && source == StartNode)
+            {
+                sb.Append(startNode);
+                hasStart = true;
+            }
         }
 
         static string EdgeLabel(string name, string? when) =>

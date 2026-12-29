@@ -38,8 +38,8 @@ public class MermaidEmitterTests
             union State {
               {{states}}
               transitions {
-                init S0
                 {{string.Join("\n", commands)}}
+                Make: init => S0
                 verify "begin" { Touch0(S0) == S0 }
               }
             }
@@ -48,7 +48,8 @@ public class MermaidEmitterTests
         var diagrams = MermaidEmitter.Interactive(graph);
         Assert.Equal(2, diagrams.Count);
         Assert.All(diagrams, diagram => Assert.True(diagram.Split('\n').Count(line => line.Contains("--", StringComparison.Ordinal)) <= 500));
-        Assert.Equal(Enumerable.Range(0, 256).Select(i => $"__bend{i} route{i}@"),
+        Assert.Contains("__start((\" \"))", diagrams[1]);
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => $"__bend{i} route{i}@").Append("__start route256@"),
             diagrams.SelectMany(d => d.Split('\n')).Where(line => line.Contains(" route", StringComparison.Ordinal))
                 .Select(line => line.Trim().Split('-')[0]));
     }

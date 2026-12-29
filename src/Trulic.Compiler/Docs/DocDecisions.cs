@@ -143,7 +143,10 @@ public static partial class DocSystemBuilder
     {
         if (scope.Context.DecisionTargets is not { } targets || target.ChildNode(SyntaxKind.DecisionGroup) is null)
             return null;
-        var location = new DocDecisionLocation(scope.Name, target.Location.Line, target.Location.Column);
+        // An inherited transition keeps the union's syntax, even on a shape in another module.
+        var module = target.Tree == scope.Hir.SyntaxTree ? scope.Name : ModuleSyntax.Of(target.Tree)?.Name;
+        if (module is null) return null;
+        var location = new DocDecisionLocation(module, target.Location.Line, target.Location.Column);
         return targets.Contains(location) ? location : null;
     }
 

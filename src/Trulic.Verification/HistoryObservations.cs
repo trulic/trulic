@@ -71,8 +71,10 @@ internal static class HistoryObservations
                 if (before is null || !ReferenceEquals(old, value) && (!Equals(old, value) || Show(old) != Show(value)))
                     changes.Add((field.Name, Show(value)));
             }
-        var observed = mismatch is not null && compared is not null
-            ? mismatch.Split('.').Aggregate((object?)compared, Field) : null;
+        var path = mismatch?.Split(' ', 3) is [var fieldPath, ">" or "<" or ">=" or "<=" or "==" or "!=", _]
+            ? fieldPath : mismatch;
+        var observed = path is not null && compared is not null
+            ? path.Split('.').Aggregate((object?)compared, Field) : null;
         return new(State(block, before), State(block, after), outcome is null ? null : ShownText.Value(outcome),
             changes, [.. events.Select(Show)], mismatch, observed is null ? null : Show(observed));
     }
