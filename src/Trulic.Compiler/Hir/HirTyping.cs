@@ -724,7 +724,8 @@ internal sealed partial class HirTyping
                     && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
                     ? state
                     : null;
-                var called = CalledBy(head, name, transitions, decoration, claim);
+                var called = CalledBy(head, name, transitions, decoration, claim,
+                    previous is null ? null : _transitionHeads[previous].Called.Instance);
                 var rowSlots = Row(assertion, TransitionRowSlots(head, name, transitions, decoration, called.Index));
                 foreach (var slot in rowSlots)
                     Source(slot.Input, slot.SourceIn($"transition '{targetName}'"));

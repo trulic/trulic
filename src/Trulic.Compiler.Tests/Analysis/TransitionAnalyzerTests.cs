@@ -4660,6 +4660,11 @@ public class TransitionAnalyzerTests
           Held(V: T)
         }
         union Pay(Cents, Decimal)
+        union Method {
+          Wire(To: String)
+          Cash
+        }
+        const Codes: List<Integer> = [1, 2]
         pure Half(n: Integer): Rational {
           return n / 2
           verify "half" {
@@ -4732,6 +4737,12 @@ public class TransitionAnalyzerTests
     [InlineData("numbers: Box<Integer>", "texts: Box<String>", "Box { V: \"a\" }", "texts")]
     [InlineData("numbers: Box<Integer>", "decimals: Box<Decimal>", "Box<Decimal> { V: 1 }", "decimals")]
     [InlineData("numbers: Holder<Integer>", "texts: Holder<String>", "Held(\"a\")", "texts")]
+    [InlineData("n: Integer", "method: Method", "Method.Wire { To: \"a\" }", "method")]
+    [InlineData("text: String", "method: Method", "Wire(\"a\")", "method")]
+    [InlineData("text: String", "found: Boolean", "Codes.contains(1)", "found")]
+    [InlineData("text: String", "codes: List<Integer>", "Codes.map(c => c + 1)", "codes")]
+    [InlineData("text: String", "methods: List<Method>", "Codes.map(c => Method.Wire { To: \"a\" })", "methods")]
+    [InlineData("numbers: Map<String, Integer>", "texts: Map<String, String>", "Map { \"a\": \"b\" }", "texts")]
     [InlineData("n: Integer", "pay: Pay", "Cost", "n")]
     [InlineData("text: String", "pay: Pay", "Cost", "pay")]
     public void TheInputTypesSelectTheOverload(string first, string second, string input, string selected)
@@ -4789,6 +4800,7 @@ public class TransitionAnalyzerTests
     [InlineData("item: T", "n: Integer", "Held(1), 1", "n")]
     [InlineData("item: T", "n: Decimal", "Held(1), 1", "item")]
     [InlineData("item: T", "n: Decimal", "Held(1), 1.5", "n")]
+    [InlineData("item: T", "share: Rational", "Held(1.5), 1.5", "share")]
     [InlineData("items: List<T>", "texts: List<String>", "Held(1), [2]", "items")]
     [InlineData("maybe: Option<T>", "item: T", "Held(1), Some(2)", "maybe")]
     [InlineData("text: String", "n: Integer", "Held(1), true", null)]
@@ -4814,6 +4826,42 @@ public class TransitionAnalyzerTests
             Assert.Equal(selected is null ? ["TRULIC2115"] : [], errors.Select(error => error.Code));
             var row = Assert.IsType<UnionDeclarationSyntax>(Assert.Single(module.Declarations)).Transitions!.VerifyBlocks[0].Assertions.Single();
             Assert.Equal(selected, ModuleAnalysis.Build(module, [module]).Facts.RowSlotsOf(row).ElementAtOrDefault(1)?.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData("Part", "1", "n")]
+    [InlineData("1.5", "1", "n")]
+    [InlineData("\"a\"", "1", "n")]
+    [InlineData("\"a\"", "\"b\"", "item")]
+    [InlineData("Fee", "Fee", "n")]
+    [InlineData("1", "1", "item")]
+    public void AStepOfAGenericHost_TakesTheInstanceOfTheStepBefore(string start, string input, string selected)
+    {
+        foreach (var (one, other) in new[] { ("item: T", "n: Decimal"), ("n: Decimal", "item: T") })
+        {
+            var module = TrulicParser.Parse($$"""
+                module Test.Crates
+                const Part: Rational = 0.5
+                const Fee: Decimal = 1.5
+                union Crate<T> {
+                  Nothing
+                  Held(V: T)
+                  transitions {
+                    init Nothing
+                    Fill(v: T): Nothing => Held(v)
+                    Go({{one}}): Held => Nothing
+                    Go({{other}}): Held => Nothing
+                    verify "steps" {
+                      Fill(Nothing, {{start}}) == Held({{start}})
+                      then Go({{input}}) == Nothing
+                    }
+                  }
+                }
+                """);
+            Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Message));
+            var step = module.Declarations.OfType<UnionDeclarationSyntax>().Single().Transitions!.VerifyBlocks[0].Assertions[1];
+            Assert.Equal(selected, ModuleAnalysis.Build(module, [module]).Facts.RowSlotsOf(step)[1].Name);
         }
     }
 

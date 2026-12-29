@@ -396,13 +396,17 @@ internal sealed class DocRedaction
                 claim, host as BoundFunctionDecl, transitionRows: host is not BoundFunctionDecl, module, Tags, Fields))
             || claim.Rows.Any(row => Hidden(module, host, row).NamesProtected));
 
-    /// <summary>Whether a page hides what <paramref name="given"/>, a field of a named example, takes: a calculation that
-    /// reads a protected value can state it.</summary>
-    public bool HidesCalculation(BoundModule module, BoundFieldInit given) =>
-        !Results.IsEmpty && HirWalk.DescendantsAndSelf(given.Value).Any(node => node is BoundBinary && ReadsHidden(module, node, []));
+    /// <summary>What <paramref name="given"/>, a field of a named example, takes, as a page shows it. Null when the page
+    /// hides the whole value.</summary>
+    public string? Disclose(BoundModule module, BoundFieldInit given) =>
+        Fields.ProtectsWrite(module, given) ? null
+            : Fields.Disclosed(module, given.Value, call => DocRowDisclosure.ProtectedArguments(call, module, Tags), BesideProtected(module, given.Value));
+
+    private IEnumerable<BoundExpr> BesideProtected(BoundModule module, BoundExpr value) =>
+        Results.IsEmpty ? [] : DocRowDisclosure.BesideProtected(value, part => ReadsHidden(module, part, []));
 
     private bool ReadsHidden(BoundModule module, BoundNode expression, HashSet<string> parameters) =>
-        HirWalk.DescendantsAndSelf(expression).Any(node =>
+        Results.AnyRead(module, expression, node =>
             DocRowDisclosure.ReadsHiddenAt(node, parameters, Results, module, Fields)
             || node is BoundFieldReference field && Fields.Protects(module, field));
 
@@ -435,6 +439,15 @@ internal sealed class DocRedaction
 
     public HashSet<SyntaxNode>? HiddenValues(BoundModule module, BoundDecl declaration)
     {
+        var hidden = ProtectedValues(module, declaration);
+        if (declaration is BoundRecordDecl record)
+            foreach (var part in record.Examples.SelectMany(example => example.Fields).SelectMany(given => BesideProtected(module, given.Value)))
+                (hidden ??= []).Add(part.Syntax);
+        return hidden;
+    }
+
+    private HashSet<SyntaxNode>? ProtectedValues(BoundModule module, BoundDecl declaration)
+    {
         if (Results.IsEmpty)
             return null;
         var hidden = HiddenExpressions(module, declaration);
@@ -443,9 +456,6 @@ internal sealed class DocRedaction
         foreach (var check in HirWalk.DescendantsAndSelf(declaration).OfType<BoundCheck>())
             if (HidesCondition(module, declaration as BoundFunctionDecl, check))
                 (hidden ??= []).Add(check.Condition.Syntax);
-        if (declaration is BoundRecordDecl record)
-            foreach (var given in record.Examples.SelectMany(example => example.Fields).Where(given => HidesCalculation(module, given)))
-                (hidden ??= []).Add(given.Value.Syntax);
         return hidden;
     }
 
@@ -471,7 +481,7 @@ internal sealed class DocRedaction
     /// inputs, rows and results. A branch that reads a protected value decides which inputs reach an outcome, so an
     /// input that reaches it states the value.</summary>
     public bool ProtectsEvidence(BoundModule module, BoundDecl declaration) =>
-        Protects(declaration) || HiddenValues(module, declaration) is not null
+        Protects(declaration) || ProtectedValues(module, declaration) is not null
         || !Results.IsEmpty && Decides(module, declaration);
 
     /// <summary>Whether a business decision about <paramref name="declaration"/> is restricted.</summary>

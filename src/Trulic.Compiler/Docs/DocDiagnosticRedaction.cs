@@ -68,7 +68,7 @@ public sealed class DocDiagnosticRedaction
                         if (redaction.Fields.HasHiddenResult(row)
                             || DocRowDisclosure.AddPayloadRedactions(row.Expectation, null, hidden, module.Analysis, null) is { Count: > 0 }
                             || row.Inputs.Any(input => flows(input.Value is BoundFieldInit named ? named.Value : input.Value))
-                            || HirWalk.DescendantsAndSelf(row.Expectation).OfType<BoundExpr>().Any(flows))
+                            || redaction.Results.AnyRead(module, row.Expectation, node => node is BoundExpr read && flows(read)))
                             _protectedRows.Add((module.Name, row.Location));
                     }
                 if (!values)

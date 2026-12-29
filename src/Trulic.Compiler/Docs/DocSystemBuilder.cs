@@ -885,14 +885,9 @@ public static partial class DocSystemBuilder
         var assignments = example.Fields.Select(assignment =>
         {
             var path = string.Join(".", assignment.Path);
-            return scope.Context.Redaction.Fields.ProtectsWrite(scope.Hir, assignment)
-                || scope.Context.Redaction.HidesCalculation(scope.Hir, assignment)
-                ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
-                : new DocExampleAssignment(path,
-                    scope.Context.Redaction.Fields.Disclosed(scope.Hir, assignment.Value, scope.ProtectedArguments) is { } shown
-                        ? new DocValue.Shown(shown, scope.TypeOf(assignment.Value))
-                        : new DocValue.Redacted(),
-                    scope.InferredOf(assignment.Value));
+            return scope.Context.Redaction.Disclose(scope.Hir, assignment) is { } shown
+                ? new DocExampleAssignment(path, new DocValue.Shown(shown, scope.TypeOf(assignment.Value)), scope.InferredOf(assignment.Value))
+                : new DocExampleAssignment(path, new DocValue.Redacted(), null);
         }).ToList();
         return new DocExample(example.Name, example.Type?.Spelling, Docs(example.Doc), assignments)
         {

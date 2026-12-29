@@ -17,9 +17,10 @@ If several overloads fit, take the closest one: at least as close at each input 
 C# chooses an overload in this way, so the row and the host call agree.
 
 Closeness is the closeness of C#: the type of the parameter, then a type that C# converts to without a cast, then a type that needs a cast.
+When one overload takes each input without a cast, the overloads that need a cast are no candidates.
 A plain number thus calls a `Decimal` overload before one that takes an alias of `Integer`, because the generated conversion into an alias is explicit.
 A decimal literal counts as a `Decimal`, the type that a host writes for it.
-A generic union compares the parameters of the instance that the inputs give, because C# infers the type arguments before it compares.
+A generic union compares the parameters of the instance that the inputs give, or the step before in a history, because C# infers the type arguments before it compares.
 
 Report an error when no overload fits, and when two fit equally well.
 The author can give a constant the type of the parameter.

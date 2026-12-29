@@ -269,7 +269,7 @@ internal sealed partial class HirReader
         if (node is ConstructExpressionSyntax { Type: { } constructType })
             return analysis.ConstructType(constructType)
                    ?? (constructType.Name is { } constructName
-                       && constructName.Split('.') is { Length: >= 3 } constructParts
+                       && constructName.Split('.') is { Length: >= 2 } constructParts
                        && !scope.ContainsKey(constructParts[0])
                        && binders?.Contains(constructParts[0]) != true
                            ? VariantValueBoundType(constructParts, analysis, node.Location)

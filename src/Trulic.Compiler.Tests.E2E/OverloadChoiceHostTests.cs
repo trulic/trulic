@@ -52,13 +52,23 @@ public sealed class OverloadChoiceHostTests
 
     [Fact]
     public void ARowOfAUnion_RunsTheOverloadThatTheHostCallRuns() =>
-        AssertSameChoice("", Parameters);
+        AssertSameChoice("", Parameters, Inputs);
 
     [Fact]
     public void ARowOfAGenericUnion_RunsTheOverloadThatTheHostCallRuns() =>
-        AssertSameChoice("<T>", GenericParameters);
+        AssertSameChoice("<T>", GenericParameters, Inputs);
 
-    private static void AssertSameChoice(string typeParameter, string[] parameters)
+    [Fact]
+    public void ARowWithTwoInputs_RunsTheOverloadThatTheHostCallRuns()
+    {
+        string[] types = ["Integer", "Decimal", "Cents", "String"];
+        var inputs = Inputs.Where(input => input.Row is "1" or "1.5" or "Fee" or "\"a\"").ToList();
+        AssertSameChoice("",
+            [.. types.SelectMany(first => types.Select(other => $"{first}, other: {other}"))],
+            [.. inputs.SelectMany(first => inputs.Select(other => ($"{first.Row}, {other.Row}", $"{first.Host}, {other.Host}")))]);
+    }
+
+    private static void AssertSameChoice(string typeParameter, string[] parameters, (string Row, string Host)[] inputs)
     {
         var pairs = parameters.SelectMany((_, i) => parameters.Skip(i + 1).Select(second => (First: parameters[i], Second: second)))
             .Select((pair, i) => i % 2 == 0 ? pair : (First: pair.Second, Second: pair.First)).ToList();
@@ -80,14 +90,15 @@ public sealed class OverloadChoiceHostTests
                     """);
                 if (rows)
                     source.AppendLine("    verify \"go\" {")
-                        .AppendJoin("", Inputs.Select(input => $"      Go(Host{i}{(typeParameter == "" ? ".Off" : "<Integer>.Held(1)")}, {input.Row}) rejects NotAllowed\n"))
+                        .AppendJoin("", inputs.Select(input => $"      Go(Host{i}{(typeParameter == "" ? ".Off" : "<Integer>.Held(1)")}, {input.Row}) rejects NotAllowed\n"))
                         .AppendLine("    }");
                 source.AppendLine("  }").AppendLine("}");
             }
             return source.ToString();
         }
 
-        var chosen = ChosenByTheHost(Source(rows: false), pairs.Count, typeParameter == "" ? "" : "<long>");
+        var chosen = ChosenByTheHost(Source(rows: false), [.. Enumerable.Range(0, pairs.Count).SelectMany(host => inputs.Select(input =>
+            $"Host{host}Transitions.Go(default(Host{host}{(typeParameter == "" ? "" : "<long>")})!, {input.Host});"))]);
         var module = TrulicParser.Parse(Source(rows: true));
         var facts = ModuleAnalysis.Build(module, [module]).Facts;
         var rows = module.Declarations.OfType<UnionDeclarationSyntax>().Where(union => union.Transitions is not null)
@@ -95,7 +106,7 @@ public sealed class OverloadChoiceHostTests
         Assert.Equal(chosen.Count, rows.Count);
         var selected = chosen.Zip(rows)
             .Select((call, i) => (Expected: call.First, Actual: facts.RowSlotsOf(call.Second).ElementAtOrDefault(1)?.Name,
-                Pair: pairs[i / Inputs.Length], Inputs[i % Inputs.Length].Row))
+                Pair: pairs[i / inputs.Length], inputs[i % inputs.Length].Row))
             .Where(call => call.Expected is not null).ToList();
         Assert.Equal("", string.Join(", ", parameters.Except(
             selected.Select(call => call.Expected == "first" ? call.Pair.First : call.Pair.Second))));
@@ -104,13 +115,12 @@ public sealed class OverloadChoiceHostTests
                 + $"C# runs {call.Expected}, the row runs {call.Actual ?? "none"}")));
     }
 
-    /// <summary>The parameter of the overload that C# selects for each host and input; null where it selects none.</summary>
-    private static List<string?> ChosenByTheHost(string source, int hosts, string typeArgument)
+    /// <summary>The first parameter of the overload that C# selects for each of <paramref name="calls"/>; null where it
+    /// selects none.</summary>
+    private static List<string?> ChosenByTheHost(string source, List<string> calls)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Message));
-        var calls = Enumerable.Range(0, hosts).SelectMany(host =>
-            Inputs.Select(input => $"Host{host}Transitions.Go(default(Host{host}{typeArgument})!, {input.Host});")).ToList();
         var program = CSharpSyntaxTree.ParseText($$"""
             using Host.Choice;
             using Trulic.Runtime;

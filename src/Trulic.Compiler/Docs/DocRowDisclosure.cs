@@ -102,13 +102,15 @@ internal static class DocRowDisclosure
         var tagged = fields.CollectRedacted(module, row, ProtectedArguments(row, transitionRows, module, redactingTagNames));
         if (results.IsEmpty)
             return (tagged, tagged, tagged, false);
-        var shown = AddShownRedactions(row, tagged, RedactedInputs(function, redactingTagNames, row), results.HidesExpectation(function, row));
         var binders = row.Synthesized || row.Syntax.Parent is not { } parent || module.Node(parent) is not BoundForall claim ? []
             : ProtectedBinders(claim, function, transitionRows, module, redactingTagNames, fields);
         // The tagged values above hold each pattern item that tests a protected field of the result.
-        bool Reads(BoundNode node) => node is not (BoundFieldReference or BoundPath { Head: BoundFieldSymbol })
+        bool ReadsAt(BoundNode node) => node is not (BoundFieldReference or BoundPath { Head: BoundFieldSymbol })
             && ReadsHiddenAt(node, binders, results, module, fields);
-        shown = With(shown, Conditions(row.Expectation).Where(condition => HirWalk.DescendantsAndSelf(condition).Any(Reads)));
+        bool Reads(BoundNode node) => results.AnyRead(module, node, ReadsAt);
+        tagged = With(tagged, row.Inputs.Append<BoundNode>(row.Expectation).SelectMany(part => BesideProtected(part, Reads)));
+        var shown = AddShownRedactions(row, tagged, RedactedInputs(function, redactingTagNames, row), results.HidesExpectation(function, row));
+        shown = With(shown, Conditions(row.Expectation).Where(Reads));
         var all = AddPayloadRedactions(row.Expectation,
             results.HiddenPayload(function, row, PayloadKind.Event),
             results.HiddenPayload(function, row, PayloadKind.Rejection), module.Analysis, shown);
@@ -117,8 +119,29 @@ internal static class DocRowDisclosure
         var literals = row.Inputs.SelectMany(input => HirWalk.DescendantsAndSelf(input)).OfType<BoundLiteral>().ToList();
         return (tagged, With(shown, literals), With(all, literals), true);
 
-        bool Names(BoundNode node) =>
-            !(node is BoundExpr value && IsHidden(value, all)) && (Reads(node) || HirWalk.Children(node).Any(Names));
+        bool Names(BoundNode node) => !(node is BoundExpr value && IsHidden(value, all))
+            && (node is BoundMemberAccess || ReadsAt(node) ? Reads(node) : HirWalk.Children(node).Any(Names));
+    }
+
+    /// <summary>The parts of <paramref name="value"/> that share an expression with a protected value, such as the number
+    /// in <c>Pin == 4711</c>: together they can state it. A record, a case or a list only holds its parts, so each of them
+    /// counts alone. <paramref name="reads"/> says whether a part reads a protected value.</summary>
+    public static IEnumerable<BoundExpr> BesideProtected(BoundNode value, Func<BoundNode, bool> reads)
+    {
+        var part = value is BoundExpr written ? HirBinder.Unwrap(written) : value;
+        return part is not BoundExpr expression || expression is BoundRecord or BoundWith or BoundFieldInit or BoundMap or BoundList
+                or BoundSome or BoundCall { Target: BoundVariantSymbol or BoundTransitionSymbol }
+            ? HirWalk.Children(part).SelectMany(held => BesideProtected(held, reads))
+            : reads(expression) ? Others(expression) : [];
+
+        IEnumerable<BoundExpr> Others(BoundExpr expression)
+        {
+            if (!reads(expression) || expression is BoundMatch or BoundTable or BoundBlock)
+                return expression.Synthesized ? [] : [expression];
+            var operands = (expression is BoundCall call ? call.AllArguments : HirWalk.Children(expression).OfType<BoundExpr>())
+                .Select(operand => HirBinder.Unwrap(operand) is BoundFieldInit named ? named.Value : HirBinder.Unwrap(operand)).ToList();
+            return operands.Exists(operand => reads(operand)) ? operands.SelectMany(Others) : [];
+        }
     }
 
     /// <summary>The law and the conditions of the pattern items that <paramref name="expected"/> checks.</summary>

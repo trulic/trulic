@@ -1949,6 +1949,14 @@ public static partial class TaintAnalyzer
             _modules.TryGetValue(module.Name, out var context)
             && InferExpressionTags(value, null, context, new LocalScope()).Overlaps(_protectedTags);
 
+        /// <summary>Whether <paramref name="reads"/> holds for <paramref name="node"/> or for a part of it. A read of one
+        /// field of a named example or a constant counts by that field, not by the whole value.</summary>
+        public bool AnyRead(BoundModule module, BoundNode node, Func<BoundNode, bool> reads) =>
+            node is BoundMemberAccess member && _modules.TryGetValue(module.Name, out var context)
+                && WrittenTags(member, [], context) is { } tags
+                ? tags.Overlaps(_protectedTags)
+                : reads(node) || HirWalk.Children(node).Any(child => AnyRead(module, child, reads));
+
         private readonly HashSet<SyntaxNode> _protectedReceivers = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
         public void ProtectReceiver(BoundVerifyRow row) => _protectedReceivers.Add(row.Syntax);
