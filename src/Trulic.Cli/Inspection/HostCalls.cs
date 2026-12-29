@@ -13,7 +13,7 @@ internal sealed record AssemblyInput(string Name, string Sha256, BuildStamp? Sta
 internal sealed record SearchScope(AssemblyInput[] Assemblies, string[] Roots, string[] Unknown);
 internal sealed record HostScope(string ApplicationRevision, SearchScope Production, SearchScope? Tests)
 {
-    public const string Limit = "Possible calls in the selected assemblies only. A path does not show what ran. Other consumers can call a library.";
+    public const string Limit = "Possible calls in the selected assemblies only. A path does not show what ran. Other consumers can call a library. Framework and Trulic runtime internals, including callbacks, are outside this search.";
     public string Scope { get; } = Limit;
 }
 internal sealed record CallPath(string Status, string[]? Call, string[]? Check, string? Reason);
@@ -24,7 +24,7 @@ internal sealed class HostCalls : IDisposable
 {
     private sealed record Image(AssemblyDefinition Assembly, AssemblyInput Input, bool Test);
     private sealed record Rule(Target Target, BuildStamp? Stamp, bool Question);
-    private sealed record Step(MethodDefinition Method, Step? Previous)
+    private sealed record Step(MethodDefinition Method, Step? Previous, Target? Checking)
     {
         public string[] Path()
         {
@@ -124,7 +124,8 @@ internal sealed class HostCalls : IDisposable
 
     private Search Walk(Image[] starts, string[] entries, bool test, CancellationToken token)
     {
-        var roots = starts.Select(i => i.Assembly.EntryPoint).OfType<MethodDefinition>().ToHashSet();
+        // Test SDKs can supply an empty Main. Only a selected test method establishes a test root.
+        HashSet<MethodDefinition> roots = test ? [] : starts.Select(i => i.Assembly.EntryPoint).OfType<MethodDefinition>().ToHashSet();
         foreach (var entry in entries)
         {
             var matches = starts.SelectMany(Methods).Where(m => Name(m) == entry || Signature(m) == entry || Label(m) == entry).ToArray();
@@ -134,10 +135,11 @@ internal sealed class HostCalls : IDisposable
             roots.Add(matches[0]);
         }
         var queue = new Queue<Step>();
-        var seen = new HashSet<MethodDefinition>();
+        var seen = new HashSet<(MethodDefinition, Target?)>();
         void Visit(MethodDefinition method, Step? previous)
         {
-            if (seen.Add(method)) queue.Enqueue(new(method, previous));
+            var checking = _rules.TryGetValue(method, out var marker) && marker.Question ? marker.Target : previous?.Checking;
+            if (seen.Add((method, checking))) queue.Enqueue(new(method, previous, checking));
         }
         var ordered = roots.OrderBy(Label, StringComparer.Ordinal).ToArray();
         foreach (var root in ordered) Visit(root, null);
@@ -145,7 +147,8 @@ internal sealed class HostCalls : IDisposable
         var search = new Search();
         foreach (var image in starts)
             if (!roots.Any(root => root.Module.Assembly == image.Assembly))
-                search.Unknown.Add($"{image.Assembly.Name.Name} has no selected entry point. A library can have external consumers.");
+                search.Unknown.Add(test ? $"{image.Assembly.Name.Name} has no selected test. Use --test-entry." :
+                    $"{image.Assembly.Name.Name} has no selected entry point. A library can have external consumers.");
         while (queue.TryDequeue(out var step))
         {
             token.ThrowIfCancellationRequested();
@@ -153,11 +156,18 @@ internal sealed class HostCalls : IDisposable
             void Unknown(string reason) => search.Unknown.Add($"{Label(method)} — {reason}");
             if (_rules.TryGetValue(method, out var rule))
             {
-                search.Found.TryAdd(rule, step);
-                // CanPay calls Pay to compute a Boolean. It is not a payment path.
-                if (rule.Question) continue;
+                // CanPay calls Pay to compute a Boolean. Its guards can still call functions.
+                if (rule.Question || step.Checking != rule.Target) search.Found.TryAdd(rule, step);
                 if (rule.Stamp is null) Unknown("unstamped rule");
             }
+            void Initialize(TypeDefinition? type)
+            {
+                if (type?.Methods.FirstOrDefault(m => m.IsConstructor && m.IsStatic) is { } initializer)
+                    Visit(initializer, step);
+            }
+            Initialize(method.Module.GetType("<Module>"));
+            if (method.IsStatic || method.IsConstructor || method.DeclaringType.IsValueType)
+                Initialize(method.DeclaringType);
             if (!method.HasBody) { Unknown("no managed body"); continue; }
             foreach (var attribute in method.CustomAttributes)
             {
@@ -173,8 +183,15 @@ internal sealed class HostCalls : IDisposable
             foreach (var instruction in method.Body.Instructions)
             {
                 var code = instruction.OpCode.Code;
-                if (code is Code.Calli or Code.Ldftn or Code.Ldvirtftn) { Unknown("indirect call or delegate"); continue; }
-                if (code is not (Code.Call or Code.Callvirt or Code.Newobj or Code.Jmp)) continue;
+                if (code is Code.Ldsfld or Code.Ldsflda or Code.Stsfld)
+                {
+                    var type = ((FieldReference)instruction.Operand).DeclaringType;
+                    if (Owner(type) is { } owner) Initialize(owner);
+                    else if (!ExternalRuntime(type.Scope)) Unknown($"unresolved initializer for {type.FullName}");
+                    continue;
+                }
+                if (code is Code.Calli or Code.Ldvirtftn) { Unknown("indirect call or delegate"); continue; }
+                if (code is not (Code.Call or Code.Callvirt or Code.Newobj or Code.Jmp or Code.Ldftn)) continue;
                 var reference = (MethodReference)instruction.Operand;
                 var called = Resolve(reference);
                 if (called is null)
@@ -182,8 +199,8 @@ internal sealed class HostCalls : IDisposable
                     var type = reference.DeclaringType.FullName;
                     if (type.StartsWith("System.Reflection.", StringComparison.Ordinal) || type is "System.Type" or "System.Activator")
                         Unknown("reflection");
-                    else if (code == Code.Callvirt) Unknown("unresolved dispatch");
-                    else if (reference.DeclaringType.Scope.Name is not ("System.Runtime" or "System.Private.CoreLib" or "mscorlib" or "Trulic.Runtime"))
+                    else if (code == Code.Callvirt && !KnownReceiver(reference, method, rule)) Unknown("unresolved dispatch");
+                    else if (!ExternalRuntime(reference.DeclaringType.Scope))
                         Unknown($"unresolved call to {type}.{reference.Name}");
                     continue;
                 }
@@ -199,41 +216,62 @@ internal sealed class HostCalls : IDisposable
         return search;
     }
 
-    private MethodDefinition? Resolve(MethodReference reference)
+    private static bool KnownReceiver(MethodReference call, MethodDefinition caller, Rule? rule)
     {
-        var method = reference.GetElementMethod();
-        if (method is MethodDefinition definition) return definition;
-        var type = method.DeclaringType.GetElementType();
+        if (!Framework(call.DeclaringType.Scope)) return false;
+        var type = call.DeclaringType.GetElementType().FullName;
+        if (type == "System.String") return true;
+        if (type is "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task`1" && call.Name == "GetAwaiter") return true;
+        // The generated event filter comes from the wrapper. Its method reference is already an edge.
+        return rule is { Stamp: not null, Target.Kind: "transition" } && type == "System.Func`2" &&
+            call.Name == "Invoke" && caller.Parameters.FirstOrDefault() is { Name: "__emit" } filter &&
+            SameType(filter.ParameterType, call.DeclaringType);
+    }
+
+    private static bool Framework(IMetadataScope scope) =>
+        scope is AssemblyNameReference { Name: "System.Runtime" or "System.Private.CoreLib" or "mscorlib" or "netstandard" };
+
+    private static bool ExternalRuntime(IMetadataScope scope) => Framework(scope) || scope.Name == "Trulic.Runtime";
+
+    private TypeDefinition? Owner(TypeReference reference)
+    {
+        var type = reference.GetElementType();
         var module = type.Scope switch
         {
             ModuleDefinition local => local,
             AssemblyNameReference scope => _images.GetValueOrDefault(scope.FullName)?.Assembly.MainModule,
             _ => null,
         };
-        var owner = module?.GetType(type.FullName);
-        if (owner is null) return null;
+        return module?.GetType(type.FullName);
+    }
+
+    private MethodDefinition? Resolve(MethodReference reference)
+    {
+        var method = reference.GetElementMethod();
+        if (method is MethodDefinition definition) return definition;
+        if (Owner(method.DeclaringType) is not { } owner) return null;
         var matches = owner.Methods.Where(candidate => candidate.Name == method.Name &&
             candidate.HasThis == method.HasThis && candidate.GenericParameters.Count == method.GenericParameters.Count &&
-            candidate.FullName == method.FullName && SameTypes(candidate, method)).Take(2).ToArray();
+            candidate.Parameters.Count == method.Parameters.Count && SameType(candidate.ReturnType, method.ReturnType) &&
+            candidate.Parameters.Zip(method.Parameters).All(pair => SameType(pair.First.ParameterType, pair.Second.ParameterType)))
+            .Take(2).ToArray();
         return matches.Length == 1 ? matches[0] : null;
     }
 
-    private static bool SameTypes(MethodReference left, MethodReference right)
+    private static bool SameType(TypeReference left, TypeReference right)
     {
-        static IEnumerable<string> Scopes(TypeReference type)
-        {
-            if (type is GenericParameter) yield break;
-            if (type is TypeSpecification specification)
-            {
-                foreach (var scope in Scopes(specification.ElementType)) yield return scope;
-                if (type is GenericInstanceType instance)
-                    foreach (var argument in instance.GenericArguments)
-                        foreach (var scope in Scopes(argument)) yield return scope;
-            }
-            else yield return type.Scope is ModuleDefinition module ? module.Assembly.Name.FullName : type.Scope.ToString()!;
-        }
-        static IEnumerable<string> All(MethodReference m) =>
-            m.Parameters.Select(p => p.ParameterType).Prepend(m.ReturnType).SelectMany(Scopes);
-        return All(left).SequenceEqual(All(right));
+        // A member reference uses generic parameter positions, even on a constructed declaring type.
+        if (left is GenericParameter a && right is GenericParameter b)
+            return a.Type == b.Type && a.Position == b.Position;
+        if (left is GenericInstanceType x && right is GenericInstanceType y)
+            return SameType(x.ElementType, y.ElementType) && x.GenericArguments.Count == y.GenericArguments.Count &&
+                x.GenericArguments.Zip(y.GenericArguments).All(pair => SameType(pair.First, pair.Second));
+        if (left is ArrayType l && right is ArrayType r)
+            return l.Rank == r.Rank && l.IsVector == r.IsVector && SameType(l.ElementType, r.ElementType);
+        if (left is ByReferenceType or PointerType && left.GetType() == right.GetType())
+            return SameType(((TypeSpecification)left).ElementType, ((TypeSpecification)right).ElementType);
+        static string Scope(TypeReference t) => t.Scope is ModuleDefinition m ? m.Assembly.Name.FullName : t.Scope.ToString()!;
+        return left.FullName == right.FullName &&
+            ((Framework(left.Scope) && Framework(right.Scope)) || Scope(left) == Scope(right));
     }
 }

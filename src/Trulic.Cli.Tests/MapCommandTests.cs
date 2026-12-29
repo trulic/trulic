@@ -158,6 +158,201 @@ public sealed class MapCommandTests : IDisposable
     }
 
     [Fact]
+    public void A_check_can_call_a_function_without_requesting_the_transition()
+    {
+        const string guarded = """
+            module Shop.Prices
+            pure Ok(x: Integer): Boolean {
+              return x > 0
+              verify "positive" { (1) == true }
+            }
+            union Light {
+              Off
+              On
+              transitions {
+                Go(x: Integer) {
+                  Off => On when Ok(x)
+                  Off => unchanged
+                }
+              }
+            }
+            """;
+        File.WriteAllText(In("Prices.trulic"), guarded);
+        Domain(source: guarded);
+        Build("Host", ["""
+            using Shop.Prices;
+            class Checkout {
+                static void Main() => LightTransitions.CanGo(null, 7L);
+                public static void Buy() => LightTransitions.Go(null, 7L);
+            }
+            """], true, "Domain.dll");
+        string[] files = ["--app", "Host.dll", "--assembly", "Domain.dll"];
+        var map = Map(files);
+        Assert.Equal("possible", (string?)Paths(map, "Ok")["production"]!["status"]);
+        Assert.Null(Paths(map, "Go")["production"]!["call"]);
+        Assert.Equal("Domain::Shop.Prices.LightTransitions.CanGo(Shop.Prices.Light,System.Int64)",
+            (string?)Paths(map, "Go")["production"]!["check"]![1]);
+        var both = Paths(Map([.. files, "--entry", "Checkout.Buy"]), "Go")["production"]!;
+        Assert.Equal("Host::Checkout.Buy()", (string?)both["call"]![0]);
+        Assert.Equal("Host::Checkout.Main()", (string?)both["check"]![0]);
+    }
+
+    [Fact]
+    public void Reads_the_initializers_of_the_entry_point_and_a_static_field()
+    {
+        Domain();
+        Build("Host", ["""
+            using Shop.Prices;
+            public class Prices {
+                public static readonly long Current = PricesFunctions.Old();
+            }
+            class Checkout {
+                static Checkout() => PricesFunctions.NewPrice();
+                static long Read() => Prices.Current;
+                static void Main() => Read();
+            }
+            """], true, "Domain.dll");
+        var map = Map("--app", "Host.dll", "--assembly", "Domain.dll");
+        Assert.Equal(["Host::Checkout.Main()", "Host::Checkout..cctor()", "Domain::Shop.Prices.PricesFunctions.NewPrice()"],
+            Paths(map, "NewPrice")["production"]!["call"]?.AsArray().Select(n => (string?)n));
+        Assert.Equal(["Host::Checkout.Main()", "Host::Checkout.Read()", "Host::Prices..cctor()", "Domain::Shop.Prices.PricesFunctions.Old()"],
+            Paths(map, "Old")["production"]!["call"]?.AsArray().Select(n => (string?)n));
+    }
+
+    [Fact]
+    public void Includes_the_module_initializer_but_skips_an_unused_type()
+    {
+        Domain();
+        Build("Host", ["""
+            using Shop.Prices;
+            class Unused { static Unused() => PricesFunctions.NewPrice(); }
+            class Checkout {
+                [System.Runtime.CompilerServices.ModuleInitializer]
+                internal static void Start() => PricesFunctions.Old();
+                static void Main() { }
+            }
+            """], true, "Domain.dll");
+        var map = Map("--app", "Host.dll", "--assembly", "Domain.dll");
+        Assert.Equal(["Host::Checkout.Main()", "Host::<Module>..cctor()", "Host::Checkout.Start()", "Domain::Shop.Prices.PricesFunctions.Old()"],
+            Paths(map, "Old")["production"]!["call"]?.AsArray().Select(n => (string?)n));
+        Assert.Equal("""{"status":"noPathFound"}""", Paths(map, "NewPrice")["production"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void Resolves_a_generic_helper_and_its_delegate_across_framework_versions()
+    {
+        Domain();
+        Build("Host", ["""
+            using Shop.Prices;
+            class Helper<T> {
+                public static void Buy(T value) {
+                    PricesFunctions.Old();
+                    System.Func<long> discount = () => PricesFunctions.NewPrice();
+                    discount();
+                }
+            }
+            class Checkout { static void Main() => Helper<int>.Buy(4); }
+            """], true, "Domain.dll");
+        using (var host = Mono.Cecil.AssemblyDefinition.ReadAssembly(In("Host.dll"), new() { InMemory = true }))
+        {
+            host.MainModule.AssemblyReferences.Single(a => a.Name == "System.Private.CoreLib").Version = new Version(10, 0, 0, 0);
+            host.Write(In("Host.dll"));
+        }
+        var map = Map("--app", "Host.dll", "--assembly", "Domain.dll");
+        Assert.Equal(["possible", "possible"], new[] { "Old", "NewPrice" }.Select(k => (string?)Paths(map, k)["production"]!["status"]));
+    }
+
+    [Fact]
+    public void Counts_protected_rows_and_distinguishes_creation_overloads()
+    {
+        File.WriteAllText(In("Prices.trulic"), """
+            module Shop.Prices
+            tag Secret redacts
+            @Secret
+            pure Old(x: Integer): Integer {
+              return x
+              verify "private" {
+                (1) == 1
+                (2) == 2
+              }
+            }
+            union Light {
+              Off
+              On
+              transitions {
+                Go: init => Off
+                Go: Off => On
+              }
+            }
+            """);
+        var declarations = Map()["declarations"]!.AsArray();
+        Assert.Equal(2, (int?)declarations.Single(d => (string?)d!["target"]!["key"] == "Old")!["verificationExamples"]);
+        Assert.Equal(["transition Shop.Prices.Light.Go()", "transition Shop.Prices.Light.init Go()"],
+            declarations.Where(d => (string?)d!["target"]!["kind"] == "transition").Select(d => (string?)d!["signature"]));
+    }
+
+    [Fact]
+    public void The_test_runner_is_not_a_test_entry()
+    {
+        Domain();
+        Build("Host", ["class Checkout { static void Main() { } }"], true);
+        Build("Tests", ["""
+            class Cases {
+                static void Main() { }
+                public void Price() => Shop.Prices.PricesFunctions.Old();
+            }
+            """], true, "Domain.dll");
+        string[] files = ["--app", "Host.dll", "--assembly", "Domain.dll", "--test", "Tests.dll"];
+        var missing = Map(files);
+        Assert.Empty(missing["host"]!["tests"]!["roots"]!.AsArray());
+        Assert.Equal("""{"status":"unknown"}""", Paths(missing, "Old")["tests"]!.ToJsonString());
+        var selected = Map([.. files, "--test-entry", "Cases.Price"]);
+        Assert.Equal(["Tests::Cases.Price()"], selected["host"]!["tests"]!["roots"]!.AsArray().Select(n => (string?)n));
+        Assert.Equal("possible", (string?)Paths(selected, "Old")["tests"]!["status"]);
+    }
+
+    [Fact]
+    public void A_framework_awaiter_and_generated_event_filter_do_not_hide_an_unused_rule()
+    {
+        var source = Source.Replace("Off => On", "Off => On emits Notice.Start", StringComparison.Ordinal) + "\nunion Notice { Start }";
+        File.WriteAllText(In("Prices.trulic"), source);
+        Domain(source: source);
+        Build("Host", ["""
+            using Shop.Prices;
+            class Checkout {
+                static async System.Threading.Tasks.Task Main() {
+                    await System.Threading.Tasks.Task.Delay(1);
+                    LightTransitions.Go(null, 1L);
+                    "text".Trim();
+                }
+            }
+            """], true, "Domain.dll");
+        var map = Map("--app", "Host.dll", "--assembly", "Domain.dll");
+        Assert.Empty(map["host"]!["production"]!["unknown"]!.AsArray());
+        Assert.Equal("""{"status":"noPathFound"}""", Paths(map, "Old")["production"]!.ToJsonString());
+        Assert.Equal("possible", (string?)Paths(map, "Go(Integer)")["production"]!["status"]);
+    }
+
+    [Fact]
+    public void A_diagnostic_promoted_to_error_stops_inspection()
+    {
+        File.WriteAllText(In("trulic.json"), """{"diagnostics":{"TRULIC2102":"error"}}""");
+        File.WriteAllText(In("Prices.trulic"), """
+            module Shop.Prices
+            pure Pick(x: Integer): Integer {
+              return match x {
+                1 => 1
+                2 => 2
+              }
+              verify "pick" { (1) == 1 }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<MapCommand>(_root, "map");
+        Assert.Equal(1, exit);
+        Assert.Equal("Error: Source analysis failed (TRULIC2102). Run 'trulic check --errors-only'.", output.TrimEnd());
+    }
+
+    [Fact]
     public void Invalid_input_returns_a_single_json_error()
     {
         var (exit, output) = CliCommandHarness.RunIn<MapCommand>(_root, "map", "--app", "Prices.trulic", "--json");

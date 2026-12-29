@@ -530,13 +530,13 @@ trulic map --app Checkout.dll --assembly Domain.dll \
 
 - The production search starts at the executable entry point. Add a method with `--entry Shop.Checkout.Buy` for a library or a framework callback.
 - Repeat `--assembly` for each helper library. Only the files you select participate. Use one file per assembly identity.
-- The test search can also reach the production assemblies. Give each test library a `--test-entry`. Use a signature such as `'Shop.Checkout.Buy(System.Int64)'` to select an overload.
+- The test search can also reach the production assemblies. Give each test assembly a `--test-entry`. A test runner can supply an empty `Main`, so the search starts only at the tests you name. Use a signature such as `'Shop.Checkout.Buy(System.Int64)'` to select an overload.
 - Read one shortest path per rule in each search. A check such as `CanPay` has a separate path. The count of verification examples comes from the source.
 - Use `--json` for version 1 of the report. It names each assembly and its digest, the roots, the rule revision and the exact target.
   The application revision covers all selected production assemblies. A test file has no effect on it.
 
 A path is possible. Only an observation can tell you which branch ran.
-`noPathFound` covers direct calls in the selected code. Another consumer can call a library.
+`noPathFound` covers direct calls in the selected code. The search includes initializers and possible callbacks from method references. Another consumer can call a library.
 The search leaves framework and Trulic runtime internals outside its scope.
 It reports `unknown` when it lacks a root or cannot resolve a path through dispatch, reflection or a missing assembly.
 A known path stays visible even when another call is unknown.

@@ -21,6 +21,7 @@ public static class IntegerRangePolicyFunctions
     /// (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
     /// representable literal can only make a boundary comparison dead.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntegerRangePolicy", null, "Judge", false)]
     public static RangeJudgment Judge(bool outsideHostRange, bool deadBoundary)
     {
         #line default

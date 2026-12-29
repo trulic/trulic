@@ -20,6 +20,7 @@ public static class WeakEvidencePolicyFunctions
     /// The build already reports a confirmed failure, so only a change that
     /// survives keeps such a rule on the list.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.WeakEvidencePolicy", null, "Weakest", false)]
     public static Weakness Weakest(bool failed, bool uncheckedClaim, bool checkedInput, bool survives, bool proven, bool atBudget)
     {
         #line default
@@ -43,12 +44,14 @@ public static class WeakEvidencePolicyFunctions
     /// <summary>
     /// The step that lets the search run, by the reason it gave.
     /// </summary>
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.WeakEvidencePolicy", null, "AfterNoInput", false)]
     public static string AfterNoInput(string reason)
     {
         if (reason is null) throw new global::System.ArgumentNullException(nameof(reason));
         return AfterNoInput__Body(reason);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.WeakEvidencePolicy", null, "AfterNoInput", false)]
     internal static string AfterNoInput__Body(string reason)
     {
         #line default

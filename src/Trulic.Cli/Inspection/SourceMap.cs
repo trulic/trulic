@@ -47,7 +47,8 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations)
             }
             var run = VerifyRunner.RunParsed(sources, project.Directory, config, project.Directory, null, token,
                 execute: false, projects: boundaries, claimedSubdirectories: project.ClaimedSubdirectories, reviewFiles: project.ReviewFiles);
-            if (run.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } error)
+            if (TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, run.Config ?? config)
+                .FirstOrDefault(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)?.Diagnostic is { } error)
                 throw new InvalidDataException($"Source analysis failed ({error.Code}). Run 'trulic check --errors-only'.");
             if (run.Analysis is null || sources.Any(s => s.Module is null))
                 throw new InvalidDataException("Source analysis failed. Run 'trulic check --errors-only'.");
@@ -92,14 +93,15 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations)
             yield return Entry("function", f.Name, Args(f.Params, []) + ": " + f.Returns +
                 (f.Capabilities.Count == 0 ? "" : $" using [{string.Join(", ", f.Capabilities)}]") +
                 (f.Rejects is null ? "" : " rejects " + f.Rejects), prefix: DocJson.NameOf(f.Kind)) with
-                { VerificationExamples = f.Verifications.Sum(b => b.Assertions.Count) };
+                { VerificationExamples = f.Protected?.Examples.Sum(e => e.Count) ?? f.Verifications.Sum(b => b.Assertions.Count) };
         foreach (var (owner, graph) in m.Entities.Select(t => (t.Name, t.TransitionGraph))
             .Concat(m.Shapes.Select(t => (t.Name, t.TransitionGraph))).Concat(m.Unions.Select(t => (t.Name, t.TransitionGraph))))
         {
             if (graph is null) continue;
             var examples = graph.Verifications.SelectMany(b => b.Assertions).ToLookup(a => a.CommandKey);
             foreach (var command in graph.StateCommands.Concat(graph.Commands.Select(c => new DocCommandSignature(c.Name, c.Key, c.Params))))
-                yield return Entry("transition", command.Name, Args(command.Params, graph.Capabilities), owner, command.Key) with
+                yield return Entry("transition", command.Key.StartsWith("init ", StringComparison.Ordinal) ? "init " + command.Name : command.Name,
+                    Args(command.Params, graph.Capabilities), owner, command.Key) with
                     { VerificationExamples = examples[command.Key].Count() };
         }
     }

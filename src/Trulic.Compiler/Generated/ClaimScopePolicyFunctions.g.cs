@@ -17,12 +17,14 @@ namespace Trulic.Compiler.Docs.ClaimScopePolicy;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ClaimScopePolicyFunctions
 {
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.ClaimScopePolicy", null, "Describe", false)]
     public static string Describe(string result)
     {
         if (result is null) throw new global::System.ArgumentNullException(nameof(result));
         return Describe__Body(result);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.ClaimScopePolicy", null, "Describe", false)]
     internal static string Describe__Body(string result)
     {
         #line default
@@ -52,12 +54,14 @@ public static class ClaimScopePolicyFunctions
         #line default
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.ClaimScopePolicy", null, "BadgeClass", false)]
     public static string BadgeClass(string result)
     {
         if (result is null) throw new global::System.ArgumentNullException(nameof(result));
         return BadgeClass__Body(result);
     }
 
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.ClaimScopePolicy", null, "BadgeClass", false)]
     internal static string BadgeClass__Body(string result)
     {
         #line default

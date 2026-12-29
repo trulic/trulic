@@ -15,6 +15,7 @@ namespace Trulic.Compiler.Analysis.ComplexityPolicy;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ComplexityPolicyFunctions
 {
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ComplexityPolicy", null, "Exceeds", false)]
     public static bool Exceeds(long cc, long maximum)
     {
         #line default
