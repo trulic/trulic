@@ -56,6 +56,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0069. Declare the rejections of function checks](0069-a-function-check-declares-its-rejection.md)
 - [0078. A list lookup returns an option](0078-list-lookups-return-an-option.md)
 - [0081. Use one decision construct for one or several inputs](0081-match-decides-over-one-or-more-inputs.md)
+- [0122. Let the input types select a transition's overload](0122-the-input-types-select-the-overload.md)
 
 ## Numbers, time and text
 

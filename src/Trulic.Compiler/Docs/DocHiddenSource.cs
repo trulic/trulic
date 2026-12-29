@@ -5,8 +5,9 @@ using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
 
-/// <summary>The written values of a module that a page hides: in each verify row (<see cref="DocRedaction.HiddenIn"/>)
-/// and in each definition (<see cref="DocRedaction.HiddenValues"/>). A diagnostic that quotes source shows
+/// <summary>The written values of a module that a page hides: in each verify row (<see cref="DocRedaction.HiddenIn"/>),
+/// in the filter of each claim (<see cref="DocRedaction.HidesFilter"/>) and in each definition
+/// (<see cref="DocRedaction.HiddenValues"/>). A diagnostic that quotes source shows
 /// <see cref="DocRedaction.Placeholder"/> in their place, so its help discloses no more than the guide.</summary>
 internal sealed class DocHiddenSource(IReadOnlyList<BoundModule> system)
 {
@@ -28,6 +29,8 @@ internal sealed class DocHiddenSource(IReadOnlyList<BoundModule> system)
                 {
                     if (_redaction.HiddenValues(owner, declaration) is { } values)
                         hidden.UnionWith(values);
+                    foreach (var claim in declaration.Claims.Where(claim => _redaction.HidesFilter(owner, declaration, claim)))
+                        hidden.Add(claim.Where!.Syntax);
                     foreach (var row in declaration.VerificationRows())
                         if (_redaction.HiddenIn(owner, declaration, row) is { } inRow)
                             hidden.UnionWith(inRow);

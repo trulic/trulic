@@ -32,7 +32,9 @@ internal abstract record Symbol
         public BoundType? ExampleOwner { get; init; }
     }
 
-    internal sealed record Transition(BoundType? Owner, string Name) : Symbol;
+    /// <param name="Index">The index of the transition in its block, or in the transitions a decorating block takes over.
+    /// Null when the inputs select none.</param>
+    internal sealed record Transition(BoundType? Owner, string Name, int? Index) : Symbol;
 
     internal sealed record BuiltIn(string Name) : Symbol;
 }

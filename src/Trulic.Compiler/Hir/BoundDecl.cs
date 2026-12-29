@@ -13,23 +13,24 @@ namespace Trulic.Compiler.Hir;
 /// <summary>A top-level declaration. <see cref="Doc"/> is its doc comment as written.</summary>
 internal abstract record BoundDecl(SyntaxNode Syntax, string Name, Visibility Visibility, string? Doc) : BoundNode(Syntax)
 {
-    internal IEnumerable<BoundVerifyRow> VerificationRows()
-    {
-        (ImmutableArray<BoundVerify> examples, ImmutableArray<BoundForall> claims) = this switch
+    internal IEnumerable<BoundVerifyRow> VerificationRows() =>
+        (this switch
         {
-            BoundFunctionDecl function => (function.Verify, function.Forall),
-            BoundTypeAliasDecl alias => (alias.Verify, []),
-            BoundRecordDecl { Transitions: { } block } => (block.Verify, block.Forall),
-            BoundUnionDecl { Transitions: { } block } => (block.Verify, block.Forall),
-            _ => ([], []),
-        };
-        foreach (var example in examples)
-            foreach (var row in example.Rows)
-                yield return row;
-        foreach (var claim in claims)
-            foreach (var row in claim.Rows)
-                yield return row;
-    }
+            BoundFunctionDecl function => function.Verify,
+            BoundTypeAliasDecl alias => alias.Verify,
+            BoundRecordDecl { Transitions: { } block } => block.Verify,
+            BoundUnionDecl { Transitions: { } block } => block.Verify,
+            _ => [],
+        }).SelectMany(block => block.Rows).Concat(Claims.SelectMany(claim => claim.Rows));
+
+    /// <summary>The <c>forall</c> claims of the declaration.</summary>
+    internal ImmutableArray<BoundForall> Claims => this switch
+    {
+        BoundFunctionDecl function => function.Forall,
+        BoundRecordDecl { Transitions: { } block } => block.Forall,
+        BoundUnionDecl { Transitions: { } block } => block.Forall,
+        _ => [],
+    };
 }
 
 /// <summary>A shape or an entity: fields, checks, transitions, examples, tags and trait implementations.</summary>
@@ -755,29 +756,46 @@ internal sealed record BoundTransitions(
 
     internal int IndexCalledBy(BoundVerifyRow row, bool fallback)
     {
-        if (row.CalledTransition is null)
-            return -1;
-        var positional = PositionalArgCount(row);
-        var caps = CapabilitiesInForce.IsDefaultOrEmpty ? Capabilities : CapabilitiesInForce;
-        if (Decorating)
+        var called = IndexesCalledBy(row);
+        return called.Count == 1 || fallback && called.Count > 0 ? called[0] : -1;
+    }
+
+    /// <summary>The index of the transition that <paramref name="row"/> calls. When its inputs select none, which is an
+    /// error, the index of each transition of that name: a reader that hides a protected input hides it for each.</summary>
+    internal IReadOnlyList<int> IndexesCalledBy(BoundVerifyRow row)
+    {
+        if (row.CalledTransition is not { } name)
+            return [];
+        if (row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall call && IndexCalledBy(call) is { } index)
+            return [index];
+        return [.. Enumerable.Range(0, Decorating ? Lent.Length : Entries.Length)
+            .Where(i => string.Equals(Decorating ? Lent[i].Name : Entries[i].Name, name, StringComparison.Ordinal))];
+    }
+
+    /// <summary>The index that the typing pass chose for the transition <paramref name="call"/> names, or null when its
+    /// inputs select none.</summary>
+    internal static int? IndexCalledBy(BoundCall call) =>
+        ((call.Target ?? BoundModule.SymbolOf(HirBinder.Unwrap(call.Callee))) as BoundTransitionSymbol)?.Index;
+
+    /// <summary>The parameters of the transition that each row of <paramref name="claim"/> calls, or null when the rows do
+    /// not call the same one.</summary>
+    internal ImmutableArray<BoundParameter>? ParametersCalledBy(BoundForall claim) =>
+        IndexCalledBy(claim) is { } index ? Decorating ? Lent[index].BoundParameters : Entries[index].Parameters : null;
+
+    /// <summary>The index of the transition that each row of <paramref name="claim"/> calls, or null when the rows do not
+    /// call the same one.</summary>
+    internal static int? IndexCalledBy(BoundForall claim)
+    {
+        int? found = null;
+        foreach (var row in claim.Rows)
         {
-            var idx = MatchIndex(
-                Lent.Length,
-                i => Lent[i].Name,
-                i => 1 + Lent[i].Parameters.Length,
-                row.CalledTransition,
-                positional,
-                caps.Length);
-            return idx >= 0 || !fallback ? idx : FirstIndexNamed(Lent.Length, i => Lent[i].Name, row.CalledTransition);
+            if (row.Inputs is not [{ Value: var input }] || HirBinder.Unwrap(input) is not BoundCall call)
+                continue;
+            if (IndexCalledBy(call) is not { } index || found is { } other && other != index)
+                return null;
+            found = index;
         }
-        var entryIdx = MatchIndex(
-            Entries.Length,
-            i => Entries[i].Name,
-            i => (Entries[i].IsCreation ? 0 : 1) + Entries[i].Parameters.Length,
-            row.CalledTransition,
-            positional,
-            caps.Length);
-        return entryIdx >= 0 || !fallback ? entryIdx : FirstIndexNamed(Entries.Length, i => Entries[i].Name, row.CalledTransition);
+        return found;
     }
 
     /// <summary>The transition that <paramref name="row"/> calls with parameter labels, which a row does not take: the one
@@ -802,62 +820,9 @@ internal sealed record BoundTransitions(
         return found.Count > 0 ? found[0] : -1;
     }
 
-    /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>
-    internal BoundLentTransition? LentCalledBy(CallExpressionSyntax call)
-    {
-        if (!Decorating || call.Target is not NameExpressionSyntax { Name: { } name })
-            return null;
-        var positional = 0;
-        foreach (var argument in call.Arguments)
-            if (argument is not FieldAssignmentSyntax)
-                positional++;
-        var caps = CapabilitiesInForce.IsDefaultOrEmpty ? Capabilities : CapabilitiesInForce;
-        var idx = MatchIndex(
-            Lent.Length,
-            i => Lent[i].Name,
-            i => 1 + Lent[i].Parameters.Length,
-            name,
-            positional,
-            caps.Length);
-        return idx >= 0 ? Lent[idx] : null;
-    }
-
-    private static int PositionalArgCount(BoundVerifyRow row)
-    {
-        if (row.Inputs.Length == 0 || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
-            return 0;
-        var count = 0;
-        foreach (var arg in call.Arguments)
-            if (HirBinder.Unwrap(arg) is not BoundFieldInit)
-                count++;
-        return count;
-    }
-
-    private static int MatchIndex(
-        int count, Func<int, string> nameOf, Func<int, int> leastOf, string name, int positional, int capabilityCount)
-    {
-        var named = new List<int>();
-        for (var i = 0; i < count; i++)
-            if (string.Equals(nameOf(i), name, StringComparison.Ordinal))
-                named.Add(i);
-        if (named.Count <= 1)
-            return named.Count == 1 ? named[0] : -1;
-
-        var exact = named.FindAll(i => leastOf(i) == positional);
-        if (exact.Count > 0)
-            return exact.Count == 1 ? exact[0] : -1;
-        var withCapabilities = named.FindAll(i =>
-            positional > leastOf(i) && positional <= leastOf(i) + capabilityCount);
-        return withCapabilities.Count == 1 ? withCapabilities[0] : -1;
-    }
-
-    private static int FirstIndexNamed(int count, Func<int, string> nameOf, string name)
-    {
-        for (var i = 0; i < count; i++)
-            if (string.Equals(nameOf(i), name, StringComparison.Ordinal))
-                return i;
-        return -1;
-    }
+    /// <summary>Whether each transition of <see cref="IndexesCalledBy"/> creates its state, so the row passes none.</summary>
+    internal bool CallsCreation(BoundVerifyRow row) =>
+        !Decorating && IndexesCalledBy(row) is { Count: > 0 } called && called.All(index => Entries[index].IsCreation);
 
     public bool EmitsFor(BoundVerifyRow row)
     {
@@ -878,21 +843,28 @@ internal sealed record BoundTransitions(
     /// <summary>The parameter that argument <paramref name="argument"/> of the call <paramref name="row"/> makes binds,
     /// or null for the from-state, a capability, or a call of no transition. The from-state comes first unless the
     /// transition creates.</summary>
-    public BoundParameter? ParameterPassedBy(BoundVerifyRow row, int argument)
+    public BoundParameter? ParameterPassedBy(BoundVerifyRow row, int argument) =>
+        ParametersPassedBy(row, argument) is [var parameter] ? parameter : null;
+
+    /// <summary><see cref="ParameterPassedBy"/> for each index of <see cref="IndexesCalledBy"/>.</summary>
+    internal IReadOnlyList<BoundParameter> ParametersPassedBy(BoundVerifyRow row, int argument)
     {
         if (row.Inputs.Length == 0 || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call
             || argument < 0 || argument >= call.Arguments.Length)
-            return null;
-        var index = IndexCalledBy(row, fallback: false);
-        if (index < 0)
-            return null;
-        var (parameters, fromState) = Decorating
-            ? (Lent[index].BoundParameters, 1)
-            : (Entries[index].Parameters, Entries[index].IsCreation ? 0 : 1);
-        if (HirBinder.Unwrap(call.Arguments[argument]) is BoundFieldInit { IsMapEntry: false, Path.Length: 1 } named)
-            return parameters.FirstOrDefault(parameter => parameter.Name == named.Path[0]);
-        var at = argument - fromState;
-        return at >= 0 && at < parameters.Length ? parameters[at] : null;
+            return [];
+        var passed = new List<BoundParameter>();
+        foreach (var index in IndexesCalledBy(row))
+        {
+            var (parameters, fromState) = Decorating
+                ? (Lent[index].BoundParameters, 1)
+                : (Entries[index].Parameters, Entries[index].IsCreation ? 0 : 1);
+            var at = HirBinder.Unwrap(call.Arguments[argument]) is BoundFieldInit { IsMapEntry: false, Path.Length: 1 } named
+                ? parameters.ToList().FindIndex(parameter => parameter.Name == named.Path[0])
+                : argument - fromState;
+            if (at >= 0 && at < parameters.Length)
+                passed.Add(parameters[at]);
+        }
+        return passed;
     }
 
     /// <summary>The <c>handles</c> group whose facts the fact-sequence row <paramref name="row"/> folds, with unions read

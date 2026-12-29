@@ -78,6 +78,7 @@ internal sealed partial class HirTyping
     private sealed record TransitionHead(
         BoundType? Owner, string Entry, Dictionary<SyntaxView, BoundType?> Slots, IReadOnlyList<string> Entries)
     {
+        public CalledTransition Called { get; init; }
         public BoundType? Generic { get; init; }
         public CallExpressionSyntax? Previous { get; init; }
 
@@ -692,10 +693,10 @@ internal sealed partial class HirTyping
                 }
             }
         }
-        var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions)
-            .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions));
+        var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions.Select(row => (row, (ForallBlockSyntax?)null)))
+            .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions.Select(row => (row, (ForallBlockSyntax?)block))));
         CallExpressionSyntax? previous = null;
-        foreach (var assertion in rows)
+        foreach (var (assertion, claim) in rows)
         {
             if (!assertion.ContinuesHistory) previous = null;
             if (assertion.Given is { } given)
@@ -723,7 +724,9 @@ internal sealed partial class HirTyping
                     && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
                     ? state
                     : null;
-                var rowSlots = Row(assertion, TransitionRowSlots(head, name, transitions, decoration));
+                var called = CalledBy(head, name, transitions, decoration, claim,
+                    previous is null ? null : _transitionHeads[previous].Called.Instance);
+                var rowSlots = Row(assertion, TransitionRowSlots(head, name, transitions, decoration, called.Index));
                 foreach (var slot in rowSlots)
                     Source(slot.Input, slot.SourceIn($"transition '{targetName}'"));
                 var slots = new Dictionary<SyntaxView, BoundType?>();
@@ -738,6 +741,7 @@ internal sealed partial class HirTyping
                 _transitionHeads[head] = new TransitionHead(
                     named, targetName, slots, transitionNames)
                 {
+                    Called = called,
                     Generic = generic,
                     Previous = previous,
                     Expected = assertion.Expected,
@@ -774,7 +778,12 @@ internal sealed partial class HirTyping
             }
         }
         foreach (var block in transitions.ForallBlocks)
+        {
             if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
+            if (block.Assertions.Any(row => row.TransitionHead() is { } head && _transitionHeads.TryGetValue(head, out var call) && call.Called.ByType))
+                _claimScopes[block] = TransitionClaims.Scope(
+                    block, transitions, WrittenType.Simple(name, declaration.Location), decoration, IndexCalledBy);
+        }
     }
 
     private static bool IsBareStateName(SyntaxView pattern) =>
@@ -1131,6 +1140,8 @@ internal sealed partial class HirTyping
         var roots = onlyFn is not null
             ? ExpressionRootEnumerator.EnumerateFunction(module, onlyFn).ToList()
             : ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver, analysis.TransitionFold).ToList();
+        if (typer._claimScopes.Count > 0)
+            roots = roots.ConvertAll(typer.InClaimScope);
         foreach (var root in roots)
             typer.TypeRoot(root);
         if (typer.PinForallBindings())
@@ -1395,13 +1406,13 @@ internal sealed partial class HirTyping
             {
                 if (decoration is { Refused: false })
                 {
-                    var lent = TransitionClaims.LentEntryOf(block, decoration);
+                    var lent = TransitionClaims.LentEntryOf(block, decoration, IndexCalledBy);
                     foreach (var binding in block.Bindings)
                         TypeForallBinding(binding, TransitionClaims.BindingType(binding, lent?.Parameters, host));
                 }
                 else
                 {
-                    var entry = TransitionClaims.EntryOf(block, transitions);
+                    var entry = TransitionClaims.EntryOf(block, transitions, decoration is null ? IndexCalledBy : null);
                     foreach (var binding in block.Bindings)
                         TypeForallBinding(binding, TransitionClaims.BindingType(binding, entry, host));
                 }
@@ -1884,7 +1895,7 @@ internal sealed partial class HirTyping
                 ParameterisedFields(brace.Assignments, GenericPayloadOf(variant)),
             SomeExpressionSyntax { Value: { } someVal } => [someVal],
             CallExpressionSyntax call when GenericVariant(call) is { } positional =>
-                WritesItsInstance(call.Target) ? []
+                typer.WritesItsInstance(call.Target) ? []
                     : call.Arguments.Where((argument, i) => GenericPayloadOf(positional) is { } payload && i < payload.Count
                         && _analysis.BindType(payload[i].Type) is { } declared && MentionsTypeParameter(declared)),
             CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } builder
@@ -4645,8 +4656,7 @@ internal sealed partial class HirTyping
                 node.Location),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
                 _analysis.BindType(slot),
-            Symbol.Declaration declaration when typer.ConstantNamed(declaration.Module, declaration.Name) is { Type: { } constType } =>
-                _analysis.BindTypeIn(constType, declaration.Module),
+            Symbol.Declaration declaration => typer.TypeOfConstant(declaration),
             _ => null,
         };
 
@@ -4691,7 +4701,7 @@ internal sealed partial class HirTyping
 
         private bool UnfinishedWithin(BoundType type) => Unfinished(type) || type.TypeArguments.Any(UnfinishedWithin);
 
-        private static bool MentionsTypeParameter(BoundType type) =>
+        internal static bool MentionsTypeParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsTypeParameter);
 
         private bool UnspelledGenericVariant(QualifiedNameExpressionSyntax path, ImmutableDictionary<string, Symbol> env) =>
@@ -5046,7 +5056,7 @@ internal sealed partial class HirTyping
             switch (node)
             {
                 case LiteralExpressionSyntax or NoneExpressionSyntax:
-                case NameExpressionSyntax or QualifiedNameExpressionSyntax when GenericVariant(node) is not null && !WritesItsInstance(node):
+                case NameExpressionSyntax or QualifiedNameExpressionSyntax when GenericVariant(node) is not null && !typer.WritesItsInstance(node):
                     return null;
                 case var _ when GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields):
                     var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
@@ -5179,7 +5189,7 @@ internal sealed partial class HirTyping
         {
             if (GenericFields(node) is { } fields)
                 return (fields.Module, fields.Declaration, fields.Owner, fields.Parameters, [.. fields.Fields.Select(field => (field.Pattern, field.Value))]);
-            if (node is not CallExpressionSyntax call || WritesItsInstance(call.Target) || GenericVariant(call) is not { } variant
+            if (node is not CallExpressionSyntax call || typer.WritesItsInstance(call.Target) || GenericVariant(call) is not { } variant
                 || GenericPayloadOf(variant) is not { } payload
                 || _analysis.GenericUnionOf(variant.Owner) is not (var module, var union, var parameters))
                 return null;
@@ -5189,12 +5199,6 @@ internal sealed partial class HirTyping
                     parts.Add((pattern, argument));
             return (module, union, _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner, parameters, parts);
         }
-
-        private bool WritesItsInstance(SyntaxView? target) =>
-            target is QualifiedNameExpressionSyntax { Parts: { Count: > 1 } parts } path
-            && (path.HeadTypeArguments.Count > 0
-                || _analysis.ConstructType(string.Join(".", parts.Take(parts.Count - 1)), path.Location) is { } owner
-                    && _analysis.ResolveBaseType(owner)?.Base.TypeArguments.Count > 0);
 
         public void KeepUnpinnedTypes()
         {
@@ -5360,6 +5364,23 @@ internal sealed partial class HirTyping
             if (typer._transitionHeads.TryGetValue(call, out var transition) && callTarget is NameExpressionSyntax entry)
             {
                 if (RowHead(call, entry, transition, env)) return;
+                if (transition is { Generic: not null, Called.Refusal: not null })
+                {
+                    // No overload gives an instance of the host here, so its values take no slot.
+                    if (transition.Expected?.EqualityValue is { } unpinned) typer._unpinnedRowValues.Add(unpinned);
+                    foreach (var argument in call.Arguments)
+                    {
+                        typer._unpinnedRowValues.Add(argument);
+                        Value(argument, env, null);
+                    }
+                }
+                else
+                {
+                    Arguments(call, callTarget, env, expected);
+                }
+                if (transition.Called.Refusal is var (code, message) && !HoleBeneath(call))
+                    Hole(entry, message, code);
+                return;
             }
             else
                 Callee(call, callTarget, env, expected);
@@ -5408,14 +5429,14 @@ internal sealed partial class HirTyping
         {
             // A row's head names an entry of its block (#743, D15).
             var named = transition.Entries.Contains(transition.Entry, StringComparer.Ordinal);
-            if (named && transition.Generic is { } generic)
+            if (named && transition.Generic is { } generic && transition.Called.Refusal is null)
             {
-                _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
+                _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry, transition.Called.Index));
                 GenericRow(call, transition, generic, env);
                 return true;
             }
             if (named)
-                _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
+                _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry, transition.Called.Index));
             else
             {
                 Hole(entry, $"`{transition.Entry}` names no transition of "
@@ -5433,7 +5454,7 @@ internal sealed partial class HirTyping
             CallExpressionSyntax call, SyntaxView callTarget, (string Name, BoundType? Receiver)? intrinsic,
             ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            if (_inherited.Contains(call) && !WritesItsInstance(callTarget) && GenericVariant(call) is { } inheritedVariant
+            if (_inherited.Contains(call) && !typer.WritesItsInstance(callTarget) && GenericVariant(call) is { } inheritedVariant
                 && GenericPayloadOf(inheritedVariant) is { } inheritedPayload)
                 for (var i = 0; i < call.Arguments.Count && i < inheritedPayload.Count; i++)
                     if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))
@@ -8219,9 +8240,7 @@ internal sealed partial class HirTyping
                     ? new Symbol.Declaration(module, parts[count - 1])
                     : null;
             if (constant is not null)
-                return (count, constant, ConstantNamed(constant.Module, constant.Name) is { Type: { } written }
-                    ? _analysis.BindTypeIn(written, constant.Module)
-                    : null);
+                return (count, constant, TypeOfConstant(constant));
         }
         return null;
     }
@@ -8438,6 +8457,12 @@ internal sealed partial class HirTyping
 
     private bool IsTypeCase(Symbol.Variant variant) =>
         _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.TypeCaseOf(variant.Name) is not null;
+
+    private bool WritesItsInstance(SyntaxView? target) =>
+        target is QualifiedNameExpressionSyntax { Parts: { Count: > 1 } parts } path
+        && (path.HeadTypeArguments.Count > 0
+            || _analysis.ConstructType(string.Join(".", parts.Take(parts.Count - 1)), path.Location) is { } owner
+                && _analysis.ResolveBaseType(owner)?.Base.TypeArguments.Count > 0);
 
     private Symbol.Variant? SlotState(string name, BoundType slot) =>
         _analysis.VariantDomainOf(slot, InjectionScope) is { } domain && domain.Declares(name)

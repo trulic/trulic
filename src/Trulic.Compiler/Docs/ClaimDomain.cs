@@ -23,14 +23,7 @@ internal static class ClaimDomain
         foreach (var module in analysis.Hir)
         foreach (var decl in module.Declarations)
         {
-            var blocks = decl switch
-            {
-                BoundFunctionDecl fn => fn.Forall,
-                BoundUnionDecl { Transitions: { } t } => t.Forall,
-                BoundRecordDecl { Transitions: { } t } => t.Forall,
-                _ => [],
-            };
-            foreach (var block in blocks)
+            foreach (var block in decl.Claims)
             {
                 var owner = $"{module.Name}.{decl.Name}";
                 index[(owner, block.Location.Line, block.Location.Column)] =

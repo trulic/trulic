@@ -11,6 +11,20 @@ internal static partial class ConversionLattice
     public static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         Between(value, slot, analysis, inCaseFit: false);
 
+    /// <summary>Whether C# converts a <paramref name="value"/> to <paramref name="slot"/> without a cast. The operator into
+    /// an alias is explicit. C# applies one declared operator, so an alias does not reach <c>Rational</c>. It converts to a
+    /// union by one type case also where Trulic finds two that fit.</summary>
+    internal static bool IsImplicit(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        !ModuleAnalysis.SameType(value, slot) && TypeCaseFit(value, slot, analysis) is { } fit
+            ? fit.Cases.Any(@case => @case.Step is Conversion.None or Conversion.Widen { To: not "Rational" })
+            : Between(value, slot, analysis) switch
+            {
+                null or Conversion.ToAlias => false,
+                Conversion.Path(Conversion.ToBase, Conversion.Widen { To: not "Rational" }) => true,
+                Conversion.Path => false,
+                _ => true,
+            };
+
     private static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis, bool inCaseFit)
     {
         if (Siblings(value, slot, analysis) is not null)

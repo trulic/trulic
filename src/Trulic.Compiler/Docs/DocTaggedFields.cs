@@ -351,12 +351,15 @@ internal sealed class DocTaggedFields
         }
     }
 
-    /// <summary><paramref name="value"/> as the formatter spells it with each value a page hides replaced, or null when
-    /// the page hides the whole value.</summary>
+    /// <summary><paramref name="value"/> as the formatter spells it with each value a page hides and each of
+    /// <paramref name="beside"/> replaced, or null when the page hides the whole value.</summary>
     public string? Disclosed(
-        BoundModule module, BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+        BoundModule module, BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null,
+        IEnumerable<BoundExpr>? beside = null)
     {
         var redacted = CollectRedacted(module, value, protectedArguments);
+        foreach (var part in beside ?? [])
+            (redacted ??= new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)).Add(part.Syntax);
         return redacted is not null && (redacted.Contains(value.Syntax) || redacted.Contains(HirBinder.Unwrap(value).Syntax))
             ? null
             : DocBoundSpelling.Format(value, redacted);

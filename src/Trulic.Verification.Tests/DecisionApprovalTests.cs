@@ -468,6 +468,8 @@ public sealed class DecisionApprovalTests : IDisposable
     [InlineData("block")]
     [InlineData("history")]
     [InlineData("claim")]
+    [InlineData("filter")]
+    [InlineData("named example")]
     public void AProtectedRowWithholdsTheTextOfItsBlockHistoryOrClaim(string kind)
     {
         const string key = "tag Secret redacts\n@Secret\nconst Pin: Integer = 8193761\npure Echo(n: Integer): Integer {\n    return n\n";
@@ -475,6 +477,8 @@ public sealed class DecisionApprovalTests : IDisposable
         {
             "block" => key + "    verify \"echo\" [#Window] {\n        (1) == 1\n        (Pin) == 8193761\n    }\n}",
             "claim" => key + "    verify \"echo\" { (1) == 1 }\n    verify \"claim\" forall (n: Integer) where n > 0 && n < 9 [#Window] { (Pin) == 8193761 }\n}",
+            "filter" => key + "    verify \"echo\" { (1) == 1 }\n    verify \"claim\" forall (n: Integer) where n == 8193761 && n == Pin [#Window] { (n) == n }\n}",
+            "named example" => key.Replace("pure", "shape Box {\n    Value: Integer\n    example Closed { Value: Pin }\n}\npure") + "    verify \"echo\" [#Window] { (Box.Closed.Value) == 8193761 }\n}",
             _ => """
                 tag Secret redacts
                 union Status { Draft, Paid, Sent }

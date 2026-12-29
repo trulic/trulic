@@ -48,21 +48,18 @@ internal sealed class DocRedaction
     /// <summary><paramref name="row"/> as a page shows it. <paramref name="function"/> is the function the row
     /// calls, or null for a row of a type alias or a <c>transitions</c> block.</summary>
     public DisclosedRow Disclose(BoundModule module, BoundFunctionDecl? function, BoundVerifyRow row, bool transitionRows) =>
-        DocRowDisclosure.Disclose(row, DocRowDisclosure.RedactedInputs(function, Tags, row),
-            Results.HidesExpectation(function, row),
-            Results.HiddenPayload(function, row, PayloadKind.Event),
-            Results.HiddenPayload(function, row, PayloadKind.Rejection), transitionRows, module, Tags, Fields);
+        DocRowDisclosure.Disclose(row, function, transitionRows, module, Tags, Fields, Results);
 
     /// <summary>The values of <paramref name="row"/>, a row of <paramref name="host"/>, that a page hides when it shows
     /// the row (<see cref="Disclose"/>). Text that quotes the row hides the same values.</summary>
-    public HashSet<SyntaxNode>? HiddenIn(BoundModule module, BoundDecl host, BoundVerifyRow row)
+    public HashSet<SyntaxNode>? HiddenIn(BoundModule module, BoundDecl host, BoundVerifyRow row) => Hidden(module, host, row).All;
+
+    private (HashSet<SyntaxNode>? Tagged, HashSet<SyntaxNode>? Shown, HashSet<SyntaxNode>? All, bool NamesProtected) Hidden(
+        BoundModule module, BoundDecl host, BoundVerifyRow row)
     {
         var function = row.ObservationIn(module) ?? host as BoundFunctionDecl;
-        return DocRowDisclosure.Hidden(row, DocRowDisclosure.RedactedInputs(function, Tags, row),
-            Results.HidesExpectation(function, row),
-            Results.HiddenPayload(function, row, PayloadKind.Event),
-            Results.HiddenPayload(function, row, PayloadKind.Rejection),
-            transitionRows: function is null && host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields).All;
+        return DocRowDisclosure.Hidden(row, function,
+            transitionRows: function is null && host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields, Results);
     }
 
     private readonly Dictionary<(SyntaxNode Row, SyntaxNode Function), HashSet<int>> _commandArguments = [];
@@ -126,7 +123,7 @@ internal sealed class DocRedaction
                 if (from is not null)
                     seed.Add(from, inputs, block.TargetField);
             }
-            else if (block.EntryCalledBy(row) is not { IsCreation: true }
+            else if (!block.CallsCreation(row)
                 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall { Arguments.Length: > 0 } call)
                 seed.Add(call.Arguments[0], inputs);
             return seed.State;
@@ -143,9 +140,10 @@ internal sealed class DocRedaction
             if (row.Query is not null)
                 continue;
             var output = new WrittenResult(value => Fields.HideResult(row, value));
-            var index = block.IndexCalledBy(row);
-            if (index >= 0 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall call)
-                ProtectCommandRow(module, block, record, index, row, call, carried, output);
+            var called = block.IndexesCalledBy(row);
+            if (called.Count > 0 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall call)
+                foreach (var index in called)
+                    ProtectCommandRow(module, block, record, index, row, call, carried, output);
             else if (TransitionFacts.SequenceOf(row) is { } sequence)
             {
                 var result = Results.FactResult(module, record, block, sequence, TransitionFacts.FromStateOf(row), carried, (arrow, flows) =>
@@ -389,8 +387,26 @@ internal sealed class DocRedaction
         return ReadsHidden(module, check.Condition, parameters);
     }
 
+    /// <summary>Whether a page hides the filter of <paramref name="claim"/>, a claim of <paramref name="host"/>. A number
+    /// that the filter compares with a protected value states that value. So does a number that the filter gives an input
+    /// when a row expects the protected value from that input.</summary>
+    public bool HidesFilter(BoundModule module, BoundDecl host, BoundForall claim) =>
+        !Results.IsEmpty && claim.Where is { } filter
+        && (ReadsHidden(module, filter, DocRowDisclosure.ProtectedBinders(
+                claim, host as BoundFunctionDecl, transitionRows: host is not BoundFunctionDecl, module, Tags, Fields))
+            || claim.Rows.Any(row => Hidden(module, host, row).NamesProtected));
+
+    /// <summary>What <paramref name="given"/>, a field of a named example, takes, as a page shows it. Null when the page
+    /// hides the whole value.</summary>
+    public string? Disclose(BoundModule module, BoundFieldInit given) =>
+        Fields.ProtectsWrite(module, given) ? null
+            : Fields.Disclosed(module, given.Value, call => DocRowDisclosure.ProtectedArguments(call, module, Tags), BesideProtected(module, given.Value));
+
+    private IEnumerable<BoundExpr> BesideProtected(BoundModule module, BoundExpr value) =>
+        Results.IsEmpty ? [] : DocRowDisclosure.BesideProtected(value, part => ReadsHidden(module, part, []));
+
     private bool ReadsHidden(BoundModule module, BoundNode expression, HashSet<string> parameters) =>
-        HirWalk.DescendantsAndSelf(expression).Any(node =>
+        Results.AnyRead(module, expression, node =>
             DocRowDisclosure.ReadsHiddenAt(node, parameters, Results, module, Fields)
             || node is BoundFieldReference field && Fields.Protects(module, field));
 
@@ -422,6 +438,15 @@ internal sealed class DocRedaction
     }
 
     public HashSet<SyntaxNode>? HiddenValues(BoundModule module, BoundDecl declaration)
+    {
+        var hidden = ProtectedValues(module, declaration);
+        if (declaration is BoundRecordDecl record)
+            foreach (var part in record.Examples.SelectMany(example => example.Fields).SelectMany(given => BesideProtected(module, given.Value)))
+                (hidden ??= []).Add(part.Syntax);
+        return hidden;
+    }
+
+    private HashSet<SyntaxNode>? ProtectedValues(BoundModule module, BoundDecl declaration)
     {
         if (Results.IsEmpty)
             return null;
@@ -456,7 +481,7 @@ internal sealed class DocRedaction
     /// inputs, rows and results. A branch that reads a protected value decides which inputs reach an outcome, so an
     /// input that reaches it states the value.</summary>
     public bool ProtectsEvidence(BoundModule module, BoundDecl declaration) =>
-        Protects(declaration) || HiddenValues(module, declaration) is not null
+        Protects(declaration) || ProtectedValues(module, declaration) is not null
         || !Results.IsEmpty && Decides(module, declaration);
 
     /// <summary>Whether a business decision about <paramref name="declaration"/> is restricted.</summary>

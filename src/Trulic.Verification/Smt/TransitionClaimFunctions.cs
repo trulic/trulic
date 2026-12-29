@@ -73,44 +73,10 @@ internal static class TransitionClaimFunctions
         return claims;
     }
 
-    internal static BoundTransitionEntry? EntryOf(BoundForall block, BoundTransitions transitions)
-    {
-        BoundTransitionEntry? found = null;
-        foreach (var row in block.Rows)
-        {
-            if (row.Inputs is not [{ Value: var input }]
-                || HirBinder.Unwrap(input) is not BoundCall call
-                || HirBinder.Unwrap(call.Callee).WrittenName is not { } targetName)
-                continue;
-            var entry = EntryCalledBy(transitions, targetName, call);
-            if (entry is null || (found is not null && !ReferenceEquals(found, entry)))
-                return null;
-            found = entry;
-        }
-        return found;
-    }
-
-    private static BoundTransitionEntry? EntryCalledBy(BoundTransitions transitions, string targetName, BoundCall call)
-    {
-        var named = new List<BoundTransitionEntry>();
-        foreach (var entry in transitions.Entries)
-            if (string.Equals(entry.Name, targetName, StringComparison.Ordinal))
-                named.Add(entry);
-        if (named.Count <= 1)
-            return named.Count == 1 ? named[0] : null;
-
-        var positional = 0;
-        foreach (var argument in call.Arguments)
-            if (HirBinder.Unwrap(argument) is not BoundFieldInit)
-                positional++;
-        static int Least(BoundTransitionEntry entry) => (entry.IsCreation ? 0 : 1) + entry.Parameters.Length;
-        var exact = named.FindAll(entry => Least(entry) == positional);
-        if (exact.Count > 0)
-            return exact.Count == 1 ? exact[0] : null;
-        var withCapabilities = named.FindAll(entry =>
-            positional > Least(entry) && positional <= Least(entry) + transitions.Capabilities.Length);
-        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
-    }
+    /// <summary>The transition that each row of <paramref name="block"/> calls, or null when the rows do not call the same
+    /// one. A decorating block passes the block it displays, whose entries are the transitions it takes over.</summary>
+    internal static BoundTransitionEntry? EntryOf(BoundForall block, BoundTransitions transitions) =>
+        BoundTransitions.IndexCalledBy(block) is { } index ? transitions.Entries[index] : null;
 
     private static string? RowEntryName(BoundVerifyRow row) =>
         row.Inputs is [{ Value: var input }]
@@ -404,8 +370,8 @@ internal static class TransitionClaimFunctions
         {
             if (row.Inputs is not [{ Value: var inputValue }]
                 || HirBinder.Unwrap(inputValue) is not BoundCall call
-                || HirBinder.Unwrap(call.Callee).WrittenName is not { } called
-                || !ReferenceEquals(EntryCalledBy(transitions, called, call), entry)
+                || BoundTransitions.IndexCalledBy(call) is not { } called
+                || !ReferenceEquals(transitions.Entries[called], entry)
                 || call.Arguments.Length != parameters.Count
                 || call.Arguments.Any(a => HirBinder.Unwrap(a) is BoundFieldInit))
                 continue;

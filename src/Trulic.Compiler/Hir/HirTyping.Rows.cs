@@ -214,22 +214,21 @@ internal sealed partial class HirTyping
     }
 
     private IEnumerable<(SyntaxView Argument, RowSlot Slot)> TransitionRowSlots(
-        CallExpressionSyntax head, string declName, TransitionsBlockSyntax transitions, TransitionFold.Decoration? decoration = null)
+        CallExpressionSyntax head, string declName, TransitionsBlockSyntax transitions, TransitionFold.Decoration? decoration, int? index)
     {
         bool isCreation;
         IReadOnlyList<ParameterSyntax>? parameters = null;
         IReadOnlyList<TransitionFold.LentParameter>? lentParameters = null;
         IReadOnlyList<string> capabilities;
-        if (decoration is { Refused: false })
+        if (decoration is not null)
         {
-            var lent = decoration.EntryCalledBy(head);
             isCreation = false;
-            lentParameters = lent?.Parameters;
+            lentParameters = index is { } lent ? decoration.Transitions[lent].Parameters : null;
             capabilities = decoration.CapabilitiesInForce;
         }
         else
         {
-            var entry = transitions.EntryCalledBy(head);
+            var entry = index is { } at ? transitions.Entries[at] : null;
             isCreation = entry is { IsCreation: true };
             parameters = entry?.Params;
             capabilities = transitions.Capabilities;
@@ -245,7 +244,7 @@ internal sealed partial class HirTyping
             }
             if (argument is FieldAssignmentSyntax)
                 continue;
-            var slot = decoration is { Refused: false }
+            var slot = decoration is not null
                 ? PositionalRowSlot(declName, isCreation, lentParameters, capabilities, position++)
                 : PositionalRowSlot(declName, isCreation, parameters, capabilities, position++);
             if (slot is var (type, name, kind))

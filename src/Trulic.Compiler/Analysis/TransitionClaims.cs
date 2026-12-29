@@ -13,32 +13,33 @@ public static class TransitionClaims
     public static string? RowEntryName(VerifyRowSyntax row) =>
         row.Inputs is [CallExpressionSyntax { Target: NameExpressionSyntax { Name: { } name } }] ? name : null;
 
-    public static TransitionSyntax? EntryOf(ForallBlockSyntax block, TransitionsBlockSyntax transitions)
-    {
-        TransitionSyntax? found = null;
-        foreach (var row in block.Assertions)
-        {
-            if (row.Inputs is not [CallExpressionSyntax { Target: NameExpressionSyntax } call])
-                continue;
-            var entry = transitions.EntryCalledBy(call);
-            if (entry is null || (found is not null && !found.Equals(entry)))
-                return null;
-            found = entry;
-        }
-        return found;
-    }
+    /// <summary>The entry that each row of <paramref name="block"/> calls, by the index <paramref name="called"/> gives, or
+    /// by the number of inputs alone. Null when the rows do not call the same one.</summary>
+    internal static TransitionSyntax? EntryOf(
+        ForallBlockSyntax block, TransitionsBlockSyntax transitions, Func<CallExpressionSyntax, int?>? called = null) =>
+        OneCalled(block, called ?? (call => ByCount(call, transitions.Taking))) is { } index ? transitions.Entries[index] : null;
 
-    public static TransitionFold.LentTransition? LentEntryOf(ForallBlockSyntax block, TransitionFold.Decoration decoration)
+    /// <summary><see cref="EntryOf"/> for the transitions that <paramref name="decoration"/> takes over.</summary>
+    internal static TransitionFold.LentTransition? LentEntryOf(
+        ForallBlockSyntax block, TransitionFold.Decoration decoration, Func<CallExpressionSyntax, int?>? called = null) =>
+        OneCalled(block, called ?? (call => ByCount(call, decoration.Taking))) is { } index ? decoration.Transitions[index] : null;
+
+    private static int? ByCount(
+        CallExpressionSyntax call, Func<string, int, (IReadOnlyList<int> Exact, IReadOnlyList<int> WithCapabilities)> taking) =>
+        call.Target is NameExpressionSyntax { Name: { } name }
+            ? TransitionOverloads.OnlyOne(taking(name, call.Arguments.Count(argument => argument is not FieldAssignmentSyntax)))
+            : null;
+
+    private static int? OneCalled(ForallBlockSyntax block, Func<CallExpressionSyntax, int?> called)
     {
-        TransitionFold.LentTransition? found = null;
+        int? found = null;
         foreach (var row in block.Assertions)
         {
             if (row.Inputs is not [CallExpressionSyntax { Target: NameExpressionSyntax } call])
                 continue;
-            var entry = decoration.EntryCalledBy(call);
-            if (entry is null || (found is not null && !ReferenceEquals(found, entry)))
+            if (called(call) is not { } index || found is { } other && other != index)
                 return null;
-            found = entry;
+            found = index;
         }
         return found;
     }
@@ -67,37 +68,12 @@ public static class TransitionClaims
         BindingType(binding, entry?.Params, host);
 
     internal static (Dictionary<string, string> Scope, Dictionary<string, WrittenType> Types) Scope(
-        ForallBlockSyntax block, TransitionsBlockSyntax transitions, WrittenType host, TransitionFold.Decoration? decoration = null)
+        ForallBlockSyntax block, TransitionsBlockSyntax transitions, WrittenType host, TransitionFold.Decoration? decoration = null,
+        Func<CallExpressionSyntax, int?>? called = null)
     {
         if (decoration is { Refused: false })
-            return Scope(block, LentEntryOf(block, decoration)?.Parameters, host);
-        return Scope(block, EntryOf(block, transitions)?.Params, host);
-    }
-
-    internal static (Dictionary<string, string> Scope, Dictionary<string, WrittenType> Types) Scope(
-        ForallBlockSyntax block, Hir.BoundTransitions transitions, WrittenType host)
-    {
-        if (transitions.Decorating)
-        {
-            Hir.BoundLentTransition? found = null;
-            foreach (var row in block.Assertions)
-            {
-                if (row.Inputs is not [CallExpressionSyntax { Target: NameExpressionSyntax } call])
-                    continue;
-                var lent = transitions.LentCalledBy(call);
-                if (lent is null || (found is not null && !ReferenceEquals(found, lent)))
-                {
-                    found = null;
-                    break;
-                }
-                found = lent;
-            }
-            return Scope(block, found is null
-                ? null
-                : name => found.BoundParameters
-                    .FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal))?.Type.WrittenType, host);
-        }
-        return Scope(block, transitions.WrittenSyntax is { } written ? EntryOf(block, written)?.Params : null, host);
+            return Scope(block, LentEntryOf(block, decoration, called)?.Parameters, host);
+        return Scope(block, EntryOf(block, transitions, called)?.Params, host);
     }
 
     private static (Dictionary<string, string> Scope, Dictionary<string, WrittenType> Types) Scope(

@@ -133,6 +133,9 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
             return true;
         switch (node)
         {
+            case BoundMemberAccess member:
+                return redaction.Results.AnyRead(module, member, read =>
+                    DocRowDisclosure.ReadsHiddenAt(read, hidden, redaction.Results, module, redaction.Fields));
             case BoundMatch match:
                 return ReadsUnder(match.Subject, hidden) || match.Arms.Any(arm =>
                 {

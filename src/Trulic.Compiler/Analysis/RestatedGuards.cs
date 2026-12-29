@@ -166,7 +166,7 @@ internal static class RestatedGuards
         return false;
     }
 
-    private static IEnumerable<BoundExpr> Conjuncts(BoundExpr condition) =>
+    internal static IEnumerable<BoundExpr> Conjuncts(BoundExpr condition) =>
         HirBinder.Unwrap(condition) is BoundBinary { Operator: "&&" } and
             ? Conjuncts(and.Left).Concat(Conjuncts(and.Right))
             : [HirBinder.Unwrap(condition)];

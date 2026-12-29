@@ -84,29 +84,12 @@ public sealed class TransitionsBlockSyntax : SyntaxView
         return found;
     }
 
-    public TransitionSyntax? EntryCalledBy(CallExpressionSyntax call)
-    {
-        if (call.Target is not NameExpressionSyntax { Name: { } targetName })
-            return null;
-        var named = new List<TransitionSyntax>();
-        foreach (var entry in Entries)
-            if (string.Equals(entry.Name, targetName, StringComparison.Ordinal))
-                named.Add(entry);
-        if (named.Count <= 1)
-            return named.Count == 1 ? named[0] : null;
-
-        var positional = 0;
-        foreach (var argument in call.Arguments)
-            if (argument is not FieldAssignmentSyntax)
-                positional++;
-        static int Least(TransitionSyntax entry) => (entry.IsCreation ? 0 : 1) + entry.Params.Count;
-        var exact = named.FindAll(entry => Least(entry) == positional);
-        if (exact.Count > 0)
-            return exact.Count == 1 ? exact[0] : null;
-        var withCapabilities = named.FindAll(entry =>
-            positional > Least(entry) && positional <= Least(entry) + Capabilities.Count);
-        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
-    }
+    /// <summary>The entries that <see cref="TransitionOverloads.Taking"/> leaves for a call of <paramref name="name"/> with
+    /// <paramref name="passed"/> positional inputs.</summary>
+    internal (IReadOnlyList<int> Exact, IReadOnlyList<int> WithCapabilities) Taking(string name, int passed) =>
+        TransitionOverloads.Taking(
+            Entries, static entry => entry.Name, static entry => (entry.IsCreation ? 0 : 1) + entry.Params.Count,
+            name, passed, Capabilities.Count);
 }
 
 /// <summary><c>Name(params): From =&gt; To</c> or <c>Name { arrows }</c>.</summary>
