@@ -80,7 +80,7 @@ internal sealed record CachedCheckEntry(
 
 internal sealed class CheckSnapshot
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     [JsonRequired]
     public int Version { get; init; } = CurrentVersion;
@@ -96,6 +96,8 @@ internal sealed class CheckSnapshot
 
     [JsonRequired]
     public bool HasFlowParticipations { get; init; }
+
+    public List<string> FlowModules { get; init; } = [];
 
     [JsonRequired]
     public string ToolchainKey { get; init; } = "";
@@ -294,6 +296,8 @@ internal static class CheckSnapshotStore
         sb.Append("c=").Append(snapshot.Complete ? '1' : '0').Append('\0');
         sb.Append("d=").Append(snapshot.HasOwnDiagnostics ? '1' : '0').Append('\0');
         sb.Append("f=").Append(snapshot.HasFlowParticipations ? '1' : '0').Append('\0');
+        foreach (var fm in snapshot.FlowModules.OrderBy(m => m, StringComparer.Ordinal))
+            sb.Append("fm:").Append(fm).Append('\0');
         sb.Append("g=").Append(snapshot.Globalization).Append('\0');
         sb.Append("cfg=").Append(snapshot.ConfigFingerprint).Append('\0');
         sb.Append("lib=").Append(snapshot.LibraryCsFingerprint).Append('\0');
@@ -486,14 +490,20 @@ internal static class CheckSnapshotStore
         }
 
         var effectiveDiags = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, run.Config ?? TrulicProjectConfig.Empty).ToList();
-        var hasFlowParticipations = run.Modules.Any(m =>
-            m.SyntaxTree is { } tree && TransitionFacts.Participates(ModuleSyntax.Of(tree)));
+        var flowModules = run.Modules
+            .Where(m => m.SyntaxTree is { } tree && TransitionFacts.Participates(ModuleSyntax.Of(tree)))
+            .Select(m => m.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+        var hasFlowParticipations = flowModules.Count > 0;
         var snapshot = new CheckSnapshot
         {
             Version = CheckSnapshot.CurrentVersion,
             Complete = entries.Count == inventory.Count,
             HasOwnDiagnostics = effectiveDiags.Count > 0,
             HasFlowParticipations = hasFlowParticipations,
+            FlowModules = flowModules,
             ToolchainKey = TrulicVersion.ProofCacheKey,
             Globalization = CurrentGlobalization,
             ConfigFingerprint = ComputeConfigFingerprint(run.Config, projects),

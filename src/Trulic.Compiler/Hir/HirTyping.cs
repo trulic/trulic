@@ -1417,17 +1417,19 @@ internal sealed partial class HirTyping
 
     private sealed class SiteIndex
     {
+        private static readonly Dictionary<(SourceLocation, string), ScopeType?> EmptyLets = new(0);
+
         private readonly ExpressionRoot? _root;
         private readonly ModuleAnalysis _analysis;
-        private readonly Dictionary<(SourceLocation, string), ScopeType?> _lets = new();
+        private Dictionary<(SourceLocation, string), ScopeType?>? _lets;
         private readonly Places _syntactic;
-        private readonly Places _live;
-        private readonly Dictionary<SyntaxView, SyntaxView> _parents = new();
+        private Places _live;
+        private Dictionary<SyntaxView, SyntaxView>? _parents;
 
-        private readonly HashSet<(SyntaxKind, SourceLocation, SourceLocation)> _stale = [];
-        private readonly Dictionary<SyntaxView, HashSet<(SyntaxKind, SourceLocation, SourceLocation)>> _pending = new();
-        private HashSet<(SyntaxKind, SourceLocation, SourceLocation)> _marking = [];
-
+        private HashSet<(SyntaxKind, SourceLocation, SourceLocation)>? _stale;
+        private Dictionary<SyntaxView, HashSet<(SyntaxKind, SourceLocation, SourceLocation)>>? _pending;
+        private HashSet<(SyntaxKind, SourceLocation, SourceLocation)>? _marking;
+        private bool _allComputed;
         private bool _all;
 
         public SiteIndex(ExpressionRoot? root, ModuleAnalysis analysis)
@@ -1436,26 +1438,42 @@ internal sealed partial class HirTyping
             _analysis = analysis;
             var sites = root is null ? [] : HirReader.Typing(analysis).Collect(root.Value, analysis, static _ => true);
             _syntactic = new Places(sites);
-            _live = new Places(sites);
-            if (root is null) return;
-            Parent(root.Value.Node);
-            _all = !root.Value.Scope.ContainsKey("self") && FreeIdentifiers.ReferencesName(root.Value.Node, "self");
+            _live = _syntactic;
+        }
+
+        private Dictionary<SyntaxView, SyntaxView> EnsureParents()
+        {
+            if (_parents is not null) return _parents;
+            _parents = new Dictionary<SyntaxView, SyntaxView>();
+            if (_root is { } r) Parent(r.Node);
+            return _parents;
+        }
+
+        private bool IsAll()
+        {
+            if (!_allComputed)
+            {
+                _allComputed = true;
+                if (_root is { } r)
+                    _all = !r.Scope.ContainsKey("self") && FreeIdentifiers.ReferencesName(r.Node, "self");
+            }
+            return _all;
         }
 
         private void Parent(SyntaxView node)
         {
             foreach (var child in SyntaxWalk.Children(node))
             {
-                _parents[child] = node;
+                _parents![child] = node;
                 Parent(child);
             }
         }
 
-        public Dictionary<(SourceLocation, string), ScopeType?> Lets => _lets;
+        public Dictionary<(SourceLocation, string), ScopeType?> Lets => _lets ?? EmptyLets;
 
         public BoundSite? Find(SyntaxView node)
         {
-            if (_stale.Count > 0 && (_all || _stale.Contains(Place(node)))) Refresh(node);
+            if (_stale is { Count: > 0 } && (IsAll() || _stale.Contains(Place(node)))) Refresh(node);
             return _live.Find(node);
         }
 
@@ -1471,60 +1489,70 @@ internal sealed partial class HirTyping
             _handlings = handlings;
             if (_root is { } root)
             {
-                SettleLets(root.Node, Reader(known));
+                SettleLets(root.Node, known);
                 if (HandlesARejection(root.Node, handlings))
                 {
                     _all = true;
-                    _stale.Add(Place(root.Node));
+                    _allComputed = true;
+                    (_stale ??= []).Add(Place(root.Node));
                 }
             }
-            if (_stale.Count > 0) Refresh(looked: null, known);
+            if (_stale is { Count: > 0 }) Refresh(looked: null, known);
             return _live.Sites;
         }
 
         private Func<MatchExpressionSyntax, RejectionHandling?>? _handlings;
 
         private HirReader Reader(Func<SyntaxView, BoundType?>? known) =>
-            HirReader.Typing(_analysis).With(known, _lets).WithHandlings(_handlings);
+            HirReader.Typing(_analysis).With(known, Lets).WithHandlings(_handlings);
 
         private static bool HandlesARejection(SyntaxView node, Func<MatchExpressionSyntax, RejectionHandling?> handlings) =>
             node is MatchExpressionSyntax match && handlings(match) is not null
             || SyntaxWalk.Children(node).Any(child => HandlesARejection(child, handlings));
 
-        private void SettleLets(SyntaxView node, HirReader reader)
+        private void SettleLets(SyntaxView node, Func<SyntaxView, BoundType?> known)
         {
-            if (node is BlockSyntax block)
+            HirReader? reader = null;
+            Walk(node);
+            void Walk(SyntaxView current)
             {
-                var statements = block.Statements.ToList();
-                for (var i = 0; i + 1 < statements.Count; i++)
+                if (current is BlockSyntax block)
                 {
-                    if (statements[i] is not LetStatementSyntax { Name: { } letName, Value: { } letValue } let
-                        || _lets.ContainsKey((let.Location, letName))
-                        || _live.Find(letValue) is not { } own || _live.Find(statements[i + 1]) is not { } next)
-                        continue;
-                    var inferred = reader.InferLetScopeType(let, own.Scope, own.Types, own.BoundTypes, _analysis);
-                    if (SameScopeType(inferred, ScopeTypeOf(next, letName)))
-                        continue;
-                    // Every node after the `let` has it in scope, not only those that read it: the root is walked
-                    // again with the type.
-                    _lets[(let.Location, letName)] = inferred;
-                    _all = true;
-                    _stale.Add(Place(_root!.Value.Node));
+                    var statements = block.Statements;
+                    for (var i = 0; i + 1 < statements.Count; i++)
+                    {
+                        if (statements[i] is not LetStatementSyntax { Name: { } letName, Value: { } letValue } let
+                            || (_lets is not null && _lets.ContainsKey((let.Location, letName)))
+                            || _live.Find(letValue) is not { } own || _live.Find(statements[i + 1]) is not { } next)
+                            continue;
+                        reader ??= Reader(known);
+                        var inferred = reader.InferLetScopeType(let, own.Scope, own.Types, own.BoundTypes, _analysis);
+                        if (SameScopeType(inferred, ScopeTypeOf(next, letName)))
+                            continue;
+                        // Every node after the `let` has it in scope, not only those that read it: the root is walked
+                        // again with the type.
+                        (_lets ??= new())[(let.Location, letName)] = inferred;
+                        _all = true;
+                        _allComputed = true;
+                        (_stale ??= []).Add(Place(_root!.Value.Node));
+                    }
                 }
+                foreach (var child in SyntaxWalk.Children(current))
+                    Walk(child);
             }
-            foreach (var child in SyntaxWalk.Children(node))
-                SettleLets(child, reader);
         }
 
         public void Retype(LetStatementSyntax let, ScopeType? type)
         {
             if (let.Name is not { } letName) return;
-            _lets[(let.Location, letName)] = type;
+            (_lets ??= new())[(let.Location, letName)] = type;
             if (_root is null) return;
-            if (_all || !_parents.TryGetValue(let, out var parent) || parent is not BlockSyntax block)
+            var parents = EnsureParents();
+            if (IsAll() || !parents.TryGetValue(let, out var parent) || parent is not BlockSyntax block)
             {
                 _all = true;
-                _stale.Add(Place(_root.Value.Node));
+                _allComputed = true;
+                (_stale ??= []).Add(Place(_root.Value.Node));
                 return;
             }
             var (mentions, positions) = Mentions(block);
@@ -1546,10 +1574,11 @@ internal sealed partial class HirTyping
             }
         }
 
-        private readonly Dictionary<BlockSyntax, (Dictionary<string, List<int>>, Dictionary<SyntaxView, int>)> _mentions = new();
+        private Dictionary<BlockSyntax, (Dictionary<string, List<int>>, Dictionary<SyntaxView, int>)>? _mentions;
 
         private (Dictionary<string, List<int>> Mentions, Dictionary<SyntaxView, int> Positions) Mentions(BlockSyntax block)
         {
+            _mentions ??= new();
             if (_mentions.TryGetValue(block, out var known)) return known;
             var mentions = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             var positions = new Dictionary<SyntaxView, int>();
@@ -1581,9 +1610,10 @@ internal sealed partial class HirTyping
         {
             _marking = [];
             if (!Stale(statement, names)) return;
+            _pending ??= new();
             if (_pending.TryGetValue(statement, out var places)) places.UnionWith(_marking);
             else _pending[statement] = _marking;
-            _stale.UnionWith(_marking);
+            (_stale ??= []).UnionWith(_marking);
         }
 
         private bool Stale(SyntaxView node, HashSet<string> names)
@@ -1607,7 +1637,7 @@ internal sealed partial class HirTyping
                 StaleAll(node);
                 return true;
             }
-            _marking.Add(Place(node));
+            _marking!.Add(Place(node));
             // A callback beside the value that reads the name takes its parameter from it.
             foreach (var child in unread ?? [])
                 StaleBinders(child);
@@ -1626,7 +1656,7 @@ internal sealed partial class HirTyping
 
         private void StaleAll(SyntaxView node)
         {
-            _marking.Add(Place(node));
+            _marking!.Add(Place(node));
             foreach (var child in SyntaxWalk.Children(node))
                 StaleAll(child);
         }
@@ -1634,21 +1664,23 @@ internal sealed partial class HirTyping
         private void Refresh(SyntaxView? looked, Func<SyntaxView, BoundType?>? known = null)
         {
             var reader = Reader(known);
-            if (_all)
+            if (IsAll())
             {
-                _stale.Clear();
+                _stale?.Clear();
                 Take(reader.Collect(_root!.Value, _analysis, static _ => true));
                 return;
             }
+            var parents = EnsureParents();
+            _pending ??= new();
             SyntaxView? outer = null;
-            for (SyntaxView? at = looked; at is not null; at = _parents.TryGetValue(at, out var up) ? up : null)
+            for (SyntaxView? at = looked; at is not null; at = parents.TryGetValue(at, out var up) ? up : null)
                 if (_pending.ContainsKey(at)) outer = at;
             var statements = _pending.Keys.Where(held => outer is null || held.Equals(outer) || Within(held, outer)).ToList();
             var stale = new HashSet<(SyntaxKind, SourceLocation, SourceLocation)>();
             foreach (var held in statements)
             {
                 stale.UnionWith(_pending[held]);
-                _stale.ExceptWith(_pending[held]);
+                _stale?.ExceptWith(_pending[held]);
                 _pending.Remove(held);
             }
             foreach (var statement in statements)
@@ -1663,10 +1695,10 @@ internal sealed partial class HirTyping
                 foreach (var pair in seed.Scope) scope[pair.Key] = pair.Value;
                 var types = new ScopeTypes(seed.Types, seed.BoundTypes);
                 var retyped = new Dictionary<string, ScopeType?>(StringComparer.Ordinal);
-                foreach (var before in ((BlockSyntax)_parents[statement]).Statements.TakeWhile(s => !s.Equals(statement)))
+                foreach (var before in ((BlockSyntax)parents[statement]).Statements.TakeWhile(s => !s.Equals(statement)))
                     if (before is LetStatementSyntax { Name: { } beforeName } let && reads.Contains(beforeName))
                     {
-                        if (_lets.TryGetValue((let.Location, beforeName), out var type)) retyped[beforeName] = type;
+                        if (_lets is not null && _lets.TryGetValue((let.Location, beforeName), out var type)) retyped[beforeName] = type;
                         else retyped.Remove(beforeName);
                     }
                 foreach (var pair in retyped)
@@ -1682,12 +1714,14 @@ internal sealed partial class HirTyping
         public ScopeType? Reinferred(LetStatementSyntax let)
         {
             if (let.Value is not { } letValue || Find(letValue) is not { } own) return null;
-            return HirReader.Typing(_analysis).With(known: null, _lets)
+            return HirReader.Typing(_analysis).With(known: null, Lets)
                 .InferLetScopeType(let, own.Scope, own.Types, own.BoundTypes, _analysis);
         }
 
         private void Take(IReadOnlyList<BoundSite> sites)
         {
+            if (ReferenceEquals(_live, _syntactic))
+                _live = _syntactic.Clone();
             _live.Replace(sites);
         }
 
@@ -1703,7 +1737,8 @@ internal sealed partial class HirTyping
 
         private bool Within(SyntaxView node, SyntaxView holder)
         {
-            for (var at = node; _parents.TryGetValue(at, out var parent); at = parent)
+            var parents = EnsureParents();
+            for (var at = node; parents.TryGetValue(at, out var parent); at = parent)
                 if (parent.Equals(holder)) return true;
             return false;
         }
@@ -1712,28 +1747,83 @@ internal sealed partial class HirTyping
 
         private sealed class Places
         {
-            private readonly Dictionary<SyntaxView, BoundSite> _byNode = new();
-            private readonly Dictionary<(SyntaxKind, SourceLocation, SourceLocation), BoundSite> _byPlace = new();
+            private BoundSite? _single;
+            private Dictionary<SyntaxView, BoundSite>? _byNode;
+            private Dictionary<(SyntaxKind, SourceLocation, SourceLocation), BoundSite>? _byPlace;
 
-            public Places(IReadOnlyList<BoundSite> sites) => Replace(sites);
-
-            public IEnumerable<BoundSite> Sites => _byNode.Values;
-
-            public void Replace(IReadOnlyList<BoundSite> sites)
+            public Places(IReadOnlyList<BoundSite> sites)
             {
-                var nodes = new HashSet<SyntaxView>();
-                var places = new HashSet<(SyntaxKind, SourceLocation, SourceLocation)>();
-                foreach (var site in sites)
+                if (sites.Count == 0) return;
+                if (sites.Count == 1)
                 {
-                    if (nodes.Add(site.Node)) _byNode[site.Node] = site;
-                    if (places.Add(Place(site.Node))) _byPlace[Place(site.Node)] = site;
+                    _single = sites[0];
+                    return;
+                }
+                _byNode = new Dictionary<SyntaxView, BoundSite>(sites.Count);
+                for (var i = 0; i < sites.Count; i++)
+                {
+                    var site = sites[i];
+                    if (!_byNode.ContainsKey(site.Node))
+                        _byNode[site.Node] = site;
                 }
             }
 
-            public BoundSite? Find(SyntaxView node) =>
-                _byNode.TryGetValue(node, out var site)
-                    ? site
-                    : _byPlace.TryGetValue(Place(node), out site) ? site : null;
+            private Places(BoundSite? single, Dictionary<SyntaxView, BoundSite>? byNode)
+            {
+                _single = single;
+                _byNode = byNode;
+            }
+
+            public Places Clone() =>
+                new(_single, _byNode is null ? null : new Dictionary<SyntaxView, BoundSite>(_byNode));
+
+            public IEnumerable<BoundSite> Sites =>
+                _byNode is not null ? _byNode.Values
+                : _single is { } single ? [single]
+                : Array.Empty<BoundSite>();
+
+            public void Replace(IReadOnlyList<BoundSite> sites)
+            {
+                if (sites.Count == 0) return;
+                if (_byNode is null)
+                {
+                    _byNode = new Dictionary<SyntaxView, BoundSite>(sites.Count + (_single.HasValue ? 1 : 0));
+                    if (_single is { } single)
+                    {
+                        _byNode[single.Node] = single;
+                        _single = null;
+                    }
+                }
+                var nodes = new HashSet<SyntaxView>();
+                HashSet<(SyntaxKind, SourceLocation, SourceLocation)>? places = _byPlace is not null ? [] : null;
+                foreach (var site in sites)
+                {
+                    if (nodes.Add(site.Node)) _byNode[site.Node] = site;
+                    if (_byPlace is not null && places!.Add(Place(site.Node))) _byPlace[Place(site.Node)] = site;
+                }
+            }
+
+            public BoundSite? Find(SyntaxView node)
+            {
+                if (_single is { } single)
+                {
+                    if (single.Node.Equals(node)) return single;
+                    return Place(single.Node) == Place(node) ? single : null;
+                }
+                if (_byNode is null) return null;
+                if (_byNode.TryGetValue(node, out var site)) return site;
+                if (_byPlace is null)
+                {
+                    _byPlace = new Dictionary<(SyntaxKind, SourceLocation, SourceLocation), BoundSite>(_byNode.Count);
+                    foreach (var s in _byNode.Values)
+                    {
+                        var p = Place(s.Node);
+                        if (!_byPlace.ContainsKey(p))
+                            _byPlace[p] = s;
+                    }
+                }
+                return _byPlace.TryGetValue(Place(node), out site) ? site : null;
+            }
         }
     }
 
@@ -2503,35 +2593,45 @@ internal sealed partial class HirTyping
             return false;
         }
 
+        private static readonly HashSet<SyntaxView> EmptyViews = [];
+
         internal static (HashSet<SyntaxView> Named, HashSet<SyntaxView> Received, HashSet<SyntaxView> Nested) Reach(SyntaxView root)
         {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            var lets = new List<LetStatementSyntax>();
-            var received = new HashSet<SyntaxView>();
-            var nested = new HashSet<SyntaxView>();
-            var methods = new HashSet<SyntaxView>();
-            var results = new HashSet<SyntaxView>();
-            var fields = new HashSet<SyntaxView>();
+            if (root is LiteralExpressionSyntax or NameExpressionSyntax or QualifiedNameExpressionSyntax or NoneExpressionSyntax)
+                return (EmptyViews, EmptyViews, EmptyViews);
+            HashSet<string>? names = null;
+            List<LetStatementSyntax>? lets = null;
+            HashSet<SyntaxView>? received = null;
+            HashSet<SyntaxView>? nested = null;
+            HashSet<SyntaxView>? methods = null;
+            HashSet<SyntaxView>? results = null;
+            HashSet<SyntaxView>? fields = null;
             void Visit(SyntaxView node, bool off, bool held, bool inField, bool inResult)
             {
-                if (node is NameExpressionSyntax { Name: { } name }) names.Add(name);
-                if (node is LetStatementSyntax let) lets.Add(let);
-                if (node is CallExpressionSyntax { Target: { } target }) methods.Add(target);
+                if (node is NameExpressionSyntax { Name: { } name }) (names ??= new(StringComparer.Ordinal)).Add(name);
+                if (node is LetStatementSyntax let) (lets ??= []).Add(let);
+                if (node is CallExpressionSyntax { Target: { } target }) (methods ??= []).Add(target);
                 if (node is ConstructExpressionSyntax construct && !OpenMap(construct))
-                    fields.UnionWith(construct.Assignments.Select(field => field.Value).OfType<SyntaxView>());
-                inField |= fields.Contains(node);
-                inResult |= results.Contains(node);
-                held |= results.Contains(node) && received.Contains(node);
-                if (off || held) received.Add(node);
-                if (inField && inResult) nested.Add(node);
+                {
+                    foreach (var field in construct.Assignments)
+                        if (field.Value is { } fv) (fields ??= []).Add(fv);
+                }
+                if (fields is not null && fields.Contains(node)) inField = true;
+                var inRes = results is not null && results.Contains(node);
+                if (inRes) inResult = true;
+                if (inRes && received is not null && received.Contains(node)) held = true;
+                if (off || held) (received ??= []).Add(node);
+                if (inField && inResult) (nested ??= []).Add(node);
                 if (node is TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
-                    foreach (var result in BranchResults(node).Where(result => result is not BlockSyntax).Select(Unwrap))
+                    foreach (var result in BranchResults(node))
                     {
-                        results.Add(result);
-                        if (off || held) received.Add(result);
+                        if (result is BlockSyntax) continue;
+                        var unwrapped = Unwrap(result);
+                        (results ??= []).Add(unwrapped);
+                        if (off || held) (received ??= []).Add(unwrapped);
                     }
                 foreach (var child in SyntaxWalk.Children(node))
-                    Visit(child, node is MemberAccessExpressionSyntax { Object: { } obj } access && child.Equals(obj) && !methods.Contains(access), node switch
+                    Visit(child, node is MemberAccessExpressionSyntax { Object: { } obj } access && child.Equals(obj) && (methods is null || !methods.Contains(access)), node switch
                     {
                         ConstructExpressionSyntax => off || held,
                         FieldAssignmentSyntax field => held && field.Value?.Equals(child) == true,
@@ -2540,8 +2640,17 @@ internal sealed partial class HirTyping
                     }, inField, inResult);
             }
             Visit(root, false, false, false, false);
-            return (new(lets.Where(let => let.Name is not null && names.Contains(let.Name) && let.Value is not null)
-                .SelectMany(let => ReadMerges(let.Value!))), received, nested);
+            HashSet<SyntaxView> named = EmptyViews;
+            if (lets is not null && names is not null)
+            {
+                HashSet<SyntaxView>? collected = null;
+                foreach (var let in lets)
+                    if (let.Name is not null && names.Contains(let.Name) && let.Value is not null)
+                        foreach (var merge in ReadMerges(let.Value))
+                            (collected ??= []).Add(merge);
+                if (collected is not null) named = collected;
+            }
+            return (named, received ?? EmptyViews, nested ?? EmptyViews);
         }
 
         public bool DeferredUnread { get; private set; }

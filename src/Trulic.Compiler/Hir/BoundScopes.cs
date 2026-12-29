@@ -13,23 +13,33 @@ namespace Trulic.Compiler.Hir;
 internal sealed class BoundScopes
 {
     private readonly Dictionary<SyntaxNode, BoundScope> _byNode = new(ByReference.Instance);
-    private readonly Dictionary<(SyntaxKind Kind, SourceLocation Location, SourceLocation? End), BoundScope> _bySite = new();
+    private Dictionary<(SyntaxKind Kind, SourceLocation Location, SourceLocation? End), BoundScope>? _bySite;
 
     private BoundScopes() { }
 
     public static BoundScopes Of(BoundFacts facts, ModuleAnalysis analysis)
     {
         var scopes = new BoundScopes();
+        BoundScope? prev = null;
         foreach (var root in ExpressionRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver))
             foreach (var site in facts.ScopesOf(root.Node.Node))
             {
-                var scope = new BoundScope(site.Types, site.BoundTypes, site.Binders);
+                BoundScope scope;
+                if (prev is not null
+                    && ReferenceEquals(prev.Types, site.Types)
+                    && ReferenceEquals(prev.BoundTypes, site.BoundTypes)
+                    && ReferenceEquals(prev.Binders, site.Binders))
+                {
+                    scope = prev;
+                }
+                else
+                {
+                    scope = new BoundScope(site.Types, site.BoundTypes, site.Binders);
+                    prev = scope;
+                }
                 var syntax = site.Node.Node;
                 if (!scopes._byNode.ContainsKey(syntax))
                     scopes._byNode[syntax] = scope;
-                var key = (syntax.Kind, site.Node.Location, site.Node.End);
-                if (!scopes._bySite.ContainsKey(key))
-                    scopes._bySite[key] = scope;
             }
         return scopes;
     }
@@ -38,6 +48,18 @@ internal sealed class BoundScopes
     {
         if (_byNode.TryGetValue(node, out var scope))
             return scope;
+        if (_bySite is null)
+        {
+            var bySite = new Dictionary<(SyntaxKind, SourceLocation, SourceLocation?), BoundScope>(_byNode.Count);
+            foreach (var pair in _byNode)
+            {
+                var v = SyntaxView.Of(pair.Key);
+                var key = (pair.Key.Kind, v?.Location ?? pair.Key.Location, (SourceLocation?)(v?.End ?? pair.Key.EndLocation));
+                if (!bySite.ContainsKey(key))
+                    bySite[key] = pair.Value;
+            }
+            _bySite = bySite;
+        }
         var view = SyntaxView.Of(node);
         return _bySite.TryGetValue((node.Kind, view?.Location ?? node.Location, view?.End ?? node.EndLocation), out scope)
             ? scope

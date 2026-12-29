@@ -199,9 +199,14 @@ internal sealed partial class HirBinder
         private BoundModule BindAt(int index)
         {
             var module = _modules[index];
-            return new HirBinder(module, _analyses.Value.For(module)).BindModule(() => [.. _diagnostics()
+            var set = _analyses.Value;
+            var analysis = set.For(module);
+            var bound = new HirBinder(module, analysis).BindModule(() => [.. _diagnostics()
                 .Where(report => string.Equals(report.ModuleName, module.Name, StringComparison.Ordinal))
                 .Select(report => report.Diagnostic)]);
+            if (!analysis.ReadsShadowedSubjectsByName && analysis.HeadReadWhole is null && analysis.SingleFunction is null)
+                set.RegisterBound(module, bound);
+            return bound;
         }
 
         public BoundModule this[int index] => _bound[index].Value;

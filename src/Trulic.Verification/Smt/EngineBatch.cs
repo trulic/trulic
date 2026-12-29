@@ -103,6 +103,8 @@ internal sealed partial class EngineBatch : IDisposable
     private readonly Dictionary<CacheKey, Observation> _emitted = new(CacheKeyComparer.Instance);
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly CoreEvaluationBudget _budget;
+    private readonly CoreProgram? _sharedProgram;
+    private readonly CoreBranchSites? _sharedSites;
     private CoreEvaluator? _evaluator;
     private CoreEvaluatorParity.IndexedSites? _evaluatedSites;
     private ExecutionStage.LoadResult? _loaded;
@@ -114,7 +116,9 @@ internal sealed partial class EngineBatch : IDisposable
 
     internal EngineBatch(BoundModule hir, IReadOnlyList<string> paths, TrulicProjectConfig? config = null,
         bool reuse = true, long maxSteps = CoreEvaluationBudget.DefaultSteps,
-        Func<ExecutionStage.LoadResult>? compile = null, bool ownsStage = true, CancellationToken token = default)
+        Func<ExecutionStage.LoadResult>? compile = null, bool ownsStage = true,
+        CoreProgram? sharedProgram = null, CoreBranchSites? sharedSites = null,
+        CancellationToken token = default)
     {
         _hir = hir;
         var modules = SampleProgram.ModulesFor(hir).ToArray();
@@ -129,6 +133,8 @@ internal sealed partial class EngineBatch : IDisposable
         _ownsStage = ownsStage;
         _budget = SampleProgram.Budget(maxSteps);
         _compile = compile;
+        _sharedProgram = sharedProgram;
+        _sharedSites = sharedSites;
     }
 
     internal int Evaluations { get; private set; }
@@ -153,7 +159,7 @@ internal sealed partial class EngineBatch : IDisposable
             unavailable.Reason = host is null ? "scope contains host code" : "host call " + host;
             return unavailable;
         }
-        var entry = SampleProgram.For(_hir).Program.Function(_hir.Name, function.Name);
+        var entry = (_sharedProgram ?? SampleProgram.For(_hir).Program).Function(_hir.Name, function.Name);
         if (!CanInvoke(entry))
         {
             var unavailable = NewSearch(function, _hir, options);
@@ -163,6 +169,8 @@ internal sealed partial class EngineBatch : IDisposable
         var reuse = _reuse && options.Guided && options.Replay is null;
         var gaps = missed is { Count: > 0 } ? IndexGaps(missed) : null;
         var evaluator = EnsureEvaluator();
+        if (compare)
+            _evaluatedSites ??= CoreEvaluatorParity.IndexedSites.Build(evaluator.BranchTables);
         var core = evaluator.Program.Function(_hir.Name, function.Name);
         var takenIndex = SampleRun.TakenSiteIndex.For(function, evaluator.BranchTables, target);
         EvalParamKind[]? paramKinds = null;
@@ -205,6 +213,17 @@ internal sealed partial class EngineBatch : IDisposable
     private CoreEvaluator EnsureEvaluator()
     {
         if (_evaluator is not null) return _evaluator;
+        if (_sharedProgram is not null)
+        {
+            _evaluator = CoreEvaluator.Over(_sharedProgram, _sharedSites ?? CoreBranchSites.Of(_sharedProgram), _budget);
+            return _evaluator;
+        }
+        if (_config is null && !_hir.Analysis.ReadsShadowedSubjectsByName)
+        {
+            var sample = SampleProgram.For(_hir);
+            _evaluator = CoreEvaluator.Over(sample.Program, sample.Sites, _budget);
+            return _evaluator;
+        }
         var boundModules = new List<BoundModule>(_modules.Length);
         for (var i = 0; i < _modules.Length; i++)
         {
@@ -213,7 +232,6 @@ internal sealed partial class EngineBatch : IDisposable
         }
         var program = CoreProgram.Build(boundModules, extraFunctions: null, _paths, _config);
         _evaluator = CoreEvaluator.Over(program, CoreBranchSites.Of(program), _budget);
-        _evaluatedSites = CoreEvaluatorParity.IndexedSites.Build(_evaluator.BranchTables);
         return _evaluator;
     }
 

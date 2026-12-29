@@ -8,6 +8,7 @@ using Trulic.Verification.Coverage;
 using Trulic.Verification.VerificationPolicy;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using RuntimeClaimKind = Trulic.Runtime.Internal.Verification.ClaimKind;
 
 namespace Trulic.Verification.Smt;
@@ -27,6 +28,30 @@ public static class ProofConjectureDispatcher
             }
         }
         return false;
+    }
+
+    private static (bool OwnForall, bool DecoratingForall) ScanForallSyntax(ParsedModule module)
+    {
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            return (false, false);
+        var own = false;
+        var decorating = false;
+        foreach (var decl in syntax.Declarations)
+        {
+            switch (decl)
+            {
+                case FunctionDeclarationSyntax { ForallBlocks.Count: > 0 }:
+                case UnionDeclarationSyntax { Transitions.ForallBlocks.Count: > 0 }:
+                    own = true;
+                    break;
+                case RecordDeclarationSyntax { Transitions: { ForallBlocks.Count: > 0 } transitions }:
+                    own = true;
+                    if (transitions.TargetField is not null)
+                        decorating = true;
+                    break;
+            }
+        }
+        return (own, decorating);
     }
 
     internal static ulong SeedFor(string moduleName, string functionName, string blockName)
@@ -69,6 +94,23 @@ public static class ProofConjectureDispatcher
             modules, modulePaths, cache, targetHashes, limitToModules,
             collectProofEvidence, proofClaimSink: null, maxParallelSmt, skipTargets, cancellationToken);
 
+    internal static Output Run(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        ProofCache? cache,
+        IReadOnlyDictionary<string, ulong>? targetHashes,
+        IReadOnlySet<string>? limitToModules,
+        bool collectProofEvidence,
+        int maxParallelSmt,
+        IReadOnlySet<string>? skipTargets,
+        ModuleAnalysisSet? precomputedAnalyses,
+        IReadOnlyList<BoundModule>? preboundModules = null,
+        CancellationToken cancellationToken = default)
+        => RunCore(
+            modules, modulePaths, cache, targetHashes, limitToModules,
+            collectProofEvidence, proofClaimSink: null, maxParallelSmt, skipTargets, cancellationToken,
+            precomputedAnalyses: precomputedAnalyses, preboundModules: preboundModules);
+
     internal static Output RunWithProofQueries(
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
@@ -79,10 +121,13 @@ public static class ProofConjectureDispatcher
         int maxParallelSmt = 1,
         IReadOnlySet<string>? skipTargets = null,
         IReadOnlySet<string>? limitToModules = null,
+        ModuleAnalysisSet? precomputedAnalyses = null,
+        IReadOnlyList<BoundModule>? preboundModules = null,
         CancellationToken cancellationToken = default)
         => RunCore(
             modules, modulePaths, cache, targetHashes, limitToModules,
-            collectProofEvidence, proofClaimSink, maxParallelSmt, skipTargets, cancellationToken);
+            collectProofEvidence, proofClaimSink, maxParallelSmt, skipTargets, cancellationToken,
+            precomputedAnalyses: precomputedAnalyses, preboundModules: preboundModules);
 
     internal static Output RunSelected(IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> modulePaths,
         ProofCache? cache, IReadOnlySet<string>? limitToModules, int maxParallelSmt, DecisionSelection selection,
@@ -116,17 +161,67 @@ public static class ProofConjectureDispatcher
         IReadOnlySet<string>? skipTargets,
         CancellationToken cancellationToken,
         string? variantTarget = null,
-        IReadOnlySet<string>? verified = null, DecisionSelection? selection = null)
+        IReadOnlySet<string>? verified = null, DecisionSelection? selection = null,
+        ModuleAnalysisSet? precomputedAnalyses = null,
+        IReadOnlyList<BoundModule>? preboundModules = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
-        var boundModules = HirBinder.Bind(modules);
-        var anyForall = false;
-        for (int i = 0; i < boundModules.Count; i++)
+
+        var ownForall = new bool[modules.Count];
+        var anyDecoratingForall = false;
+        var anySyntaxForall = false;
+        for (int i = 0; i < modules.Count; i++)
         {
-            if ((limitToModules is null || limitToModules.Contains(modules[i].Name)) && HasForallBlocks(boundModules[i]))
+            var (own, decorating) = ScanForallSyntax(modules[i]);
+            ownForall[i] = own;
+            if (decorating) anyDecoratingForall = true;
+            if (own && (limitToModules is null || limitToModules.Contains(modules[i].Name)))
+                anySyntaxForall = true;
+        }
+
+        if (!anySyntaxForall && !anyDecoratingForall)
+        {
+            if (cache is not null)
             {
-                anyForall = true;
-                break;
+                var empty = new HashSet<ulong>(0);
+                for (int i = 0; i < modules.Count; i++)
+                {
+                    if (limitToModules is null || limitToModules.Contains(modules[i].Name))
+                        cache.ReconcileModule(modules[i].Name, empty);
+                }
+            }
+            return new Output([], []);
+        }
+
+        var analyses = precomputedAnalyses ?? ModuleAnalysisSet.Build(modules);
+        IReadOnlyList<BoundModule>? resolvedBound = preboundModules is { Count: > 0 } && preboundModules.Count == modules.Count
+            ? preboundModules
+            : null;
+        IReadOnlyList<BoundModule> GetAllBound() => resolvedBound ??= HirBinder.Bind(modules, analyses, static () => []);
+
+        var moduleHasForall = new bool[modules.Count];
+        var anyForall = false;
+        if (!anyDecoratingForall)
+        {
+            for (int i = 0; i < modules.Count; i++)
+            {
+                if (ownForall[i] && (limitToModules is null || limitToModules.Contains(modules[i].Name)))
+                {
+                    moduleHasForall[i] = true;
+                    anyForall = true;
+                }
+            }
+        }
+        else
+        {
+            var allBound = GetAllBound();
+            for (int i = 0; i < allBound.Count; i++)
+            {
+                if ((limitToModules is null || limitToModules.Contains(modules[i].Name)) && HasForallBlocks(allBound[i]))
+                {
+                    moduleHasForall[i] = true;
+                    anyForall = true;
+                }
             }
         }
         if (!anyForall)
@@ -144,12 +239,12 @@ public static class ProofConjectureDispatcher
         }
 
         if (cache is not null)
-            targetHashes ??= LogicHasher.ComputeBoundTargetHashes(boundModules);
+            targetHashes ??= LogicHasher.ComputeBoundTargetHashes(GetAllBound());
 
         var skipped = new List<SkippedClaim>();
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
 
-        var locations = new Lazy<ulong>(() => EvidenceLocationFingerprint.Compute(boundModules));
+        var locations = new Lazy<ulong>(() => EvidenceLocationFingerprint.Compute(GetAllBound()));
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
@@ -173,12 +268,12 @@ public static class ProofConjectureDispatcher
             cancellationToken.ThrowIfCancellationRequested();
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
-            if (!HasForallBlocks(boundModules[i]))
+            if (!moduleHasForall[i])
             {
                 moduleKeys.Add((modules[i].Name, new HashSet<ulong>(0)));
                 continue;
             }
-            var hir = ProofClaimKeys.Bind(modules, i);
+            var hir = ProofClaimKeys.Bind(modules, i, analyses);
             var sourceFile = modulePaths[i];
 
             var moduleClaimKeys = new HashSet<ulong>();

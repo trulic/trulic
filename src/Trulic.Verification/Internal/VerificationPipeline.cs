@@ -34,9 +34,10 @@ internal static class VerificationPipeline
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
-        out IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+        out IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        Trulic.Compiler.Analysis.ModuleAnalysisSet? precomputedAnalyses = null)
     {
-        return CodeGenPipeline.EmitProject(modules, modulePaths, config, out branchTables);
+        return CodeGenPipeline.EmitProject(modules, modulePaths, config, computeLogicHashes: true, out branchTables, precomputedAnalyses);
     }
 
     public static string ResolveSourcePath(string path)
@@ -225,10 +226,26 @@ internal static class VerificationPipeline
         if (sources.Count == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
 
-        var syntaxTrees = sources
-            .Select(s => CSharpSyntaxTree.ParseText(
-                s.SourceText, path: s.HintName, cancellationToken: cancellationToken))
-            .ToArray();
+        SyntaxTree[] syntaxTrees;
+        if (sources.Count >= 4)
+        {
+            syntaxTrees = new SyntaxTree[sources.Count];
+            System.Threading.Tasks.Parallel.For(
+                0, sources.Count,
+                new System.Threading.Tasks.ParallelOptions { CancellationToken = cancellationToken },
+                i =>
+                {
+                    var s = sources[i];
+                    syntaxTrees[i] = CSharpSyntaxTree.ParseText(s.SourceText, path: s.HintName, cancellationToken: cancellationToken);
+                });
+        }
+        else
+        {
+            syntaxTrees = sources
+                .Select(s => CSharpSyntaxTree.ParseText(
+                    s.SourceText, path: s.HintName, cancellationToken: cancellationToken))
+                .ToArray();
+        }
 
         return CompileTreesInMemory(syntaxTrees, references, cancellationToken, purityScopeHintNames, concurrentBuild, implTargets);
     }

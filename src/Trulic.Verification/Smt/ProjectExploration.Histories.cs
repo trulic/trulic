@@ -72,9 +72,18 @@ internal static partial class ProjectExploration
 
     private static IEnumerable<Machine> Machines(VerifyRun run, string? selector)
     {
+        Dictionary<string, BoundModule>? prebound = null;
+        if (run.Analysis?.Bound is { Count: > 0 } boundList)
+        {
+            prebound = new Dictionary<string, BoundModule>(boundList.Count, StringComparer.Ordinal);
+            foreach (var b in boundList)
+                prebound.TryAdd(b.Name, b);
+        }
         foreach (var source in run.OwnModules.OrderBy(m => m.Name, StringComparer.Ordinal))
         {
-            var module = EngineModules.Bind(source, run.Modules);
+            var module = prebound is not null && prebound.TryGetValue(source.Name, out var existing) && ReferenceEquals(existing.Syntax, source)
+                ? existing
+                : EngineModules.Bind(source, run.Modules);
             foreach (var owner in module.Declarations)
             {
                 var block = owner switch

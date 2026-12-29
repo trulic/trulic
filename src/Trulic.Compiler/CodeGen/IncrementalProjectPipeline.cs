@@ -135,19 +135,32 @@ internal static class IncrementalProjectPipeline
                 targetHashes = EmptyHashes;
             }
 
+            var sharedNamespaces = new Dictionary<string, string>(Modules.Length, StringComparer.Ordinal);
+            foreach (var m in Modules)
+                if (!sharedNamespaces.ContainsKey(m.Name))
+                    sharedNamespaces[m.Name] = EmitNamespaceResolver.Resolve(m, Config);
+            var sharedEmitContext = EmitContext.Build(Modules);
+            var sharedRedactingTags = CSharpEmitter.CollectRedactingTags(Modules);
+            var sharedGovernors = TransitionOwnership.Governors(Modules);
+            var sharedRejectingFunctions = ExternContracts.RejectingFunctions(Modules);
+
             var moduleCaches = new ModuleEmitCache[Modules.Length];
             if (Modules.Length >= 4)
             {
                 Parallel.For(0, Modules.Length, k =>
                 {
-                    moduleCaches[k] = PrepareOne(k, lookup, analyses.For(Modules[k]), eventUnionNames, calleeEmits, targetHashes, emitManifests);
+                    moduleCaches[k] = PrepareOne(
+                        k, lookup, analyses.For(Modules[k]), eventUnionNames, calleeEmits, targetHashes, emitManifests,
+                        sharedNamespaces, sharedEmitContext, sharedRedactingTags, sharedGovernors, sharedRejectingFunctions);
                 });
             }
             else
             {
                 for (var k = 0; k < Modules.Length; k++)
                 {
-                    moduleCaches[k] = PrepareOne(k, lookup, analyses.For(Modules[k]), eventUnionNames, calleeEmits, targetHashes, emitManifests);
+                    moduleCaches[k] = PrepareOne(
+                        k, lookup, analyses.For(Modules[k]), eventUnionNames, calleeEmits, targetHashes, emitManifests,
+                        sharedNamespaces, sharedEmitContext, sharedRedactingTags, sharedGovernors, sharedRejectingFunctions);
                 }
             }
 
@@ -248,13 +261,23 @@ internal static class IncrementalProjectPipeline
             HashSet<string> eventUnionNames,
             IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits,
             IReadOnlyDictionary<string, ulong> targetHashes,
-            bool emitManifests)
+            bool emitManifests,
+            Dictionary<string, string>? precomputedNamespaces = null,
+            EmitContext? precomputedEmitContext = null,
+            HashSet<string>? precomputedRedactingTags = null,
+            IReadOnlyDictionary<string, IReadOnlyList<TransitionOwnership.Governor>>? precomputedGovernors = null,
+            Dictionary<string, string>? precomputedRejectingFunctions = null)
         {
             var module = Modules[k];
             var sourceFile = Paths[k];
             var prep = CSharpEmitter.Prepare(
                 module, Modules, lookup, eventUnionNames, Config, sourceFile, calleeEmits,
-                precomputedAnalysis: analysis, foldDecorations: true);
+                precomputedAnalysis: analysis, foldDecorations: true,
+                precomputedNamespaces: precomputedNamespaces,
+                precomputedEmitContext: precomputedEmitContext,
+                precomputedRedactingTags: precomputedRedactingTags,
+                precomputedGovernors: precomputedGovernors,
+                precomputedRejectingFunctions: precomputedRejectingFunctions);
             var manifests = emitManifests
                 ? ManifestEmitter.EmitWithHashSlots(module, Modules, sourceFile, Config, targetHashes, prep)
                 : Array.Empty<ManifestEmitter.EmittedManifest>();

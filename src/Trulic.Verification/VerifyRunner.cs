@@ -162,6 +162,7 @@ public static class VerifyRunner
         IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> untakenOutcomes =
             new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
         IReadOnlyList<RowSuggestion.Suggested> suggestedRows = [];
+        IReadOnlyList<Coverage.FunctionCoverage>? outcomeCoverage = null;
 
         ExplorationInputs? inputs = null;
         IReadOnlyDictionary<string, string>? implTexts = null;
@@ -188,6 +189,7 @@ public static class VerifyRunner
                 BranchTables = branchTables,
                 SkippedClaims = referenceModules.Count == 0 ? skippedClaims : [.. skippedClaims.Where(c => IsOwnResult(c.SourceFile))],
                 Analysis = analysisResult,
+                OutcomeCoverage = outcomeCoverage,
                 ClaimOutcomes = claimOutcomes,
                 DeadOutcomes = deadOutcomes,
                 DeadOutcomeFindings = deadOutcomeFindings,
@@ -231,8 +233,26 @@ public static class VerifyRunner
         if (parsedModules.Count > 0)
         {
             var written = parsedModules;
+            int? ownPrefixCount = null;
+            if (projects is not null)
+            {
+                var ownEnd = 0;
+                while (ownEnd < absolutePaths.Count && ReferenceOf(absolutePaths[ownEnd]) is null)
+                    ownEnd++;
+                var allRefsAfter = true;
+                for (var k = ownEnd; k < absolutePaths.Count; k++)
+                {
+                    if (ReferenceOf(absolutePaths[k]) is null)
+                    {
+                        allRefsAfter = false;
+                        break;
+                    }
+                }
+                if (allRefsAfter && ownEnd < parsedModules.Count)
+                    ownPrefixCount = ownEnd;
+            }
             var analysis = SemanticAnalyzer.AnalyzeProject(parsedModules, sources.All(s => s.Module is not null || ReferenceOf(s.Path) is not null),
-                config, absolutePaths, configDirectory, projects);
+                config, absolutePaths, configDirectory, projects, ownModuleCount: ownPrefixCount);
             analysisResult = analysis;
             parsedModules = analysis.Modules.ToList();
             if (projects is not null)
@@ -282,7 +302,8 @@ public static class VerifyRunner
                 entry => !referencePaths.Contains(entry.SourceFile) && (selected?.Execute(entry, decisionsOnly) ?? !decisionsOnly),
             cancellationToken,
             loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc),
-            observe: observe);
+            observe: observe,
+            precomputedAnalyses: analysisResult?.Analyses);
         branchTables = fragment.BranchTables;
         // A reference's module or host implementation file that does not build is the reference's error.
         ProjectBoundaries.Project? BuiltBy(string? file) =>
@@ -328,14 +349,17 @@ public static class VerifyRunner
         }
         var deadOutput = DeadOutcomeRule.Run(
             parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt,
-            cancellationToken: cancellationToken, limitToModules: ownModules);
+            targets: null, limitToModules: ownModules, precomputedAnalyses: analysisResult?.Analyses,
+            cancellationToken: cancellationToken);
         results = results.Concat(DeadOutcomeRule.ResourceResults(deadOutput, parsedModules, modulePaths)).ToArray();
         deadOutcomes = deadOutput.Dead;
         deadOutcomeFindings = deadOutput.Findings;
         AddAttributedDiagnostics(deadOutput.Findings.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
 
-        var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
+        var targetHashes = analysisResult?.Analyses is { } reusedAnalyses
+            ? LogicHasher.ComputeTargetHashes(parsedModules, reusedAnalyses)
+            : LogicHasher.ComputeTargetHashes(parsedModules);
         var cache = cacheRoot is not null && proofClaimSink is null ? ProofCache.ForRoot(cacheRoot) : null;
         var rowsFailed = FunctionsWithFailedRows(results);
         var propertyOutput = proofClaimSink is null
@@ -344,8 +368,10 @@ public static class VerifyRunner
                 limitToModules: ownModules,
                 collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
                 maxParallelSmt: maxParallelSmt,
-                cancellationToken: cancellationToken,
-                skipTargets: rowsFailed)
+                skipTargets: rowsFailed,
+                precomputedAnalyses: analysisResult?.Analyses,
+                preboundModules: analysisResult?.Bound,
+                cancellationToken: cancellationToken)
             : ProofConjectureDispatcher.RunWithProofQueries(
                 parsedModules, modulePaths, cache, targetHashes,
                 collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
@@ -353,6 +379,8 @@ public static class VerifyRunner
                 maxParallelSmt,
                 skipTargets: rowsFailed,
                 limitToModules: ownModules,
+                precomputedAnalyses: analysisResult?.Analyses,
+                preboundModules: analysisResult?.Bound,
                 cancellationToken: cancellationToken);
         cache?.Flush();
         skippedClaims = propertyOutput.Skipped;
@@ -366,7 +394,7 @@ public static class VerifyRunner
             results = merged;
         }
 
-        var outcomeCoverage = Coverage.TrulicCoverage.Compute(MakeRun(results));
+        outcomeCoverage = Coverage.TrulicCoverage.Compute(MakeRun(results));
         var callerContext = cacheRoot is null ? null : CallerContext.ForRoot(cacheRoot);
         callerContext?.Update(parsedModules, outcomeCoverage);
         var obligation = OutcomeObligationRule.Check(
@@ -387,8 +415,9 @@ public static class VerifyRunner
             limitToModules: ownModules,
             witnessedVariants: witnessedVariants,
             maxParallelSmt: maxParallelSmt,
-            cancellationToken: cancellationToken,
-            landingCache: landingCache);
+            landingCache: landingCache,
+            preboundModules: analysisResult?.Bound,
+            cancellationToken: cancellationToken);
         cache?.Flush();
         AddAttributedDiagnostics(AttributeModuleDiagnostics(
             moduleVcOutput, parsedModules, modulePaths));

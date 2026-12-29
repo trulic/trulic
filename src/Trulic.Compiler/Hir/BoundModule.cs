@@ -458,7 +458,13 @@ internal sealed partial class BoundModule
     public BoundModule Declaring(ParsedModule module) =>
         ReferenceEquals(module, Syntax)
             ? this
-            : _foreign.GetOrAdd(module, declaring => HirBinder.BindOver(declaring, Analysis.InModule(declaring)));
+            : Analysis.HeadReadWhole is null && Analysis.OwnerSet is { } ownerSet
+                ? (Analysis.ReadsShadowedSubjectsByName
+                    ? ownerSet.GetOrAddPropertyClaimBound(module, declaring => HirBinder.BindOver(declaring, ownerSet.GetOrAddPropertyClaimAnalysis(declaring)))
+                    : ownerSet.TryFor(module) is not null
+                        ? ownerSet.GetOrAddBound(module, declaring => HirBinder.BindOver(declaring, ownerSet.For(declaring)))
+                        : _foreign.GetOrAdd(module, declaring => HirBinder.BindOver(declaring, Analysis.InModule(declaring))))
+                : _foreign.GetOrAdd(module, declaring => HirBinder.BindOver(declaring, Analysis.InModule(declaring)));
 
     /// <summary>The nodes of <paramref name="root"/> that <paramref name="select"/> picks, each with what the walk to
     /// it establishes: the names in scope with their types, the conditions that hold on the path, and the values of
@@ -619,12 +625,39 @@ internal sealed partial class BoundModule
     /// <summary>The scope at <paramref name="node"/>, as the typing walk last saw it.</summary>
     public BoundScope? ScopeAt(BoundNode node) => ScopeAt(node.Syntax);
 
+    private BoundNode[]? _allNodes;
+    private BoundNode[]? _targetNodes;
+
     /// <summary>Every node of the module's declarations, outermost first.</summary>
-    public IEnumerable<BoundNode> AllNodes() => Declarations.SelectMany(HirWalk.DescendantsAndSelf);
+    public IEnumerable<BoundNode> AllNodes() => _allNodes ??= CollectAllNodes(Declarations);
 
     /// <summary>Every node of the declarations that need checking (just the single changed declaration during
     /// incremental analysis, or all declarations otherwise).</summary>
-    internal IEnumerable<BoundNode> TargetNodes() => WrittenTargets.SelectMany(HirWalk.DescendantsAndSelf);
+    internal IEnumerable<BoundNode> TargetNodes() =>
+        SingleDeclarationIndex is null
+            ? AllNodes()
+            : _targetNodes ??= CollectAllNodes(WrittenTargets);
+
+    private static BoundNode[] CollectAllNodes(IEnumerable<BoundDecl> roots)
+    {
+        var all = new List<BoundNode>(64);
+        var pending = new Stack<BoundNode>(32);
+        var scratch = new List<BoundNode>(16);
+        foreach (var root in roots)
+        {
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                all.Add(current);
+                scratch.Clear();
+                HirWalk.AppendChildren(current, scratch);
+                for (var i = scratch.Count - 1; i >= 0; i--)
+                    pending.Push(scratch[i]);
+            }
+        }
+        return all.ToArray();
+    }
 
     private sealed class ModuleIdentity : IEqualityComparer<ParsedModule>
     {

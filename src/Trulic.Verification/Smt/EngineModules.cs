@@ -17,13 +17,18 @@ internal static class EngineModules
     /// <summary>The typed IR of <paramref name="module"/> as it stands, analyzed against <paramref name="modules"/>
     /// (or alone).</summary>
     internal static BoundModule Bind(ParsedModule module, IReadOnlyList<ParsedModule>? modules = null) =>
-        HirBinder.BindOver(module, Analyze(module, modules));
+        modules is null ? HirBinder.Bind([module])[0] : HirBinder.Bind(module, modules);
 
     /// <summary>As <see cref="Bind"/>, but its typing reads <c>it(…)</c> by the function's name where a name in scope
     /// shadows it, as <see cref="ModuleAnalysis.ReadsShadowedSubjectsByName"/> says. Only the property tiers' claim
     /// readers bind this way; every other engine entry point keeps the function's own rejection handling.</summary>
     internal static BoundModule BindForPropertyClaims(ParsedModule module, IReadOnlyList<ParsedModule> modules) =>
         HirBinder.BindOver(module, Analyze(module, modules).ReadingShadowedSubjectsByName());
+
+    /// <summary>As <see cref="BindForPropertyClaims(ParsedModule, IReadOnlyList{ParsedModule})"/>, reusing
+    /// <paramref name="analyses"/> so sibling modules share one analysis set and bound cache.</summary>
+    internal static BoundModule BindForPropertyClaims(ParsedModule module, ModuleAnalysisSet analyses) =>
+        analyses.GetOrAddPropertyClaimBound(module, m => HirBinder.BindOver(m, analyses.GetOrAddPropertyClaimAnalysis(m)));
 
     private static ModuleAnalysis Analyze(ParsedModule module, IReadOnlyList<ParsedModule>? modules)
     {

@@ -58,7 +58,7 @@ public static class UndefinedReferenceAnalyzer
             hir,
             analysis.Module,
             symbols,
-            ModuleVisibility.BuildModuleLookup(allModules),
+            analysis.ModuleLookup,
             diagnostics,
             precomputedEmitContext ?? EmitContext.Build(allModules))
         {

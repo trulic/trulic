@@ -28,7 +28,8 @@ public static class CodeGenPipeline
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         bool computeLogicHashes,
-        out IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+        out IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        Analysis.ModuleAnalysisSet? precomputedAnalyses = null)
     {
         if (modules is null) throw new System.ArgumentNullException(nameof(modules));
         if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
@@ -42,7 +43,8 @@ public static class CodeGenPipeline
         var branches = new BranchTableSession(collectTables: true, branchIdSessionActive: true);
         var sources = EmitProjectFiles(
             modules, modulePaths, config, computeLogicHashes,
-            EmitMode.Verification, branches, isProductionEmit: false, keepAllCheckParameters: false);
+            EmitMode.Verification, branches, isProductionEmit: false, keepAllCheckParameters: false,
+            emitOnly: null, precomputedAnalyses: precomputedAnalyses);
         branchTables = branches.Tables;
         return sources;
     }
@@ -67,7 +69,16 @@ public static class CodeGenPipeline
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         EmitMode mode,
-        ISet<string>? emitOnly)
+        ISet<string>? emitOnly) =>
+        EmitProject(modules, modulePaths, config, mode, emitOnly, precomputedAnalyses: null);
+
+    internal static IEnumerable<(string HintName, string SourceText)> EmitProject(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        EmitMode mode,
+        ISet<string>? emitOnly,
+        Analysis.ModuleAnalysisSet? precomputedAnalyses)
     {
         if (modules is null) throw new System.ArgumentNullException(nameof(modules));
         if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
@@ -82,7 +93,7 @@ public static class CodeGenPipeline
         var branches = production ? null : new BranchTableSession(collectTables: false, branchIdSessionActive: true);
         return EmitProjectFiles(modules, modulePaths, config,
             computeLogicHashes: mode == EmitMode.Verification, mode, branches,
-            isProductionEmit: production, keepAllCheckParameters: false, emitOnly);
+            isProductionEmit: production, keepAllCheckParameters: false, emitOnly, precomputedAnalyses);
     }
 
     internal static IEnumerable<(string HintName, string SourceText)> EmitProject(
@@ -195,11 +206,20 @@ public static class CodeGenPipeline
             : EmptyTargetHashes;
 
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
+        var sharedNamespaces = new Dictionary<string, string>(orderedModules.Count, System.StringComparer.Ordinal);
+        foreach (var m in orderedModules)
+            if (!sharedNamespaces.ContainsKey(m.Name))
+                sharedNamespaces[m.Name] = Naming.EmitNamespaceResolver.Resolve(m, config);
+        var sharedEmitContext = Naming.EmitContext.Build(orderedModules);
+        var sharedRedactingTags = CSharpEmitter.CollectRedactingTags(orderedModules);
+        var sharedGovernors = Analysis.TransitionOwnership.Governors(orderedModules);
+        var sharedRejectingFunctions = Analysis.ExternContracts.RejectingFunctions(orderedModules);
 
         if (orderedModules.Count >= 4)
         {
             var prepared = new CSharpEmitter.PreparedModule[orderedModules.Count];
             var manifests = emitManifests ? new List<(string HintName, string SourceText)>[orderedModules.Count] : null;
+            var domainOutputs = branches is null ? new List<(string HintName, string SourceText)>[orderedModules.Count] : null;
             System.Threading.Tasks.Parallel.For(0, orderedModules.Count, k =>
             {
                 if (!Emits(k))
@@ -208,7 +228,15 @@ public static class CodeGenPipeline
                 var sourceFile = orderedPaths[k];
                 prepared[k] = CSharpEmitter.Prepare(
                     module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
-                    precomputedAnalysis: analyses.For(module), foldDecorations: true);
+                    precomputedAnalysis: analyses.For(module), foldDecorations: true,
+                    precomputedNamespaces: sharedNamespaces,
+                    precomputedEmitContext: sharedEmitContext,
+                    precomputedRedactingTags: sharedRedactingTags,
+                    precomputedGovernors: sharedGovernors,
+                    precomputedRejectingFunctions: sharedRejectingFunctions);
+                if (domainOutputs is not null)
+                    domainOutputs[k] = new List<(string HintName, string SourceText)>(
+                        CSharpEmitter.EmitPrepared(prepared[k], branches: null, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests));
                 if (manifests is not null)
                     manifests[k] = new List<(string HintName, string SourceText)>(
                         ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, prepared[k]));
@@ -219,7 +247,10 @@ public static class CodeGenPipeline
                 if (!Emits(k))
                     continue;
                 var module = orderedModules[k];
-                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prepared[k], branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests))
+                var domainList = domainOutputs is not null
+                    ? (IEnumerable<(string HintName, string SourceText)>)domainOutputs[k]
+                    : CSharpEmitter.EmitPrepared(prepared[k], branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests);
+                foreach (var (hintName, sourceText) in domainList)
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
                 }
@@ -239,7 +270,10 @@ public static class CodeGenPipeline
                 var sourceFile = orderedPaths[k];
                 var prep = CSharpEmitter.Prepare(
                     module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
-                    precomputedAnalysis: analyses.For(module), foldDecorations: true);
+                    precomputedAnalysis: analyses.For(module), foldDecorations: true,
+                    precomputedNamespaces: sharedNamespaces,
+                    precomputedEmitContext: sharedEmitContext,
+                    precomputedRedactingTags: sharedRedactingTags);
 
                 foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests))
                 {

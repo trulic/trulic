@@ -56,4 +56,8 @@ public static class ProofClaimKeys
     /// <paramref name="modules"/>.</summary>
     internal static BoundModule Bind(IReadOnlyList<ParsedModule> modules, int index) =>
         EngineModules.BindForPropertyClaims(modules[index], modules);
+
+    /// <summary>As <see cref="Bind(IReadOnlyList{ParsedModule}, int)"/>, reusing <paramref name="analyses"/>.</summary>
+    internal static BoundModule Bind(IReadOnlyList<ParsedModule> modules, int index, ModuleAnalysisSet analyses) =>
+        EngineModules.BindForPropertyClaims(modules[index], analyses);
 }

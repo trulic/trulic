@@ -45,6 +45,16 @@ public static class DeadOutcomeRule
         int maxParallelSmt = 1,
         IReadOnlySet<string>? targets = null,
         IReadOnlySet<string>? limitToModules = null,
+        CancellationToken cancellationToken = default) =>
+        Run(modules, reachable, maxParallelSmt, targets, limitToModules, precomputedAnalyses: null, cancellationToken);
+
+    internal static Output Run(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? reachable,
+        int maxParallelSmt,
+        IReadOnlySet<string>? targets,
+        IReadOnlySet<string>? limitToModules,
+        ModuleAnalysisSet? precomputedAnalyses,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -53,35 +63,65 @@ public static class DeadOutcomeRule
         var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
         var transitionTargetsByModule = TransitionOwners.TargetsByModule(modules)
             .ToLookup(entry => entry.ModuleIndex);
-        var work = new List<(int Module, CheckOwner Written, BoundCheckOwner? Bound, BoundFunctionDecl Function, BoundModule Hir, TransitionOutcomeFunctions.Projection? Transition)>();
+        bool Asked(CheckOwner owner) => targets is null || targets.Contains(owner.Target);
+        bool AskedTransition(string target, string host) => targets is null || targets.Contains(target) || targets.Contains(host);
+        var candidateIndices = new List<int>();
         for (var i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
             if (limitToModules is not null && !limitToModules.Contains(name))
                 continue;
-            bool Asked(CheckOwner owner) => targets is null || targets.Contains(owner.Target);
-            bool AskedTransition(string target, string host) => targets is null || targets.Contains(target) || targets.Contains(host);
             if (!CheckOwners.Of(modules[i]).Any(owner => owner.Evaluates && Asked(owner))
                 && !transitionTargetsByModule[i].Any(entry => AskedTransition(entry.Target, entry.Host)))
                 continue;
-            var hir = ProofClaimKeys.Bind(modules, i);
-            var projections = TransitionOutcomeFunctions.Build(hir, moduleLookup)
-                .GroupBy(p => p.Owner.Target, StringComparer.Ordinal)
-                .Where(g => g.Count() == 1)
-                .Select(g => g.Single())
-                .ToList();
-            foreach (var owner in CheckOwners.Of(modules[i])
-                .GroupBy(owner => owner.Target, StringComparer.Ordinal)
-                .Where(g => g.Count() == 1 && g.Single() is { Evaluates: true } o && Asked(o))
-                .Select(g => g.Single()))
+            candidateIndices.Add(i);
+        }
+
+        var work = new List<(int Module, CheckOwner Written, BoundCheckOwner? Bound, BoundFunctionDecl Function, BoundModule Hir, TransitionOutcomeFunctions.Projection? Transition)>();
+        if (candidateIndices.Count > 0)
+        {
+            var analyses = precomputedAnalyses ?? ModuleAnalysisSet.Build(modules);
+            var boundByCandidate = new BoundModule[candidateIndices.Count];
+            if (candidateIndices.Count >= 4 && maxParallelSmt > 1)
             {
-                var bound = BoundCheckOwner.Of(hir, owner);
-                work.Add((i, owner, bound, bound.AsBoundFunction(), hir, null));
+                System.Threading.Tasks.Parallel.For(
+                    0, candidateIndices.Count,
+                    new System.Threading.Tasks.ParallelOptions { CancellationToken = cancellationToken },
+                    c => boundByCandidate[c] = ProofClaimKeys.Bind(modules, candidateIndices[c], analyses));
             }
-            foreach (var projection in projections)
-                if (AskedTransition(projection.Owner.Target, projection.Owner.Host))
-                    work.Add((i, TransitionOwnerOf(name, projection), null, projection.Function, hir, projection));
+            else
+            {
+                for (var c = 0; c < candidateIndices.Count; c++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    boundByCandidate[c] = ProofClaimKeys.Bind(modules, candidateIndices[c], analyses);
+                }
+            }
+
+            for (var c = 0; c < candidateIndices.Count; c++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var i = candidateIndices[c];
+                var name = modules[i].Name;
+                var hir = boundByCandidate[c];
+                var projections = TransitionOutcomeFunctions.Build(hir, moduleLookup)
+                    .GroupBy(p => p.Owner.Target, StringComparer.Ordinal)
+                    .Where(g => g.Count() == 1)
+                    .Select(g => g.Single())
+                    .ToList();
+                foreach (var owner in CheckOwners.Of(modules[i])
+                    .GroupBy(owner => owner.Target, StringComparer.Ordinal)
+                    .Where(g => g.Count() == 1 && g.Single() is { Evaluates: true } o && Asked(o))
+                    .Select(g => g.Single()))
+                {
+                    var bound = BoundCheckOwner.Of(hir, owner);
+                    work.Add((i, owner, bound, bound.AsBoundFunction(), hir, null));
+                }
+                foreach (var projection in projections)
+                    if (AskedTransition(projection.Owner.Target, projection.Owner.Host))
+                        work.Add((i, TransitionOwnerOf(name, projection), null, projection.Function, hir, projection));
+            }
         }
 
         var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];

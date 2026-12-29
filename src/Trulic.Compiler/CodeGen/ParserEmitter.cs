@@ -54,10 +54,13 @@ public static class ParserEmitter
             Syntax.ParsedModule module,
             IReadOnlyList<Syntax.ParsedModule> modules,
             TrulicProjectConfig? config,
-            CodeGenSession session) =>
+            CodeGenSession session,
+            ModuleAnalysis? precomputedAnalysis = null,
+            IReadOnlyDictionary<string, string>? precomputedNamespaces = null,
+            HashSet<string>? precomputedRedactingTags = null) =>
             new(
-                ModuleAnalysis.Build(module, modules),
-                modules.GroupBy(candidate => candidate.Name, StringComparer.Ordinal)
+                precomputedAnalysis ?? ModuleAnalysis.Build(module, modules),
+                precomputedNamespaces ?? modules.GroupBy(candidate => candidate.Name, StringComparer.Ordinal)
                     .ToDictionary(
                         group => group.Key,
                         group => EmitNamespaceResolver.Resolve(group.First(), config),
@@ -66,7 +69,7 @@ public static class ParserEmitter
                 config?.BoundaryFor(module.Name) ?? BoundaryConfig.Default,
                 config?.ReferenceBoundaries,
                 config?.ReferencePrefixes,
-                CSharpEmitter.CollectRedactingTags(modules));
+                precomputedRedactingTags ?? CSharpEmitter.CollectRedactingTags(modules));
 
         internal bool IsExternal(string? moduleName) =>
             moduleName is not null

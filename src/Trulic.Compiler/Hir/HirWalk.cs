@@ -6,27 +6,79 @@ namespace Trulic.Compiler.Hir;
 /// <summary>The one traversal of the typed IR: the direct children of each node kind, in written order.</summary>
 internal static class HirWalk
 {
+    private static readonly BoundNode[] EmptyNodes = System.Array.Empty<BoundNode>();
+
+    private sealed class WalkPool
+    {
+        public readonly (Stack<BoundNode> Pending, List<BoundNode> Scratch)[] Slots = new (Stack<BoundNode>, List<BoundNode>)[4];
+        public int Count;
+    }
+
+    [System.ThreadStatic]
+    private static WalkPool? _pool;
+
+    private static (Stack<BoundNode> Pending, List<BoundNode> Scratch) Rent()
+    {
+        var pool = _pool;
+        if (pool is not null && pool.Count > 0)
+        {
+            var item = pool.Slots[--pool.Count];
+            pool.Slots[pool.Count] = default;
+            return item;
+        }
+        return (new Stack<BoundNode>(16), new List<BoundNode>(8));
+    }
+
+    private static void Return(Stack<BoundNode> pending, List<BoundNode> scratch)
+    {
+        pending.Clear();
+        scratch.Clear();
+        var pool = _pool ??= new WalkPool();
+        if (pool.Count < pool.Slots.Length)
+            pool.Slots[pool.Count++] = (pending, scratch);
+    }
+
+    private static bool IsLeaf(BoundNode node) => node is
+        BoundLiteral or BoundReference or BoundPath or BoundIt or BoundNone
+        or BoundWildcardPattern or BoundEnumMember;
+
     public static IEnumerable<BoundNode> DescendantsAndSelf(BoundNode node)
     {
-        var pending = new Stack<BoundNode>();
-        var scratch = new List<BoundNode>(8);
-        pending.Push(node);
-        while (pending.Count > 0)
+        if (IsLeaf(node))
+            return [node];
+        return DescendantsAndSelfCore(node);
+    }
+
+    private static IEnumerable<BoundNode> DescendantsAndSelfCore(BoundNode node)
+    {
+        var (pending, scratch) = Rent();
+        try
         {
-            var current = pending.Pop();
-            yield return current;
-            scratch.Clear();
-            AppendChildren(current, scratch);
-            for (var i = scratch.Count - 1; i >= 0; i--)
-                pending.Push(scratch[i]);
+            pending.Push(node);
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                yield return current;
+                if (IsLeaf(current)) continue;
+                scratch.Clear();
+                AppendChildren(current, scratch);
+                for (var i = scratch.Count - 1; i >= 0; i--)
+                    pending.Push(scratch[i]);
+            }
+        }
+        finally
+        {
+            Return(pending, scratch);
         }
     }
 
     public static IEnumerable<BoundNode> Children(BoundNode node)
     {
+        if (IsLeaf(node))
+            return EmptyNodes;
         var result = new List<BoundNode>(8);
         AppendChildren(node, result);
-        return result;
+        return result.Count == 0 ? EmptyNodes : result;
     }
 
     public static void AppendChildren(BoundNode node, List<BoundNode> destination)
@@ -318,25 +370,41 @@ internal static class HirWalk
 
     public static IEnumerable<BoundNode> EvaluatedDescendantsAndSelf(BoundNode node)
     {
-        var pending = new Stack<BoundNode>();
-        var scratch = new List<BoundNode>(8);
-        pending.Push(node);
-        while (pending.Count > 0)
+        if (IsLeaf(node))
+            return [node];
+        return EvaluatedDescendantsAndSelfCore(node);
+    }
+
+    private static IEnumerable<BoundNode> EvaluatedDescendantsAndSelfCore(BoundNode node)
+    {
+        var (pending, scratch) = Rent();
+        try
         {
-            var current = pending.Pop();
-            yield return current;
-            scratch.Clear();
-            AppendEvaluatedChildren(current, scratch);
-            for (var i = scratch.Count - 1; i >= 0; i--)
-                pending.Push(scratch[i]);
+            pending.Push(node);
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                yield return current;
+                if (IsLeaf(current)) continue;
+                scratch.Clear();
+                AppendEvaluatedChildren(current, scratch);
+                for (var i = scratch.Count - 1; i >= 0; i--)
+                    pending.Push(scratch[i]);
+            }
+        }
+        finally
+        {
+            Return(pending, scratch);
         }
     }
 
     public static IEnumerable<BoundNode> EvaluatedChildren(BoundNode node)
     {
+        if (IsLeaf(node))
+            return EmptyNodes;
         var result = new List<BoundNode>(8);
         AppendEvaluatedChildren(node, result);
-        return result;
+        return result.Count == 0 ? EmptyNodes : result;
     }
 
     public static void AppendEvaluatedChildren(BoundNode node, List<BoundNode> destination)

@@ -47,6 +47,9 @@ public static class Formatter
         }
 
         var output = printed.TrimEnd('\r', '\n') + newline;
+        // Identical text guarantees the parsed tree, comment order, and a second format pass are unchanged (ADR-0059).
+        if (string.Equals(output, tree.Text, System.StringComparison.Ordinal))
+            return new FormatResult(output, tree.Diagnostics);
         var outputTree = SyntaxTree.Parse(output);
         if (FirstMovedComment(tree, builder, outputTree) is { } moved)
             return Moved(tree, moved, "out of its order or into another comment");

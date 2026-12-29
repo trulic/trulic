@@ -436,47 +436,122 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var sw = Stopwatch.StartNew();
 
         var formatting = config.Formatting ?? FormattingOptions.Default;
-        var sources = new List<ParsedSource>(system.Sources.Count);
-        var formatDiagnostics = new List<(Diagnostic Diagnostic, string? SourceFile)>();
         var compiledFileHashes = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var path in system.Sources)
+        var ownCount = system.Sources.Count;
+        var ownSources = new ParsedSource[ownCount];
+        var ownHashes = new (string Canonical, string Hash)[ownCount];
+        var ownFormatDiags = new List<(Diagnostic Diagnostic, string? SourceFile)>[ownCount];
+        if (ownCount >= 4)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var bytes = File.ReadAllBytes(path);
-            compiledFileHashes[ProjectFolders.Canonical(path)] = Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes);
-            var text = DecodeSourceBytes(bytes);
-            var (module, parseDiagnostics, tree) = SourceModule.TryParseWithTree(text, path);
-            sources.Add(new ParsedSource(path, module, parseDiagnostics) { Tree = tree });
-            if (module is null)
-                continue;
+            Parallel.For(0, ownCount, new ParallelOptions { CancellationToken = cancellationToken }, i =>
+            {
+                var path = system.Sources[i];
+                var bytes = File.ReadAllBytes(path);
+                ownHashes[i] = (ProjectFolders.Canonical(path), Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes));
+                var text = DecodeSourceBytes(bytes);
+                var (module, parseDiagnostics, tree) = SourceModule.TryParseWithTree(text, path);
+                ownSources[i] = new ParsedSource(path, module, parseDiagnostics) { Tree = tree };
+                if (module is null)
+                    return;
 
-            var relative = Path.GetRelativePath(displayRoot, path);
-            var formatted = Formatter.Format(tree, formatting);
-            if (formatted.Output is null)
-            {
-                foreach (var d in formatted.Diagnostics)
-                    formatDiagnostics.Add((d, relative));
-            }
-            else if (formatted.Output != text)
-            {
-                formatDiagnostics.Add((new Diagnostic(
-                    DiagnosticCodes.FileNotFormatted,
-                    "File is not formatted. Run `trulic compile fix`.",
-                    DiagnosticSeverity.Warning,
-                    new Trulic.Compiler.Syntax.SourceLocation(1, 1))
+                var relative = Path.GetRelativePath(displayRoot, path);
+                var formatted = Formatter.Format(tree, formatting);
+                var diags = new List<(Diagnostic Diagnostic, string? SourceFile)>();
+                if (formatted.Output is null)
                 {
-                    Fix = DiagnosticFixes.Format(tree, formatted.Output),
-                }, relative));
+                    foreach (var d in formatted.Diagnostics)
+                        diags.Add((d, relative));
+                }
+                else if (formatted.Output != text)
+                {
+                    diags.Add((new Diagnostic(
+                        DiagnosticCodes.FileNotFormatted,
+                        "File is not formatted. Run `trulic compile fix`.",
+                        DiagnosticSeverity.Warning,
+                        new Trulic.Compiler.Syntax.SourceLocation(1, 1))
+                    {
+                        Fix = DiagnosticFixes.Format(tree, formatted.Output),
+                    }, relative));
+                }
+                if (diags.Count > 0)
+                    ownFormatDiags[i] = diags;
+            });
+        }
+        else
+        {
+            for (var i = 0; i < ownCount; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var path = system.Sources[i];
+                var bytes = File.ReadAllBytes(path);
+                ownHashes[i] = (ProjectFolders.Canonical(path), Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes));
+                var text = DecodeSourceBytes(bytes);
+                var (module, parseDiagnostics, tree) = SourceModule.TryParseWithTree(text, path);
+                ownSources[i] = new ParsedSource(path, module, parseDiagnostics) { Tree = tree };
+                if (module is null)
+                    continue;
+
+                var relative = Path.GetRelativePath(displayRoot, path);
+                var formatted = Formatter.Format(tree, formatting);
+                var diags = new List<(Diagnostic Diagnostic, string? SourceFile)>();
+                if (formatted.Output is null)
+                {
+                    foreach (var d in formatted.Diagnostics)
+                        diags.Add((d, relative));
+                }
+                else if (formatted.Output != text)
+                {
+                    diags.Add((new Diagnostic(
+                        DiagnosticCodes.FileNotFormatted,
+                        "File is not formatted. Run `trulic compile fix`.",
+                        DiagnosticSeverity.Warning,
+                        new Trulic.Compiler.Syntax.SourceLocation(1, 1))
+                    {
+                        Fix = DiagnosticFixes.Format(tree, formatted.Output),
+                    }, relative));
+                }
+                if (diags.Count > 0)
+                    ownFormatDiags[i] = diags;
             }
+        }
+        var sources = new List<ParsedSource>(ownCount);
+        var formatDiagnostics = new List<(Diagnostic Diagnostic, string? SourceFile)>();
+        for (var i = 0; i < ownCount; i++)
+        {
+            sources.Add(ownSources[i]);
+            compiledFileHashes[ownHashes[i].Canonical] = ownHashes[i].Hash;
+            if (ownFormatDiags[i] is { } diags)
+                formatDiagnostics.AddRange(diags);
         }
 
         var projects = ProjectBoundaries.For(system);
-        foreach (var path in projects?.ReferenceFiles ?? [])
+        var refFiles = projects?.ReferenceFiles.ToArray();
+        if (refFiles is { Length: >= 4 })
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var bytes = File.ReadAllBytes(path);
-            compiledFileHashes[ProjectFolders.Canonical(path)] = Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes);
-            sources.Add(ParsedSource.Parse(path, DecodeSourceBytes(bytes)));
+            var refParsed = new ParsedSource[refFiles.Length];
+            var refHashes = new (string Canonical, string Hash)[refFiles.Length];
+            Parallel.For(0, refFiles.Length, new ParallelOptions { CancellationToken = cancellationToken }, i =>
+            {
+                var path = refFiles[i];
+                var bytes = File.ReadAllBytes(path);
+                refHashes[i] = (ProjectFolders.Canonical(path), Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes));
+                refParsed[i] = ParsedSource.Parse(path, DecodeSourceBytes(bytes));
+            });
+            for (var i = 0; i < refFiles.Length; i++)
+            {
+                sources.Add(refParsed[i]);
+                compiledFileHashes[refHashes[i].Canonical] = refHashes[i].Hash;
+            }
+        }
+        else if (refFiles is { Length: > 0 })
+        {
+            foreach (var path in refFiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var bytes = File.ReadAllBytes(path);
+                compiledFileHashes[ProjectFolders.Canonical(path)] = Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes);
+                sources.Add(ParsedSource.Parse(path, DecodeSourceBytes(bytes)));
+            }
         }
 
         var run = VerifyRunner.RunParsed(
@@ -615,7 +690,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         reports.Results?.Project(run, [.. attributed.Where(a => a.Diagnostic.Severity == DiagnosticSeverity.Error),
             .. effectiveFormatErrors], system.ConfigPath, failOn, failOnSampled);
 
-        IReadOnlyList<Trulic.Verification.Coverage.FunctionCoverage>? computedCoverage = null;
+        IReadOnlyList<Trulic.Verification.Coverage.FunctionCoverage>? computedCoverage = run.OutcomeCoverage;
         var proofErrors = 0;
         if (member is null)
         {
@@ -627,13 +702,13 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
             if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
             {
-                computedCoverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
+                computedCoverage ??= Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
                 WriteCoverage(coveragePath, computedCoverage, system.Directory);
             }
         }
         else if (member.KeepsCoverage)
         {
-            computedCoverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
+            computedCoverage ??= Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
         }
 
         var (verified, failed, unverified, refused) = run.Counts();

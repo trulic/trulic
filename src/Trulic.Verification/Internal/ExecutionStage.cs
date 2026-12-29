@@ -53,9 +53,10 @@ internal sealed class ExecutionStage : IDisposable
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Trulic.Compiler.Analysis.ModuleAnalysisSet? precomputedAnalyses = null)
     {
-        var sources = VerificationPipeline.EmitAll(modules, modulePaths, config, out var branchTables);
+        var sources = VerificationPipeline.EmitAll(modules, modulePaths, config, out var branchTables, precomputedAnalyses);
         return LoadEmitted(sources, branchTables, modules, modulePaths, references, cancellationToken);
     }
 
@@ -224,9 +225,10 @@ internal sealed class ExecutionStage : IDisposable
         Func<VerifyEntry, bool>? entryFilter,
         CancellationToken cancellationToken,
         Action<AssemblyLoadContext>? loadContextObserver = null,
-        bool recordCalls = true, Action<VerificationResult, CapturingRunContext>? observe = null)
+        bool recordCalls = true, Action<VerificationResult, CapturingRunContext>? observe = null,
+        Trulic.Compiler.Analysis.ModuleAnalysisSet? precomputedAnalyses = null)
     {
-        var load = Load(modules, modulePaths, config, references, cancellationToken);
+        var load = Load(modules, modulePaths, config, references, cancellationToken, precomputedAnalyses);
         if (load.Stage is null)
         {
             return new RunFragment(
