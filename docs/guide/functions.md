@@ -70,7 +70,10 @@ The lowercase name in the last arm takes the result.
 ## Numbers
 
 `/` gives an exact `Rational`, so `1 / 3 * 3` is `1`. The build refuses a divisor that
-can be zero: add `check parts != 0 rejects …`. Rounding is always written:
+can be zero. Guard the whole divisor with a check such as `check parts != 0 rejects …`.
+For `10 / (gate ? left : right)`, check `(gate ? left : right) != 0`.
+
+Write the rounding rule explicitly. Use
 `rounded HalfUp to 2` for cents, or `rounded HalfUp by 0.05`. To get back to a stored
 type, round and then use `.toDecimalExact()` or `.toIntegerExact()`.
 

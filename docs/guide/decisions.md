@@ -67,6 +67,8 @@ pure Fee(region: Region, grams: Integer): Decimal
   and the build then finds each `match` that a new case needs.
 - **Every row has an input.** The build fails when it proves that no input reaches a row.
   Some rows that the rows above hide give only a warning.
+  After `let zip = order.Zip`, the build checks rows for `zip` with the same limits as
+  for the field. Use `trulic compile --verbose` to see which checks the verifier refused.
 - **Every row that an input can select has evidence.** An example or a `forall` claim must
   reach it, or the build reports `TRULIC3005`. `trulic compile fix` can add an example
   with `___` for the result. Write the result that the rule requires.

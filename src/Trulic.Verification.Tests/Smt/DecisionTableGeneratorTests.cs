@@ -1316,42 +1316,155 @@ shape Acct {
         Assert.NotEqual(VerificationState.Verified, cov.State);
     }
 
-    // ------------------------------------------------------------------
-    // A String let-alias of a projection. The column const is the id
-    // hybrid (Int) but `encode(order.Zone)` returns the uninterpreted String
-    // sort, so the defining equality sort-mismatches. Dropping it disconnects a
-    // guard over `order.Zone` from the column → an impossible row reads reachable
-    // (silent pass). Encode-or-refuse: the table must Refuse, not silently pass.
-    // ------------------------------------------------------------------
+    [Fact]
+    public void StringFieldAlias_BothRowsHaveInputs()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Total: Integer
+            }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let total = order.Total
+              return match (zip, total) {
+                ("00000", _) => 1
+                (_, _) => 5
+              }
+
+              verify "rows" {
+                (Order { Zip: "00000", Total: 1 }) == 1
+                (Order { Zip: "10001", Total: 1 }) == 5
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal("\"00000\"", rows[0].Witness!.Fields!["zip"].PrimitiveValue);
+        Assert.NotEqual("\"00000\"", rows[1].Witness!.Fields!["zip"].PrimitiveValue);
+    }
+
+    [Theory]
+    [InlineData("order.Zip")]
+    [InlineData("zip")]
+    [InlineData("copy")]
+    public void StringFieldAlias_OneFieldCannotMatchTwoLiterals(string other)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let intermediate = zip
+              let copy = intermediate
+              return match (copy, {{other}}) {
+                ("a", "b") => 1
+                (_, _) => 5
+              }
+
+              verify "fallback" {
+                (Order { Zip: "a" }) == 5
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+        var fields = rows[1].Witness!.Fields!;
+        Assert.Equal(fields["copy"], fields[other == "copy" ? "copy#2" : other]);
+    }
 
     [Fact]
-    public void StringLetAliasProjection_DefiningEqualityUnassertable_Refuses_NotSilentPass()
+    public void StringFieldAlias_KeepsFieldRefinement()
     {
-        var results = RunResults(@"
-module Test.Tables
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Length }
+            type Zip: String
+              check value.Length == 5 rejects Bad.Length
+              verify "five characters" {
+                ("00000") == "00000"
+                ("000") rejects Bad.Length
+              }
 
-shape Order {
-  Zone: String
-}
+            shape Order { PostalCode: Zip }
 
-pure Classify(order: Order): Integer {
-  let z = order.Zone
-  if (order.Zone == ""def"") {
-    return match (z, z) {
-      (""abc"", _) => 1
+            pure Fee(order: Order): Integer {
+              let zip = order.PostalCode
+              return match (zip, zip) {
+                ("000", _) => 1
+                (_, _) => 5
+              }
+
+              verify "fallback" {
+                (Order { PostalCode: "00000" }) == 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+        Assert.Equal(5, rows[1].Witness!.Fields!["zip"].PrimitiveValue!.Trim('"').Length);
     }
-  }
-  return 0
-}
-");
-        // Under `order.Zone == ""def""` and `z == order.Zone`, the `(""abc"")` row is
-        // impossible — but the String projection encodes to a sort the id-hybrid
-        // column can't be equated with, so the column's own defining equality can't
-        // be asserted. Rather than drop it (leaving `z` free so the dead row reads
-        // reachable — a silent pass), the table Refuses honestly (four-state).
-        var all = Coverage(results).Concat(Reachability(results)).ToList();
-        Assert.NotEmpty(all);
-        Assert.All(all, r => Assert.Equal(VerificationState.Refused, r.State));
+
+    [Theory]
+    [InlineData("order.Zip.Length == 5")]
+    [InlineData("zip.Length == 5")]
+    public void StringFieldAlias_LengthGuardRulesOutAShorterLiteral(string guard)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              if ({{guard}}) {
+                return match (zip, zip) {
+                  ("abc", _) => 1
+                  (_, _) => 5
+                }
+              }
+              return 0
+
+              verify "fallback" {
+                (Order { Zip: "00000" }) == 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+        Assert.Equal(5, rows[1].Witness!.Fields!["zip"].PrimitiveValue!.Trim('"').Length);
+    }
+
+    [Fact]
+    public void StringFieldAlias_UnsupportedFieldGuardCannotSupplyAWitness()
+    {
+        var results = AnalysisCleanResults("""
+            module Test.Tables
+            shape Order { Zone: String }
+            pure Classify(order: Order): Integer {
+              let z = order.Zone
+              if (order.Zone == "def") {
+                return match (z, z) {
+                  ("abc", _) => 1
+                }
+              }
+              return 0
+            }
+            """);
+
+        Assert.Equal(VerificationState.Refused, Assert.Single(Coverage(results)).State);
+        Assert.Equal(VerificationState.Refused, Assert.Single(Reachability(results)).State);
     }
 
     // ------------------------------------------------------------------

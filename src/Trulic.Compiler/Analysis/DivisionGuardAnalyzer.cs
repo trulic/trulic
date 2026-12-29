@@ -916,6 +916,10 @@ public static class DivisionGuardAnalyzer
                 x.Operator == y.Operator
                 && SameExpr(x.Left, y.Left, aByName, bByName)
                 && SameExpr(x.Right, y.Right, aByName, bByName),
+            (BoundConditional x, BoundConditional y) =>
+                SameExpr(x.Condition, y.Condition, aByName, bByName)
+                && SameExpr(x.Then, y.Then, aByName, bByName)
+                && SameExpr(x.Else, y.Else, aByName, bByName),
             (BoundCall x, BoundCall y) =>
                 SameExpr(x.Callee, y.Callee, aByName, bByName)
                 && SameArgs(x.Arguments, y.Arguments, aByName, bByName),
