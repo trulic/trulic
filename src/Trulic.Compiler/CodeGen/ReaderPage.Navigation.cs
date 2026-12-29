@@ -110,40 +110,41 @@ internal sealed partial class ReaderPage
             one("[data-next]").addEventListener("click", () => show(index + 1));
             one("[data-first]").addEventListener("click", () => show(firstFailure(current)));
           }
-          const diagram = one("pre.mermaid");
-          if (!diagram) return;
-          function connect() {
-            const svg = diagram.querySelector(":scope > svg");
-            if (!svg || !svg.querySelector("g.edgeLabel")) return;
-            observer.disconnect();
-            svg.setAttribute("role", "group");
-            svg.setAttribute("aria-label", "State transitions");
-            arrows.forEach(button => {
-              const key = button.dataset.route;
-              const path = svg.querySelector('path[data-id="route' + key + '"]');
-              const label = svg.querySelector('g.label[data-id="route' + key + '"]')?.closest("g.edgeLabel");
-              if (!path || !label) return;
-              const bend = svg.querySelector('path[data-id="bend' + key + '"]');
-              [path,label,bend].filter(Boolean).forEach(node => {
-                if (button.dataset.verdict) node.dataset.verdict = button.dataset.verdict;
-                node.dataset.arrow = key;
-                node.addEventListener("click", () => select(key));
+          all("pre.mermaid").forEach(connectDiagram);
+          function connectDiagram(diagram) {
+            function connect() {
+              const svg = diagram.querySelector(":scope > svg");
+              if (!svg || !svg.querySelector("g.edgeLabel")) return;
+              observer.disconnect();
+              svg.setAttribute("role", "group");
+              svg.setAttribute("aria-label", "State transitions");
+              arrows.forEach(button => {
+                const key = button.dataset.route;
+                const path = svg.querySelector('path[data-id="route' + key + '"]');
+                const label = svg.querySelector('g.label[data-id="route' + key + '"]')?.closest("g.edgeLabel");
+                if (!path || !label) return;
+                const bend = svg.querySelector('path[data-id="bend' + key + '"]');
+                [path,label,bend].filter(Boolean).forEach(node => {
+                  if (button.dataset.verdict) node.dataset.verdict = button.dataset.verdict;
+                  node.dataset.arrow = key;
+                  node.addEventListener("click", () => select(key));
+                });
+                label.setAttribute("role", "button");
+                label.setAttribute("tabindex", "0");
+                label.setAttribute("aria-label", button.getAttribute("aria-label") + " · " + button.closest("tr").lastElementChild.textContent);
+                label.addEventListener("keydown", event => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    select(key);
+                  }
+                });
               });
-              label.setAttribute("role", "button");
-              label.setAttribute("tabindex", "0");
-              label.setAttribute("aria-label", button.getAttribute("aria-label") + " · " + button.closest("tr").lastElementChild.textContent);
-              label.addEventListener("keydown", event => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  select(key);
-                }
-              });
-            });
-            mark();
+              mark();
+            }
+            const observer = new MutationObserver(connect);
+            observer.observe(diagram, {childList:true, subtree:true});
+            connect();
           }
-          const observer = new MutationObserver(connect);
-          observer.observe(diagram, {childList:true, subtree:true});
-          connect();
         });
         """;
 }

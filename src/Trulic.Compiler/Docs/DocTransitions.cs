@@ -227,6 +227,9 @@ public sealed record DocTransitionEdge(
     [Description("The events on success, in order, including duplicates. Omitted when the arrow emits none.")]
     public IReadOnlyList<DocArrowEvent> Emits { get; init; } = [];
 
+    [DocOptional, Description("Public decision targets on the command or fact and on the arrow.")]
+    public IReadOnlyList<DocDecisionLocation> DecisionTargets { get; init; } = [];
+
     [DocOptional, Description("The examples that exercised this arrow from this source, with their own results.")]
     public IReadOnlyList<DocRouteExample> Examples { get; init; } = [];
 

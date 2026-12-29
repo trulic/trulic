@@ -104,11 +104,13 @@ public static partial class DocSystemBuilder
         var run = scope.Context.Run;
         var search = run.Work?.TryGetValue(scope.Name, out var work) == true
             ? work.Searches.FirstOrDefault(s => s.Target == target && !s.Withheld && s.Focus == "History") : null;
-        DocTransitionEdge Evidence(DocTransitionEdge edge, BoundTransitionArrow arrow, string command)
+        DocTransitionEdge Evidence(DocTransitionEdge edge, BoundTransitionEntry entry, BoundTransitionArrow arrow, string command)
         {
             var site = new RouteSite(command, arrow.Location.Line, arrow.Location.Column, edge.From);
             return edge with
             {
+                DecisionTargets = [.. new[] { Attached(scope, entry.Syntax), Attached(scope, arrow.Syntax) }
+                    .OfType<DocDecisionLocation>().Distinct()],
                 Examples = run.Evidence?.Routes.TryGetValue(site, out var rows) == true ? rows : [],
                 Explored = search?.Routes.Contains((site, false)) == true,
                 ExploredRejection = search?.Routes.Contains((site, true)) == true,
@@ -137,7 +139,7 @@ public static partial class DocSystemBuilder
                         arrow.Rationale,
                         entry.Rationale,
                         Checks(scope, arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to, entered)}", aliasName: null),
-                        arrow.Fulfills.ToList()) { Emits = EventsOf(scope, arrow.Events) }, arrow, drawn.ChainOwnerOf(target, entry, owner)));
+                        arrow.Fulfills.ToList()) { Emits = EventsOf(scope, arrow.Events) }, entry, arrow, drawn.ChainOwnerOf(target, entry, owner)));
                 }
             }
         }
@@ -163,7 +165,7 @@ public static partial class DocSystemBuilder
                         arrow.Rationale,
                         null,
                         Checks(scope, arrow.Checks, $"{anchorBase}/handles/{group.Union.Head}/{fact.Name}/{index}", aliasName: null),
-                        []) { Emits = EventsOf(scope, arrow.Events) }, arrow, BoundTransitions.FactTarget(target, group)));
+                        []) { Emits = EventsOf(scope, arrow.Events) }, fact, arrow, BoundTransitions.FactTarget(target, group)));
                 }
             }
         }

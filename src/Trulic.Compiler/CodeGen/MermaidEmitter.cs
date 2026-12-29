@@ -7,16 +7,26 @@ public static class MermaidEmitter
 {
     internal const string StartNode = "__start";
 
-    public static string Emit(DocTransitionGraph graph) => Emit(graph, interactive: false);
+    public static string Emit(DocTransitionGraph graph) => Emit(graph, null);
 
-    internal static string Emit(DocTransitionGraph graph, bool interactive)
+    internal static IReadOnlyList<string> Interactive(DocTransitionGraph graph)
     {
+        var diagrams = new List<string>();
+        var last = Emit(graph, diagrams);
+        if (last.Length > 0) diagrams.Add(last);
+        return diagrams;
+    }
+
+    private static string Emit(DocTransitionGraph graph, List<string>? diagrams)
+    {
+        var interactive = diagrams is not null;
         if (graph is null) throw new ArgumentNullException(nameof(graph));
         if (graph.WholeRecord || (graph.Transitions.Count == 0 && graph.Never.Count == 0 && graph.Handles.Count == 0))
             return string.Empty;
 
         var sb = new StringBuilder();
-        sb.Append("flowchart LR\n");
+        const string header = "flowchart LR\n";
+        sb.Append(header);
 
         // A bare id declares a node, so a state no edge names still appears.
         foreach (var state in graph.States)
@@ -47,17 +57,15 @@ public static class MermaidEmitter
             name += string.Concat(transition.Emits.Select(e => $", emits {e.Name}"));
             var key = interactive ? $"route{i}@" : "";
             if (interactive) name = RouteText.Symbols(transition) + " " + name;
-            if (source == transition.To && parallel?.Contains(source) == true)
-            {
-                sb.Append($"    {source} bend{i}@--- __bend{i}@{{ shape: sm-circ }}\n");
-                source = $"__bend{i}";
-                edgeIndex++;
-            }
+            var loop = source == transition.To && parallel?.Contains(source) == true;
+            var bend = loop ? $"    {source} bend{i}@--- __bend{i}@{{ shape: sm-circ }}\n" : "";
+            if (loop) source = $"__bend{i}";
             var edge = $"    {source} {key}-->|{EdgeLabel(name, transition.When)}| {transition.To}";
-            if (!drawn.Add(edge))
-                continue;
-            sb.Append(edge).Append('\n');
-            edgeIndex++;
+            if (!interactive && !drawn.Add(edge)) continue;
+            var count = loop ? 2 : 1;
+            Reserve(count, bend.Length + edge.Length + 1);
+            sb.Append(bend).Append(edge).Append('\n');
+            edgeIndex += count;
         }
 
         foreach (var claim in graph.Never)
@@ -67,15 +75,31 @@ public static class MermaidEmitter
                 var source = from == DocTransitionGraph.Entry ? StartNode : from;
                 var kind = claim.Ever ? "never, by any route" : "never";
                 var text = claim.Reason is null ? kind : $"{kind}: {claim.Reason}";
-                sb.Append($"    {source} -.->|{Label(text)}| {claim.To}\n");
+                var edge = $"    {source} -.->|{Label(text)}| {claim.To}\n";
+                Reserve(1, edge.Length);
+                sb.Append(edge);
                 neverEdges.Add(edgeIndex++);
             }
         }
 
-        if (neverEdges.Count > 0)
-            sb.Append($"    linkStyle {string.Join(",", neverEdges)} stroke:red,stroke-dasharray:5 5\n");
+        return Finish();
 
-        return sb.ToString();
+        string Finish()
+        {
+            if (neverEdges.Count > 0)
+                sb.Append($"    linkStyle {string.Join(",", neverEdges)} stroke:red,stroke-dasharray:5 5\n");
+            return sb.ToString();
+        }
+
+        void Reserve(int count, int length)
+        {
+            // Keep both halves of a loop together and leave room for linkStyle.
+            if (diagrams is null || edgeIndex + count <= 500 && sb.Length + length + 4 * neverEdges.Count <= 49_900) return;
+            diagrams.Add(Finish());
+            sb.Clear().Append(header);
+            edgeIndex = 0;
+            neverEdges.Clear();
+        }
 
         static string EdgeLabel(string name, string? when) =>
             DiagramLabel(when is null ? name : $"{name} when {when}");

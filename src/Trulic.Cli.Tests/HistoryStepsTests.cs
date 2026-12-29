@@ -444,6 +444,43 @@ public sealed class HistoryStepsTests : IDisposable
             ("Good", "Idle", "rolledBack"), ("Good", "Idle", "verified")], attempts);
     }
 
+    [Theory]
+    [InlineData("Number: 41", "Number")]
+    [InlineData("Place: { Number: 41 }", "Place.Number")]
+    public void AQueryComparesTheReturnedFieldAndKeepsTheReceiver(string check, string path)
+    {
+        var (exit, output) = Compile($$"""
+            module Test
+            union Status { Open, Shut }
+            shape Place { Number: Integer }
+            shape Quote { Number: Integer, Place: Place }
+            shape Door {
+              Status: Status
+              Number: Integer
+              transitions on Status {
+                init Open
+                Close: Open => Shut [#Lock]
+                verify "closed" {
+                  Close(Door { Status: Status.Open, Number: 20 }) is { Status: Status.Shut }
+                  and Priced() is { {{check}} }
+                }
+              }
+            }
+            pure Priced(d: Door): Quote {
+              return Quote { Number: d.Number * 2, Place: Place { Number: d.Number * 2 } }
+              verify "zero" { (Door { Status: Status.Open, Number: 0 }) is { Number: 0 } }
+            }
+            [#Lock]: "When does the door lock?"
+            """);
+        Assert.True(exit == 1 && output.Contains("mismatch at " + path, StringComparison.Ordinal), output);
+        var mismatch = $"First mismatch · {path} · expected 41 · observed 40 · Before Shut · After Shut";
+        Assert.Contains(mismatch, Page("Test.md"));
+        var html = Page("index.html");
+        Assert.Contains(mismatch, html);
+        var detail = html.Split("data-detail=\"0\"")[1].Split("</section>")[0];
+        Assert.Contains("href=\"#decisions/decision/Test.Lock\"", detail);
+    }
+
     [Fact]
     public void TwoLoopsKeepTheMismatchOnTheUnchangedField()
     {

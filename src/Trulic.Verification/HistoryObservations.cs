@@ -45,12 +45,13 @@ internal static class HistoryObservations
             var before = !creation && context.ArgumentsAt(roots[0]) is [var receiver, ..] ? receiver : null;
             var rejected = call.Exit == CallExit.Rejected;
             var query = at.Row.Query is not null;
-            var after = call.Exit == CallExit.Threw ? null : rejected || query ? before : context.ResultAt(roots[^1]);
+            var returned = call.Exit == CallExit.Returned ? context.ResultAt(roots[^1]) : null;
+            var after = call.Exit == CallExit.Threw ? null : rejected || query ? before : returned;
             const string prefix = "mismatch at ";
             var mismatch = result.State == VerificationState.Failed && result.Expected == "<pattern>"
                 && result.Actual?.StartsWith(prefix, StringComparison.Ordinal) == true ? result.Actual[prefix.Length..] : null;
             result.Step = Capture(at.Owner, at.Block, before, after, rejected || query && call.Exit == CallExit.Returned ? call.Result : null,
-                call.Exit == CallExit.Returned ? roots.SelectMany(context.EventsAt) : [], mismatch);
+                call.Exit == CallExit.Returned ? roots.SelectMany(context.EventsAt) : [], mismatch, returned);
         }
     }
 
@@ -58,23 +59,22 @@ internal static class HistoryObservations
         [.. step.Changes.Select(c => new DocPathValue(c.Path, c.Value))], step.Events, step.Mismatch, step.MismatchValue);
 
     internal static RecordedStep Capture(BoundDecl owner, BoundTransitions block, object? before, object? after,
-        string? outcome, IEnumerable<IDomainEvent> events, string? mismatch)
+        string? outcome, IEnumerable<IDomainEvent> events, string? mismatch, object? compared = null)
     {
         var changes = new List<(string, string)>();
-        string? mismatchValue = null;
-        if (owner is BoundRecordDecl record && after is not null)
+        if (owner is BoundRecordDecl record && after is not null && !ReferenceEquals(before, after))
             foreach (var field in record.Fields)
             {
                 var value = Field(after, field.Name);
-                if (mismatch == field.Name) mismatchValue = Show(value);
-                if (ReferenceEquals(before, after)) continue;
                 var old = Field(before, field.Name);
                 // Entity equality compares identity alone, even if a nested field changed.
                 if (before is null || !ReferenceEquals(old, value) && (!Equals(old, value) || Show(old) != Show(value)))
                     changes.Add((field.Name, Show(value)));
             }
+        var observed = mismatch is not null && compared is not null
+            ? mismatch.Split('.').Aggregate((object?)compared, Field) : null;
         return new(State(block, before), State(block, after), outcome is null ? null : ShownText.Value(outcome),
-            changes, [.. events.Select(Show)], mismatch, mismatchValue);
+            changes, [.. events.Select(Show)], mismatch, observed is null ? null : Show(observed));
     }
 
     internal static string? State(BoundTransitions block, object? value)

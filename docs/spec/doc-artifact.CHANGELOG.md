@@ -21,6 +21,7 @@ When the shape changes:
 ## 0.79 — Route evidence and recorded histories (#2136, #2110)
 
 Each transition can list the `examples` that reached it from its source state.
+The optional `decisionTargets` link a route to public decisions on the command, fact or arrow.
 A result distinguishes a verified transition, a verified rejection, a fact the rejection rolled back, a failed check and an unverified example.
 The flags `explored` and `exploredRejection` describe observations from successful trials.
 The search can include its `originalHistory`. Each arrow lists its `failureSteps` in that history and marks the last one with `explorationFailed`.

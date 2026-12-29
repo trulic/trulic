@@ -56,7 +56,7 @@ internal sealed partial class ReaderPage
 {
     internal bool HasHistories { get; private set; }
 
-    public void Histories(int at, DocTransitionGraph graph, DocSearch? search, IReadOnlyList<DocDecision> decisions, string diagram)
+    public void Histories(int at, DocTransitionGraph graph, DocSearch? search, IReadOnlyList<DocDecision> decisions, IReadOnlyList<string> diagrams)
     {
         var html = new StringBuilder();
         var histories = new StringBuilder();
@@ -118,10 +118,12 @@ internal sealed partial class ReaderPage
             }
             histories.Append("</section>");
         }
-        if (diagram.Length == 0 && choices.Length == 0) return;
+        if (diagrams.Count == 0 && choices.Length == 0) return;
         HasHistories = true;
         html.Append("<section class=\"journey\"><div class=\"journey-view\">");
-        if (diagram.Length > 0) html.Append("<pre class=\"mermaid\">").Append(Text(diagram)).Append("</pre>");
+        if (diagrams.Count > 1) html.Append("<div>");
+        foreach (var diagram in diagrams) html.Append("<pre class=\"mermaid\">").Append(Text(diagram)).Append("</pre>");
+        if (diagrams.Count > 1) html.Append("</div>");
         html.Append("<div class=\"inspect-route\">");
         if (edges.Count > 0) html.Append("<p class=\"choose-route\">Select an arrow or a route in the table.</p>");
         var table = new StringBuilder("<table><caption>Routes and evidence</caption><thead><tr><th>Command or fact</th><th>From → To</th><th>Evidence</th></tr></thead><tbody>");
@@ -140,7 +142,7 @@ internal sealed partial class ReaderPage
             html.Append($"<section hidden data-detail=\"{i}\"><h5>").Append(Text(title)).Append("</h5><p>")
                 .Append(Text(RouteText.Evidence(edge))).Append("</p>");
             if ((edge.Because ?? edge.TransitionBecause) is { } reason) html.Append("<p>").Append(Text(reason)).Append("</p>");
-            var locations = new HashSet<DocDecisionLocation>();
+            var locations = new HashSet<DocDecisionLocation>(edge.DecisionTargets);
             foreach (var check in edge.Checks)
             {
                 html.Append("<p>Requires ").Append(Text(check.Condition)).Append(" · otherwise rejects ").Append(Text(check.Rejects)).Append("</p>");

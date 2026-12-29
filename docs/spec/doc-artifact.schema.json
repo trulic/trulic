@@ -5205,6 +5205,13 @@
           },
           "description": "The events on success, in order, including duplicates. Omitted when the arrow emits none."
         },
+        "decisionTargets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/decisionLocation"
+          },
+          "description": "Public decision targets on the command or fact and on the arrow."
+        },
         "examples": {
           "type": "array",
           "items": {

@@ -1769,7 +1769,7 @@ public static partial class DocumentationMarkdownEmitter
             WriteTransitionStateDiagram(page, graph, anchorBase);
         }
         else if (page.Reader is { } reader)
-            reader.Histories(sb.Length, graph, page.HistorySearch, page.Related, "");
+            reader.Histories(sb.Length, graph, page.HistorySearch, page.Related, []);
 
         if (graph.Requirements.Count > 0)
         {
@@ -1946,8 +1946,8 @@ public static partial class DocumentationMarkdownEmitter
     private static void WriteTransitionStateDiagram(Page page, DocTransitionGraph graph, string anchorBase)
     {
         var sb = page.Builder;
-        var mermaid = MermaidEmitter.Emit(graph, page.Reader is not null);
-        if (mermaid.Length == 0)
+        var diagrams = page.Reader is null ? [MermaidEmitter.Emit(graph)] : MermaidEmitter.Interactive(graph);
+        if (diagrams.Count == 0 || diagrams[0].Length == 0)
             return;
 
         sb.Append("**State transitions:**\n\n");
@@ -1971,10 +1971,10 @@ public static partial class DocumentationMarkdownEmitter
         }
 
         if (page.Reader is { } reader)
-            reader.Histories(sb.Length, graph, page.HistorySearch, page.Related, mermaid);
+            reader.Histories(sb.Length, graph, page.HistorySearch, page.Related, diagrams);
         else
         {
-            sb.Append("```mermaid\n").Append(mermaid).Append("```\n\n");
+            sb.Append("```mermaid\n").Append(diagrams[0]).Append("```\n\n");
             foreach (var edge in graph.Transitions)
                 sb.Append("- ").Append(InlineCode($"{edge.Name} · {edge.From} → {edge.To}")).Append(" · ")
                     .Append(RouteText.Evidence(edge)).Append('\n');
