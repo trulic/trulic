@@ -29,6 +29,8 @@ public sealed class BillingHost : WebApplicationFactory<Program>
 
     public BillingHost() => Payments = new(Clock);
 
+    public Func<IPaymentProvider, IPaymentProvider> PaymentClient { get; init; } = provider => provider;
+
     public TestClock Clock { get; } = new();
     public TestProvider Payments { get; }
     public TestPublisher Publisher { get; } = new();
@@ -46,7 +48,7 @@ public sealed class BillingHost : WebApplicationFactory<Program>
         {
             services.RemoveAll<IHostedService>();
             services.AddSingleton<TimeProvider>(Clock);
-            services.AddSingleton<IPaymentProvider>(Payments);
+            services.AddSingleton(PaymentClient(Payments));
             services.AddSingleton<IEventPublisher>(Publisher);
         });
 
@@ -103,30 +105,44 @@ public sealed class TestProvider(TestClock clock) : IPaymentProvider
     /// <summary>The provider does not answer for these cards. The client gives up after 100 seconds, as an <c>HttpClient</c> does.</summary>
     public HashSet<string> SilentCards { get; } = [];
 
+    private readonly Dictionary<PaymentId, bool> _answers = [];
+    public ConcurrentQueue<(PaymentId Payment, Money Amount)> Attempts { get; } = [];
     public ConcurrentQueue<(PaymentId Payment, Money Amount)> Charges { get; } = [];
+    public bool LoseNextReply { get; set; }
 
     public Task<bool> AcceptsAsync(PaymentToken token) => Task.FromResult(token.Value != "tok_unknown");
 
     public async Task<bool> ChargeAsync(PaymentId payment, PaymentToken token, Money amount)
     {
+        Attempts.Enqueue((payment, amount));
         if (SilentCards.Contains(token))
         {
             clock.Pass(seconds: 100);
             throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
         }
-        Charges.Enqueue((payment, amount));
         await Task.Delay(50);
-        return Approves;
+        lock (_answers)
+        {
+            if (_answers.TryAdd(payment, Approves) && Approves) Charges.Enqueue((payment, amount));
+            if (LoseNextReply)
+            {
+                LoseNextReply = false;
+                throw new TimeoutException("The provider received the payment, but its answer did not arrive.");
+            }
+            return _answers[payment];
+        }
     }
 }
 
 public sealed class TestPublisher : IEventPublisher
 {
     public bool IsDown { get; set; }
+    public ConcurrentQueue<long> Attempts { get; } = [];
     public ConcurrentQueue<BillingEvent> Published { get; } = [];
 
     public Task PublishAsync(long id, BillingEvent value)
     {
+        Attempts.Enqueue(id);
         if (IsDown) throw new IOException("The broker is down.");
         Published.Enqueue(value);
         return Task.CompletedTask;
