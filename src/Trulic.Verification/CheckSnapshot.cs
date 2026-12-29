@@ -80,7 +80,7 @@ internal sealed record CachedCheckEntry(
 
 internal sealed class CheckSnapshot
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     [JsonRequired]
     public int Version { get; init; } = CurrentVersion;
@@ -97,6 +97,7 @@ internal sealed class CheckSnapshot
     [JsonRequired]
     public bool HasFlowParticipations { get; init; }
 
+    [JsonRequired]
     public List<string> FlowModules { get; init; } = [];
 
     [JsonRequired]

@@ -476,7 +476,7 @@ internal static class FocusedCheck
         if (componentIndices.Count == 0 || componentIndices.Count >= allPaths.Length)
             return null;
 
-        // If any module in the changed undirected import component previously participated in flows,
+        // If any module in the changed component previously participated in flows,
         // fall back to full-project analysis so project-wide Flow.Run routes stay consistent.
         if (snapshot.FlowModules.Count > 0 && snapshot.FlowModules.Any(componentModules.Contains))
             return null;
