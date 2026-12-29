@@ -603,7 +603,8 @@ internal static class FocusedCheck
                     CheckSnapshotStore.ApplyBlockProtection(outside, componentProtectedBlocks);
             foreach (var item in componentAllExamples)
             {
-                if (snapshot.Entries.TryGetValue(item.EntryKey, out var oldEntry) && CanReuseEntry(oldEntry, item, componentProtectedBlocks))
+                if (snapshot.Entries.TryGetValue(item.EntryKey, out var oldEntry)
+                    && CanReuseEntry(oldEntry, item, componentProtectedBlocks, samePrintedTags: true))
                     mergedEntries[item.EntryKey] = CheckSnapshotStore.ApplyBlockProtection(RefreshReusedEntry(oldEntry, item), componentProtectedBlocks);
             }
             foreach (var reused in result.ReusedResults)
@@ -938,8 +939,7 @@ internal static class FocusedCheck
         var changes = new EntryChanges(graph, inventory, ownExampleHashes);
 
         bool CanReuse(CachedCheckEntry entry, CheckExampleDescriptor item) =>
-            CanReuseEntry(entry, item, protectedBlocks)
-            && (entry.State == VerificationState.Verified || samePrintedTags);
+            CanReuseEntry(entry, item, protectedBlocks, samePrintedTags);
 
         var selectedExamples = new List<CheckExampleDescriptor>();
         var ruleReasons = new Dictionary<string, (IReadOnlyList<string> Path, SelectionReasonKind Kind)>(StringComparer.Ordinal);
@@ -1316,12 +1316,12 @@ internal static class FocusedCheck
 
     private static bool CanReuseEntry(
         CachedCheckEntry cached, CheckExampleDescriptor item,
-        IReadOnlySet<(string TargetFunction, string BlockName)> protectedBlocks) =>
+        IReadOnlySet<(string TargetFunction, string BlockName)> protectedBlocks, bool samePrintedTags) =>
         cached.RowHash == item.RowHash
         && !cached.HasLandingDiagnostic
         && (!item.IsValueJudgement || cached.State == VerificationState.Verified)
         && (cached.State == VerificationState.Verified
-            || (string.Equals(cached.BlockName, item.BlockName, StringComparison.Ordinal)
+            || (samePrintedTags && string.Equals(cached.BlockName, item.BlockName, StringComparison.Ordinal)
                 // A protected failure lacks the title or diagnostic that a public result must show.
                 && (!cached.IsProtected || protectedBlocks.Contains((item.TargetFunction, item.BlockName)))));
 
@@ -2068,7 +2068,8 @@ internal static class FocusedCheck
             {
                 foreach (var item in allExamples)
                 {
-                    if (prior!.Entries.TryGetValue(item.EntryKey, out var oldEntry) && CanReuseEntry(oldEntry, item, protectedBlocks))
+                    if (prior!.Entries.TryGetValue(item.EntryKey, out var oldEntry)
+                        && CanReuseEntry(oldEntry, item, protectedBlocks, prior.PrintedTagKey == printedTagKey))
                         mergedEntries[item.EntryKey] = CheckSnapshotStore.ApplyBlockProtection(RefreshReusedEntry(oldEntry, item), protectedBlocks);
                 }
             }
