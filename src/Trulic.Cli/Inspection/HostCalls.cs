@@ -24,7 +24,7 @@ internal sealed class HostCalls : IDisposable
 {
     private sealed record Image(AssemblyDefinition Assembly, AssemblyInput Input, bool Test);
     private sealed record Rule(Target Target, BuildStamp? Stamp, bool Question);
-    private sealed record Step(MethodDefinition Method, Step? Previous, Target? Checking)
+    private sealed record Step(MethodDefinition Method, Step? Previous, bool Checking)
     {
         public string[] Path()
         {
@@ -135,10 +135,13 @@ internal sealed class HostCalls : IDisposable
             roots.Add(matches[0]);
         }
         var queue = new Queue<Step>();
-        var seen = new HashSet<(MethodDefinition, Target?)>();
+        var seen = new HashSet<(MethodDefinition, bool)>();
         void Visit(MethodDefinition method, Step? previous)
         {
-            var checking = _rules.TryGetValue(method, out var marker) && marker.Question ? marker.Target : previous?.Checking;
+            // A decorated transition can evaluate a union's transition in another library.
+            var checking = previous?.Checking == true && !method.IsConstructor;
+            if (_rules.TryGetValue(method, out var marker))
+                checking = marker.Question || (checking && marker.Target.Kind == "transition");
             if (seen.Add((method, checking))) queue.Enqueue(new(method, previous, checking));
         }
         var ordered = roots.OrderBy(Label, StringComparer.Ordinal).ToArray();
@@ -157,7 +160,7 @@ internal sealed class HostCalls : IDisposable
             if (_rules.TryGetValue(method, out var rule))
             {
                 // CanPay calls Pay to compute a Boolean. Its guards can still call functions.
-                if (rule.Question || step.Checking != rule.Target) search.Found.TryAdd(rule, step);
+                search.Found.TryAdd(step.Checking ? rule with { Question = true } : rule, step);
                 if (rule.Stamp is null) Unknown("unstamped rule");
             }
             void Initialize(TypeDefinition? type)
@@ -166,7 +169,12 @@ internal sealed class HostCalls : IDisposable
                     Visit(initializer, step);
             }
             Initialize(method.Module.GetType("<Module>"));
-            if (method.IsStatic || method.IsConstructor || method.DeclaringType.IsValueType)
+            if (step.Previous is null && !method.IsStatic && !method.IsConstructor)
+            {
+                foreach (var constructor in method.DeclaringType.Methods.Where(m => m.IsConstructor))
+                    Visit(constructor, step);
+            }
+            else if (method.IsStatic || method.IsConstructor || method.DeclaringType.IsValueType)
                 Initialize(method.DeclaringType);
             if (!method.HasBody) { Unknown("no managed body"); continue; }
             foreach (var attribute in method.CustomAttributes)
@@ -186,7 +194,11 @@ internal sealed class HostCalls : IDisposable
                 if (code is Code.Ldsfld or Code.Ldsflda or Code.Stsfld)
                 {
                     var type = ((FieldReference)instruction.Operand).DeclaringType;
-                    if (Owner(type) is { } owner) Initialize(owner);
+                    if (Owner(type) is { } owner)
+                    {
+                        Initialize(owner.Module.GetType("<Module>"));
+                        Initialize(owner);
+                    }
                     else if (!ExternalRuntime(type.Scope)) Unknown($"unresolved initializer for {type.FullName}");
                     continue;
                 }

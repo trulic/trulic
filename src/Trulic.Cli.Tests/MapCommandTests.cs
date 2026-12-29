@@ -60,12 +60,12 @@ public sealed class MapCommandTests : IDisposable
         Assert.True(result.Success, string.Join("\n", result.Diagnostics));
     }
 
-    private void Domain(string name = "Domain", string source = Source)
+    private void Domain(string name = "Domain", string source = Source, string extra = "")
     {
         var module = TrulicParser.Parse(source);
         Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error));
         var stamp = new BuildStamp(DocSystemBuilder.SourceDigest([module]), EffectiveSetting.DigestOf([]), null, TrulicVersion.Current);
-        Build(name, [stamp.ToCSharp(), .. CodeGenPipeline.EmitProject([module], ["Prices.trulic"],
+        Build(name, [stamp.ToCSharp(), extra, .. CodeGenPipeline.EmitProject([module], ["Prices.trulic"],
             TrulicProjectConfig.Empty, EmitMode.Production).Select(f => f.SourceText)]);
     }
 
@@ -350,6 +350,87 @@ public sealed class MapCommandTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<MapCommand>(_root, "map");
         Assert.Equal(1, exit);
         Assert.Equal("Error: Source analysis failed (TRULIC2102). Run 'trulic check --errors-only'.", output.TrimEnd());
+    }
+
+    [Fact]
+    public void A_static_field_read_enters_the_other_module_even_without_a_type_initializer()
+    {
+        Domain();
+        Build("Helper", ["""
+            public static class Prices {
+                public static long Current;
+                [System.Runtime.CompilerServices.ModuleInitializer]
+                public static void Start() => Current = Shop.Prices.PricesFunctions.Old();
+            }
+            """], false, "Domain.dll");
+        Build("Host", ["class Checkout { static int Main() => (int)Prices.Current; }"], true, "Helper.dll");
+        var map = Map("--app", "Host.dll", "--assembly", "Domain.dll", "--assembly", "Helper.dll");
+        Assert.Equal(["Host::Checkout.Main()", "Helper::<Module>..cctor()", "Helper::Prices.Start()", "Domain::Shop.Prices.PricesFunctions.Old()"],
+            Paths(map, "Old")["production"]!["call"]?.AsArray().Select(n => (string?)n));
+    }
+
+    [Fact]
+    public void An_initializer_can_make_a_command_call_independent_of_the_check_that_enters_the_module()
+    {
+        Domain(extra: """
+            using Shop.Prices;
+            public static class Init {
+                [System.Runtime.CompilerServices.ModuleInitializer]
+                public static void Start() => LightTransitions.Go(null, 7L);
+            }
+            """);
+        Build("Host", ["class Checkout { static void Main() => Shop.Prices.LightTransitions.CanGo(null, 7L); }"], true, "Domain.dll");
+        var path = Paths(Map("--app", "Host.dll", "--assembly", "Domain.dll"), "Go(Integer)")["production"]!;
+        Assert.Equal("Domain::Shop.Prices.LightTransitions.CanGo(Shop.Prices.Light,System.Int64)", (string?)path["check"]![1]);
+        Assert.Equal(["Host::Checkout.Main()", "Domain::Shop.Prices.LightTransitions.CanGo(Shop.Prices.Light,System.Int64)",
+            "Domain::<Module>..cctor()", "Domain::Init.Start()", "Domain::Shop.Prices.LightTransitions.Go(Shop.Prices.Light,System.Int64)"],
+            path["call"]?.AsArray().Select(n => (string?)n));
+    }
+
+    [Fact]
+    public void An_instance_entry_includes_possible_constructors()
+    {
+        Domain();
+        Build("Host", ["""
+            using Shop.Prices;
+            public class Page {
+                static Page() => PricesFunctions.Old();
+                public Page() => PricesFunctions.NewPrice();
+                public void Get() { }
+            }
+            """], false, "Domain.dll");
+        var map = Map("--app", "Host.dll", "--entry", "Page.Get", "--assembly", "Domain.dll");
+        Assert.Equal(["Host::Page.Get()", "Host::Page..ctor()", "Domain::Shop.Prices.PricesFunctions.NewPrice()"],
+            Paths(map, "NewPrice")["production"]!["call"]?.AsArray().Select(n => (string?)n));
+        Assert.Equal(["Host::Page.Get()", "Host::Page..cctor()", "Domain::Shop.Prices.PricesFunctions.Old()"],
+            Paths(map, "Old")["production"]!["call"]?.AsArray().Select(n => (string?)n));
+    }
+
+    [Fact]
+    public void A_decorated_check_is_also_a_check_on_the_underlying_union()
+    {
+        var source = Source + """
+
+            shape Lamp {
+              State: Light
+              example Dark { State: Light.Off }
+              transitions on State {
+                verify "go" { Go(Lamp.Dark, 1) is { State: Light.On } }
+              }
+            }
+            """;
+        File.WriteAllText(In("Prices.trulic"), source);
+        Domain(source: source);
+        Build("Host", ["class Checkout { static void Main() => Shop.Prices.LampTransitions.CanGo(null, 7L); }"], true, "Domain.dll");
+        var map = Map("--app", "Host.dll", "--assembly", "Domain.dll");
+        var paths = map["declarations"]!.AsArray().Where(d => (string?)d!["target"]!["key"] == "Go(Integer)")
+            .Select(d => d!["paths"]!["production"]!).ToArray();
+        Assert.Equal(2, paths.Length);
+        Assert.All(paths, path =>
+        {
+            Assert.Null(path["call"]);
+            Assert.Equal("Domain::Shop.Prices.LampTransitions.CanGo(Shop.Prices.Lamp,System.Int64)", (string?)path["check"]![1]);
+        });
     }
 
     [Fact]

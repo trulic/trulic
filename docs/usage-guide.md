@@ -536,7 +536,7 @@ trulic map --app Checkout.dll --assembly Domain.dll \
   The application revision covers all selected production assemblies. A test file has no effect on it.
 
 A path is possible. Only an observation can tell you which branch ran.
-`noPathFound` covers direct calls in the selected code. The search includes initializers and possible callbacks from method references. Another consumer can call a library.
+`noPathFound` covers direct calls in the selected code. The search includes initializers and possible callbacks from method references. For an instance entry point, it includes each constructor of the type. Another consumer can call a library.
 The search leaves framework and Trulic runtime internals outside its scope.
 It reports `unknown` when it lacks a root or cannot resolve a path through dispatch, reflection or a missing assembly.
 A known path stays visible even when another call is unknown.
