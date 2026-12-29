@@ -478,6 +478,37 @@ Run the same two commands on the current example. Both builds pass.
 
 Exploration found [overflows in five rules](https://github.com/trulic/trulic/issues/2067) that passed their examples and claims.
 
+### Upgrade from 0.4 to 0.5
+
+First build the application with the old packages. Keep its verified `docs.json` in a separate folder.
+Run the 0.5 CLI in the Trulic project. For a workspace, run it in each member.
+Include `--host` if the C# application lives outside the project.
+
+```sh
+trulic migrate --from 0.4 --to 0.5 --host ../Host
+```
+
+The preview works offline and writes nothing. It lists C# locations and the related Trulic declarations, type references and calls.
+This release covers two changes.
+
+| In 0.4 | In 0.5 | Action |
+|---|---|---|
+| A union with type cases such as `union Input(Request, Integer)` has a JSON converter called `InputWireForm`. | Its name is `__Trulic5InputWireForm`. | The CLI can rename a direct constructor call when both names resolve to the generated types. Review other references. |
+| C# accepts `ElapsedDays days = 30L`. | [Entry into an alias requires an explicit conversion](adr/0109-an-alias-is-entered-by-a-cast-in-csharp.md). | Decide how to handle invalid input. Use `ElapsedDays.Create(value)` to handle rejection. A cast can throw. |
+
+Review the proposed edits. Repeat the command with `--apply` and the token it prints.
+If an input changes, preview again. The CLI leaves questions open and preserves examples, baselines, package versions and layout.
+A new preview after the edit can still show questions.
+
+The scan reads UTF-8 C# files under the project and host folders. It skips hidden folders, folder links, `bin`, `obj` and `node_modules`.
+It uses the available source and the generated API. It does not evaluate MSBuild, restore dependencies or run the application.
+External types, conditional code and project-specific imports can leave calls unresolved or invisible.
+Use one host at a time. Review the diff before you update the packages.
+
+Exit 0 means the preview or edit succeeded. Exit 1 indicates an unsupported release pair, an expired preview or a scan or write failure.
+After you resolve the questions, build the host with the new packages, run its tests and run `trulic compile`.
+If either build lacks a verified guide, evidence comparison is unavailable. Otherwise compare the two guides as described below.
+
 ### Compare the evidence of two builds
 
 A build can pass with less evidence than before. In this rule for a shipping fee, the threshold moved to an imported function:

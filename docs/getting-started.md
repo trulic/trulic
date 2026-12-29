@@ -284,6 +284,9 @@ trulic compile --update-baseline
 trulic compile fix
 trulic compile fix --check
 
+# Preview the upgrade from 0.4 with the 0.5 CLI
+trulic migrate --from 0.4 --to 0.5
+
 # Report the evidence that a build lost against an accepted one
 trulic compare accepted/docs.json docs/generated/docs.json
 

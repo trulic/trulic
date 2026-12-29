@@ -75,6 +75,11 @@ public static class Payments
 | `Integer`, `Rational`, `Instant` | `long`, `Trulic.Runtime.Rational`, `DateTimeOffset` |
 | `List<T>`, `Option<T>` | `TrulicList<T>` from `TrulicList.From(items)`, `Option<T>` from `Option.Some(value)` |
 
+For an upgrade from 0.4, use `trulic migrate --from 0.4 --to 0.5` in the project.
+Add `--host ../Host` for a separate C# folder. Review each conversion into an alias.
+The CLI can rename a JSON converter for a union with type cases. Only a repeat
+with `--apply` and the preview token changes files. Build and verify separately.
+
 ## What the application keeps
 
 - **Input.** Parse it at the boundary. In ASP.NET Core, add the package

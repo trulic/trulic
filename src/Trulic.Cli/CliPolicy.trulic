@@ -117,3 +117,15 @@ pure MemberSource(requested: String, limit: String): String {
     (requested: "embedded", limit: "embedded") == "embedded"
   }
 }
+
+/// Only a release pair with a migration in this CLI can issue a preview.
+pure SupportsMigration(source: String, target: String): Boolean {
+  return source == "0.4" && target == "0.5"
+
+  verify "a forward step between release lines" {
+    (source: "0.4", target: "0.5") == true
+    (source: "0.5", target: "0.4") == false
+    (source: "0.4", target: "0.4") == false
+    (source: "0.3", target: "0.5") == false
+  }
+}
