@@ -112,7 +112,8 @@ internal sealed record CachedCheckEntry(
     ulong? TargetHash = null,
     ulong? DirectRowOwnHash = null,
     Dictionary<string, ulong>? DependencyOwnHashes = null,
-    Dictionary<string, ulong>? ReferencedExampleHashes = null);
+    Dictionary<string, ulong>? ReferencedExampleHashes = null,
+    int[]? SelectedSites = null);
 
 internal sealed class CheckSnapshot
 {
@@ -694,6 +695,7 @@ internal static class CheckSnapshotStore
             Actual: safe?.Actual,
             Expected: safe?.Expected,
             Help: safe?.Help,
+            SelectedSites: hidesValues ? null : failed?.SelectedSites,
             HasLandingDiagnostic: hasLandingDiagnostic,
             IsProtected: isProtected,
             SubjectRejected: isProtected && DocClaimStatusMap.SubjectRejected(result, boundModules),

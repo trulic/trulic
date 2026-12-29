@@ -103,7 +103,7 @@ internal sealed class CompactReport : IDisposable
                 check.WithheldFresh.ContainsKey(row) || check.ProtectedFreshKeys.Contains(VerifyRun.ClaimKey(row.TargetFunction, row.EntryName)));
         _reused += check.ReusedResults.Count;
         foreach (var entry in check.ReusedResults)
-            Result(FocusedCheck.ToMinimalResult(entry), check.Analysis, config, null, entry.IsProtected);
+            Result(FocusedCheck.ToMinimalResult(entry), check.Analysis, config, null, entry.IsProtected, entry.SelectedSites);
     }
 
     internal void Build(VerifyRun run, string root, TrulicProjectConfig config,
@@ -138,22 +138,38 @@ internal sealed class CompactReport : IDisposable
     private string? Relative(string? path) => ResultOutput.Relative(_root, path)?.Replace('\\', '/');
 
     private string[] Decisions(AnalysisResult? analysis, string rule, SyntaxNode? block, SyntaxNode? row,
-        IReadOnlyList<SourceLocation>? selected = null) =>
-        [.. (analysis?.Decisions.Entries ?? []).Where(d => !d.Restricted && d.Targets.Any(t =>
+        int[]? selectedSites = null)
+    {
+        var selected = block is null || selectedSites is not { Length: > 0 } ? null
+            : FailedExample.DecisionSites(block).Where((_, i) => selectedSites.Contains(i)).ToHashSet();
+        return [.. (analysis?.Decisions.Entries ?? []).Where(d => !d.Restricted && d.Targets.Any(t =>
             t.Module + "." + t.Declaration == rule && Applies(t.Owner, block, row, selected)))
             .Select(d => _prefix + DocSystemBuilder.DecisionId(d))];
+    }
 
-    private static bool Applies(SyntaxNode owner, SyntaxNode? block, SyntaxNode? row, IReadOnlyList<SourceLocation>? selected)
+    private static bool Applies(SyntaxNode owner, SyntaxNode? block, SyntaxNode? row, HashSet<SyntaxNode>? selected)
     {
         if (owner == row || owner == block) return true;
         if (owner.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyRow or SyntaxKind.VerifyForallBlock or SyntaxKind.ExampleBlock)
             return false;
-        var arm = owner.Kind == SyntaxKind.MatchArm ? owner : owner.FirstAncestor(SyntaxKind.MatchArm);
-        return arm is null || selected?.Contains(arm.Location) == true;
+        if (owner.Kind is SyntaxKind.IfStatement or SyntaxKind.ElseClause)
+            return owner.ChildNode(SyntaxKind.Block) is { } branch && selected?.Contains(branch) == true;
+        if (owner.Kind is SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement && selected?.Contains(owner) != true)
+            return false;
+        for (var node = owner; node is not null; node = node.Parent)
+            if (FailedExample.IsBranch(node) && selected?.Contains(node) != true)
+                return false;
+        return true;
     }
 
+    private static SyntaxNode? ClaimAt(AnalysisResult? analysis, string rule, SourceLocation location) =>
+        analysis?.Hir.Where(m => rule.StartsWith(m.Name + ".", StringComparison.Ordinal))
+            .SelectMany(m => m.Declarations.Where(d => m.Name + "." + d.Name == rule))
+            .SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundForall>()
+            .FirstOrDefault(c => c.Location == location)?.Syntax;
+
     private void Result(VerificationResult result, AnalysisResult? analysis, TrulicProjectConfig config,
-        FailedExample? failure, bool hidden)
+        FailedExample? failure, bool hidden, int[]? cachedSites = null)
     {
         var state = result.State;
         _counts[state] = _counts.GetValueOrDefault(state) + 1;
@@ -171,12 +187,8 @@ internal sealed class CompactReport : IDisposable
         var rule = CheckOwners.DeclarationTarget(result.TargetFunction);
         var example = _command == "check" || VerificationStatePolicy.ClaimKindOf(result) == ClaimKind.Verify;
         var at = example ? CallerRows.Locate(analysis?.Hir ?? [], result) : null;
-        var block = at?.Block.Syntax;
-        if (VerificationStatePolicy.IsForall(result))
-            block = analysis?.Hir.Where(m => rule.StartsWith(m.Name + ".", StringComparison.Ordinal))
-                .SelectMany(m => m.Declarations.Where(d => m.Name + "." + d.Name == rule))
-                .SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundForall>()
-                .FirstOrDefault(c => c.Location.Line == result.Line && c.Location.Column == result.Column)?.Syntax;
+        var block = VerificationStatePolicy.IsForall(result)
+            ? ClaimAt(analysis, rule, new(result.Line, result.Column)) : at?.Block.Syntax;
         var shown = failure?.Display ?? result;
         hidden |= analysis is null || shown.Expected == DocRedaction.Placeholder || shown.Actual == DocRedaction.Placeholder;
         var name = state.ToString().ToLowerInvariant();
@@ -194,7 +206,7 @@ internal sealed class CompactReport : IDisposable
             Line: result.Line, Column: result.Column, Length: hidden ? null : at?.Row.Syntax.Span.Length ?? block?.Span.Length,
             Rule: rule, Row: !hidden && at is { } location ? location.Block.Rows.IndexOf(location.Row) + 1 : null,
             State: name, Expected: hidden ? null : shown.Expected, Actual: hidden ? null : shown.Actual,
-            DecisionIds: hidden ? null : Decisions(analysis, rule, block, at?.Row.Syntax, failure?.Selected),
+            DecisionIds: hidden ? null : Decisions(analysis, rule, block, at?.Row.Syntax, failure?.SelectedSites ?? cachedSites),
             Rerun: rerun, Unavailable: hidden ? "The evidence is protected." : null));
     }
 
@@ -208,7 +220,8 @@ internal sealed class CompactReport : IDisposable
         _findings.Add(new("exploration", "error", message, Rule: check.Target,
             File: hidden ? null : Relative(run.ModuleFiles[check.Target[..check.Target.LastIndexOf('.')]]),
             Line: hidden ? null : check.Location.Line, Column: hidden ? null : check.Location.Column,
-            DecisionIds: hidden ? null : Decisions(run.Analysis, check.Target, null, null),
+            DecisionIds: hidden ? null : Decisions(run.Analysis, check.Target,
+                check.Assertion is null ? null : ClaimAt(run.Analysis, check.Target, check.Location), null),
             Rerun: file is null || hidden ? null : new(["compile", "replay", file], "reproduce the saved failure"),
             Unavailable: hidden ? "The case is protected." : file is null ? "No replay case was saved." : null));
     }

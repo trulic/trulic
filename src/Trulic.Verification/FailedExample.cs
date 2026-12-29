@@ -8,13 +8,42 @@ using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification;
 
 internal sealed record FailedExample(string Title, VerificationResult Display, bool HidesValues)
 {
-    internal IReadOnlyList<SourceLocation> Selected { get; init; } = [];
+    // The logical rule can stay the same when source locations and decision markers change.
+    internal int[]? SelectedSites { get; init; }
+
+    internal static bool IsBranch(SyntaxNode node) =>
+        node.Kind is SyntaxKind.MatchArm or SyntaxKind.TableRow
+        || node.Kind == SyntaxKind.Block && node.Parent?.Kind is SyntaxKind.IfStatement or SyntaxKind.ElseClause;
+
+    internal static IEnumerable<SyntaxNode> DecisionSites(SyntaxNode block) =>
+        block.Parent?.DescendantNodes().Where(n => IsBranch(n) || n.Kind is SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement) ?? [];
+
+    private static void RecordSites(SyntaxNode block, HashSet<SourceLocation> branches, int lastLine, HashSet<int> selected)
+    {
+        // Several returns can share a line. Only the first on the observed path can end this call.
+        foreach (var (index, node) in DecisionSites(block).Index())
+        {
+            if (IsBranch(node))
+            {
+                if (branches.Contains(node.Location)) selected.Add(index);
+                continue;
+            }
+            if (lastLine != node.Location.Line) continue;
+            var parent = node.Parent;
+            while (parent is not null && (!IsBranch(parent) || branches.Contains(parent.Location)))
+                parent = parent.Parent;
+            if (parent is not null) continue;
+            selected.Add(index);
+            lastLine = 0;
+        }
+    }
 
     internal static string Label(IReadOnlyList<BoundModule> modules, VerificationResult row)
     {
@@ -52,6 +81,8 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
             var subject = TrulicCoverage.SubjectCalls(row);
             var insideProtectedCall = new bool[calls.Count];
             var arguments = new List<string>();
+            var branches = new HashSet<SourceLocation>();
+            var selectedSites = new HashSet<int>();
             for (var i = 0; i < calls.Count; i++)
             {
                 var call = calls[i];
@@ -65,15 +96,18 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
                 if (row.Subject?.From == i && call.Function == row.TargetFunction
                     && fn.Inputs.Length == call.Arguments.Count)
                     arguments.AddRange(fn.Inputs.Zip(call.Arguments, (input, value) => $"{input.Name} = {ShownText.Value(value)}"));
-                if (execution.CallTaken[i].Count == 0) continue;
-                if (!decisions.TryGetValue(fn.Target, out var index))
-                    decisions[fn.Target] = index = OutcomeObligationRule.Decisions.Of(fn, module, redaction);
+                branches.Clear();
                 foreach (var key in execution.CallTaken[i])
                 {
+                    if (!decisions.TryGetValue(fn.Target, out var index))
+                        decisions[fn.Target] = index = OutcomeObligationRule.Decisions.Of(fn, module, redaction);
                     if (index.Describe(key) is not { } arm) continue;
                     var name = module.Name == located?.Module.Name ? fn.Name : fn.Target;
                     selected.Add((name, arm.What, arm.At));
+                    branches.Add(arm.At);
                 }
+                if (!hide && call.Function == row.TargetFunction && located is { } location)
+                    RecordSites(location.Block.Syntax, branches, call.LastLine, selectedSites);
             }
 
             if (arguments.Count > 0)
@@ -123,7 +157,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
                 Trace = bindings.Length == 0 ? null : new ExecutionTrace(bindings, []),
             }, HidesValues: hide)
             {
-                Selected = hide ? [] : [.. selected.Where(a => a.Name == CheckOwners.LocalTarget(row.TargetFunction)).Select(a => a.At)],
+                SelectedSites = hide || selectedSites.Count == 0 ? null : [.. selectedSites],
             });
         }
         return examples;

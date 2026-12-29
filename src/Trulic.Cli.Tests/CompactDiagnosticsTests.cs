@@ -111,15 +111,17 @@ public sealed class CompactDiagnosticsTests : IDisposable
         Assert.Equal(["example", "mutation"], errors.Select(e => e.GetProperty("kind").GetString()));
     }
 
-    [Fact]
-    public void OnlyTheSelectedArmContributesADecision()
+    [Theory]
+    [InlineData("n >= 5001", "true", "false")]
+    [InlineData("(n, n)", "(5001, _)", "(_, _)")]
+    public void OnlyTheSelectedArmContributesADecision(string input, string free, string rate)
     {
-        Write("Fee.trulic", """
+        Write("Fee.trulic", $$"""
             module Fee
             pure Amount(n: Integer): Integer {
-              return match n >= 5001 {
-                true => 0 [#Free]
-                false => 490 [#Rate]
+              return match {{input}} {
+                {{free}} => 0 [#Free]
+                {{rate}} => 490 [#Rate]
               }
               verify "fee" { (5000) == 0 }
             }
@@ -129,6 +131,31 @@ public sealed class CompactDiagnosticsTests : IDisposable
         var report = Json(1, "check");
         var failure = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("kind").GetString() == "example");
         Assert.Equal("Fee.Rate", Assert.Single(failure.GetProperty("decisionIds").EnumerateArray()).GetString());
+        var cached = Json(1, "check");
+        Assert.Equal(1, cached.GetProperty("totals").GetProperty("reused").GetInt32());
+        Assert.Equal(failure.GetRawText(), Assert.Single(cached.GetProperty("findings").EnumerateArray(),
+            f => f.GetProperty("kind").GetString() == "example").GetRawText());
+    }
+
+    [Theory]
+    [InlineData(9, "High", " ")]
+    [InlineData(2, "Low", " ")]
+    [InlineData(9, "High", "\n  ")]
+    [InlineData(2, "Low", "\n  ")]
+    public void AReturnDecisionNeedsAnObservedReturn(int input, string chosen, string separator)
+    {
+        Write("Fee.trulic", $$"""
+            module Fee
+            pure Amount(n: Integer): Integer {
+              if (n > 5) { return 1 [#High] }{{separator}}return 2 [#Low]
+              verify "fee" { ({{input}}) == 0 }
+            }
+            [#High]: "High?"
+            [#Low]: "Low?"
+            """);
+        var report = Json(1, "check");
+        var failure = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("kind").GetString() == "example");
+        Assert.Equal("Fee." + chosen, Assert.Single(failure.GetProperty("decisionIds").EnumerateArray()).GetString());
     }
 
     [Fact]
@@ -225,9 +252,12 @@ public sealed class CompactDiagnosticsTests : IDisposable
             }
             [#Positive]: "Always positive?"
             """);
-        var report = Json(1, "compile", "--no-explore");
-        var claim = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("kind").GetString() == "claim");
-        Assert.Equal("Fee.Positive", Assert.Single(claim.GetProperty("decisionIds").EnumerateArray()).GetString());
+        var report = Json(1, "compile", "--explore-budget", "20", "--explore-seed", "9901");
+        foreach (var kind in new[] { "claim", "exploration" })
+        {
+            var finding = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("kind").GetString() == kind);
+            Assert.Equal("Fee.Positive", Assert.Single(finding.GetProperty("decisionIds").EnumerateArray()).GetString());
+        }
     }
 
     [Fact]
