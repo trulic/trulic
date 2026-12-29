@@ -72,9 +72,16 @@ internal static class Upgrade04
                 if (expression is IdentifierNameSyntax id && converters.Contains(id.Identifier.ValueText))
                     Converter(id);
                 if (aliases.Count == 0) continue;
-                if (expression.Parent is not CastExpressionSyntax &&
-                    old.GetConversion(expression, cancellationToken) is { IsImplicit: true, MethodSymbol: { } op })
-                    Converted(expression, op);
+                if (expression.Parent is not (CastExpressionSyntax or ParenthesizedExpressionSyntax) &&
+                    old.GetConversion(expression, cancellationToken) is { IsImplicit: true } conversion)
+                {
+                    if (conversion.IsTupleConversion)
+                    {
+                        var types = old.GetTypeInfo(expression, cancellationToken);
+                        TupleEntries(expression, types.Type, types.ConvertedType);
+                    }
+                    else Converted(expression, conversion.MethodSymbol);
+                }
                 if (expression is AssignmentExpressionSyntax assignment)
                 {
                     if (assignment.Left is TupleExpressionSyntax tuple)
@@ -86,14 +93,31 @@ internal static class Upgrade04
                 if (expression.Kind() is SyntaxKind.PostIncrementExpression or SyntaxKind.PreIncrementExpression
                     or SyntaxKind.PostDecrementExpression or SyntaxKind.PreDecrementExpression &&
                     old.GetOperation(expression, cancellationToken) is IIncrementOrDecrementOperation { Target.Type: { } type } &&
-                    aliases.TryGetValue(type.ToDisplayString(), out var updated))
+                    aliases.TryGetValue(Underlying(type).ToDisplayString(), out var updated))
                     AliasEntry(expression, updated);
             }
             var missing = now.GetDiagnostics(cancellationToken: cancellationToken)
-                .FirstOrDefault(d => d.Id is "CS0246" or "CS0234" or "CS0012" or "CS0103" &&
+                .FirstOrDefault(d => d.Id is "CS0246" or "CS0234" or "CS0012" or "CS0103" or "CS1061" or "CS1935" &&
                     !converters.Contains(root.FindToken(d.Location.SourceSpan.Start).ValueText));
             if (missing is not null)
                 report.Add($"Review {At(root.FindToken(missing.Location.SourceSpan.Start).Parent!)}: unresolved C# names can hide calls. Check imports and dependencies in the host build.");
+
+            static ITypeSymbol Underlying(ITypeSymbol type) =>
+                type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+                    ? nullable.TypeArguments[0] : type;
+
+            void TupleEntries(ExpressionSyntax expression, ITypeSymbol? source, ITypeSymbol? target, string prefix = "")
+            {
+                if (source is not INamedTypeSymbol { IsTupleType: true } from ||
+                    target is not INamedTypeSymbol { IsTupleType: true } to) return;
+                foreach (var (input, output) in from.TupleElements.Zip(to.TupleElements))
+                {
+                    var item = previous.ClassifyConversion(input.Type, output.Type);
+                    var name = prefix + output.Name;
+                    if (item.IsTupleConversion) TupleEntries(expression, input.Type, output.Type, name + ".");
+                    else if (item.IsImplicit) Converted(expression, item.MethodSymbol, name);
+                }
+            }
 
             void Deconstruct(ExpressionSyntax left, DeconstructionInfo info)
             {
@@ -103,27 +127,30 @@ internal static class Upgrade04
                         Deconstruct(target.Expression, item);
             }
 
-            void Converted(ExpressionSyntax expression, IMethodSymbol? op)
+            void Converted(ExpressionSyntax expression, IMethodSymbol? op, string value = "this value")
             {
                 if (op is { Name: "op_Implicit", DeclaringSyntaxReferences.Length: 1 } &&
                     SymbolEqualityComparer.Default.Equals(op.ReturnType, op.ContainingType) &&
                     priorTrees.Contains(op.DeclaringSyntaxReferences[0].SyntaxTree) &&
                     aliases.TryGetValue(op.ContainingType.ToDisplayString(), out var alias))
-                    AliasEntry(expression, alias);
+                    AliasEntry(expression, alias, value);
             }
 
-            void AliasEntry(ExpressionSyntax expression, Subject alias)
+            void AliasEntry(ExpressionSyntax expression, Subject alias, string value = "this value")
             {
                 affected.Add(alias);
                 var advice = Advice(alias);
-                if (expression.Parent is BinaryExpressionSyntax binary &&
+                SyntaxNode operand = expression;
+                while (operand.Parent is ArgumentSyntax { Parent: TupleExpressionSyntax } or ParenthesizedExpressionSyntax)
+                    operand = operand.Parent is ArgumentSyntax argument ? argument.Parent! : operand.Parent;
+                if (operand.Parent is BinaryExpressionSyntax binary &&
                     binary.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression or
                         SyntaxKind.LessThanExpression or SyntaxKind.GreaterThanExpression or
                         SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanOrEqualExpression &&
                     now.GetConversion(expression, cancellationToken).MethodSymbol is null &&
-                    now.GetSymbolInfo(binary, cancellationToken).Symbol is IMethodSymbol { MethodKind: MethodKind.BuiltinOperator })
+                    now.GetOperation(binary, cancellationToken) is IBinaryOperation { OperatorMethod: null } or ITupleBinaryOperation)
                     advice = "In 0.5 the comparison uses base values and skips this conversion. Check the intended behavior.";
-                report.Add($"Review {At(expression)}: 0.4 implicitly converted this value to {alias.FullName}. {advice}");
+                report.Add($"Review {At(expression)}: 0.4 implicitly converted {value} to {alias.FullName}. {advice}");
             }
 
             string At(SyntaxNode node)

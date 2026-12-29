@@ -164,6 +164,42 @@ public sealed class MigrateCommandTests : IDisposable
     }
 
     [Fact]
+    public void ReportTupleAndNullableEntriesAndDistinguishComparisons()
+    {
+        File.WriteAllText(Host, """
+            using Shop.Refunds;
+            class Caller {
+                bool Eq(Days d) => d == (-1L);
+                bool Pair(Days d) => (d, 1) == ((-1L, 1));
+                (Days, Days) Convert((long, long) v) => v;
+                void Update(Days? d) { d++; }
+            }
+            """);
+        const string report = """
+            Review Host.cs:3:29: 0.4 implicitly converted this value to Shop.Refunds.Days. In 0.5 the comparison uses base values and skips this conversion. Check the intended behavior.
+            Review Host.cs:4:38: 0.4 implicitly converted this value to Shop.Refunds.Days. In 0.5 the comparison uses base values and skips this conversion. Check the intended behavior.
+            Review Host.cs:5:45: 0.4 implicitly converted Item1 to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:5:45: 0.4 implicitly converted Item2 to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:6:28: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Related Rules.trulic:2:1: Shop.Refunds.Days
+            Related Rules.trulic:9:10: Shop.Refunds.Days
+            """;
+        Assert.Equal($"{Header}\n{report}\nNo safe edits. No files changed.\n{Footer}", Run(0));
+    }
+
+    [Fact]
+    public void WarnWhenAnImplicitImportCanHideAnAliasComparison()
+    {
+        File.WriteAllText(Host, """
+            using Shop.Refunds;
+            class Caller {
+                bool Any(Days[] xs) => xs.Any(d => d == -1L);
+            }
+            """);
+        Assert.Equal($"{Header}\nReview Host.cs:3:31: unresolved C# names can hide calls. Check imports and dependencies in the host build.\nNo safe edits. No files changed.\n{Footer}", Run(0));
+    }
+
+    [Fact]
     public void NameAnUnreadableInput()
     {
         File.WriteAllBytes(Host, [0xff]);
