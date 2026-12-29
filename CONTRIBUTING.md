@@ -379,6 +379,7 @@ They [check the workspace](.github/actions/verify-workspace/action.yml), compare
 For a candidate on `main`, check the [nightly archive](docs/getting-started.md#previews-and-nightlies) before you tag.
 Match `commit.txt` to the candidate. A successful Nightly run can link to an earlier build.
 Install the packages and extension outside the checkout. Check the milestone's acceptance cases against that installation.
+For v0.5, run the [six adoption checks](docs/testing/v0.5-adoption.md).
 Record the commit, package versions, results and any checks that could not run.
 
 ### Publish a preview or stable release
