@@ -126,11 +126,27 @@ public static class DecisionCommands
                 (d.Code != DiagnosticCodes.ConfigNoSources || project.ReviewFiles.Count == 0)))
                 throw new InvalidDataException("Check the project configuration.");
             var projects = ProjectBoundaries.For(project);
-            var sources = project.Sources.Concat(projects?.ReferenceFiles ?? []).Select(path =>
+            var sourcePaths = projects is null
+                ? [.. project.Sources]
+                : project.Sources.Concat(projects.ReferenceFiles).ToArray();
+            var sources = new ParsedSource[sourcePaths.Length];
+            if (sourcePaths.Length >= 4)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                return ParsedSource.Parse(path, File.ReadAllText(path));
-            }).ToArray();
+                Parallel.For(0, sourcePaths.Length, new ParallelOptions { CancellationToken = cancellationToken }, i =>
+                {
+                    var path = sourcePaths[i];
+                    sources[i] = ParsedSource.Parse(path, File.ReadAllText(path));
+                });
+            }
+            else
+            {
+                for (var i = 0; i < sourcePaths.Length; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var path = sourcePaths[i];
+                    sources[i] = ParsedSource.Parse(path, File.ReadAllText(path));
+                }
+            }
             var hidden = new HashSet<Finding>();
             if (sources.Length == 0)
             {

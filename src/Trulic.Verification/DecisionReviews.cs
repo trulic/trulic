@@ -300,6 +300,8 @@ internal static class DecisionReviews
 
         void Pair<T>(Func<DecisionFingerprint, T> identity, bool rename = false, bool sameCase = false)
         {
+            if (remaining.Count == 0 || !current.Any(c => c.Previous is null))
+                return;
             (string, string, string, T) Key(DecisionFingerprint f) => (f.Definition, f.Module, f.Kind, identity(f));
             var candidates = remaining.Where(r => !sameCase || Inputs(r.Fingerprint) is not null).Where(r => !rename || !liveNames.Contains((r.Fingerprint.Definition, r.Fingerprint.Decision)))
                 .ToLookup(r => Key(r.Fingerprint));

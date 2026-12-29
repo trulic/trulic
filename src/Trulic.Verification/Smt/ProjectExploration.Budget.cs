@@ -9,11 +9,16 @@ namespace Trulic.Verification.Smt;
 
 internal static partial class ProjectExploration
 {
-    private static void Allocate(Question[] questions, VerifyRun run, ExplorationConfig config,
-        MutationRatchet.Stored? baseline, CancellationToken token)
+    private static List<Question> PrepareQuestions(
+        Question[] questions,
+        VerifyRun run,
+        MutationRatchet.Stored? baseline,
+        Trulic.Compiler.CoreIr.Evaluation.CoreProgram? sharedProgram,
+        IReadOnlyDictionary<string, MutationRatchet.Entry>? current,
+        CancellationToken token)
     {
         if (baseline?.Catalog != MutationRatchet.CatalogVersion) baseline = null;
-        var current = baseline is null ? null : MutationRatchet.Current(run.Modules, run.UntakenOutcomes);
+        current ??= baseline is null ? null : MutationRatchet.Current(run.Modules, run.UntakenOutcomes, run.Analysis);
         var results = run.Results.ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
         var hosts = new HashSet<string>(StringComparer.Ordinal);
         if (run.Modules.Any(m => m.IsExtern))
@@ -30,7 +35,7 @@ internal static partial class ProjectExploration
             q.Control = q.Claim is null && hosts.Contains(q.Module.Name)
                 ? IndependentInputs.Unavailable : IndependentInputs.For(q.Function, q.Module, q.Claim, q.Row);
             if (q.Control.Capacity == 0) continue;
-            if (q.Claim is null && !EngineBatch.CanInvoke(SampleProgram.For(q.Module).Program.Function(q.Module.Name, q.Function.Name)))
+            if (q.Claim is null && !EngineBatch.CanInvoke((sharedProgram ?? SampleProgram.For(q.Module).Program).Function(q.Module.Name, q.Function.Name)))
             {
                 q.Control = IndependentInputs.Unavailable;
                 continue;
@@ -50,7 +55,11 @@ internal static partial class ProjectExploration
                 HasHistory(q), changed);
             open.Add(q);
         }
+        return open;
+    }
 
+    private static void DistributeBudget(List<Question> open, ExplorationConfig config)
+    {
         // A narrow budget rotates the first turn with the seed. Let each question reach common boundaries.
         const int initialTurns = 7;
         var left = config.Budget;

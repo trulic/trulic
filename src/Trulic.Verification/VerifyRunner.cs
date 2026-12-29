@@ -286,7 +286,6 @@ public static class VerifyRunner
             ? null
             : parsedModules.Select(m => m.Name).Where(name => !referenceModules.Contains(name)).ToHashSet(StringComparer.Ordinal);
 
-        var references = VerificationPipeline.BuildReferences();
         if (collectInputs) inputs = new ExplorationInputs(Coverage.CallerRows.BindModules(parsedModules, analysisResult));
         Action<VerificationResult, CapturingRunContext>? observe = inputs is null ? null : inputs.Trace;
         if (analysisResult is not null && !decisionsOnly)
@@ -299,6 +298,7 @@ public static class VerifyRunner
         }
         if (decisionsOnly && selected is null && !parsedModules.Any(m => m.IsExtern))
             return Complete([]);
+        var references = VerificationPipeline.BuildReferences(includeAllBcl: parsedModules.Any(m => m.IsExtern));
         var fragment = ExecutionStage.Run(
             parsedModules, modulePaths, config, references,
             entryFilter: referencePaths.Count == 0 && selected is null && !decisionsOnly ? null :

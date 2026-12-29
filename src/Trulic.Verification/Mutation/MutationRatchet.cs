@@ -72,13 +72,33 @@ internal static class MutationRatchet
 
     public static IReadOnlyDictionary<string, Entry> Current(
         IReadOnlyList<ParsedModule> modules,
-        IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>>? untakenOutcomes = null)
+        IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>>? untakenOutcomes = null,
+        AnalysisResult? analysis = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        var logic = LogicHasher.ComputeTargetHashes(modules);
-        var rows = LogicHasher.ComputeRowHashes(modules);
+        IReadOnlyList<BoundModule>? boundModules = null;
+        if (analysis?.Bound is { Count: > 0 } existing && existing.Count == modules.Count)
+        {
+            var same = true;
+            for (var i = 0; i < modules.Count; i++)
+            {
+                if (!ReferenceEquals(existing[i].Syntax, modules[i]))
+                {
+                    same = false;
+                    break;
+                }
+            }
+            if (same)
+                boundModules = existing;
+        }
+        var logic = boundModules is not null
+            ? LogicHasher.ComputeBoundTargetHashes(boundModules)
+            : LogicHasher.ComputeTargetHashes(modules);
+        var rows = boundModules is not null
+            ? LogicHasher.ComputeBoundRowHashes(boundModules)
+            : LogicHasher.ComputeRowHashes(modules);
         var current = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        var declarations = HirBinder.Bind(modules).SelectMany(BoundCheckOwner.Of)
+        var declarations = (boundModules ?? HirBinder.Bind(modules)).SelectMany(BoundCheckOwner.Of)
             .ToLookup(owner => CheckOwners.DeclarationTarget(owner.Target), StringComparer.Ordinal);
         foreach (var (target, hash) in logic)
         {

@@ -105,6 +105,7 @@ internal sealed partial class EngineBatch : IDisposable
     private readonly CoreEvaluationBudget _budget;
     private readonly CoreProgram? _sharedProgram;
     private readonly CoreBranchSites? _sharedSites;
+    private SampleProgram? _sharedSampleProgram;
     private CoreEvaluator? _evaluator;
     private CoreEvaluatorParity.IndexedSites? _evaluatedSites;
     private ExecutionStage.LoadResult? _loaded;
@@ -196,11 +197,15 @@ internal sealed partial class EngineBatch : IDisposable
         var proxy = new BatchRunProxy();
         using var session = CapturingRunContext.OpenSession(proxy);
         _activeProxy = proxy;
+        var sharedSample = _sharedProgram is not null
+            ? (_sharedSampleProgram ??= SampleProgram.FromCoreProgram(_sharedProgram, _sharedSites))
+            : null;
         try
         {
             return Explore(function, _hir, options with
             {
                 Observe = trial => Observe(inputs, target, evaluator, core, paramKinds, evalArgBuf, takenIndex, trial, compare, reuse, gaps),
+                Program = options.Program ?? sharedSample,
             }, _token);
         }
         finally

@@ -30,6 +30,8 @@ internal sealed class FolderSpelling
         (_opened, _resolved) = (opened, resolved);
     }
 
+    public bool IsIdentity => _opened is null;
+
     public string Of(string path) =>
         _opened is null || !Path.IsPathRooted(path)
             || ProjectFolders.IsAtOrBelow(_opened, path) || !ProjectFolders.IsAtOrBelow(_resolved!, path)

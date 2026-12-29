@@ -52,7 +52,9 @@ internal static partial class ProjectExploration
                 if (config.Rule is not null && target != config.Rule) continue;
                 yield return new(module, fn, null, 0, false);
                 if (!config.Claims || fn.Forall.IsEmpty) continue;
-                claims ??= EngineModules.BindForPropertyClaims(source, run.Modules);
+                claims ??= run.Analysis?.Analyses is { } analyses
+                    ? EngineModules.BindForPropertyClaims(source, analyses)
+                    : EngineModules.BindForPropertyClaims(source, run.Modules);
                 var owner = claims.Declaration<BoundFunctionDecl>(fn.Name)!;
                 foreach (var claim in owner.Forall)
                 {
@@ -66,11 +68,37 @@ internal static partial class ProjectExploration
         }
     }
 
+    private static (CoreProgram? Program, CoreBranchSites? Sites) TryBuildSharedProgram(VerifyRun run)
+    {
+        if (run.Modules.Count == 0 || run.Modules.Any(m => m.IsExtern))
+            return (null, null);
+        var allBound = run.Analysis?.Bound is { Count: > 0 } existingBound && existingBound.Count == run.Modules.Count
+            ? existingBound
+            : HirBinder.Bind(run.Modules);
+        var program = CoreProgram.Build(allBound, extraFunctions: null, run.ModulePaths, run.Config);
+        return (program, CoreBranchSites.Of(program));
+    }
+
     internal static IReadOnlyList<ExplorationCheck> Run(VerifyRun run, ExplorationConfig config, CancellationToken token,
         MutationRatchet.Stored? baseline = null)
     {
         var questions = Questions(run, config).ToArray();
-        Allocate(questions, run, config, baseline, token);
+        var (sharedProgram, sharedSites) = questions.Length > 0 ? TryBuildSharedProgram(run) : (null, null);
+        using var sharedScope = SampleProgram.UseShared(
+            sharedProgram is not null ? SampleProgram.FromCoreProgram(sharedProgram, sharedSites) : null);
+        var open = PrepareQuestions(questions, run, baseline, sharedProgram, current: null, token);
+        DistributeBudget(open, config);
+        return RunPrepared(questions, run, config, sharedProgram, sharedSites, token);
+    }
+
+    private static List<ExplorationCheck> RunPrepared(
+        Question[] questions,
+        VerifyRun run,
+        ExplorationConfig config,
+        CoreProgram? sharedProgram,
+        CoreBranchSites? sharedSites,
+        CancellationToken token)
+    {
         var witnesses = run.Results.Where(r => r.Witness is not null && VerificationStatePolicy.IsForall(r))
             .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
         var released = 0;
@@ -83,16 +111,6 @@ internal static partial class ProjectExploration
                 run.Modules, run.ModulePaths, run.Config, VerificationPipeline.BuildReferences(), token,
                 precomputedAnalyses: run.Analysis?.Analyses)
             : null;
-        CoreProgram? sharedProgram = null;
-        CoreBranchSites? sharedSites = null;
-        if (groups.Length > 0 && !run.Modules.Any(m => m.IsExtern))
-        {
-            var allBound = run.Analysis?.Bound is { Count: > 0 } existingBound && existingBound.Count == run.Modules.Count
-                ? existingBound
-                : HirBinder.Bind(run.Modules);
-            sharedProgram = CoreProgram.Build(allBound, extraFunctions: null, run.ModulePaths, run.Config);
-            sharedSites = CoreBranchSites.Of(sharedProgram);
-        }
         try
         {
         foreach (var group in groups)

@@ -1,6 +1,9 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr.Evaluation;
@@ -222,9 +225,54 @@ public sealed partial class ConjectureSampler
         };
     }
 
+    private static readonly ConditionalWeakTable<BoundModule, ConcurrentDictionary<(string TypeKey, int Depth), Axis?>> IndependentTypeDomainCache = new();
+
+    private static string TypeIdentityKey(BoundType type)
+    {
+        if (type.TypeArguments.Count == 0)
+            return IdentityTag(type.Identity);
+        var sb = new StringBuilder(64);
+        AppendTypeIdentityKey(sb, type);
+        return sb.ToString();
+
+        static string IdentityTag(BoundTypeIdentity id) => id switch
+        {
+            BoundTypeIdentity.BuiltIn b => "B:" + b.Name,
+            BoundTypeIdentity.Declared d => "D:" + d.ModuleName + "." + d.Name,
+            BoundTypeIdentity.TypeParameter tp => "P:" + tp.ModuleName + "." + tp.DeclarationName + "." + tp.Name,
+            BoundTypeIdentity.Case c => "C:" + c.ModuleName + "." + c.UnionName + "." + c.CaseName,
+            _ => id.ToString(),
+        };
+
+        static void AppendTypeIdentityKey(StringBuilder sb, BoundType t)
+        {
+            sb.Append(IdentityTag(t.Identity));
+            if (t.TypeArguments.Count == 0) return;
+            sb.Append('<');
+            for (var i = 0; i < t.TypeArguments.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                AppendTypeIdentityKey(sb, t.TypeArguments[i]);
+            }
+            sb.Append('>');
+        }
+    }
+
     private static Axis? Domain(BoundType type, BoundModule hir, int depth, EquivalenceSeeds seeds,
-        string slot, TargetSet? targets, IReadOnlyList<FieldCheck>? checks = null) =>
-        AnyValue(type, hir, depth, seeds, slot, targets, checks) is { } axis ? Admitted(axis, type, hir, seeds) : null;
+        string slot, TargetSet? targets, IReadOnlyList<FieldCheck>? checks = null)
+    {
+        if (ReferenceEquals(seeds, EquivalenceSeeds.None) && targets is null && (checks is null || checks.Count == 0))
+        {
+            var perModule = IndependentTypeDomainCache.GetOrCreateValue(hir);
+            var key = (TypeIdentityKey(type), depth);
+            if (perModule.TryGetValue(key, out var cached))
+                return cached;
+            var built = AnyValue(type, hir, depth, seeds, slot, targets, checks) is { } axis ? Admitted(axis, type, hir, seeds) : null;
+            perModule.TryAdd(key, built);
+            return built;
+        }
+        return AnyValue(type, hir, depth, seeds, slot, targets, checks) is { } a ? Admitted(a, type, hir, seeds) : null;
+    }
 
     // The values of a built-in scalar that a check or a row writes, each with the values next to it.
     private static IEnumerable<object> Written(BoundNode root, string type, BoundModule hir)

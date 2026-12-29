@@ -62,11 +62,27 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
         {
             if (project.HasErrors) throw new InvalidDataException(CommandInput.ErrorCause(project));
             var boundaries = ProjectBoundaries.For(project);
-            var sources = project.Sources.Concat(boundaries?.ReferenceFiles ?? []).Select(path =>
+            var sourcePaths = boundaries is null
+                ? [.. project.Sources]
+                : project.Sources.Concat(boundaries.ReferenceFiles).ToArray();
+            var sources = new ParsedSource[sourcePaths.Length];
+            if (sourcePaths.Length >= 4)
             {
-                token.ThrowIfCancellationRequested();
-                return ParsedSource.Parse(path, File.ReadAllText(path));
-            }).ToArray();
+                Parallel.For(0, sourcePaths.Length, new ParallelOptions { CancellationToken = token }, i =>
+                {
+                    var path = sourcePaths[i];
+                    sources[i] = ParsedSource.Parse(path, File.ReadAllText(path));
+                });
+            }
+            else
+            {
+                for (var i = 0; i < sourcePaths.Length; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var path = sourcePaths[i];
+                    sources[i] = ParsedSource.Parse(path, File.ReadAllText(path));
+                }
+            }
             var config = project.Config;
             if (root.IsWorkspace)
             {

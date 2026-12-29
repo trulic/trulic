@@ -100,6 +100,35 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
 
     internal static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
+    // Fast path for plain ASCII JSON strings (no JSON escaping or HTML-sensitive characters that System.Text.Json escapes).
+    internal static string Digest(string? value)
+    {
+        if (value is not null && value.Length <= 254 && IsPlainJsonAscii(value))
+        {
+            Span<byte> utf8 = stackalloc byte[value.Length + 2];
+            utf8[0] = (byte)'"';
+            for (var i = 0; i < value.Length; i++)
+                utf8[i + 1] = (byte)value[i];
+            utf8[value.Length + 1] = (byte)'"';
+            Span<byte> hash = stackalloc byte[32];
+            SHA256.TryHashData(utf8, hash, out _);
+            return Convert.ToHexString(hash);
+        }
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+    }
+
+    private static bool IsPlainJsonAscii(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            // System.Text.Json default encoder escapes <, >, &, +, ', ", \, control chars (< 0x20), and non-ASCII (>= 0x7F).
+            if (c < 0x20 || c >= 0x7F || c is '"' or '\\' or '<' or '>' or '&' or '+' or '\'')
+                return false;
+        }
+        return true;
+    }
+
     public (string Answer, ReferenceFingerprint[] References, bool Available) Record(BusinessDecision decision)
     {
         var fields = decision.Definition!.Details;

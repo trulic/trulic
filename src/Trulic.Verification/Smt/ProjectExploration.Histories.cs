@@ -18,25 +18,32 @@ internal static partial class ProjectExploration
     {
         var machines = Machines(run, config.Rule).ToArray();
         if (machines.Length == 0) return Run(run, config, token, baseline);
+        var (sharedProgram, sharedSites) = TryBuildSharedProgram(run);
+        using var sharedScope = SampleProgram.UseShared(
+            sharedProgram is not null ? SampleProgram.FromCoreProgram(sharedProgram, sharedSites) : null);
+        var current = baseline?.Catalog == MutationRatchet.CatalogVersion
+            ? MutationRatchet.Current(run.Modules, run.UntakenOutcomes, run.Analysis)
+            : null;
         var questions = Questions(run, config).ToArray();
-        Allocate(questions, run, config with { Budget = 0 }, baseline, token);
+        var open = PrepareQuestions(questions, run, baseline, sharedProgram, current, token);
         var rules = questions.Count(q => q.Control is { Capacity: > 0 });
         var left = config.Budget;
         var results = new List<ExplorationCheck>();
-        var current = baseline?.Catalog == MutationRatchet.CatalogVersion ? MutationRatchet.Current(run.Modules, run.UntakenOutcomes) : null;
         foreach (var machine in machines)
         {
             token.ThrowIfCancellationRequested();
             var share = Math.Min(128, left / (machines.Length - results.Count + rules));
             var prior = current is null || MutationRatchet.IsChanged(machine.Target, current, baseline!.Entries)
                 ? null : baseline.Entries.GetValueOrDefault(machine.Target);
-            using var batch = new EngineBatch(machine.Module, run.ModulePaths, run.Config, reuse: false, token: token);
+            using var batch = new EngineBatch(machine.Module, run.ModulePaths, run.Config, reuse: false,
+                sharedProgram: sharedProgram, sharedSites: sharedSites, token: token);
             var history = new History(run, machine, batch, config, token);
             var check = history.Search(share, prior);
             results.Add(check);
             left -= check.Spent;
         }
-        results.AddRange(Run(run, config with { Budget = left }, token, baseline));
+        DistributeBudget(open, config with { Budget = left });
+        results.AddRange(RunPrepared(questions, run, config with { Budget = left }, sharedProgram, sharedSites, token));
         return results;
     }
 

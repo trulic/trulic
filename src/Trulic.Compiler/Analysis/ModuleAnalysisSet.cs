@@ -14,6 +14,9 @@ internal sealed class ModuleAnalysisSet
     private readonly ConcurrentDictionary<ParsedModule, BoundModule> _boundByModule;
     private readonly ConcurrentDictionary<ParsedModule, ModuleAnalysis> _propertyClaimAnalyses;
     private readonly ConcurrentDictionary<ParsedModule, BoundModule> _propertyClaimBound;
+    private IReadOnlyDictionary<string, ulong>? _cachedTargetHashes;
+    private LogicHasher.DeclarationGraph? _cachedDeclarationGraph;
+    private IReadOnlyDictionary<string, ulong>? _cachedRowHashes;
 
     private ModuleAnalysisSet(
         IReadOnlyList<ParsedModule> modules,
@@ -34,6 +37,33 @@ internal sealed class ModuleAnalysisSet
     internal TransitionFold TransitionFold { get; private init; } = TransitionFold.Empty;
 
     internal ModuleAnalysis.SharedSetContext? SharedContext { get; private init; }
+
+    internal bool CoversExactModuleSet(IReadOnlyList<ParsedModule> modules)
+    {
+        if (modules.Count != Modules.Count) return false;
+        for (var i = 0; i < modules.Count; i++)
+            if (!_byModule.ContainsKey(modules[i]))
+                return false;
+        return true;
+    }
+
+    internal IReadOnlyDictionary<string, ulong>? CachedTargetHashes =>
+        System.Threading.Volatile.Read(ref _cachedTargetHashes);
+
+    internal void CacheTargetHashes(IReadOnlyDictionary<string, ulong> hashes) =>
+        System.Threading.Interlocked.CompareExchange(ref _cachedTargetHashes, hashes, null);
+
+    internal LogicHasher.DeclarationGraph? CachedDeclarationGraph =>
+        System.Threading.Volatile.Read(ref _cachedDeclarationGraph);
+
+    internal void CacheDeclarationGraph(LogicHasher.DeclarationGraph graph) =>
+        System.Threading.Interlocked.CompareExchange(ref _cachedDeclarationGraph, graph, null);
+
+    internal IReadOnlyDictionary<string, ulong>? CachedRowHashes =>
+        System.Threading.Volatile.Read(ref _cachedRowHashes);
+
+    internal void CacheRowHashes(IReadOnlyDictionary<string, ulong> hashes) =>
+        System.Threading.Interlocked.CompareExchange(ref _cachedRowHashes, hashes, null);
 
     internal void RegisterBound(ParsedModule module, BoundModule bound) =>
         _boundByModule.TryAdd(module, bound);

@@ -90,6 +90,7 @@ public sealed partial class ConjectureSampler
         internal SearchInput? Replay { get; init; }
         internal bool PriorOnly { get; init; }
         internal IndependentInputs? Control { get; init; }
+        internal SampleProgram? Program { get; init; }
     }
 
     internal static Search Explore(BoundFunctionDecl function, BoundModule hir, SearchOptions options,
@@ -415,11 +416,12 @@ public sealed partial class ConjectureSampler
             search.Reason = options.Comparison?.DiagnosticCode ?? (search.Withheld ? null : options.Comparison?.Cause);
         }
 
-        var subject = new EquivalenceSide(function, hir, null, token);
+        var subject = new EquivalenceSide(function, hir, null, token, prebuiltSampleProgram: options.Program);
         // A row or an example can state a protected value, and a report shows the inputs of the search.
         var authored = options.Guided && (search.Withheld || !UsesRedactingTag(hir));
         Axis[] axes;
         TargetSet? targets = null;
+        List<Dictionary<string, object>>? authoredExamples = null;
         var canCacheDomains = claim is null && options.Variant is null && !search.Withheld;
         var domainCache = options.Guided ? GuidedDomains : IndependentDomains;
         if (options.Guided)
@@ -451,7 +453,11 @@ public sealed partial class ConjectureSampler
                 ? DirectSeedsCache.GetValue(function, _ => EquivalenceChecker.SeedsFor(hir, function, assertion))
                 : EquivalenceChecker.SeedsFor(hir, function, assertion);
             if (authored)
-                seeds = seeds with { RowValues = [.. subject.Examples(TextValueLimit).SelectMany(row => row.Values).SelectMany(ValuesIn)] };
+            {
+                var exampleCap = !options.PriorOnly && search.Budget > TextValueLimit ? search.Budget : TextValueLimit;
+                authoredExamples = subject.Examples(exampleCap).ToList();
+                seeds = seeds with { RowValues = [.. authoredExamples.Take(TextValueLimit).SelectMany(row => row.Values).SelectMany(ValuesIn)] };
+            }
             axes = new Axis[inputs.Length];
             for (var i = 0; i < inputs.Length; i++)
             {
@@ -588,7 +594,10 @@ public sealed partial class ConjectureSampler
         {
             if (!options.PriorOnly && authored)
             {
-                foreach (var example in subject.Examples(search.Budget)) Propose(example, InputSource.Example);
+                var examples = authoredExamples is not null
+                    ? authoredExamples.Take(search.Budget)
+                    : subject.Examples(search.Budget);
+                foreach (var example in examples) Propose(example, InputSource.Example);
                 if (judge is not null)
                     foreach (var example in Examples(claim!, judge, search.Budget)) Propose(example, InputSource.Example);
             }

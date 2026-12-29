@@ -150,7 +150,7 @@ internal static class MutationGateRunner
         }
 
         var baseline = baselineResult.Value;
-        var current = MutationRatchet.Current(baseline.Modules, baseline.UntakenOutcomes)
+        var current = MutationRatchet.Current(baseline.Modules, baseline.UntakenOutcomes, baseline.Analysis)
             .Where(entry => run.IsOwnTarget(entry.Key))
             .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         MutationResults.TryRead(rootDirectory, out var file);
