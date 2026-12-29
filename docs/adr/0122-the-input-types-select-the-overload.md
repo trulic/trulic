@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-29
 ---
 
-# ADR-0121. Let the input types select a transition's overload
+# ADR-0122. Let the input types select a transition's overload
 
 Two transitions of a block can share a name when their parameter types differ.
 A row and a claim name one of them only by their inputs.
