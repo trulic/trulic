@@ -47,7 +47,8 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
             Arguments = context.ArgumentsAt(i).Select(a => Value(a)),
             Capabilities = calls[i].Capabilities.Select(c => new { c.Name, Value = Value(context.CapabilityAt(i, c.Name)) }),
         });
-        var outputs = roots.Select(i => new { calls[i].Exit, Result = Value(context.ResultAt(i)), calls[i].RejectionType });
+        // A call's rejection type names the generated assembly, which differs in each process. The value states the type.
+        var outputs = roots.Select(i => new { calls[i].Exit, Result = Value(context.ResultAt(i)) });
         result.ReviewObservation = (Digest(inputs), Digest(new { Values = outputs, result.Deliveries, result.FlowTrace }));
     }
 

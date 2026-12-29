@@ -1,7 +1,11 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Trulic.Cli.Commands;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -432,6 +436,41 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Equal(0, result.GetProperty("reused").GetInt32());
         Assert.Equal(1, result.GetProperty("total").GetProperty("unconfirmed").GetInt32());
         Assert.False(result.GetProperty("decisions")[0].GetProperty("targets")[0].GetProperty("eligible").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ARejectedTransitionKeepsItsReviewInAnotherProcess()
+    {
+        const string source = """
+            module Orders
+            error PaymentError { WrongAmount }
+            union Status { Draft, Paid }
+            shape Order {
+                Total: Decimal
+                State: Status
+                transitions on State {
+                    Pay(amount: Decimal): Draft => Paid check amount == Total rejects PaymentError.WrongAmount
+                    verify "payment" {
+                        Pay(Order { Total: 20.00, State: Status.Draft }, 20.00) is { State: Status.Paid }
+                        Pay(Order { Total: 20.00, State: Status.Draft }, 20.01) rejects PaymentError.WrongAmount [#Window]
+                        Pay(Order { Total: 20.00, State: Status.Paid }, 20.00) rejects NotAllowed
+                    }
+                }
+            }
+
+            """;
+        File.WriteAllText(FileName, source + Settlement);
+        Approve("Orders.Window");
+        // Each process names its generated assembly afresh. The new title makes the row run again.
+        File.WriteAllText(FileName, source.Replace("\"payment\"", "\"amounts\"") + Settlement);
+        using var process = Process.Start(new ProcessStartInfo("dotnet",
+            [typeof(ReviewDecisionCommand).Assembly.Location, "decisions", "list", "--json"])
+        { WorkingDirectory = _root, RedirectStandardOutput = true })!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var list = JsonSerializer.Deserialize<JsonElement>(await process.StandardOutput.ReadToEndAsync(limit.Token));
+        Assert.Equal(0, list.GetProperty("reused").GetInt32());
+        Assert.Equal("""{"decisions":1,"publicTargets":1,"open":0,"needsReview":0,"unconfirmed":0,"current":1}""",
+            list.GetProperty("total").GetRawText());
     }
 
     [Fact]
