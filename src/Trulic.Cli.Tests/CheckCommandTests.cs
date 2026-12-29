@@ -1685,6 +1685,104 @@ public sealed class CheckCommandTests : IDisposable
         var filtered = RunIn(dir, "check", "--line", "13", "--fresh", "--explain", "--verbose");
         Assert.Equal(0, filtered.Exit);
         Assert.DoesNotContain("Pin987654", filtered.Output, StringComparison.Ordinal);
+
+        // Transition a cached unprotected block (with both passing and failing siblings) to protected:
+        // reused siblings must be promoted to protected in output AND persisted into snapshot.json for later unchanged runs.
+        var transitionDir = CreateTempDir();
+        WriteFile(transitionDir, "trulic.json", "{}");
+        var transitionPath = Path.Combine(transitionDir, "SecretBlock.trulic");
+        File.WriteAllText(transitionPath, """
+            module Demo.SecretBlock
+
+            tag Secret propagates redacts
+
+            @Secret
+            const Pin: Integer = 987654
+
+            pure Score(x: Integer): Integer {
+              return x
+
+              verify "Pin987654" {
+                (3) == 3
+                (2) == 2
+                (4) == 5
+              }
+            }
+            """);
+
+        Assert.Equal(1, RunIn(transitionDir, "check").Exit);
+        File.WriteAllText(transitionPath, File.ReadAllText(transitionPath).Replace("(3) == 3", "(Pin) == 987654"));
+
+        var onEdit = RunIn(transitionDir, "check", "--explain", "--verbose");
+        Assert.Equal(1, onEdit.Exit);
+        Assert.DoesNotContain("Pin987654", onEdit.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", onEdit.Output, StringComparison.Ordinal);
+
+        var afterUnchanged = RunIn(transitionDir, "check", "--explain", "--verbose");
+        Assert.Equal(1, afterUnchanged.Exit);
+        Assert.DoesNotContain("Pin987654", afterUnchanged.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", afterUnchanged.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildFreshCacheAndProtection_RecordsProtectionForOperationalResourceFailureWithoutCaching()
+    {
+        var source = Trulic.Verification.ParsedSource.Parse("Timeout.trulic", """
+            module Demo.Timeout
+
+            tag Secret propagates redacts
+
+            shape PinReq {
+              @Secret
+              Pin: Integer
+            }
+
+            pure CheckPin(req: PinReq): Boolean {
+              return req.Pin == 987654
+
+              verify "secret timeout label" {
+                (PinReq { Pin: 987654 }) == true
+              }
+            }
+            """);
+        Assert.NotNull(source.Module);
+        var analysis = Trulic.Compiler.Analysis.SemanticAnalyzer.AnalyzeProject(
+            [source.Module!], complete: true, config: null, modulePaths: ["Timeout.trulic"], configDirectory: null, projects: null);
+        var boundModules = analysis.Hir;
+        var graph = Trulic.Compiler.Analysis.LogicHasher.BuildBoundDeclarationGraph(boundModules);
+        var descriptors = FocusedCheck.CollectOwnExamples(
+            boundModules, [source.Module!], ["Timeout.trulic"],
+            new HashSet<string>(StringComparer.Ordinal), graph.TargetHashes,
+            out _, out var ownExampleHashes);
+        var desc = Assert.Single(descriptors);
+
+        var operationalResult = new Trulic.Verification.VerificationResult(
+            desc.EntryName, desc.SourceFile, desc.Line, desc.Column,
+            Trulic.Verification.VerificationState.Unverified,
+            Message: "simulated timeout",
+            TargetFunction: desc.TargetFunction,
+            Reason: Trulic.Verification.VerificationFailureReason.OperationalResourceFailure);
+        var freshByKey = new Dictionary<string, Trulic.Verification.VerificationResult>(StringComparer.Ordinal)
+        {
+            [desc.EntryKey] = operationalResult,
+        };
+        var redaction = Trulic.Compiler.Docs.DocDiagnosticRedaction.ForBoundModules(boundModules);
+        var protectedBlocks = CheckSnapshotStore.FindProtectedBlocks(descriptors, redaction, freshByKey, boundModules);
+
+        var (freshCached, protectedFreshKeys) = FocusedCheck.BuildFreshCacheAndProtection(
+            descriptors,
+            freshByKey,
+            new Dictionary<Trulic.Verification.VerificationResult, Trulic.Verification.FailedExample>(),
+            new Dictionary<Trulic.Verification.VerificationResult, Trulic.Verification.VerificationResult>(),
+            redaction,
+            boundModules,
+            protectedBlocks,
+            graph,
+            ownExampleHashes,
+            new HashSet<string>(StringComparer.Ordinal));
+
+        Assert.Contains(desc.EntryKey, protectedFreshKeys);
+        Assert.DoesNotContain(desc.EntryKey, freshCached.Keys);
     }
 
     [Fact]
@@ -1828,6 +1926,46 @@ public sealed class CheckCommandTests : IDisposable
               }
             }
 
+            shape Zed {
+              Amount: Integer
+
+              example One {
+                Amount: 2
+              }
+            }
+
+            shape Alpha {
+              Inner: Zed
+
+              example Small {
+                Inner: Zed.One
+              }
+            }
+
+            pure IsAlphaSmall(a: Alpha): Boolean {
+              return a.Inner.Amount <= 2
+
+              verify "uses nested" {
+                (Alpha.Small) == true
+              }
+            }
+
+            pure Helper(x: Integer): Integer {
+              return Fee(x)
+
+              verify "helper" {
+                (1) == 2
+              }
+            }
+
+            pure Fee(x: Integer): Integer {
+              return x >= 1 ? 2 : 0
+
+              verify "via helper" {
+                (Helper(1)) == 2
+              }
+            }
+
             union OrderStatus {
               Draft
               Paid
@@ -1895,6 +2033,24 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Contains("IsSmall_uses_small — edited example (referenced example Demo.Models.Input)", exEdit.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("IsSmall_uses_small — changed Logic Hash", exEdit.Output, StringComparison.Ordinal);
         File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("Amount: 3", "Amount: 2"));
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        // 1b. Edit ONLY nested example Zed.One used inside Alpha.Small -> must blame Demo.Models.Zed, NOT Alpha.
+        File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("example One {\n    Amount: 2", "example One {\n    Amount: 5"));
+        var nestedEdit = RunIn(dir, "check", "IsAlphaSmall", "--explain");
+        Assert.Equal(1, nestedEdit.Exit);
+        Assert.Contains("IsAlphaSmall_uses_nested — edited example (referenced example Demo.Models.Zed)", nestedEdit.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("referenced example Demo.Models.Alpha", nestedEdit.Output, StringComparison.Ordinal);
+        File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("example One {\n    Amount: 5", "example One {\n    Amount: 2"));
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        // 1c. Directly edit Fee when its verify row calls Helper (which calls Fee) -> must NOT emit self-cyclic path Fee -> Helper -> Fee.
+        File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("return x >= 1 ? 2 : 0", "return x >= 1 ? 3 : 0"));
+        var directCycle = RunIn(dir, "check", "Fee", "--explain");
+        Assert.Equal(1, directCycle.Exit);
+        Assert.Contains("Fee_via_helper — changed Logic Hash", directCycle.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fee_via_helper — changed Logic Hash (via ", directCycle.Output, StringComparison.Ordinal);
+        File.WriteAllText(modelsPath, File.ReadAllText(modelsPath).Replace("return x >= 1 ? 3 : 0", "return x >= 1 ? 2 : 0"));
         Assert.Equal(0, RunIn(dir, "check").Exit);
 
         // 2. Edit step 1 of a chained transitions verify block -> step 2 must report edited example (earlier step), NOT changed Logic Hash.

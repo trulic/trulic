@@ -423,7 +423,7 @@ internal static class CheckSnapshotStore
         var boundModules = run.Analysis.Hir;
         var graph = LogicHasher.BuildBoundDeclarationGraph(boundModules);
         var inventory = FocusedCheck.CollectOwnExamples(
-            boundModules, run.Modules, run.ModulePaths, run.ReferenceModules, graph.TargetHashes, out var exampleHashes);
+            boundModules, run.Modules, run.ModulePaths, run.ReferenceModules, graph.TargetHashes, out var exampleHashes, out var ownExampleHashes);
 
         var concreteResults = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
         foreach (var r in run.Results)
@@ -448,7 +448,7 @@ internal static class CheckSnapshotStore
             if (result.Reason == VerificationFailureReason.OperationalResourceFailure)
                 continue;
             entries[item.EntryKey] = BuildCachedEntry(
-                item, result, failures, withheld, redaction, boundModules, protectedBlocks, graph, exampleHashes,
+                item, result, failures, withheld, redaction, boundModules, protectedBlocks, graph, ownExampleHashes,
                 landingFailedKeys is not null && landingFailedKeys.Contains(item.EntryKey));
         }
 
@@ -569,6 +569,20 @@ internal static class CheckSnapshotStore
                     blocks.Add((entry.TargetFunction, entry.BlockName));
         }
         return blocks;
+    }
+
+    internal static CachedCheckEntry ApplyBlockProtection(
+        CachedCheckEntry entry,
+        IReadOnlySet<(string TargetFunction, string BlockName)> protectedBlocks)
+    {
+        if (!protectedBlocks.Contains((entry.TargetFunction, entry.BlockName)))
+            return entry;
+        var protectedTitle = string.Equals(entry.DisplayTitle, entry.TargetFunction, StringComparison.Ordinal)
+            ? entry.TargetFunction
+            : $"{entry.TargetFunction} ({entry.Line},{entry.Column})";
+        if (entry.IsProtected && string.Equals(entry.DisplayTitle, protectedTitle, StringComparison.Ordinal))
+            return entry;
+        return entry with { IsProtected = true, DisplayTitle = protectedTitle };
     }
 
     internal static bool IsProtectedEntry(

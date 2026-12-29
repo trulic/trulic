@@ -181,6 +181,7 @@ internal static class FocusedCheck
         public Dictionary<string, CachedCheckEntry>? FreshCached;
         public IReadOnlyList<BoundModule>? BoundModules;
         public IReadOnlyDictionary<string, List<CitedFile>>? CitedFiles;
+        public HashSet<(string TargetFunction, string BlockName)>? ProtectedBlocks;
     }
 
     /// <summary>Fast entry point for a project on disk: hashes files first to skip parsing and analysis on unchanged
@@ -370,8 +371,18 @@ internal static class FocusedCheck
             })
             .ToList();
 
+        var protectedBlocks = new HashSet<(string TargetFunction, string BlockName)>();
+        foreach (var entry in allEntries)
+            if (entry.IsProtected)
+                protectedBlocks.Add((entry.TargetFunction, entry.BlockName));
+        if (protectedBlocks.Count > 0)
+        {
+            for (var i = 0; i < selected.Count; i++)
+                selected[i] = CheckSnapshotStore.ApplyBlockProtection(selected[i], protectedBlocks);
+        }
+
         var exampleExplanations = request.CollectExplanations
-            ? selected.Select(e => BuildReusedExplanation(e, RequireReasonText(trustPolicy)(CheckInvalidationKind.Reused))).ToList()
+            ? selected.Select(e => BuildReusedExplanation(e, RequireReasonText(trustPolicy)(CheckInvalidationKind.Reused), protectedBlocks)).ToList()
             : [];
 
         var hasReusedFailure = selected.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified);
@@ -561,20 +572,27 @@ internal static class FocusedCheck
             .ToList();
         var outsideRules = outsidePassing.Select(e => e.OwnerDecl).Distinct(StringComparer.Ordinal).ToList();
 
+        var componentProtectedBlocks = artifacts.ProtectedBlocks ?? new HashSet<(string TargetFunction, string BlockName)>();
+        foreach (var entry in outsideEntries)
+            if (entry.IsProtected)
+                componentProtectedBlocks.Add((entry.TargetFunction, entry.BlockName));
+
         if (request.SaveSnapshot)
         {
             var mergedEntries = new Dictionary<string, CachedCheckEntry>(outsideEntries.Count + componentAllExamples.Count, StringComparer.Ordinal);
             foreach (var outside in outsideEntries)
-                mergedEntries[VerifyRun.ClaimKey(outside.TargetFunction, outside.EntryName)] = outside;
+                mergedEntries[VerifyRun.ClaimKey(outside.TargetFunction, outside.EntryName)] =
+                    CheckSnapshotStore.ApplyBlockProtection(outside, componentProtectedBlocks);
             foreach (var item in componentAllExamples)
             {
                 if (snapshot.Entries.TryGetValue(item.EntryKey, out var oldEntry) && CanReuseEntry(oldEntry, item))
-                    mergedEntries[item.EntryKey] = RefreshReusedEntry(oldEntry, item);
+                    mergedEntries[item.EntryKey] = CheckSnapshotStore.ApplyBlockProtection(RefreshReusedEntry(oldEntry, item), componentProtectedBlocks);
             }
             foreach (var reused in result.ReusedResults)
-                mergedEntries[VerifyRun.ClaimKey(reused.TargetFunction, reused.EntryName)] = reused;
+                mergedEntries[VerifyRun.ClaimKey(reused.TargetFunction, reused.EntryName)] =
+                    CheckSnapshotStore.ApplyBlockProtection(reused, componentProtectedBlocks);
             foreach (var kv in componentFreshCached)
-                mergedEntries[kv.Key] = kv.Value;
+                mergedEntries[kv.Key] = CheckSnapshotStore.ApplyBlockProtection(kv.Value, componentProtectedBlocks);
 
             var mergedOwnHashes = new Dictionary<string, ulong>(snapshot.OwnHashes, StringComparer.Ordinal);
             var mergedTargetHashes = new Dictionary<string, ulong>(snapshot.TargetHashes, StringComparer.Ordinal);
@@ -653,13 +671,14 @@ internal static class FocusedCheck
         if (result.FreshResults.Count == 0 && result.SelectedRules.All(r => r.Kind == SelectionReasonKind.Unchanged))
         {
             var allReused = result.ReusedResults.Concat(outsideEntries)
+                .Select(e => CheckSnapshotStore.ApplyBlockProtection(e, componentProtectedBlocks))
                 .OrderBy(e => e.SourceFile, StringComparer.Ordinal)
                 .ThenBy(e => e.Line)
                 .ThenBy(e => e.Column)
                 .ThenBy(e => e.EntryName, StringComparer.Ordinal)
                 .ToList();
             var allExplanations = request.CollectExplanations
-                ? allReused.Select(e => BuildReusedExplanation(e, reusedReasonText)).ToList()
+                ? allReused.Select(e => BuildReusedExplanation(e, reusedReasonText, componentProtectedBlocks)).ToList()
                 : [];
             var outsideReasons = outsideEntries
                 .GroupBy(e => e.OwnerDecl, StringComparer.Ordinal)
@@ -871,7 +890,7 @@ internal static class FocusedCheck
 
         var boundModules = analysisResult.Hir;
         var graph = LogicHasher.BuildBoundDeclarationGraph(boundModules);
-        var allExamples = CollectOwnExamples(boundModules, parsedModules, modulePaths, referenceModules, graph.TargetHashes, out var exampleHashes);
+        var allExamples = CollectOwnExamples(boundModules, parsedModules, modulePaths, referenceModules, graph.TargetHashes, out var exampleHashes, out var ownExampleHashes);
         var allOwnRules = allExamples.Select(e => e.OwnerDecl).Distinct(StringComparer.Ordinal).OrderBy(r => r, StringComparer.Ordinal).ToList();
         var rulesWithExamples = allOwnRules.ToHashSet(StringComparer.Ordinal);
 
@@ -1178,22 +1197,16 @@ internal static class FocusedCheck
         var redaction = new Lazy<DocDiagnosticRedaction>(() => DocDiagnosticRedaction.ForBoundModules(boundModules));
         var protectedBlocks = CheckSnapshotStore.FindProtectedBlocks(
             allExamples, redaction.Value, freshByKey, boundModules, reusedEntries);
-        var freshCached = new Dictionary<string, CachedCheckEntry>(freshDescriptors.Count, StringComparer.Ordinal);
-        var protectedFreshKeys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var desc in freshDescriptors)
-        {
-            if (!freshByKey.TryGetValue(desc.EntryKey, out var result))
-                continue;
-            if (CheckSnapshotStore.IsProtectedEntry(desc, result, redaction.Value, boundModules, protectedBlocks))
-                protectedFreshKeys.Add(desc.EntryKey);
-            if (result.Reason == VerificationFailureReason.OperationalResourceFailure)
-                continue;
-            var cachedEntry = CheckSnapshotStore.BuildCachedEntry(
-                desc, result, freshFailures, withheldFresh, redaction.Value, boundModules, protectedBlocks, graph, exampleHashes, landingFailedKeys.Contains(desc.EntryKey));
-            freshCached[desc.EntryKey] = cachedEntry;
-        }
+        for (var i = 0; i < reusedEntries.Count; i++)
+            reusedEntries[i] = CheckSnapshotStore.ApplyBlockProtection(reusedEntries[i], protectedBlocks);
+        var (freshCached, protectedFreshKeys) = BuildFreshCacheAndProtection(
+            freshDescriptors, freshByKey, freshFailures, withheldFresh, redaction.Value, boundModules,
+            protectedBlocks, graph, ownExampleHashes, landingFailedKeys);
         if (artifacts is not null)
+        {
             artifacts.FreshCached = freshCached;
+            artifacts.ProtectedBlocks = protectedBlocks;
+        }
 
         if (request.SaveSnapshot && libraryCs is not null && !implStampsChangedDuringRun)
         {
@@ -1217,7 +1230,8 @@ internal static class FocusedCheck
                 exampleHashes,
                 allExamples,
                 freshCached,
-                reusedEntries);
+                reusedEntries,
+                protectedBlocks);
         }
 
         var freshCountByRule = freshDescriptors.GroupBy(e => e.OwnerDecl, StringComparer.Ordinal)
@@ -1251,6 +1265,7 @@ internal static class FocusedCheck
                 boundModules,
                 graph,
                 exampleHashes,
+                ownExampleHashes,
                 inventory,
                 ruleReasons,
                 redaction,
@@ -1288,6 +1303,35 @@ internal static class FocusedCheck
                 ElapsedMs = sw.ElapsedMilliseconds,
                 FirstActionableFailureMs = sw.ElapsedMilliseconds,
             };
+    }
+
+    internal static (Dictionary<string, CachedCheckEntry> FreshCached, HashSet<string> ProtectedFreshKeys) BuildFreshCacheAndProtection(
+        IReadOnlyList<CheckExampleDescriptor> freshDescriptors,
+        IReadOnlyDictionary<string, VerificationResult> freshByKey,
+        IReadOnlyDictionary<VerificationResult, FailedExample> freshFailures,
+        IReadOnlyDictionary<VerificationResult, VerificationResult> withheldFresh,
+        DocDiagnosticRedaction redaction,
+        IReadOnlyList<BoundModule> boundModules,
+        IReadOnlySet<(string TargetFunction, string BlockName)> protectedBlocks,
+        LogicHasher.DeclarationGraph graph,
+        IReadOnlyDictionary<string, ulong> ownExampleHashes,
+        IReadOnlySet<string> landingFailedKeys)
+    {
+        var freshCached = new Dictionary<string, CachedCheckEntry>(freshDescriptors.Count, StringComparer.Ordinal);
+        var protectedFreshKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var desc in freshDescriptors)
+        {
+            if (!freshByKey.TryGetValue(desc.EntryKey, out var result))
+                continue;
+            if (CheckSnapshotStore.IsProtectedEntry(desc, result, redaction, boundModules, protectedBlocks))
+                protectedFreshKeys.Add(desc.EntryKey);
+            if (result.Reason == VerificationFailureReason.OperationalResourceFailure)
+                continue;
+            var cachedEntry = CheckSnapshotStore.BuildCachedEntry(
+                desc, result, freshFailures, withheldFresh, redaction, boundModules, protectedBlocks, graph, ownExampleHashes, landingFailedKeys.Contains(desc.EntryKey));
+            freshCached[desc.EntryKey] = cachedEntry;
+        }
+        return (freshCached, protectedFreshKeys);
     }
 
     private static bool CanReuseEntry(CachedCheckEntry cached, CheckExampleDescriptor item) =>
@@ -1631,6 +1675,7 @@ internal static class FocusedCheck
         IReadOnlyList<BoundModule> boundModules,
         LogicHasher.DeclarationGraph graph,
         Dictionary<string, ulong> exampleHashes,
+        Dictionary<string, ulong> ownExampleHashes,
         SelectionInventory inventory,
         Dictionary<string, (IReadOnlyList<string> Path, SelectionReasonKind Kind)> ruleReasons,
         Lazy<DocDiagnosticRedaction> redaction,
@@ -1686,8 +1731,13 @@ internal static class FocusedCheck
                     changedPaths = snapshotChangedPaths!;
                 }
 
-                if (targetChanged && changedPaths.TryGetValue(item.OwnerDecl, out var path) && path.Count > 1)
-                    return path;
+                if (targetChanged)
+                {
+                    if (directDecls.Contains(item.OwnerDecl))
+                        return [];
+                    if (changedPaths.TryGetValue(item.OwnerDecl, out var path) && path.Count > 1)
+                        return path;
+                }
 
                 return FindRowDependencyPath(item, directDecls, changedPaths) ?? [];
             }
@@ -1773,11 +1823,13 @@ internal static class FocusedCheck
                     var changedExampleOwners = new List<string>();
                     if (hasPriorEntry && item.ExampleOwners.Count > 0)
                     {
-                        var prevExMap = cached!.ReferencedExampleHashes ?? snapshot.ExampleHashes;
+                        var useOwnMap = cached!.ReferencedExampleHashes is not null;
+                        var prevExMap = cached.ReferencedExampleHashes ?? snapshot.ExampleHashes;
+                        var curExMap = useOwnMap ? ownExampleHashes : exampleHashes;
                         foreach (var exOwner in item.ExampleOwners.OrderBy(o => o, StringComparer.Ordinal))
                         {
                             if (prevExMap.TryGetValue(exOwner, out var prevEx)
-                                && (!exampleHashes.TryGetValue(exOwner, out var curEx) || curEx != prevEx))
+                                && (!curExMap.TryGetValue(exOwner, out var curEx) || curEx != prevEx))
                             {
                                 changedExampleOwners.Add(exOwner);
                             }
@@ -2092,7 +2144,8 @@ internal static class FocusedCheck
         Dictionary<string, ulong> exampleHashes,
         List<CheckExampleDescriptor> allExamples,
         Dictionary<string, CachedCheckEntry> freshCached,
-        List<CachedCheckEntry> reusedEntries)
+        List<CachedCheckEntry> reusedEntries,
+        IReadOnlySet<(string TargetFunction, string BlockName)> protectedBlocks)
     {
         var prior = loaded.Snapshot;
         var priorCompatible = loaded.Status == SnapshotLoadStatus.Ok
@@ -2132,13 +2185,14 @@ internal static class FocusedCheck
                 foreach (var item in allExamples)
                 {
                     if (prior!.Entries.TryGetValue(item.EntryKey, out var oldEntry) && CanReuseEntry(oldEntry, item))
-                        mergedEntries[item.EntryKey] = RefreshReusedEntry(oldEntry, item);
+                        mergedEntries[item.EntryKey] = CheckSnapshotStore.ApplyBlockProtection(RefreshReusedEntry(oldEntry, item), protectedBlocks);
                 }
             }
             foreach (var reused in reusedEntries)
-                mergedEntries[VerifyRun.ClaimKey(reused.TargetFunction, reused.EntryName)] = reused;
+                mergedEntries[VerifyRun.ClaimKey(reused.TargetFunction, reused.EntryName)] =
+                    CheckSnapshotStore.ApplyBlockProtection(reused, protectedBlocks);
             foreach (var kv in freshCached)
-                mergedEntries[kv.Key] = kv.Value;
+                mergedEntries[kv.Key] = CheckSnapshotStore.ApplyBlockProtection(kv.Value, protectedBlocks);
 
             var flowModules = parsedModules
                 .Where(m => m.SyntaxTree is { } tree && TransitionFacts.Participates(ModuleSyntax.Of(tree)))
@@ -2181,9 +2235,11 @@ internal static class FocusedCheck
 
         if (priorCompatible)
         {
-            var mergedEntries = new Dictionary<string, CachedCheckEntry>(prior!.Entries, StringComparer.Ordinal);
+            var mergedEntries = new Dictionary<string, CachedCheckEntry>(prior!.Entries.Count, StringComparer.Ordinal);
+            foreach (var kv in prior.Entries)
+                mergedEntries[kv.Key] = CheckSnapshotStore.ApplyBlockProtection(kv.Value, protectedBlocks);
             foreach (var kv in freshCached)
-                mergedEntries[kv.Key] = kv.Value;
+                mergedEntries[kv.Key] = CheckSnapshotStore.ApplyBlockProtection(kv.Value, protectedBlocks);
             // Clear FileHashes if any file differs from prior.FileHashes so a later revert cannot falsely hit
             // the zero-change file-hash fast path with entries computed from a different file version.
             var sameFiles = SameKeySet(prior.FileHashes, fileHashes)
@@ -2257,10 +2313,12 @@ internal static class FocusedCheck
         IReadOnlyList<string> modulePaths,
         IReadOnlySet<string> referenceModules,
         IReadOnlyDictionary<string, ulong> targetHashes,
-        out Dictionary<string, ulong> exampleHashes)
+        out Dictionary<string, ulong> exampleHashes,
+        out Dictionary<string, ulong> ownExampleHashes)
     {
         var entries = new List<CheckExampleDescriptor>();
         exampleHashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        ownExampleHashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
         var flowHandlersHash = ComputeFlowHandlersHash(boundModules, parsedModules, targetHashes);
         var externDependentModules = ComputeExternDependentModules(parsedModules);
 
@@ -2277,11 +2335,13 @@ internal static class FocusedCheck
                 if (record.Examples.Length == 0) continue;
                 var fqn = $"{bound.Name}.{record.Name}";
                 var combined = 0UL;
+                var combinedOwn = 0UL;
                 foreach (var example in record.Examples)
                 {
                     var exHash = LogicHasher.ExampleJudgementHash(
                         example, fqn, bound.Analysis, targetHashes, out var exOwn, out var exRefs, out var exOwners);
                     combined = LogicHasher.Combine(combined, exHash);
+                    combinedOwn = LogicHasher.Combine(combinedOwn, exOwn);
                     if (!isReference)
                     {
                         perMod ??= [];
@@ -2289,6 +2349,7 @@ internal static class FocusedCheck
                     }
                 }
                 exampleHashes[fqn] = combined;
+                ownExampleHashes[fqn] = combinedOwn;
             }
             if (perMod is not null)
                 precomputedExamplesByModule[bound.Name] = perMod;
