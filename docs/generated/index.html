@@ -1926,10 +1926,10 @@ that names each candidate.</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A" data-passage="Generated question"></a><strong>Should CaseFitOf return a value when ownType is -1?</strong>
-<code>CaseFitOf(-1, 0)</code> returned <code>CaseFit.NoCase</code>. Based on <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/CaseFitOf/verify/1/row/1">"case fits", row 1</a>.</li>
 <li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/436173654669744f66/questions/63C5602C80D05D31AD8A0F71B6E194477B20E079D6F9331B7F9C3B7ACC08F2CB" data-passage="Generated question"></a><strong>Should CaseFitOf return a value when ownType is -1?</strong>
 <code>CaseFitOf(-1, 2)</code> returned <code>CaseFit.Ambiguous</code>. Based on <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/CaseFitOf/verify/1/row/2">"case fits", row 2</a>.</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A" data-passage="Generated question"></a><strong>Should CaseFitOf return a value when ownType is -1?</strong>
+<code>CaseFitOf(-1, 0)</code> returned <code>CaseFit.NoCase</code>. Based on <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/CaseFitOf/verify/1/row/1">"case fits", row 1</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 4</p>
@@ -4839,14 +4839,16 @@ two spellings differ only in case.</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/49734e65617243617365/questions/5726CE8F521A2C7D0933D04BDD673DDC4421F9D79572C50389938D3B893EA370" data-passage="Generated question"></a><strong>Should IsNearCase return a value when distance is -1?</strong>
-<code>IsNearCase(-1, 5)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/IsNearCase/verify/1/row/1">"A near case is one edit away, or one edit for each three letters", row 1</a>.</li>
-<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/49734e65617243617365/questions/92CB3974697BBBFDEB6531516A8DAB11B19200D7BD43E8998E3F971F1001E494" data-passage="Generated question"></a><strong>What should IsNearCase do when distance is 1?</strong>
-<code>IsNearCase(1, 5)</code> returned <code>true</code>. Based on <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/IsNearCase/verify/1/row/1">"A near case is one edit away, or one edit for each three letters", row 1</a>.</li>
 <li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/49734e65617243617365/questions/69565D13582C8CDC494D146ACC1E29748CB26C43C9C250F2DB9927DBB5525FC7" data-passage="Generated question"></a><strong>What should IsNearCase do when distance is 0?</strong>
 <code>IsNearCase(0, 2)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/IsNearCase/verify/1/row/2">"A near case is one edit away, or one edit for each three letters", row 2</a>.</li>
 <li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/49734e65617243617365/questions/457C590C6D2D3902FF2A6216DFFCA98BA01C48960146B05E785DA3A3425AC267" data-passage="Generated question"></a><strong>Should IsNearCase return a value when distance is -1?</strong>
 <code>IsNearCase(-1, 2)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/IsNearCase/verify/1/row/2">"A near case is one edit away, or one edit for each three letters", row 2</a>.</li>
+<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/49734e65617243617365/questions/376A69E5801020C5A5913570A39F23A41C01CB8E788A55FE9970841F7A3FA3B7" data-passage="Generated question"></a><strong>What should IsNearCase do when distance is 2?</strong>
+<code>IsNearCase(2, 2)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/IsNearCase/verify/1/row/2">"A near case is one edit away, or one edit for each three letters", row 2</a>.</li>
+<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/49734e65617243617365/questions/F90176205AAAF5CD60A342A9C68E945A1857A5ED7E292DBCB4B9553D88B4916D" data-passage="Generated question"></a><strong>What should IsNearCase do when distance is 0?</strong>
+<code>IsNearCase(0, 9)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/IsNearCase/verify/1/row/5">"A near case is one edit away, or one edit for each three letters", row 5</a>.</li>
+<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/49734e65617243617365/questions/ACE4BD8CA044C8DFC7B133196E2402631A4F5883D30C049EBFD74B8A208D10D9" data-passage="Generated question"></a><strong>Should IsNearCase return a value when distance is -1?</strong>
+<code>IsNearCase(-1, 9)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/IsNearCase/verify/1/row/5">"A near case is one edit away, or one edit for each three letters", row 5</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> no branch outcomes to cover · CC 1</p>
@@ -12571,10 +12573,10 @@ first.</p>
 <code>PreferDraft(0, 10, 1, 5)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Verification.ExplorationPolicy/functions/PreferDraft/verify/1/row/1">"prefer more gaps, then less text", row 1</a>.</li>
 <li><a id="m-Trulic.Verification.ExplorationPolicy/declarations/function/5072656665724472616674/questions/47590630A44790F91935F7AC43C142F59F43AD7324ED6F9C5D8C8B319476196C" data-passage="Generated question"></a><strong>What should PreferDraft do when gain is 1?</strong>
 <code>PreferDraft(1, 10, 1, 5)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Verification.ExplorationPolicy/functions/PreferDraft/verify/1/row/1">"prefer more gaps, then less text", row 1</a>.</li>
-<li><a id="m-Trulic.Verification.ExplorationPolicy/declarations/function/5072656665724472616674/questions/A5B3AAB29F6951261F1701CC52A4D23BB8495B5A1E26B63FC414FC642B17F8E8" data-passage="Generated question"></a><strong>What should PreferDraft do when bestGain is 3?</strong>
-<code>PreferDraft(2, 10, 3, 5)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Verification.ExplorationPolicy/functions/PreferDraft/verify/1/row/1">"prefer more gaps, then less text", row 1</a>.</li>
-<li><a id="m-Trulic.Verification.ExplorationPolicy/declarations/function/5072656665724472616674/questions/E916BB09780F6BE6535A485DF636EAF3C70E4110E45B95D6982927BB71838555" data-passage="Generated question"></a><strong>Should PreferDraft return a value when bestGain is -1?</strong>
-<code>PreferDraft(2, 10, -1, 5)</code> returned <code>true</code>. Based on <a href="#m-Trulic.Verification.ExplorationPolicy/functions/PreferDraft/verify/1/row/1">"prefer more gaps, then less text", row 1</a>.</li>
+<li><a id="m-Trulic.Verification.ExplorationPolicy/declarations/function/5072656665724472616674/questions/4547A06C9E3C508CACE62532A1AF73462F8EEA3AFFBAA91290C15570DEB7A14C" data-passage="Generated question"></a><strong>What should PreferDraft do when gain is 2?</strong>
+<code>PreferDraft(2, 5, 1, 6)</code> returned <code>true</code>. Based on <a href="#m-Trulic.Verification.ExplorationPolicy/functions/PreferDraft/verify/1/row/3">"prefer more gaps, then less text", row 3</a>.</li>
+<li><a id="m-Trulic.Verification.ExplorationPolicy/declarations/function/5072656665724472616674/questions/F4A5D8FC01AE0A4D1CD18BB23254F2C08C3B93A30A879E7DF1FAE350A0C522C8" data-passage="Generated question"></a><strong>Should PreferDraft return a value when gain is -1?</strong>
+<code>PreferDraft(-1, 5, 1, 6)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Verification.ExplorationPolicy/functions/PreferDraft/verify/1/row/3">"prefer more gaps, then less text", row 3</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · CC 2</p>
@@ -13785,12 +13787,16 @@ the rows, so it is reported separately and excluded (ADR-0019).</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/1724A06AD4A79F776154453BEEC20A8ECFE520069A1EEFE2F60D50284A7CED55" data-passage="Generated question"></a><strong>Should MutateMeasurementLoss return a value when derived is -1?</strong>
-<code>MutateMeasurementLoss(0, 0, 0, -1)</code> returned <code>MutationLoss.NoLoss</code>. Based on <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/1">"Measurement loss", row 1</a>.</li>
-<li><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/13F6BAF562BDD12622A8C2AF900FFD81CA049BBDF5CC40DADD9DFC268C4F688A" data-passage="Generated question"></a><strong>Should MutateMeasurementLoss return a value when derived is -1?</strong>
-<code>MutateMeasurementLoss(0, 0, 1, -1)</code> returned <code>MutationLoss.NoLoss</code>. Based on <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/2">"Measurement loss", row 2</a>.</li>
-<li><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/8CA415A16B153AEE6EF3413908862667E8DFC71E3CA0BB88B1B53153CA7A0814" data-passage="Generated question"></a><strong>What should MutateMeasurementLoss do when derived is 0?</strong>
-<code>MutateMeasurementLoss(0, 0, 1, 0)</code> returned <code>MutationLoss.NothingDerived</code>. Based on <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/2">"Measurement loss", row 2</a>.</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/2EF041F5C3F1F02201277F92B49302130087C622A8A6C7067DD5C6E3E0329D0D" data-passage="Generated question"></a><strong>What should MutateMeasurementLoss do when derived is 1?</strong>
+<code>MutateMeasurementLoss(1, 1, 0, 1)</code> returned <code>MutationLoss.VariantsLost</code>. Based on <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/6">"Measurement loss", row 6</a>.</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/EC123542B9ABC61B816A61A755C89068202833497FD0870E3A9DD5BA59B65164" data-passage="Generated question"></a><strong>Should MutateMeasurementLoss return a value when derived is -1?</strong>
+<code>MutateMeasurementLoss(1, 1, 0, -1)</code> returned <code>MutationLoss.VariantsLost</code>. Based on <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/6">"Measurement loss", row 6</a>.</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/E82DF5BCB3E7797D5119FE3E168DCC22462CB975E5F1E665E61EA71686E477C5" data-passage="Generated question"></a><strong>What should MutateMeasurementLoss do when derived is 0?</strong>
+<code>MutateMeasurementLoss(1, 1, 0, 0)</code> returned <code>MutationLoss.NothingDerived</code>. Based on <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/6">"Measurement loss", row 6</a>.</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/8FD2E00E62FD69F03307D1DB74DE258F0D350B2B5AB0FC5FBB34C187FCE643BA" data-passage="Generated question"></a><strong>Should MutateMeasurementLoss return a value when derived is -1?</strong>
+<code>MutateMeasurementLoss(0, 1, 0, -1)</code> returned <code>MutationLoss.NothingAssessed</code>. Based on <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/4">"Measurement loss", row 4</a>.</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/C6386B218F92E6329F795A3C51D7FA2080AEB5BD8CFCD2769158FD5561A62DA1" data-passage="Generated question"></a><strong>What should MutateMeasurementLoss do when derived is 0?</strong>
+<code>MutateMeasurementLoss(0, 1, 0, 0)</code> returned <code>MutationLoss.NothingDerived</code>. Based on <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/4">"Measurement loss", row 4</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> 10 outcomes · 10 by rows · CC 5</p>
@@ -17187,12 +17193,14 @@ generated functions instead of duplicating the rules in C#.</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Trulic.Cli.CheckPolicy/declarations/function/436865636b45786974436f6465/questions/B29BFB86EE98E24879C42F1632B38DE4CE2AD5BA4B046F9032474548DEE1E6F5" data-passage="Generated question"></a><strong>Should CheckExitCode return a value when failed is -1?</strong>
-<code>CheckExitCode(false, false, -1, 0, 0, false)</code> returned <code>0</code>. Based on <a href="#m-Trulic.Cli.CheckPolicy/functions/CheckExitCode/verify/1/row/1">"exit codes", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.CheckPolicy/declarations/function/436865636b45786974436f6465/questions/CDCA152D40E8AEEECE97D723E486E1246F9D689A5E1B203F2A0A8D3A4F78FA4C" data-passage="Generated question"></a><strong>Should CheckExitCode return a value when unverified is -1?</strong>
-<code>CheckExitCode(false, false, 0, -1, 0, false)</code> returned <code>0</code>. Based on <a href="#m-Trulic.Cli.CheckPolicy/functions/CheckExitCode/verify/1/row/1">"exit codes", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.CheckPolicy/declarations/function/436865636b45786974436f6465/questions/840B4E89D6C136A74F51115A21D0E0F2CDE36F3C9DA1B2387BA92F58C4780485" data-passage="Generated question"></a><strong>Should CheckExitCode return a value when refused is -1?</strong>
-<code>CheckExitCode(false, false, 0, 0, -1, false)</code> returned <code>0</code>. Based on <a href="#m-Trulic.Cli.CheckPolicy/functions/CheckExitCode/verify/1/row/1">"exit codes", row 1</a>.</li>
+<li><a id="m-Trulic.Cli.CheckPolicy/declarations/function/436865636b45786974436f6465/questions/8CE4EB1FF4666BC4024AF638B3986CC9232A95C03A6895BCD93C7BCEA5D38264" data-passage="Generated question"></a><strong>Should CheckExitCode return a value when failed is -1?</strong>
+<code>CheckExitCode(false, false, -1, 1, 0, false)</code> returned <code>1</code>. Based on <a href="#m-Trulic.Cli.CheckPolicy/functions/CheckExitCode/verify/1/row/6">"exit codes", row 6</a>.</li>
+<li><a id="m-Trulic.Cli.CheckPolicy/declarations/function/436865636b45786974436f6465/questions/4DBA868D71ACA11CBE7FE29877BBAEE5FA020EB224C64F1F8DB3DADAA6F935A3" data-passage="Generated question"></a><strong>What should CheckExitCode do when failed is 1?</strong>
+<code>CheckExitCode(false, false, 1, 1, 0, false)</code> returned <code>1</code>. Based on <a href="#m-Trulic.Cli.CheckPolicy/functions/CheckExitCode/verify/1/row/6">"exit codes", row 6</a>.</li>
+<li><a id="m-Trulic.Cli.CheckPolicy/declarations/function/436865636b45786974436f6465/questions/6ED403934ED041554957BC3D1C924A9AA31564622454D829CC37BA6D199830D0" data-passage="Generated question"></a><strong>Should CheckExitCode return a value when failed is -1?</strong>
+<code>CheckExitCode(false, false, -1, 0, 1, false)</code> returned <code>0</code>. Based on <a href="#m-Trulic.Cli.CheckPolicy/functions/CheckExitCode/verify/1/row/8">"exit codes", row 8</a>.</li>
+<li><a id="m-Trulic.Cli.CheckPolicy/declarations/function/436865636b45786974436f6465/questions/C5064FC05C3ACEE6E3EE139C7EC241F5BB5A09C3B545EA9C99FEA36F1B685ADD" data-passage="Generated question"></a><strong>What should CheckExitCode do when failed is 1?</strong>
+<code>CheckExitCode(false, false, 1, 0, 1, false)</code> returned <code>1</code>. Based on <a href="#m-Trulic.Cli.CheckPolicy/functions/CheckExitCode/verify/1/row/8">"exit codes", row 8</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> 16 outcomes · 16 by rows · CC 7</p>
@@ -18128,12 +18136,12 @@ evidence stayed, some of it is lost, or the two claims cannot be matched.</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/446f6d61696e4f66/questions/E29BF2E8CD3D5578C57407F014615F07FEDD28C47047D485FCAB70FE6F013B04" data-passage="Generated question"></a><strong>Should DomainOf return a value when added is -1?</strong>
-<code>DomainOf(true, -1, 0)</code> returned <code>Domain.Same</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/DomainOf/verify/1/row/1">"conditions that are new or gone", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/446f6d61696e4f66/questions/EF04372F011EBE3B0D5983C9D4C99443F41E7259DAB23717088196670B2764EE" data-passage="Generated question"></a><strong>Should DomainOf return a value when removed is -1?</strong>
-<code>DomainOf(true, 0, -1)</code> returned <code>Domain.Same</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/DomainOf/verify/1/row/1">"conditions that are new or gone", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/446f6d61696e4f66/questions/9FE4AA4A4888F2AB1B05246FC1B9D0EAB7D2F7EB4F0C0317CE99A8A652D27BF2" data-passage="Generated question"></a><strong>Should DomainOf return a value when removed is -1?</strong>
-<code>DomainOf(true, 1, -1)</code> returned <code>Domain.Narrower</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/DomainOf/verify/1/row/2">"conditions that are new or gone", row 2</a>.</li>
+<li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/446f6d61696e4f66/questions/F2A804FF1C3DD7732FF4819C3F82ED4AA2052773A9E5801028EC212B0BE64884" data-passage="Generated question"></a><strong>Should DomainOf return a value when added is -1?</strong>
+<code>DomainOf(false, -1, 0)</code> returned <code>Domain.Unknown</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/DomainOf/verify/1/row/5">"conditions that are new or gone", row 5</a>.</li>
+<li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/446f6d61696e4f66/questions/1D11E13B4BA319969FACFB4CFD162D00CDCA8A274B864771F82AF4C618BE3F6A" data-passage="Generated question"></a><strong>What should DomainOf do when added is 1?</strong>
+<code>DomainOf(false, 1, 0)</code> returned <code>Domain.Unknown</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/DomainOf/verify/1/row/5">"conditions that are new or gone", row 5</a>.</li>
+<li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/446f6d61696e4f66/questions/C200619010DEAD2D5868B200453A74FCC439CE21C81F2ABC80E2B831AE2873B2" data-passage="Generated question"></a><strong>Should DomainOf return a value when added is -1?</strong>
+<code>DomainOf(true, -1, 1)</code> returned <code>Domain.Wider</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/DomainOf/verify/1/row/3">"conditions that are new or gone", row 3</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
@@ -18519,10 +18527,10 @@ decided nothing, so an unresolved variant loses nothing against it.</p>
 <ul>
 <li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/4661696c73/questions/D2506E437C404256D56059B5D40791E2B4A121D8906774028D1875BD4E1CA20E" data-passage="Generated question"></a><strong>Should Fails return a value when lost is -1?</strong>
 <code>Fails(-1, 0)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/Fails/verify/1/row/1">"exit code", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/4661696c73/questions/1388E2B88F6030D91A08A925BEFE1C403B6FDEF8DD3C198B559825A194B4DC3B" data-passage="Generated question"></a><strong>Should Fails return a value when unmatched is -1?</strong>
-<code>Fails(0, -1)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/Fails/verify/1/row/1">"exit code", row 1</a>.</li>
 <li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/4661696c73/questions/0B9CA3D8D0227CE0E2C4A7C84BDFA41F29EA4836F878FB4A3EFF0260B709F7BF" data-passage="Generated question"></a><strong>Should Fails return a value when lost is -1?</strong>
 <code>Fails(-1, 1)</code> returned <code>true</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/Fails/verify/1/row/3">"exit code", row 3</a>.</li>
+<li><a id="m-Trulic.Cli.ComparePolicy/declarations/function/4661696c73/questions/DF4EF0A3C738BB7BA52E716813186919945F5B72EC76AD6B07434F967949B631" data-passage="Generated question"></a><strong>What should Fails do when lost is 1?</strong>
+<code>Fails(1, 1)</code> returned <code>true</code>. Based on <a href="#m-Trulic.Cli.ComparePolicy/functions/Fails/verify/1/row/3">"exit code", row 3</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> no branch outcomes to cover · CC 1</p>
@@ -18810,16 +18818,18 @@ frame a live display draws.</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/BF66BE72AFC7A5026E0709D2B67F44FE575170A8460DE0DD44FF469E34509F34" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 5?</strong>
-<code>HeartbeatDue(5, 5, 0, 4)</code> returned <code>true</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/1">"tenths, the 30-second limit and the quiet start", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/14D95A6C238BF9BD919F957E37B14BEF0ABDDE4562D8CAC7BC2164A9567C47E1" data-passage="Generated question"></a><strong>Should HeartbeatDue return a value when secondsSinceStart is -1?</strong>
-<code>HeartbeatDue(-1, 5, 0, 4)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/1">"tenths, the 30-second limit and the quiet start", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/0B22AA3C3C538BE6C12AD96DCB88F3ED4191C5EEE77ACE8619DBA9FDB06FB873" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 0?</strong>
-<code>HeartbeatDue(0, 5, 0, 4)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/1">"tenths, the 30-second limit and the quiet start", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/C2B58D7FC7378570FE73B41F4FACCEAD4453B2C7AC619617F7807D4FF92C7996" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 1?</strong>
-<code>HeartbeatDue(1, 5, 0, 4)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/1">"tenths, the 30-second limit and the quiet start", row 1</a>.</li>
-<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/583DA57C4BC2594CBBBEEE225595C9FA921E86823CEABE301E41892F8CD17E5B" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 6?</strong>
-<code>HeartbeatDue(6, 5, 0, 4)</code> returned <code>true</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/1">"tenths, the 30-second limit and the quiet start", row 1</a>.</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/03B400EE9D068FAE86D63136A233E3651580E488C55E7EACA3FEA73671082C85" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 5?</strong>
+<code>HeartbeatDue(5, 3, 3, 29)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/4">"tenths, the 30-second limit and the quiet start", row 4</a>.</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/EFCF637E0F50DE5E910D1B506B1EE0C094DD4AC9C98304D33B17B3D94D07623C" data-passage="Generated question"></a><strong>Should HeartbeatDue return a value when secondsSinceStart is -1?</strong>
+<code>HeartbeatDue(-1, 3, 3, 29)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/4">"tenths, the 30-second limit and the quiet start", row 4</a>.</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/8338AA97F842F96F7AD3F618222F4905C307D4F2D40E2A814526CDAC98A65A71" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 0?</strong>
+<code>HeartbeatDue(0, 3, 3, 29)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/4">"tenths, the 30-second limit and the quiet start", row 4</a>.</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/4D6DA699FED0945CEC5E4E2B005F30F97378F404BC361987617C18D14D6CB181" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 1?</strong>
+<code>HeartbeatDue(1, 3, 3, 29)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/4">"tenths, the 30-second limit and the quiet start", row 4</a>.</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/959925084E91593FD6825E5D813253C5E182C76D0CD287092ADBA62665978226" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 6?</strong>
+<code>HeartbeatDue(6, 3, 3, 29)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/4">"tenths, the 30-second limit and the quiet start", row 4</a>.</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565/questions/7C2322ECAE50EFF1E6BF65AD7C9C21232BEC0C878B0BA4FE49FC56F22F8550EE" data-passage="Generated question"></a><strong>What should HeartbeatDue do when secondsSinceStart is 4?</strong>
+<code>HeartbeatDue(4, 3, 3, 29)</code> returned <code>false</code>. Based on <a href="#m-Trulic.Cli.OutputPolicy/functions/HeartbeatDue/verify/1/row/4">"tenths, the 30-second limit and the quiet start", row 4</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> no branch outcomes to cover · CC 1</p>
@@ -23809,10 +23819,12 @@ listed first. Nobody qualifying leaves the job unassigned.</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Examples.CourierDispatch/declarations/function/526f6f6d4c6566744b67/questions/642BE5F977B34194CDF3968DA770C074D2E765C0FF75EF42F0A59CAC99AF6981" data-passage="Generated question"></a><strong>What should RoomLeftKg do when capacityKg is 0?</strong>
-<code>RoomLeftKg(0, [])</code> returned <code>0</code>. Based on <a href="#m-Examples.CourierDispatch/functions/RoomLeftKg/verify/1/row/1">"capacity and weights cannot be negative", row 1</a>.</li>
-<li><a id="m-Examples.CourierDispatch/declarations/function/526f6f6d4c6566744b67/questions/B62704E9A7DC860B4552DE8683458ACD59D2C8CDBABD4CEA0205E1B9C9FD4270" data-passage="Generated question"></a><strong>What should RoomLeftKg do when capacityKg is 1?</strong>
-<code>RoomLeftKg(1, [])</code> returned <code>1</code>. Based on <a href="#m-Examples.CourierDispatch/functions/RoomLeftKg/verify/1/row/1">"capacity and weights cannot be negative", row 1</a>.</li>
+<li><a id="m-Examples.CourierDispatch/declarations/function/526f6f6d4c6566744b67/questions/CD0988430675152FFEF5F66C85866F72560D15F017663B7785CC9020F278E549" data-passage="Generated question"></a><strong>What should RoomLeftKg do when capacityKg is 0?</strong>
+<code>RoomLeftKg(0, [3, 4])</code> returned <code>0</code>. Based on <a href="#m-Examples.CourierDispatch/functions/RoomLeftKg/verify/2/row/1">"every parcel fits", row 1</a>.</li>
+<li><a id="m-Examples.CourierDispatch/declarations/function/526f6f6d4c6566744b67/questions/8B3DB05BC73FBF2EE90BDE89D916144D10CB0C84F8B4C5C468D251AB93F72033" data-passage="Generated question"></a><strong>Should RoomLeftKg return a value when capacityKg is -1?</strong>
+<code>RoomLeftKg(-1, [3, 4])</code> rejected with <code>LoadError.NegativeCapacity</code>. Based on <a href="#m-Examples.CourierDispatch/functions/RoomLeftKg/verify/2/row/1">"every parcel fits", row 1</a>.</li>
+<li><a id="m-Examples.CourierDispatch/declarations/function/526f6f6d4c6566744b67/questions/EEC81070D178B1D70BEB713C179844E31E7F5983EBA66D70B98C5C91F7F475E5" data-passage="Generated question"></a><strong>What should RoomLeftKg do when capacityKg is 1?</strong>
+<code>RoomLeftKg(1, [3, 4])</code> returned <code>1</code>. Based on <a href="#m-Examples.CourierDispatch/functions/RoomLeftKg/verify/2/row/1">"every parcel fits", row 1</a>.</li>
 <li><a id="m-Examples.CourierDispatch/declarations/function/526f6f6d4c6566744b67/questions/CA9FAEE771DC705162DEBD8A81B1D9CDE0AC82EC82CCC7272747A79527C9072D" data-passage="Generated question"></a><strong>Should RoomLeftKg return a value when capacityKg is -1?</strong>
 <code>RoomLeftKg(-1, [0])</code> rejected with <code>LoadError.NegativeCapacity</code>. Based on <a href="#m-Examples.CourierDispatch/functions/RoomLeftKg/verify/1/row/2">"capacity and weights cannot be negative", row 2</a>.</li>
 <li><a id="m-Examples.CourierDispatch/declarations/function/526f6f6d4c6566744b67/questions/952DA9984C34931C788FF861AA52E363FD9CADE25F85FF1E662B96AE051C97B9" data-passage="Generated question"></a><strong>What should RoomLeftKg do when capacityKg is 1?</strong>
@@ -27262,18 +27274,14 @@ and avoid repeating core primitives in every file.</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/8FA701F8751E3B32C60E2159A40E359D17B47D6F6B96E8B2588C44B9BB0E7B33" data-passage="Generated question"></a><strong>What should Clamp do when min is 100?</strong>
-<code>Clamp(0, 100, 100)</code> returned <code>100</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/1/row/1">"below minimum is clamped up", row 1</a>.</li>
-<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/A71ED53D4785BE2392494E64A924882DABF48A2663AEA4F7E38B8AD496DA6B8E" data-passage="Generated question"></a><strong>Should Clamp return a value when min is -1?</strong>
-<code>Clamp(0, -1, 100)</code> returned <code>0</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/1/row/1">"below minimum is clamped up", row 1</a>.</li>
-<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/413F1F4C3B70A7C3414BF4E4E6A3A0D0C7748AB378ACB10F88EED7FA007E73C6" data-passage="Generated question"></a><strong>What should Clamp do when min is 0?</strong>
-<code>Clamp(0, 0, 100)</code> returned <code>0</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/1/row/1">"below minimum is clamped up", row 1</a>.</li>
-<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/438741CCD0225CDA40F5B6DA3A5CFCFE5F247AB7C5A88C23F63DB6AC323864E4" data-passage="Generated question"></a><strong>What should Clamp do when min is 1?</strong>
-<code>Clamp(0, 1, 100)</code> returned <code>1</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/1/row/1">"below minimum is clamped up", row 1</a>.</li>
-<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/2779D6B71D5E797FA7E172001599877E3FF5CED6C2C102EAC7C170FBA1BBCDEF" data-passage="Generated question"></a><strong>What should Clamp do when min is 101?</strong>
-<code>Clamp(0, 101, 100)</code> rejected with <code>ClampError.BoundsCrossed</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/1/row/1">"below minimum is clamped up", row 1</a>.</li>
-<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/9D4E8B6F68184AB50619E8F311CF3F62450CB29A4F1120CA255BEE56E9200E05" data-passage="Generated question"></a><strong>What should Clamp do when min is 99?</strong>
-<code>Clamp(0, 99, 100)</code> returned <code>99</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/1/row/1">"below minimum is clamped up", row 1</a>.</li>
+<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/F40F8E73038D5A542F019A0F8DFEC11D5F7F77AAF521356566D4DEF91A6F586B" data-passage="Generated question"></a><strong>Should Clamp return a value when min is -1?</strong>
+<code>Clamp(0, -1, 0)</code> returned <code>0</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/4/row/1">"equal bounds give that bound", row 1</a>.</li>
+<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/704C5E5379A9B3FE966195885CF9A9687486861B1692892EEB55DA3FAC1C4074" data-passage="Generated question"></a><strong>What should Clamp do when min is 1?</strong>
+<code>Clamp(0, 1, 0)</code> rejected with <code>ClampError.BoundsCrossed</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/4/row/1">"equal bounds give that bound", row 1</a>.</li>
+<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/35C4717B8DD87ABB84D3110DB94E6EFBD4C5BEB02C54AB65327352EC04FB3FC0" data-passage="Generated question"></a><strong>What should Clamp do when min is 0?</strong>
+<code>Clamp(1, 0, 0)</code> returned <code>0</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/5/row/1">"crossed bounds are rejected", row 1</a>.</li>
+<li><a id="m-Examples.Shared/declarations/function/436c616d70/questions/12230694678103825864162EABCABF22177E3EC14255A1316B1585B067BD10D4" data-passage="Generated question"></a><strong>Should Clamp return a value when min is -1?</strong>
+<code>Clamp(1, -1, 0)</code> returned <code>0</code>. Based on <a href="#m-Examples.Shared/functions/Clamp/verify/5/row/1">"crossed bounds are rejected", row 1</a>.</li>
 </ul>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 4</p>
@@ -27949,14 +27957,18 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <p><strong>Generated questions</strong></p>
 <p>Ask the policy owner for the expected result. Each replay shows what the current rule does.</p>
 <ul>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/E4BC3FCB4CCBBFA1BDC1E01E88A5E187945A02BB78AF4D4A11A9189F3F6780A3" data-passage="Generated question"></a><strong>Should Entitlement return a value when weight is -0.01?</strong>
-<code>Entitlement(10.0, -0.01, 3.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/1">"exact variable divisor", row 1</a>.</li>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/9ECDD9EB217AD1798FB8140BD0A677D3D14DE281A95DDAC3B6AA5D8677500551" data-passage="Generated question"></a><strong>What should Entitlement do when weight is 0.01?</strong>
-<code>Entitlement(10.0, 0.01, 3.0)</code> returned <code>1/30</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/1">"exact variable divisor", row 1</a>.</li>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/0CFD95D65681088C3A827B8707D734AB6E87D46F2A2C7AE325330103F1066BAC" data-passage="Generated question"></a><strong>Should Entitlement return a value when totalWeight is -0.01?</strong>
-<code>Entitlement(10.0, 1.0, -0.01)</code> rejected with <code>AllocationError.ZeroWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/1">"exact variable divisor", row 1</a>.</li>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/8FE06AA94AB87E42BB257D69764675286AB39F07A584D8CF947CF3187D8193B5" data-passage="Generated question"></a><strong>What should Entitlement do when totalWeight is 0.01?</strong>
-<code>Entitlement(10.0, 1.0, 0.01)</code> returned <code>1000</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/1">"exact variable divisor", row 1</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/67A0E299447DC401171930611BC14E6C934CE20428D46D2146CAD5BCBF17CAF3" data-passage="Generated question"></a><strong>What should Entitlement do when weight is 0.00?</strong>
+<code>Entitlement(0.0, 0.00, 1000003.0)</code> returned <code>0</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/2">"exact variable divisor", row 2</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/028D0E4D4B8E3C94F377780D3EA575558F478361C85641C51A6BEBEBA9F53236" data-passage="Generated question"></a><strong>Should Entitlement return a value when weight is -0.01?</strong>
+<code>Entitlement(0.0, -0.01, 1000003.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/2">"exact variable divisor", row 2</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/ED0411B8AD43686FE234D3B6DCFEABF81C021E7268E1BFB7205B73474556F686" data-passage="Generated question"></a><strong>What should Entitlement do when weight is 0.01?</strong>
+<code>Entitlement(0.0, 0.01, 1000003.0)</code> returned <code>0</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/2">"exact variable divisor", row 2</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/B2FF859D9F74C36FEFEA3D97089653390ED018F9EAEF54B6B1DEBB1EA7C9E920" data-passage="Generated question"></a><strong>What should Entitlement do when weight is 0.00?</strong>
+<code>Entitlement(10.0, 0.00, 0.0)</code> rejected with <code>AllocationError.ZeroWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/5">"exact variable divisor", row 5</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/DE5DFF3B9BCDA8F7035F5EEDD63125D2DCCA92DCDB87AB07BE7EC8D9C93FAB0E" data-passage="Generated question"></a><strong>Should Entitlement return a value when weight is -0.01?</strong>
+<code>Entitlement(10.0, -0.01, 0.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/5">"exact variable divisor", row 5</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74/questions/1E79C5E038C3BC017A37CA1C01356614ECC1B3C454F03B29C0E292EAA8F1DCAB" data-passage="Generated question"></a><strong>What should Entitlement do when weight is 0.01?</strong>
+<code>Entitlement(10.0, 0.01, 0.0)</code> rejected with <code>AllocationError.ZeroWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Entitlement/verify/1/row/5">"exact variable divisor", row 5</a>.</li>
 </ul>
 <details class="fold proofs"><summary>Proofs and their scope</summary>
 <p><strong>Claims about all inputs:</strong></p>
@@ -28109,16 +28121,14 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <ul>
 <li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/63AC8756D086157E3D7C02CC17E98239A312419C9BE0FE2C02114F92F88AE281" data-passage="Generated question"></a><strong>Should Allocate return a value when firstWeight is -0.01?</strong>
 <code>Allocate(10.0, -0.01, 2.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/1">"weighted settlement and final balance", row 1</a>.</li>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/45CCAC1A96075164E9E269993754874C859EAFEF2DADDBFFA41D3B70593207A3" data-passage="Generated question"></a><strong>Should Allocate return a value when secondWeight is -0.01?</strong>
-<code>Allocate(10.0, 1.0, -0.01)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/1">"weighted settlement and final balance", row 1</a>.</li>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/E82A0403053B29239043103C1E2354C8BC3734AA3A504993ED09CEBFF8D0EDC1" data-passage="Generated question"></a><strong>Should Allocate return a value when firstWeight is -0.01?</strong>
-<code>Allocate(0.01, -0.01, 1.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/2">"weighted settlement and final balance", row 2</a>.</li>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/A6AF224D9BF653392F08A94308F2D5B2469B31F8F33F0FFD085E90B14BB1F82A" data-passage="Generated question"></a><strong>Should Allocate return a value when secondWeight is -0.01?</strong>
-<code>Allocate(0.01, 1.0, -0.01)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/2">"weighted settlement and final balance", row 2</a>.</li>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/0EB8E25859522AA02D0DA972565B53CCB233FA75FC2104CF5D92728FB5B08892" data-passage="Generated question"></a><strong>Should Allocate return a value when firstWeight is -0.01?</strong>
-<code>Allocate(0.0, -0.01, 1.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/3">"weighted settlement and final balance", row 3</a>.</li>
-<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/05F64AE3A4DA3370854285A25D1222D017D34853B93B68EA0DCF0E0B988C3D82" data-passage="Generated question"></a><strong>Should Allocate return a value when secondWeight is -0.01?</strong>
-<code>Allocate(0.0, 1.0, -0.01)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/3">"weighted settlement and final balance", row 3</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/5CB86BE8550F60165A88491CA340577EE2BEFA4E380750D314416C2485E2366C" data-passage="Generated question"></a><strong>Should Allocate return a value when firstWeight is -0.01?</strong>
+<code>Allocate(10.0, -0.01, 1.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/4">"weighted settlement and final balance", row 4</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/7FACDF2ABCF49C694159E688E45A194D64F6B80E46936D43FC55D69C4B7BFF96" data-passage="Generated question"></a><strong>What should Allocate do when firstWeight is 0.00?</strong>
+<code>Allocate(10.0, 0.00, -1.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/7">"weighted settlement and final balance", row 7</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/3446EB024FEECCE8982255AEC9DF3F4B4BAC2DDDCFD756CA716B309F5B30AE55" data-passage="Generated question"></a><strong>Should Allocate return a value when firstWeight is -0.01?</strong>
+<code>Allocate(10.0, -0.01, -1.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/7">"weighted settlement and final balance", row 7</a>.</li>
+<li><a id="m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465/questions/1E3E19F563325327091F393EC0F20C09E1501398A7028AB5346079EDC6BA4911" data-passage="Generated question"></a><strong>What should Allocate do when firstWeight is 0.01?</strong>
+<code>Allocate(10.0, 0.01, -1.0)</code> rejected with <code>AllocationError.NegativeWeight</code>. Based on <a href="#m-Examples.WeightedSettlement/functions/Allocate/verify/1/row/7">"weighted settlement and final balance", row 7</a>.</li>
 </ul>
 <details class="fold proofs"><summary>Proofs and their scope</summary>
 <p><strong>Claims about all inputs:</strong></p>

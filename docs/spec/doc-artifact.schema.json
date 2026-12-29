@@ -3769,7 +3769,7 @@
         "id",
         "rule",
         "comparison",
-        "example",
+        "sourceExample",
         "sourceDigest",
         "question",
         "input",
@@ -3793,7 +3793,7 @@
         "comparison": {
           "$ref": "#/$defs/decisionLocation"
         },
-        "example": {
+        "sourceExample": {
           "$ref": "#/$defs/evidenceReference",
           "description": "The authored row that supplied the fixed inputs."
         },

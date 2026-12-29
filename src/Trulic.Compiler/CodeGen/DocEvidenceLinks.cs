@@ -45,7 +45,7 @@ internal sealed class DocEvidenceLinks
             })
             .SelectMany(outcome => links.Outcome(outcome)?.References ?? []);
         var catches = docs.Modules.SelectMany(module => module.Evidence?.Variants ?? []).SelectMany(variant => variant.CaughtBy ?? []);
-        var seeds = docs.Modules.SelectMany(m => m.PolicyQuestions.Select(q => q.Example));
+        var seeds = docs.Modules.SelectMany(m => m.PolicyQuestions.Select(q => q.SourceExample));
         var summaries = docs.Modules.SelectMany(DocumentationMarkdownEmitter.SummaryReferences);
         foreach (var reference in cells.SelectMany(cell => cell.Arrows).SelectMany(arrow => arrow.References).Concat(rules).Concat(catches).Concat(summaries).Concat(seeds))
             if (links.Find(reference) is { } destination)

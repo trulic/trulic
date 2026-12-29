@@ -85,18 +85,14 @@ _Project: `examples`_
 
 Ask the policy owner for the expected result. Each replay shows what the current rule does.
 
-- <a id="/declarations/function/436c616d70/questions/8FA701F8751E3B32C60E2159A40E359D17B47D6F6B96E8B2588C44B9BB0E7B33"></a>**What should Clamp do when min is 100?**
-  `Clamp(0, 100, 100)` returned `100`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
-- <a id="/declarations/function/436c616d70/questions/A71ED53D4785BE2392494E64A924882DABF48A2663AEA4F7E38B8AD496DA6B8E"></a>**Should Clamp return a value when min is -1?**
-  `Clamp(0, -1, 100)` returned `0`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
-- <a id="/declarations/function/436c616d70/questions/413F1F4C3B70A7C3414BF4E4E6A3A0D0C7748AB378ACB10F88EED7FA007E73C6"></a>**What should Clamp do when min is 0?**
-  `Clamp(0, 0, 100)` returned `0`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
-- <a id="/declarations/function/436c616d70/questions/438741CCD0225CDA40F5B6DA3A5CFCFE5F247AB7C5A88C23F63DB6AC323864E4"></a>**What should Clamp do when min is 1?**
-  `Clamp(0, 1, 100)` returned `1`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
-- <a id="/declarations/function/436c616d70/questions/2779D6B71D5E797FA7E172001599877E3FF5CED6C2C102EAC7C170FBA1BBCDEF"></a>**What should Clamp do when min is 101?**
-  `Clamp(0, 101, 100)` rejected with `ClampError.BoundsCrossed`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
-- <a id="/declarations/function/436c616d70/questions/9D4E8B6F68184AB50619E8F311CF3F62450CB29A4F1120CA255BEE56E9200E05"></a>**What should Clamp do when min is 99?**
-  `Clamp(0, 99, 100)` returned `99`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
+- <a id="/declarations/function/436c616d70/questions/F40F8E73038D5A542F019A0F8DFEC11D5F7F77AAF521356566D4DEF91A6F586B"></a>**Should Clamp return a value when min is -1?**
+  `Clamp(0, -1, 0)` returned `0`. Based on ["equal bounds give that bound", row 1](Examples.Shared.md#/functions/Clamp/verify/4/row/1).
+- <a id="/declarations/function/436c616d70/questions/704C5E5379A9B3FE966195885CF9A9687486861B1692892EEB55DA3FAC1C4074"></a>**What should Clamp do when min is 1?**
+  `Clamp(0, 1, 0)` rejected with `ClampError.BoundsCrossed`. Based on ["equal bounds give that bound", row 1](Examples.Shared.md#/functions/Clamp/verify/4/row/1).
+- <a id="/declarations/function/436c616d70/questions/35C4717B8DD87ABB84D3110DB94E6EFBD4C5BEB02C54AB65327352EC04FB3FC0"></a>**What should Clamp do when min is 0?**
+  `Clamp(1, 0, 0)` returned `0`. Based on ["crossed bounds are rejected", row 1](Examples.Shared.md#/functions/Clamp/verify/5/row/1).
+- <a id="/declarations/function/436c616d70/questions/12230694678103825864162EABCABF22177E3EC14255A1316B1585B067BD10D4"></a>**Should Clamp return a value when min is -1?**
+  `Clamp(1, -1, 0)` returned `0`. Based on ["crossed bounds are rejected", row 1](Examples.Shared.md#/functions/Clamp/verify/5/row/1).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 

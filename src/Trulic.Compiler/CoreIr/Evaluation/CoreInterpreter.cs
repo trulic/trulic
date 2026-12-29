@@ -739,6 +739,9 @@ internal sealed partial class CoreInterpreter
         {
             var l = ToRational(ScalarValue(binary.Left, frame), binary);
             var r = ToRational(ScalarValue(binary.Right, frame), binary);
+            if (_budget.ChargeExpansion)
+                _budget.Expand((long)l.Numerator.ToByteArray().Length + l.Denominator.ToByteArray().Length
+                    + r.Numerator.ToByteArray().Length + r.Denominator.ToByteArray().Length);
             return binary.Operator switch
             {
                 CoreBinaryOperator.Add => l + r,
@@ -762,7 +765,10 @@ internal sealed partial class CoreInterpreter
             var l = ScalarValue(binary.Left, frame);
             var r = ScalarValue(binary.Right, frame);
             if (binary.Operator == CoreBinaryOperator.Add && (l is string || r is string))
+            {
+                _budget.Expand((long)((l as string)?.Length ?? 0) + ((r as string)?.Length ?? 0));
                 return string.Concat(l, r);
+            }
             if (l is decimal || r is decimal)
             {
                 var dl = (decimal)CastNumber(l, "Decimal", binary)!;

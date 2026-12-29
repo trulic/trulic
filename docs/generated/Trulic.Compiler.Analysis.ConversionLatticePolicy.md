@@ -360,10 +360,10 @@ case is the value's own type.
 
 Ask the policy owner for the expected result. Each replay shows what the current rule does.
 
-- <a id="/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A"></a>**Should CaseFitOf return a value when ownType is -1?**
-  `CaseFitOf(-1, 0)` returned `CaseFit.NoCase`. Based on ["case fits", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/1).
 - <a id="/declarations/function/436173654669744f66/questions/63C5602C80D05D31AD8A0F71B6E194477B20E079D6F9331B7F9C3B7ACC08F2CB"></a>**Should CaseFitOf return a value when ownType is -1?**
   `CaseFitOf(-1, 2)` returned `CaseFit.Ambiguous`. Based on ["case fits", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/2).
+- <a id="/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A"></a>**Should CaseFitOf return a value when ownType is -1?**
+  `CaseFitOf(-1, 0)` returned `CaseFit.NoCase`. Based on ["case fits", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/1).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 

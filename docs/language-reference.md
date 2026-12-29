@@ -925,8 +925,8 @@ Ask the owner for the expected outcome independently. Put that answer in a named
 A concrete row for the same rule, overload and full input removes that question, even if the row fails.
 A question cannot fail the build, verify a claim, settle a business decision or give [approval](#approval-of-an-example).
 
-`trulic compile` uses concrete examples of pure functions and transition checks, including rules without a decision marker.
-For a direct numeric comparison, it changes one argument and keeps the other inputs and the initial state fixed.
+`trulic compile` uses concrete examples of public pure functions and public types with transition checks, including rules without a decision marker.
+For each rule, it varies the first argument it finds in a direct numeric comparison. It keeps the other inputs and the initial state fixed.
 It tries zero, the limit and a step on each side of both. The step is 1 for `Integer` and 0.01 for `Decimal` and `Rational`, including aliases.
 The step selects an input to try. It imposes no precision or unit on the rule.
 The build first tries a value that can distinguish two comparisons, such as the limit for `>` and `>=`.

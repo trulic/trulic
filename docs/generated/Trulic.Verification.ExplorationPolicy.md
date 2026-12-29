@@ -380,10 +380,10 @@ Ask the policy owner for the expected result. Each replay shows what the current
   `PreferDraft(0, 10, 1, 5)` returned `false`. Based on ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1).
 - <a id="/declarations/function/5072656665724472616674/questions/47590630A44790F91935F7AC43C142F59F43AD7324ED6F9C5D8C8B319476196C"></a>**What should PreferDraft do when gain is 1?**
   `PreferDraft(1, 10, 1, 5)` returned `false`. Based on ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1).
-- <a id="/declarations/function/5072656665724472616674/questions/A5B3AAB29F6951261F1701CC52A4D23BB8495B5A1E26B63FC414FC642B17F8E8"></a>**What should PreferDraft do when bestGain is 3?**
-  `PreferDraft(2, 10, 3, 5)` returned `false`. Based on ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1).
-- <a id="/declarations/function/5072656665724472616674/questions/E916BB09780F6BE6535A485DF636EAF3C70E4110E45B95D6982927BB71838555"></a>**Should PreferDraft return a value when bestGain is -1?**
-  `PreferDraft(2, 10, -1, 5)` returned `true`. Based on ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1).
+- <a id="/declarations/function/5072656665724472616674/questions/4547A06C9E3C508CACE62532A1AF73462F8EEA3AFFBAA91290C15570DEB7A14C"></a>**What should PreferDraft do when gain is 2?**
+  `PreferDraft(2, 5, 1, 6)` returned `true`. Based on ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3).
+- <a id="/declarations/function/5072656665724472616674/questions/F4A5D8FC01AE0A4D1CD18BB23254F2C08C3B93A30A879E7DF1FAE350A0C522C8"></a>**Should PreferDraft return a value when gain is -1?**
+  `PreferDraft(-1, 5, 1, 6)` returned `false`. Based on ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

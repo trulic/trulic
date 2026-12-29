@@ -89224,7 +89224,7 @@
             "line": 9,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
             "entry": "Exceeds_Strict_ceiling_Case1",
             "kind": "row"
@@ -89249,7 +89249,7 @@
             "line": 9,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
             "entry": "Exceeds_Strict_ceiling_Case1",
             "kind": "row"
@@ -89274,7 +89274,7 @@
             "line": 9,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
             "entry": "Exceeds_Strict_ceiling_Case1",
             "kind": "row"
@@ -104912,7 +104912,7 @@
             "line": 172,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf",
             "entry": "JoinOf_join_outcomes_Case1",
             "kind": "row"
@@ -104923,31 +104923,6 @@
           "execution": "returned",
           "observed": "JoinOutcome.Ambiguous",
           "anchor": "/declarations/function/4a6f696e4f66/questions/FABED8E59FA07E658A200412149067E6560C313E4D43805999D881541192FD01"
-        },
-        {
-          "id": "0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
-            "kind": "function",
-            "name": "CaseFitOf",
-            "anchor": "/declarations/function/436173654669744f66"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
-            "line": 208,
-            "column": 7
-          },
-          "example": {
-            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
-            "entry": "CaseFitOf_case_fits_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "eb10a8cd44c595a28664c6e0500cbf518ff49cbbd48dea2836b4d4910b0c6640",
-          "question": "Should CaseFitOf return a value when ownType is -1?",
-          "input": "CaseFitOf(-1, 0)",
-          "execution": "returned",
-          "observed": "CaseFit.NoCase",
-          "anchor": "/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A"
         },
         {
           "id": "63C5602C80D05D31AD8A0F71B6E194477B20E079D6F9331B7F9C3B7ACC08F2CB",
@@ -104962,7 +104937,7 @@
             "line": 208,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
             "entry": "CaseFitOf_case_fits_Case2",
             "kind": "row"
@@ -104973,6 +104948,31 @@
           "execution": "returned",
           "observed": "CaseFit.Ambiguous",
           "anchor": "/declarations/function/436173654669744f66/questions/63C5602C80D05D31AD8A0F71B6E194477B20E079D6F9331B7F9C3B7ACC08F2CB"
+        },
+        {
+          "id": "0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A",
+          "rule": {
+            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
+            "kind": "function",
+            "name": "CaseFitOf",
+            "anchor": "/declarations/function/436173654669744f66"
+          },
+          "comparison": {
+            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
+            "line": 208,
+            "column": 7
+          },
+          "sourceExample": {
+            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
+            "entry": "CaseFitOf_case_fits_Case1",
+            "kind": "row"
+          },
+          "sourceDigest": "eb10a8cd44c595a28664c6e0500cbf518ff49cbbd48dea2836b4d4910b0c6640",
+          "question": "Should CaseFitOf return a value when ownType is -1?",
+          "input": "CaseFitOf(-1, 0)",
+          "execution": "returned",
+          "observed": "CaseFit.NoCase",
+          "anchor": "/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A"
         }
       ],
       "usedBy": [],
@@ -134286,7 +134286,7 @@
             "line": 666,
             "column": 28
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
             "entry": "IsCollatedSort_only_the_collated_sort_form_Case1",
             "kind": "row"
@@ -134311,7 +134311,7 @@
             "line": 666,
             "column": 28
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
             "entry": "IsCollatedSort_only_the_collated_sort_form_Case1",
             "kind": "row"
@@ -134336,7 +134336,7 @@
             "line": 666,
             "column": 28
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
             "entry": "IsCollatedSort_only_the_collated_sort_form_Case1",
             "kind": "row"
@@ -150022,56 +150022,6 @@
       "badge": "verified",
       "policyQuestions": [
         {
-          "id": "5726CE8F521A2C7D0933D04BDD673DDC4421F9D79572C50389938D3B893EA370",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "kind": "function",
-            "name": "IsNearCase",
-            "anchor": "/declarations/function/49734e65617243617365"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "line": 296,
-            "column": 10
-          },
-          "example": {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
-            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "eb10a8cd44c595a28664c6e0500cbf518ff49cbbd48dea2836b4d4910b0c6640",
-          "question": "Should IsNearCase return a value when distance is -1?",
-          "input": "IsNearCase(-1, 5)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/49734e65617243617365/questions/5726CE8F521A2C7D0933D04BDD673DDC4421F9D79572C50389938D3B893EA370"
-        },
-        {
-          "id": "92CB3974697BBBFDEB6531516A8DAB11B19200D7BD43E8998E3F971F1001E494",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "kind": "function",
-            "name": "IsNearCase",
-            "anchor": "/declarations/function/49734e65617243617365"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "line": 296,
-            "column": 10
-          },
-          "example": {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
-            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "eb10a8cd44c595a28664c6e0500cbf518ff49cbbd48dea2836b4d4910b0c6640",
-          "question": "What should IsNearCase do when distance is 1?",
-          "input": "IsNearCase(1, 5)",
-          "execution": "returned",
-          "observed": "true",
-          "anchor": "/declarations/function/49734e65617243617365/questions/92CB3974697BBBFDEB6531516A8DAB11B19200D7BD43E8998E3F971F1001E494"
-        },
-        {
           "id": "69565D13582C8CDC494D146ACC1E29748CB26C43C9C250F2DB9927DBB5525FC7",
           "rule": {
             "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
@@ -150084,7 +150034,7 @@
             "line": 296,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
             "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case2",
             "kind": "row"
@@ -150109,7 +150059,7 @@
             "line": 296,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
             "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case2",
             "kind": "row"
@@ -150120,6 +150070,81 @@
           "execution": "returned",
           "observed": "false",
           "anchor": "/declarations/function/49734e65617243617365/questions/457C590C6D2D3902FF2A6216DFFCA98BA01C48960146B05E785DA3A3425AC267"
+        },
+        {
+          "id": "376A69E5801020C5A5913570A39F23A41C01CB8E788A55FE9970841F7A3FA3B7",
+          "rule": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "kind": "function",
+            "name": "IsNearCase",
+            "anchor": "/declarations/function/49734e65617243617365"
+          },
+          "comparison": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "line": 296,
+            "column": 27
+          },
+          "sourceExample": {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case2",
+            "kind": "row"
+          },
+          "sourceDigest": "eb10a8cd44c595a28664c6e0500cbf518ff49cbbd48dea2836b4d4910b0c6640",
+          "question": "What should IsNearCase do when distance is 2?",
+          "input": "IsNearCase(2, 2)",
+          "execution": "returned",
+          "observed": "false",
+          "anchor": "/declarations/function/49734e65617243617365/questions/376A69E5801020C5A5913570A39F23A41C01CB8E788A55FE9970841F7A3FA3B7"
+        },
+        {
+          "id": "F90176205AAAF5CD60A342A9C68E945A1857A5ED7E292DBCB4B9553D88B4916D",
+          "rule": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "kind": "function",
+            "name": "IsNearCase",
+            "anchor": "/declarations/function/49734e65617243617365"
+          },
+          "comparison": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "line": 296,
+            "column": 10
+          },
+          "sourceExample": {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case5",
+            "kind": "row"
+          },
+          "sourceDigest": "eb10a8cd44c595a28664c6e0500cbf518ff49cbbd48dea2836b4d4910b0c6640",
+          "question": "What should IsNearCase do when distance is 0?",
+          "input": "IsNearCase(0, 9)",
+          "execution": "returned",
+          "observed": "false",
+          "anchor": "/declarations/function/49734e65617243617365/questions/F90176205AAAF5CD60A342A9C68E945A1857A5ED7E292DBCB4B9553D88B4916D"
+        },
+        {
+          "id": "ACE4BD8CA044C8DFC7B133196E2402631A4F5883D30C049EBFD74B8A208D10D9",
+          "rule": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "kind": "function",
+            "name": "IsNearCase",
+            "anchor": "/declarations/function/49734e65617243617365"
+          },
+          "comparison": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "line": 296,
+            "column": 10
+          },
+          "sourceExample": {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case5",
+            "kind": "row"
+          },
+          "sourceDigest": "eb10a8cd44c595a28664c6e0500cbf518ff49cbbd48dea2836b4d4910b0c6640",
+          "question": "Should IsNearCase return a value when distance is -1?",
+          "input": "IsNearCase(-1, 9)",
+          "execution": "returned",
+          "observed": "false",
+          "anchor": "/declarations/function/49734e65617243617365/questions/ACE4BD8CA044C8DFC7B133196E2402631A4F5883D30C049EBFD74B8A208D10D9"
         }
       ],
       "usedBy": [],
@@ -156115,7 +156140,7 @@
             "line": 58,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
             "entry": "JudgeRun_Obligation_after_the_rows_ran_Case1",
             "kind": "row"
@@ -280172,7 +280197,7 @@
             "line": 201,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
             "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
             "kind": "row"
@@ -280197,7 +280222,7 @@
             "line": 201,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
             "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
             "kind": "row"
@@ -280222,7 +280247,7 @@
             "line": 201,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
             "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
             "kind": "row"
@@ -280235,7 +280260,7 @@
           "anchor": "/declarations/function/5072656665724472616674/questions/47590630A44790F91935F7AC43C142F59F43AD7324ED6F9C5D8C8B319476196C"
         },
         {
-          "id": "A5B3AAB29F6951261F1701CC52A4D23BB8495B5A1E26B63FC414FC642B17F8E8",
+          "id": "4547A06C9E3C508CACE62532A1AF73462F8EEA3AFFBAA91290C15570DEB7A14C",
           "rule": {
             "module": "Trulic.Verification.ExplorationPolicy",
             "kind": "function",
@@ -280247,42 +280272,42 @@
             "line": 201,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
-            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
             "kind": "row"
           },
           "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
-          "question": "What should PreferDraft do when bestGain is 3?",
-          "input": "PreferDraft(2, 10, 3, 5)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/5072656665724472616674/questions/A5B3AAB29F6951261F1701CC52A4D23BB8495B5A1E26B63FC414FC642B17F8E8"
-        },
-        {
-          "id": "E916BB09780F6BE6535A485DF636EAF3C70E4110E45B95D6982927BB71838555",
-          "rule": {
-            "module": "Trulic.Verification.ExplorationPolicy",
-            "kind": "function",
-            "name": "PreferDraft",
-            "anchor": "/declarations/function/5072656665724472616674"
-          },
-          "comparison": {
-            "module": "Trulic.Verification.ExplorationPolicy",
-            "line": 201,
-            "column": 7
-          },
-          "example": {
-            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
-            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
-          "question": "Should PreferDraft return a value when bestGain is -1?",
-          "input": "PreferDraft(2, 10, -1, 5)",
+          "question": "What should PreferDraft do when gain is 2?",
+          "input": "PreferDraft(2, 5, 1, 6)",
           "execution": "returned",
           "observed": "true",
-          "anchor": "/declarations/function/5072656665724472616674/questions/E916BB09780F6BE6535A485DF636EAF3C70E4110E45B95D6982927BB71838555"
+          "anchor": "/declarations/function/5072656665724472616674/questions/4547A06C9E3C508CACE62532A1AF73462F8EEA3AFFBAA91290C15570DEB7A14C"
+        },
+        {
+          "id": "F4A5D8FC01AE0A4D1CD18BB23254F2C08C3B93A30A879E7DF1FAE350A0C522C8",
+          "rule": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "kind": "function",
+            "name": "PreferDraft",
+            "anchor": "/declarations/function/5072656665724472616674"
+          },
+          "comparison": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "line": 201,
+            "column": 7
+          },
+          "sourceExample": {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+            "kind": "row"
+          },
+          "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
+          "question": "Should PreferDraft return a value when gain is -1?",
+          "input": "PreferDraft(-1, 5, 1, 6)",
+          "execution": "returned",
+          "observed": "false",
+          "anchor": "/declarations/function/5072656665724472616674/questions/F4A5D8FC01AE0A4D1CD18BB23254F2C08C3B93A30A879E7DF1FAE350A0C522C8"
         }
       ],
       "usedBy": [],
@@ -307316,7 +307341,7 @@
       "badge": "verified",
       "policyQuestions": [
         {
-          "id": "1724A06AD4A79F776154453BEEC20A8ECFE520069A1EEFE2F60D50284A7CED55",
+          "id": "2EF041F5C3F1F02201277F92B49302130087C622A8A6C7067DD5C6E3E0329D0D",
           "rule": {
             "module": "Trulic.Verification.MutationPolicy",
             "kind": "function",
@@ -307328,20 +307353,45 @@
             "line": 353,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
-            "entry": "MutateMeasurementLoss_Measurement_loss_Case1",
+            "entry": "MutateMeasurementLoss_Measurement_loss_Case6",
+            "kind": "row"
+          },
+          "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
+          "question": "What should MutateMeasurementLoss do when derived is 1?",
+          "input": "MutateMeasurementLoss(1, 1, 0, 1)",
+          "execution": "returned",
+          "observed": "MutationLoss.VariantsLost",
+          "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/2EF041F5C3F1F02201277F92B49302130087C622A8A6C7067DD5C6E3E0329D0D"
+        },
+        {
+          "id": "EC123542B9ABC61B816A61A755C89068202833497FD0870E3A9DD5BA59B65164",
+          "rule": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "kind": "function",
+            "name": "MutateMeasurementLoss",
+            "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373"
+          },
+          "comparison": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "line": 353,
+            "column": 7
+          },
+          "sourceExample": {
+            "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
+            "entry": "MutateMeasurementLoss_Measurement_loss_Case6",
             "kind": "row"
           },
           "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
           "question": "Should MutateMeasurementLoss return a value when derived is -1?",
-          "input": "MutateMeasurementLoss(0, 0, 0, -1)",
+          "input": "MutateMeasurementLoss(1, 1, 0, -1)",
           "execution": "returned",
-          "observed": "MutationLoss.NoLoss",
-          "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/1724A06AD4A79F776154453BEEC20A8ECFE520069A1EEFE2F60D50284A7CED55"
+          "observed": "MutationLoss.VariantsLost",
+          "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/EC123542B9ABC61B816A61A755C89068202833497FD0870E3A9DD5BA59B65164"
         },
         {
-          "id": "13F6BAF562BDD12622A8C2AF900FFD81CA049BBDF5CC40DADD9DFC268C4F688A",
+          "id": "E82DF5BCB3E7797D5119FE3E168DCC22462CB975E5F1E665E61EA71686E477C5",
           "rule": {
             "module": "Trulic.Verification.MutationPolicy",
             "kind": "function",
@@ -307353,42 +307403,67 @@
             "line": 353,
             "column": 7
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
-            "entry": "MutateMeasurementLoss_Measurement_loss_Case2",
-            "kind": "row"
-          },
-          "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
-          "question": "Should MutateMeasurementLoss return a value when derived is -1?",
-          "input": "MutateMeasurementLoss(0, 0, 1, -1)",
-          "execution": "returned",
-          "observed": "MutationLoss.NoLoss",
-          "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/13F6BAF562BDD12622A8C2AF900FFD81CA049BBDF5CC40DADD9DFC268C4F688A"
-        },
-        {
-          "id": "8CA415A16B153AEE6EF3413908862667E8DFC71E3CA0BB88B1B53153CA7A0814",
-          "rule": {
-            "module": "Trulic.Verification.MutationPolicy",
-            "kind": "function",
-            "name": "MutateMeasurementLoss",
-            "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373"
-          },
-          "comparison": {
-            "module": "Trulic.Verification.MutationPolicy",
-            "line": 353,
-            "column": 7
-          },
-          "example": {
-            "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
-            "entry": "MutateMeasurementLoss_Measurement_loss_Case2",
+            "entry": "MutateMeasurementLoss_Measurement_loss_Case6",
             "kind": "row"
           },
           "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
           "question": "What should MutateMeasurementLoss do when derived is 0?",
-          "input": "MutateMeasurementLoss(0, 0, 1, 0)",
+          "input": "MutateMeasurementLoss(1, 1, 0, 0)",
           "execution": "returned",
           "observed": "MutationLoss.NothingDerived",
-          "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/8CA415A16B153AEE6EF3413908862667E8DFC71E3CA0BB88B1B53153CA7A0814"
+          "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/E82DF5BCB3E7797D5119FE3E168DCC22462CB975E5F1E665E61EA71686E477C5"
+        },
+        {
+          "id": "8FD2E00E62FD69F03307D1DB74DE258F0D350B2B5AB0FC5FBB34C187FCE643BA",
+          "rule": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "kind": "function",
+            "name": "MutateMeasurementLoss",
+            "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373"
+          },
+          "comparison": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "line": 353,
+            "column": 7
+          },
+          "sourceExample": {
+            "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
+            "entry": "MutateMeasurementLoss_Measurement_loss_Case4",
+            "kind": "row"
+          },
+          "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
+          "question": "Should MutateMeasurementLoss return a value when derived is -1?",
+          "input": "MutateMeasurementLoss(0, 1, 0, -1)",
+          "execution": "returned",
+          "observed": "MutationLoss.NothingAssessed",
+          "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/8FD2E00E62FD69F03307D1DB74DE258F0D350B2B5AB0FC5FBB34C187FCE643BA"
+        },
+        {
+          "id": "C6386B218F92E6329F795A3C51D7FA2080AEB5BD8CFCD2769158FD5561A62DA1",
+          "rule": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "kind": "function",
+            "name": "MutateMeasurementLoss",
+            "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373"
+          },
+          "comparison": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "line": 353,
+            "column": 7
+          },
+          "sourceExample": {
+            "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
+            "entry": "MutateMeasurementLoss_Measurement_loss_Case4",
+            "kind": "row"
+          },
+          "sourceDigest": "3f73da9ae3ee6ab4cfdce811adec1435b9df70a83a4dc8790cfbae927d84be2d",
+          "question": "What should MutateMeasurementLoss do when derived is 0?",
+          "input": "MutateMeasurementLoss(0, 1, 0, 0)",
+          "execution": "returned",
+          "observed": "MutationLoss.NothingDerived",
+          "anchor": "/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/C6386B218F92E6329F795A3C51D7FA2080AEB5BD8CFCD2769158FD5561A62DA1"
         }
       ],
       "usedBy": [],
@@ -312902,7 +312977,7 @@
             "line": 33,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
             "entry": "EncodesDecimalGrid_encoding_allocation_boundary_Case1",
             "kind": "row"
@@ -312927,7 +313002,7 @@
             "line": 33,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
             "entry": "EncodesDecimalGrid_encoding_allocation_boundary_Case1",
             "kind": "row"
@@ -312952,7 +313027,7 @@
             "line": 33,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
             "entry": "EncodesDecimalGrid_encoding_allocation_boundary_Case1",
             "kind": "row"
@@ -343838,7 +343913,7 @@
             "line": 14,
             "column": 28
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
             "entry": "MutationProgressIsLive_process_and_age_Case1",
             "kind": "row"
@@ -343863,7 +343938,7 @@
             "line": 14,
             "column": 28
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
             "entry": "MutationProgressIsLive_process_and_age_Case1",
             "kind": "row"
@@ -343888,7 +343963,7 @@
             "line": 14,
             "column": 28
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
             "entry": "MutationProgressIsLive_process_and_age_Case1",
             "kind": "row"
@@ -366046,7 +366121,7 @@
       "badge": "verified",
       "policyQuestions": [
         {
-          "id": "B29BFB86EE98E24879C42F1632B38DE4CE2AD5BA4B046F9032474548DEE1E6F5",
+          "id": "8CE4EB1FF4666BC4024AF638B3986CC9232A95C03A6895BCD93C7BCEA5D38264",
           "rule": {
             "module": "Trulic.Cli.CheckPolicy",
             "kind": "function",
@@ -366058,20 +366133,20 @@
             "line": 142,
             "column": 47
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.CheckPolicy.CheckExitCode",
-            "entry": "CheckExitCode_exit_codes_Case1",
+            "entry": "CheckExitCode_exit_codes_Case6",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
           "question": "Should CheckExitCode return a value when failed is -1?",
-          "input": "CheckExitCode(false, false, -1, 0, 0, false)",
+          "input": "CheckExitCode(false, false, -1, 1, 0, false)",
           "execution": "returned",
-          "observed": "0",
-          "anchor": "/declarations/function/436865636b45786974436f6465/questions/B29BFB86EE98E24879C42F1632B38DE4CE2AD5BA4B046F9032474548DEE1E6F5"
+          "observed": "1",
+          "anchor": "/declarations/function/436865636b45786974436f6465/questions/8CE4EB1FF4666BC4024AF638B3986CC9232A95C03A6895BCD93C7BCEA5D38264"
         },
         {
-          "id": "CDCA152D40E8AEEECE97D723E486E1246F9D689A5E1B203F2A0A8D3A4F78FA4C",
+          "id": "4DBA868D71ACA11CBE7FE29877BBAEE5FA020EB224C64F1F8DB3DADAA6F935A3",
           "rule": {
             "module": "Trulic.Cli.CheckPolicy",
             "kind": "function",
@@ -366081,22 +366156,22 @@
           "comparison": {
             "module": "Trulic.Cli.CheckPolicy",
             "line": 142,
-            "column": 61
+            "column": 47
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.CheckPolicy.CheckExitCode",
-            "entry": "CheckExitCode_exit_codes_Case1",
+            "entry": "CheckExitCode_exit_codes_Case6",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
-          "question": "Should CheckExitCode return a value when unverified is -1?",
-          "input": "CheckExitCode(false, false, 0, -1, 0, false)",
+          "question": "What should CheckExitCode do when failed is 1?",
+          "input": "CheckExitCode(false, false, 1, 1, 0, false)",
           "execution": "returned",
-          "observed": "0",
-          "anchor": "/declarations/function/436865636b45786974436f6465/questions/CDCA152D40E8AEEECE97D723E486E1246F9D689A5E1B203F2A0A8D3A4F78FA4C"
+          "observed": "1",
+          "anchor": "/declarations/function/436865636b45786974436f6465/questions/4DBA868D71ACA11CBE7FE29877BBAEE5FA020EB224C64F1F8DB3DADAA6F935A3"
         },
         {
-          "id": "840B4E89D6C136A74F51115A21D0E0F2CDE36F3C9DA1B2387BA92F58C4780485",
+          "id": "6ED403934ED041554957BC3D1C924A9AA31564622454D829CC37BA6D199830D0",
           "rule": {
             "module": "Trulic.Cli.CheckPolicy",
             "kind": "function",
@@ -366105,20 +366180,45 @@
           },
           "comparison": {
             "module": "Trulic.Cli.CheckPolicy",
-            "line": 145,
-            "column": 7
+            "line": 142,
+            "column": 47
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.CheckPolicy.CheckExitCode",
-            "entry": "CheckExitCode_exit_codes_Case1",
+            "entry": "CheckExitCode_exit_codes_Case8",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
-          "question": "Should CheckExitCode return a value when refused is -1?",
-          "input": "CheckExitCode(false, false, 0, 0, -1, false)",
+          "question": "Should CheckExitCode return a value when failed is -1?",
+          "input": "CheckExitCode(false, false, -1, 0, 1, false)",
           "execution": "returned",
           "observed": "0",
-          "anchor": "/declarations/function/436865636b45786974436f6465/questions/840B4E89D6C136A74F51115A21D0E0F2CDE36F3C9DA1B2387BA92F58C4780485"
+          "anchor": "/declarations/function/436865636b45786974436f6465/questions/6ED403934ED041554957BC3D1C924A9AA31564622454D829CC37BA6D199830D0"
+        },
+        {
+          "id": "C5064FC05C3ACEE6E3EE139C7EC241F5BB5A09C3B545EA9C99FEA36F1B685ADD",
+          "rule": {
+            "module": "Trulic.Cli.CheckPolicy",
+            "kind": "function",
+            "name": "CheckExitCode",
+            "anchor": "/declarations/function/436865636b45786974436f6465"
+          },
+          "comparison": {
+            "module": "Trulic.Cli.CheckPolicy",
+            "line": 142,
+            "column": 47
+          },
+          "sourceExample": {
+            "target": "Trulic.Cli.CheckPolicy.CheckExitCode",
+            "entry": "CheckExitCode_exit_codes_Case8",
+            "kind": "row"
+          },
+          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "question": "What should CheckExitCode do when failed is 1?",
+          "input": "CheckExitCode(false, false, 1, 0, 1, false)",
+          "execution": "returned",
+          "observed": "1",
+          "anchor": "/declarations/function/436865636b45786974436f6465/questions/C5064FC05C3ACEE6E3EE139C7EC241F5BB5A09C3B545EA9C99FEA36F1B685ADD"
         }
       ],
       "usedBy": [],
@@ -381817,7 +381917,7 @@
       "badge": "verified",
       "policyQuestions": [
         {
-          "id": "E29BF2E8CD3D5578C57407F014615F07FEDD28C47047D485FCAB70FE6F013B04",
+          "id": "F2A804FF1C3DD7732FF4819C3F82ED4AA2052773A9E5801028EC212B0BE64884",
           "rule": {
             "module": "Trulic.Cli.ComparePolicy",
             "kind": "function",
@@ -381829,20 +381929,20 @@
             "line": 41,
             "column": 17
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.ComparePolicy.DomainOf",
-            "entry": "DomainOf_conditions_that_are_new_or_gone_Case1",
+            "entry": "DomainOf_conditions_that_are_new_or_gone_Case5",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
           "question": "Should DomainOf return a value when added is -1?",
-          "input": "DomainOf(true, -1, 0)",
+          "input": "DomainOf(false, -1, 0)",
           "execution": "returned",
-          "observed": "Domain.Same",
-          "anchor": "/declarations/function/446f6d61696e4f66/questions/E29BF2E8CD3D5578C57407F014615F07FEDD28C47047D485FCAB70FE6F013B04"
+          "observed": "Domain.Unknown",
+          "anchor": "/declarations/function/446f6d61696e4f66/questions/F2A804FF1C3DD7732FF4819C3F82ED4AA2052773A9E5801028EC212B0BE64884"
         },
         {
-          "id": "EF04372F011EBE3B0D5983C9D4C99443F41E7259DAB23717088196670B2764EE",
+          "id": "1D11E13B4BA319969FACFB4CFD162D00CDCA8A274B864771F82AF4C618BE3F6A",
           "rule": {
             "module": "Trulic.Cli.ComparePolicy",
             "kind": "function",
@@ -381851,23 +381951,23 @@
           },
           "comparison": {
             "module": "Trulic.Cli.ComparePolicy",
-            "line": 42,
-            "column": 16
+            "line": 41,
+            "column": 17
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.ComparePolicy.DomainOf",
-            "entry": "DomainOf_conditions_that_are_new_or_gone_Case1",
+            "entry": "DomainOf_conditions_that_are_new_or_gone_Case5",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
-          "question": "Should DomainOf return a value when removed is -1?",
-          "input": "DomainOf(true, 0, -1)",
+          "question": "What should DomainOf do when added is 1?",
+          "input": "DomainOf(false, 1, 0)",
           "execution": "returned",
-          "observed": "Domain.Same",
-          "anchor": "/declarations/function/446f6d61696e4f66/questions/EF04372F011EBE3B0D5983C9D4C99443F41E7259DAB23717088196670B2764EE"
+          "observed": "Domain.Unknown",
+          "anchor": "/declarations/function/446f6d61696e4f66/questions/1D11E13B4BA319969FACFB4CFD162D00CDCA8A274B864771F82AF4C618BE3F6A"
         },
         {
-          "id": "9FE4AA4A4888F2AB1B05246FC1B9D0EAB7D2F7EB4F0C0317CE99A8A652D27BF2",
+          "id": "C200619010DEAD2D5868B200453A74FCC439CE21C81F2ABC80E2B831AE2873B2",
           "rule": {
             "module": "Trulic.Cli.ComparePolicy",
             "kind": "function",
@@ -381876,20 +381976,20 @@
           },
           "comparison": {
             "module": "Trulic.Cli.ComparePolicy",
-            "line": 42,
-            "column": 16
+            "line": 41,
+            "column": 17
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.ComparePolicy.DomainOf",
-            "entry": "DomainOf_conditions_that_are_new_or_gone_Case2",
+            "entry": "DomainOf_conditions_that_are_new_or_gone_Case3",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
-          "question": "Should DomainOf return a value when removed is -1?",
-          "input": "DomainOf(true, 1, -1)",
+          "question": "Should DomainOf return a value when added is -1?",
+          "input": "DomainOf(true, -1, 1)",
           "execution": "returned",
-          "observed": "Domain.Narrower",
-          "anchor": "/declarations/function/446f6d61696e4f66/questions/9FE4AA4A4888F2AB1B05246FC1B9D0EAB7D2F7EB4F0C0317CE99A8A652D27BF2"
+          "observed": "Domain.Wider",
+          "anchor": "/declarations/function/446f6d61696e4f66/questions/C200619010DEAD2D5868B200453A74FCC439CE21C81F2ABC80E2B831AE2873B2"
         },
         {
           "id": "D2506E437C404256D56059B5D40791E2B4A121D8906774028D1875BD4E1CA20E",
@@ -381904,7 +382004,7 @@
             "line": 170,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.ComparePolicy.Fails",
             "entry": "Fails_exit_code_Case1",
             "kind": "row"
@@ -381915,31 +382015,6 @@
           "execution": "returned",
           "observed": "false",
           "anchor": "/declarations/function/4661696c73/questions/D2506E437C404256D56059B5D40791E2B4A121D8906774028D1875BD4E1CA20E"
-        },
-        {
-          "id": "1388E2B88F6030D91A08A925BEFE1C403B6FDEF8DD3C198B559825A194B4DC3B",
-          "rule": {
-            "module": "Trulic.Cli.ComparePolicy",
-            "kind": "function",
-            "name": "Fails",
-            "anchor": "/declarations/function/4661696c73"
-          },
-          "comparison": {
-            "module": "Trulic.Cli.ComparePolicy",
-            "line": 170,
-            "column": 22
-          },
-          "example": {
-            "target": "Trulic.Cli.ComparePolicy.Fails",
-            "entry": "Fails_exit_code_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
-          "question": "Should Fails return a value when unmatched is -1?",
-          "input": "Fails(0, -1)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/4661696c73/questions/1388E2B88F6030D91A08A925BEFE1C403B6FDEF8DD3C198B559825A194B4DC3B"
         },
         {
           "id": "0B9CA3D8D0227CE0E2C4A7C84BDFA41F29EA4836F878FB4A3EFF0260B709F7BF",
@@ -381954,7 +382029,7 @@
             "line": 170,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.ComparePolicy.Fails",
             "entry": "Fails_exit_code_Case3",
             "kind": "row"
@@ -381965,6 +382040,31 @@
           "execution": "returned",
           "observed": "true",
           "anchor": "/declarations/function/4661696c73/questions/0B9CA3D8D0227CE0E2C4A7C84BDFA41F29EA4836F878FB4A3EFF0260B709F7BF"
+        },
+        {
+          "id": "DF4EF0A3C738BB7BA52E716813186919945F5B72EC76AD6B07434F967949B631",
+          "rule": {
+            "module": "Trulic.Cli.ComparePolicy",
+            "kind": "function",
+            "name": "Fails",
+            "anchor": "/declarations/function/4661696c73"
+          },
+          "comparison": {
+            "module": "Trulic.Cli.ComparePolicy",
+            "line": 170,
+            "column": 10
+          },
+          "sourceExample": {
+            "target": "Trulic.Cli.ComparePolicy.Fails",
+            "entry": "Fails_exit_code_Case3",
+            "kind": "row"
+          },
+          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "question": "What should Fails do when lost is 1?",
+          "input": "Fails(1, 1)",
+          "execution": "returned",
+          "observed": "true",
+          "anchor": "/declarations/function/4661696c73/questions/DF4EF0A3C738BB7BA52E716813186919945F5B72EC76AD6B07434F967949B631"
         }
       ],
       "usedBy": [],
@@ -385853,7 +385953,7 @@
       "badge": "verified",
       "policyQuestions": [
         {
-          "id": "BF66BE72AFC7A5026E0709D2B67F44FE575170A8460DE0DD44FF469E34509F34",
+          "id": "03B400EE9D068FAE86D63136A233E3651580E488C55E7EACA3FEA73671082C85",
           "rule": {
             "module": "Trulic.Cli.OutputPolicy",
             "kind": "function",
@@ -385865,20 +385965,20 @@
             "line": 40,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.OutputPolicy.HeartbeatDue",
-            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case1",
+            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
           "question": "What should HeartbeatDue do when secondsSinceStart is 5?",
-          "input": "HeartbeatDue(5, 5, 0, 4)",
+          "input": "HeartbeatDue(5, 3, 3, 29)",
           "execution": "returned",
-          "observed": "true",
-          "anchor": "/declarations/function/486561727462656174447565/questions/BF66BE72AFC7A5026E0709D2B67F44FE575170A8460DE0DD44FF469E34509F34"
+          "observed": "false",
+          "anchor": "/declarations/function/486561727462656174447565/questions/03B400EE9D068FAE86D63136A233E3651580E488C55E7EACA3FEA73671082C85"
         },
         {
-          "id": "14D95A6C238BF9BD919F957E37B14BEF0ABDDE4562D8CAC7BC2164A9567C47E1",
+          "id": "EFCF637E0F50DE5E910D1B506B1EE0C094DD4AC9C98304D33B17B3D94D07623C",
           "rule": {
             "module": "Trulic.Cli.OutputPolicy",
             "kind": "function",
@@ -385890,20 +385990,20 @@
             "line": 40,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.OutputPolicy.HeartbeatDue",
-            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case1",
+            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
           "question": "Should HeartbeatDue return a value when secondsSinceStart is -1?",
-          "input": "HeartbeatDue(-1, 5, 0, 4)",
+          "input": "HeartbeatDue(-1, 3, 3, 29)",
           "execution": "returned",
           "observed": "false",
-          "anchor": "/declarations/function/486561727462656174447565/questions/14D95A6C238BF9BD919F957E37B14BEF0ABDDE4562D8CAC7BC2164A9567C47E1"
+          "anchor": "/declarations/function/486561727462656174447565/questions/EFCF637E0F50DE5E910D1B506B1EE0C094DD4AC9C98304D33B17B3D94D07623C"
         },
         {
-          "id": "0B22AA3C3C538BE6C12AD96DCB88F3ED4191C5EEE77ACE8619DBA9FDB06FB873",
+          "id": "8338AA97F842F96F7AD3F618222F4905C307D4F2D40E2A814526CDAC98A65A71",
           "rule": {
             "module": "Trulic.Cli.OutputPolicy",
             "kind": "function",
@@ -385915,20 +386015,20 @@
             "line": 40,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.OutputPolicy.HeartbeatDue",
-            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case1",
+            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
           "question": "What should HeartbeatDue do when secondsSinceStart is 0?",
-          "input": "HeartbeatDue(0, 5, 0, 4)",
+          "input": "HeartbeatDue(0, 3, 3, 29)",
           "execution": "returned",
           "observed": "false",
-          "anchor": "/declarations/function/486561727462656174447565/questions/0B22AA3C3C538BE6C12AD96DCB88F3ED4191C5EEE77ACE8619DBA9FDB06FB873"
+          "anchor": "/declarations/function/486561727462656174447565/questions/8338AA97F842F96F7AD3F618222F4905C307D4F2D40E2A814526CDAC98A65A71"
         },
         {
-          "id": "C2B58D7FC7378570FE73B41F4FACCEAD4453B2C7AC619617F7807D4FF92C7996",
+          "id": "4D6DA699FED0945CEC5E4E2B005F30F97378F404BC361987617C18D14D6CB181",
           "rule": {
             "module": "Trulic.Cli.OutputPolicy",
             "kind": "function",
@@ -385940,20 +386040,20 @@
             "line": 40,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.OutputPolicy.HeartbeatDue",
-            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case1",
+            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
           "question": "What should HeartbeatDue do when secondsSinceStart is 1?",
-          "input": "HeartbeatDue(1, 5, 0, 4)",
+          "input": "HeartbeatDue(1, 3, 3, 29)",
           "execution": "returned",
           "observed": "false",
-          "anchor": "/declarations/function/486561727462656174447565/questions/C2B58D7FC7378570FE73B41F4FACCEAD4453B2C7AC619617F7807D4FF92C7996"
+          "anchor": "/declarations/function/486561727462656174447565/questions/4D6DA699FED0945CEC5E4E2B005F30F97378F404BC361987617C18D14D6CB181"
         },
         {
-          "id": "583DA57C4BC2594CBBBEEE225595C9FA921E86823CEABE301E41892F8CD17E5B",
+          "id": "959925084E91593FD6825E5D813253C5E182C76D0CD287092ADBA62665978226",
           "rule": {
             "module": "Trulic.Cli.OutputPolicy",
             "kind": "function",
@@ -385965,17 +386065,42 @@
             "line": 40,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Trulic.Cli.OutputPolicy.HeartbeatDue",
-            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case1",
+            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
           "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
           "question": "What should HeartbeatDue do when secondsSinceStart is 6?",
-          "input": "HeartbeatDue(6, 5, 0, 4)",
+          "input": "HeartbeatDue(6, 3, 3, 29)",
           "execution": "returned",
-          "observed": "true",
-          "anchor": "/declarations/function/486561727462656174447565/questions/583DA57C4BC2594CBBBEEE225595C9FA921E86823CEABE301E41892F8CD17E5B"
+          "observed": "false",
+          "anchor": "/declarations/function/486561727462656174447565/questions/959925084E91593FD6825E5D813253C5E182C76D0CD287092ADBA62665978226"
+        },
+        {
+          "id": "7C2322ECAE50EFF1E6BF65AD7C9C21232BEC0C878B0BA4FE49FC56F22F8550EE",
+          "rule": {
+            "module": "Trulic.Cli.OutputPolicy",
+            "kind": "function",
+            "name": "HeartbeatDue",
+            "anchor": "/declarations/function/486561727462656174447565"
+          },
+          "comparison": {
+            "module": "Trulic.Cli.OutputPolicy",
+            "line": 40,
+            "column": 10
+          },
+          "sourceExample": {
+            "target": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
+            "kind": "row"
+          },
+          "sourceDigest": "4a84efe7fdb452f322fb7b47f0a02ebdb0c3e6b198a7e76e466210ad7d19b345",
+          "question": "What should HeartbeatDue do when secondsSinceStart is 4?",
+          "input": "HeartbeatDue(4, 3, 3, 29)",
+          "execution": "returned",
+          "observed": "false",
+          "anchor": "/declarations/function/486561727462656174447565/questions/7C2322ECAE50EFF1E6BF65AD7C9C21232BEC0C878B0BA4FE49FC56F22F8550EE"
         }
       ],
       "usedBy": [],
@@ -408806,7 +408931,7 @@
             "line": 255,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Patterns.Money.AllocateEvenly",
             "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
             "kind": "row"
@@ -408831,7 +408956,7 @@
             "line": 255,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Patterns.Money.AllocateEvenly",
             "entry": "AllocateEvenly_offgrid_total_rejects",
             "kind": "row"
@@ -408856,7 +408981,7 @@
             "line": 255,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Patterns.Money.AllocateEvenly",
             "entry": "AllocateEvenly_offgrid_total_rejects",
             "kind": "row"
@@ -425168,7 +425293,7 @@
             "line": 319,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Core.CompletionRatio",
             "entry": "CompletionRatio_Integer_division_returns_Rational_Case1",
             "kind": "row"
@@ -425193,7 +425318,7 @@
             "line": 319,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Core.CompletionRatio",
             "entry": "CompletionRatio_Integer_division_returns_Rational_Case1",
             "kind": "row"
@@ -425218,7 +425343,7 @@
             "line": 331,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Core.PageCount",
             "entry": "PageCount_Decorated_division_with_Ceiling_Case1",
             "kind": "row"
@@ -425243,7 +425368,7 @@
             "line": 331,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Core.PageCount",
             "entry": "PageCount_Decorated_division_with_Ceiling_Case1",
             "kind": "row"
@@ -425268,7 +425393,7 @@
             "line": 331,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Core.PageCount",
             "entry": "PageCount_Decorated_division_with_Ceiling_Case1",
             "kind": "row"
@@ -425293,7 +425418,7 @@
             "line": 331,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Core.PageCount",
             "entry": "PageCount_Decorated_division_with_Ceiling_Case2",
             "kind": "row"
@@ -425318,7 +425443,7 @@
             "line": 331,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Core.PageCount",
             "entry": "PageCount_Decorated_division_with_Ceiling_Case2",
             "kind": "row"
@@ -431076,7 +431201,7 @@
       "badge": "verified",
       "policyQuestions": [
         {
-          "id": "642BE5F977B34194CDF3968DA770C074D2E765C0FF75EF42F0A59CAC99AF6981",
+          "id": "CD0988430675152FFEF5F66C85866F72560D15F017663B7785CC9020F278E549",
           "rule": {
             "module": "Examples.CourierDispatch",
             "kind": "function",
@@ -431088,20 +431213,20 @@
             "line": 90,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.CourierDispatch.RoomLeftKg",
-            "entry": "RoomLeftKg_capacity_and_weights_cannot_be_negative_Case1",
+            "entry": "RoomLeftKg_every_parcel_fits",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
           "question": "What should RoomLeftKg do when capacityKg is 0?",
-          "input": "RoomLeftKg(0, [])",
+          "input": "RoomLeftKg(0, [3, 4])",
           "execution": "returned",
           "observed": "0",
-          "anchor": "/declarations/function/526f6f6d4c6566744b67/questions/642BE5F977B34194CDF3968DA770C074D2E765C0FF75EF42F0A59CAC99AF6981"
+          "anchor": "/declarations/function/526f6f6d4c6566744b67/questions/CD0988430675152FFEF5F66C85866F72560D15F017663B7785CC9020F278E549"
         },
         {
-          "id": "B62704E9A7DC860B4552DE8683458ACD59D2C8CDBABD4CEA0205E1B9C9FD4270",
+          "id": "8B3DB05BC73FBF2EE90BDE89D916144D10CB0C84F8B4C5C468D251AB93F72033",
           "rule": {
             "module": "Examples.CourierDispatch",
             "kind": "function",
@@ -431113,17 +431238,42 @@
             "line": 90,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.CourierDispatch.RoomLeftKg",
-            "entry": "RoomLeftKg_capacity_and_weights_cannot_be_negative_Case1",
+            "entry": "RoomLeftKg_every_parcel_fits",
+            "kind": "row"
+          },
+          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "question": "Should RoomLeftKg return a value when capacityKg is -1?",
+          "input": "RoomLeftKg(-1, [3, 4])",
+          "execution": "rejected",
+          "observed": "LoadError.NegativeCapacity",
+          "anchor": "/declarations/function/526f6f6d4c6566744b67/questions/8B3DB05BC73FBF2EE90BDE89D916144D10CB0C84F8B4C5C468D251AB93F72033"
+        },
+        {
+          "id": "EEC81070D178B1D70BEB713C179844E31E7F5983EBA66D70B98C5C91F7F475E5",
+          "rule": {
+            "module": "Examples.CourierDispatch",
+            "kind": "function",
+            "name": "RoomLeftKg",
+            "anchor": "/declarations/function/526f6f6d4c6566744b67"
+          },
+          "comparison": {
+            "module": "Examples.CourierDispatch",
+            "line": 90,
+            "column": 9
+          },
+          "sourceExample": {
+            "target": "Examples.CourierDispatch.RoomLeftKg",
+            "entry": "RoomLeftKg_every_parcel_fits",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
           "question": "What should RoomLeftKg do when capacityKg is 1?",
-          "input": "RoomLeftKg(1, [])",
+          "input": "RoomLeftKg(1, [3, 4])",
           "execution": "returned",
           "observed": "1",
-          "anchor": "/declarations/function/526f6f6d4c6566744b67/questions/B62704E9A7DC860B4552DE8683458ACD59D2C8CDBABD4CEA0205E1B9C9FD4270"
+          "anchor": "/declarations/function/526f6f6d4c6566744b67/questions/EEC81070D178B1D70BEB713C179844E31E7F5983EBA66D70B98C5C91F7F475E5"
         },
         {
           "id": "CA9FAEE771DC705162DEBD8A81B1D9CDE0AC82EC82CCC7272747A79527C9072D",
@@ -431138,7 +431288,7 @@
             "line": 90,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.CourierDispatch.RoomLeftKg",
             "entry": "RoomLeftKg_capacity_and_weights_cannot_be_negative_Case2",
             "kind": "row"
@@ -431163,7 +431313,7 @@
             "line": 90,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.CourierDispatch.RoomLeftKg",
             "entry": "RoomLeftKg_capacity_and_weights_cannot_be_negative_Case2",
             "kind": "row"
@@ -444261,7 +444411,7 @@
             "line": 14,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.MutationStrengthened.ParcelFee",
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
@@ -444286,7 +444436,7 @@
             "line": 14,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.MutationStrengthened.ParcelFee",
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
@@ -444311,7 +444461,7 @@
             "line": 14,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.MutationStrengthened.ParcelFee",
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
@@ -444336,7 +444486,7 @@
             "line": 14,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.MutationStrengthened.ParcelFee",
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
@@ -444361,7 +444511,7 @@
             "line": 14,
             "column": 10
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.MutationStrengthened.ParcelFee",
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
@@ -448311,7 +448461,7 @@
             "line": 46,
             "column": 13
           },
-          "example": {
+          "sourceExample": {
             "target": "Commerce.Orders.Order",
             "entry": "Order_lifecycle_Case1",
             "kind": "row"
@@ -448337,7 +448487,7 @@
             "line": 46,
             "column": 13
           },
-          "example": {
+          "sourceExample": {
             "target": "Commerce.Orders.Order",
             "entry": "Order_lifecycle_Case1",
             "kind": "row"
@@ -448363,7 +448513,7 @@
             "line": 46,
             "column": 13
           },
-          "example": {
+          "sourceExample": {
             "target": "Commerce.Orders.Order",
             "entry": "Order_lifecycle_Case1",
             "kind": "row"
@@ -452534,7 +452684,7 @@
             "line": 33,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.PropertyVerification.Double",
             "entry": "Double_limits_of_a_doubled_integer_Case1",
             "kind": "row"
@@ -452559,7 +452709,7 @@
             "line": 33,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.PropertyVerification.Double",
             "entry": "Double_limits_of_a_doubled_integer_Case1",
             "kind": "row"
@@ -452584,7 +452734,7 @@
             "line": 33,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.PropertyVerification.Double",
             "entry": "Double_limits_of_a_doubled_integer_Case1",
             "kind": "row"
@@ -452609,7 +452759,7 @@
             "line": 33,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.PropertyVerification.Double",
             "entry": "Double_limits_of_a_doubled_integer_Case1",
             "kind": "row"
@@ -452634,7 +452784,7 @@
             "line": 85,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.PropertyVerification.Abs",
             "entry": "Abs_only_the_smallest_integer_has_no_positive_counterpart_Case1",
             "kind": "row"
@@ -452659,7 +452809,7 @@
             "line": 85,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.PropertyVerification.Abs",
             "entry": "Abs_only_the_smallest_integer_has_no_positive_counterpart_Case1",
             "kind": "row"
@@ -452684,7 +452834,7 @@
             "line": 85,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.PropertyVerification.Abs",
             "entry": "Abs_only_the_smallest_integer_has_no_positive_counterpart_Case1",
             "kind": "row"
@@ -458159,7 +458309,7 @@
       "badge": "verified",
       "policyQuestions": [
         {
-          "id": "8FA701F8751E3B32C60E2159A40E359D17B47D6F6B96E8B2588C44B9BB0E7B33",
+          "id": "F40F8E73038D5A542F019A0F8DFEC11D5F7F77AAF521356566D4DEF91A6F586B",
           "rule": {
             "module": "Examples.Shared",
             "kind": "function",
@@ -458171,45 +458321,20 @@
             "line": 58,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Shared.Clamp",
-            "entry": "Clamp_below_minimum_is_clamped_up",
-            "kind": "row"
-          },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "What should Clamp do when min is 100?",
-          "input": "Clamp(0, 100, 100)",
-          "execution": "returned",
-          "observed": "100",
-          "anchor": "/declarations/function/436c616d70/questions/8FA701F8751E3B32C60E2159A40E359D17B47D6F6B96E8B2588C44B9BB0E7B33"
-        },
-        {
-          "id": "A71ED53D4785BE2392494E64A924882DABF48A2663AEA4F7E38B8AD496DA6B8E",
-          "rule": {
-            "module": "Examples.Shared",
-            "kind": "function",
-            "name": "Clamp",
-            "anchor": "/declarations/function/436c616d70"
-          },
-          "comparison": {
-            "module": "Examples.Shared",
-            "line": 58,
-            "column": 9
-          },
-          "example": {
-            "target": "Examples.Shared.Clamp",
-            "entry": "Clamp_below_minimum_is_clamped_up",
+            "entry": "Clamp_equal_bounds_give_that_bound",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
           "question": "Should Clamp return a value when min is -1?",
-          "input": "Clamp(0, -1, 100)",
+          "input": "Clamp(0, -1, 0)",
           "execution": "returned",
           "observed": "0",
-          "anchor": "/declarations/function/436c616d70/questions/A71ED53D4785BE2392494E64A924882DABF48A2663AEA4F7E38B8AD496DA6B8E"
+          "anchor": "/declarations/function/436c616d70/questions/F40F8E73038D5A542F019A0F8DFEC11D5F7F77AAF521356566D4DEF91A6F586B"
         },
         {
-          "id": "413F1F4C3B70A7C3414BF4E4E6A3A0D0C7748AB378ACB10F88EED7FA007E73C6",
+          "id": "704C5E5379A9B3FE966195885CF9A9687486861B1692892EEB55DA3FAC1C4074",
           "rule": {
             "module": "Examples.Shared",
             "kind": "function",
@@ -458221,70 +458346,20 @@
             "line": 58,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Shared.Clamp",
-            "entry": "Clamp_below_minimum_is_clamped_up",
-            "kind": "row"
-          },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "What should Clamp do when min is 0?",
-          "input": "Clamp(0, 0, 100)",
-          "execution": "returned",
-          "observed": "0",
-          "anchor": "/declarations/function/436c616d70/questions/413F1F4C3B70A7C3414BF4E4E6A3A0D0C7748AB378ACB10F88EED7FA007E73C6"
-        },
-        {
-          "id": "438741CCD0225CDA40F5B6DA3A5CFCFE5F247AB7C5A88C23F63DB6AC323864E4",
-          "rule": {
-            "module": "Examples.Shared",
-            "kind": "function",
-            "name": "Clamp",
-            "anchor": "/declarations/function/436c616d70"
-          },
-          "comparison": {
-            "module": "Examples.Shared",
-            "line": 58,
-            "column": 9
-          },
-          "example": {
-            "target": "Examples.Shared.Clamp",
-            "entry": "Clamp_below_minimum_is_clamped_up",
+            "entry": "Clamp_equal_bounds_give_that_bound",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
           "question": "What should Clamp do when min is 1?",
-          "input": "Clamp(0, 1, 100)",
-          "execution": "returned",
-          "observed": "1",
-          "anchor": "/declarations/function/436c616d70/questions/438741CCD0225CDA40F5B6DA3A5CFCFE5F247AB7C5A88C23F63DB6AC323864E4"
-        },
-        {
-          "id": "2779D6B71D5E797FA7E172001599877E3FF5CED6C2C102EAC7C170FBA1BBCDEF",
-          "rule": {
-            "module": "Examples.Shared",
-            "kind": "function",
-            "name": "Clamp",
-            "anchor": "/declarations/function/436c616d70"
-          },
-          "comparison": {
-            "module": "Examples.Shared",
-            "line": 58,
-            "column": 9
-          },
-          "example": {
-            "target": "Examples.Shared.Clamp",
-            "entry": "Clamp_below_minimum_is_clamped_up",
-            "kind": "row"
-          },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "What should Clamp do when min is 101?",
-          "input": "Clamp(0, 101, 100)",
+          "input": "Clamp(0, 1, 0)",
           "execution": "rejected",
           "observed": "ClampError.BoundsCrossed",
-          "anchor": "/declarations/function/436c616d70/questions/2779D6B71D5E797FA7E172001599877E3FF5CED6C2C102EAC7C170FBA1BBCDEF"
+          "anchor": "/declarations/function/436c616d70/questions/704C5E5379A9B3FE966195885CF9A9687486861B1692892EEB55DA3FAC1C4074"
         },
         {
-          "id": "9D4E8B6F68184AB50619E8F311CF3F62450CB29A4F1120CA255BEE56E9200E05",
+          "id": "35C4717B8DD87ABB84D3110DB94E6EFBD4C5BEB02C54AB65327352EC04FB3FC0",
           "rule": {
             "module": "Examples.Shared",
             "kind": "function",
@@ -458296,17 +458371,42 @@
             "line": 58,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.Shared.Clamp",
-            "entry": "Clamp_below_minimum_is_clamped_up",
+            "entry": "Clamp_crossed_bounds_are_rejected",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "What should Clamp do when min is 99?",
-          "input": "Clamp(0, 99, 100)",
+          "question": "What should Clamp do when min is 0?",
+          "input": "Clamp(1, 0, 0)",
           "execution": "returned",
-          "observed": "99",
-          "anchor": "/declarations/function/436c616d70/questions/9D4E8B6F68184AB50619E8F311CF3F62450CB29A4F1120CA255BEE56E9200E05"
+          "observed": "0",
+          "anchor": "/declarations/function/436c616d70/questions/35C4717B8DD87ABB84D3110DB94E6EFBD4C5BEB02C54AB65327352EC04FB3FC0"
+        },
+        {
+          "id": "12230694678103825864162EABCABF22177E3EC14255A1316B1585B067BD10D4",
+          "rule": {
+            "module": "Examples.Shared",
+            "kind": "function",
+            "name": "Clamp",
+            "anchor": "/declarations/function/436c616d70"
+          },
+          "comparison": {
+            "module": "Examples.Shared",
+            "line": 58,
+            "column": 9
+          },
+          "sourceExample": {
+            "target": "Examples.Shared.Clamp",
+            "entry": "Clamp_crossed_bounds_are_rejected",
+            "kind": "row"
+          },
+          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "question": "Should Clamp return a value when min is -1?",
+          "input": "Clamp(1, -1, 0)",
+          "execution": "returned",
+          "observed": "0",
+          "anchor": "/declarations/function/436c616d70/questions/12230694678103825864162EABCABF22177E3EC14255A1316B1585B067BD10D4"
         }
       ],
       "usedBy": [
@@ -466752,7 +466852,7 @@
       "badge": "verified",
       "policyQuestions": [
         {
-          "id": "E4BC3FCB4CCBBFA1BDC1E01E88A5E187945A02BB78AF4D4A11A9189F3F6780A3",
+          "id": "67A0E299447DC401171930611BC14E6C934CE20428D46D2146CAD5BCBF17CAF3",
           "rule": {
             "module": "Examples.WeightedSettlement",
             "kind": "function",
@@ -466764,20 +466864,45 @@
             "line": 37,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.WeightedSettlement.Entitlement",
-            "entry": "Entitlement_exact_variable_divisor_Case1",
+            "entry": "Entitlement_exact_variable_divisor_Case2",
+            "kind": "row"
+          },
+          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "question": "What should Entitlement do when weight is 0.00?",
+          "input": "Entitlement(0.0, 0.00, 1000003.0)",
+          "execution": "returned",
+          "observed": "0",
+          "anchor": "/declarations/function/456e7469746c656d656e74/questions/67A0E299447DC401171930611BC14E6C934CE20428D46D2146CAD5BCBF17CAF3"
+        },
+        {
+          "id": "028D0E4D4B8E3C94F377780D3EA575558F478361C85641C51A6BEBEBA9F53236",
+          "rule": {
+            "module": "Examples.WeightedSettlement",
+            "kind": "function",
+            "name": "Entitlement",
+            "anchor": "/declarations/function/456e7469746c656d656e74"
+          },
+          "comparison": {
+            "module": "Examples.WeightedSettlement",
+            "line": 37,
+            "column": 9
+          },
+          "sourceExample": {
+            "target": "Examples.WeightedSettlement.Entitlement",
+            "entry": "Entitlement_exact_variable_divisor_Case2",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
           "question": "Should Entitlement return a value when weight is -0.01?",
-          "input": "Entitlement(10.0, -0.01, 3.0)",
+          "input": "Entitlement(0.0, -0.01, 1000003.0)",
           "execution": "rejected",
           "observed": "AllocationError.NegativeWeight",
-          "anchor": "/declarations/function/456e7469746c656d656e74/questions/E4BC3FCB4CCBBFA1BDC1E01E88A5E187945A02BB78AF4D4A11A9189F3F6780A3"
+          "anchor": "/declarations/function/456e7469746c656d656e74/questions/028D0E4D4B8E3C94F377780D3EA575558F478361C85641C51A6BEBEBA9F53236"
         },
         {
-          "id": "9ECDD9EB217AD1798FB8140BD0A677D3D14DE281A95DDAC3B6AA5D8677500551",
+          "id": "ED0411B8AD43686FE234D3B6DCFEABF81C021E7268E1BFB7205B73474556F686",
           "rule": {
             "module": "Examples.WeightedSettlement",
             "kind": "function",
@@ -466789,20 +466914,20 @@
             "line": 37,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.WeightedSettlement.Entitlement",
-            "entry": "Entitlement_exact_variable_divisor_Case1",
+            "entry": "Entitlement_exact_variable_divisor_Case2",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
           "question": "What should Entitlement do when weight is 0.01?",
-          "input": "Entitlement(10.0, 0.01, 3.0)",
+          "input": "Entitlement(0.0, 0.01, 1000003.0)",
           "execution": "returned",
-          "observed": "1/30",
-          "anchor": "/declarations/function/456e7469746c656d656e74/questions/9ECDD9EB217AD1798FB8140BD0A677D3D14DE281A95DDAC3B6AA5D8677500551"
+          "observed": "0",
+          "anchor": "/declarations/function/456e7469746c656d656e74/questions/ED0411B8AD43686FE234D3B6DCFEABF81C021E7268E1BFB7205B73474556F686"
         },
         {
-          "id": "0CFD95D65681088C3A827B8707D734AB6E87D46F2A2C7AE325330103F1066BAC",
+          "id": "B2FF859D9F74C36FEFEA3D97089653390ED018F9EAEF54B6B1DEBB1EA7C9E920",
           "rule": {
             "module": "Examples.WeightedSettlement",
             "kind": "function",
@@ -466811,23 +466936,23 @@
           },
           "comparison": {
             "module": "Examples.WeightedSettlement",
-            "line": 38,
+            "line": 37,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.WeightedSettlement.Entitlement",
-            "entry": "Entitlement_exact_variable_divisor_Case1",
+            "entry": "Entitlement_exact_variable_divisor_Case5",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "Should Entitlement return a value when totalWeight is -0.01?",
-          "input": "Entitlement(10.0, 1.0, -0.01)",
+          "question": "What should Entitlement do when weight is 0.00?",
+          "input": "Entitlement(10.0, 0.00, 0.0)",
           "execution": "rejected",
           "observed": "AllocationError.ZeroWeight",
-          "anchor": "/declarations/function/456e7469746c656d656e74/questions/0CFD95D65681088C3A827B8707D734AB6E87D46F2A2C7AE325330103F1066BAC"
+          "anchor": "/declarations/function/456e7469746c656d656e74/questions/B2FF859D9F74C36FEFEA3D97089653390ED018F9EAEF54B6B1DEBB1EA7C9E920"
         },
         {
-          "id": "8FE06AA94AB87E42BB257D69764675286AB39F07A584D8CF947CF3187D8193B5",
+          "id": "DE5DFF3B9BCDA8F7035F5EEDD63125D2DCCA92DCDB87AB07BE7EC8D9C93FAB0E",
           "rule": {
             "module": "Examples.WeightedSettlement",
             "kind": "function",
@@ -466836,20 +466961,45 @@
           },
           "comparison": {
             "module": "Examples.WeightedSettlement",
-            "line": 38,
+            "line": 37,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.WeightedSettlement.Entitlement",
-            "entry": "Entitlement_exact_variable_divisor_Case1",
+            "entry": "Entitlement_exact_variable_divisor_Case5",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "What should Entitlement do when totalWeight is 0.01?",
-          "input": "Entitlement(10.0, 1.0, 0.01)",
-          "execution": "returned",
-          "observed": "1000",
-          "anchor": "/declarations/function/456e7469746c656d656e74/questions/8FE06AA94AB87E42BB257D69764675286AB39F07A584D8CF947CF3187D8193B5"
+          "question": "Should Entitlement return a value when weight is -0.01?",
+          "input": "Entitlement(10.0, -0.01, 0.0)",
+          "execution": "rejected",
+          "observed": "AllocationError.NegativeWeight",
+          "anchor": "/declarations/function/456e7469746c656d656e74/questions/DE5DFF3B9BCDA8F7035F5EEDD63125D2DCCA92DCDB87AB07BE7EC8D9C93FAB0E"
+        },
+        {
+          "id": "1E79C5E038C3BC017A37CA1C01356614ECC1B3C454F03B29C0E292EAA8F1DCAB",
+          "rule": {
+            "module": "Examples.WeightedSettlement",
+            "kind": "function",
+            "name": "Entitlement",
+            "anchor": "/declarations/function/456e7469746c656d656e74"
+          },
+          "comparison": {
+            "module": "Examples.WeightedSettlement",
+            "line": 37,
+            "column": 9
+          },
+          "sourceExample": {
+            "target": "Examples.WeightedSettlement.Entitlement",
+            "entry": "Entitlement_exact_variable_divisor_Case5",
+            "kind": "row"
+          },
+          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "question": "What should Entitlement do when weight is 0.01?",
+          "input": "Entitlement(10.0, 0.01, 0.0)",
+          "execution": "rejected",
+          "observed": "AllocationError.ZeroWeight",
+          "anchor": "/declarations/function/456e7469746c656d656e74/questions/1E79C5E038C3BC017A37CA1C01356614ECC1B3C454F03B29C0E292EAA8F1DCAB"
         },
         {
           "id": "63AC8756D086157E3D7C02CC17E98239A312419C9BE0FE2C02114F92F88AE281",
@@ -466864,7 +467014,7 @@
             "line": 58,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.WeightedSettlement.Allocate",
             "entry": "Allocate_weighted_settlement_and_final_balance_Case1",
             "kind": "row"
@@ -466877,32 +467027,7 @@
           "anchor": "/declarations/function/416c6c6f63617465/questions/63AC8756D086157E3D7C02CC17E98239A312419C9BE0FE2C02114F92F88AE281"
         },
         {
-          "id": "45CCAC1A96075164E9E269993754874C859EAFEF2DADDBFFA41D3B70593207A3",
-          "rule": {
-            "module": "Examples.WeightedSettlement",
-            "kind": "function",
-            "name": "Allocate",
-            "anchor": "/declarations/function/416c6c6f63617465"
-          },
-          "comparison": {
-            "module": "Examples.WeightedSettlement",
-            "line": 59,
-            "column": 9
-          },
-          "example": {
-            "target": "Examples.WeightedSettlement.Allocate",
-            "entry": "Allocate_weighted_settlement_and_final_balance_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "Should Allocate return a value when secondWeight is -0.01?",
-          "input": "Allocate(10.0, 1.0, -0.01)",
-          "execution": "rejected",
-          "observed": "AllocationError.NegativeWeight",
-          "anchor": "/declarations/function/416c6c6f63617465/questions/45CCAC1A96075164E9E269993754874C859EAFEF2DADDBFFA41D3B70593207A3"
-        },
-        {
-          "id": "E82A0403053B29239043103C1E2354C8BC3734AA3A504993ED09CEBFF8D0EDC1",
+          "id": "5CB86BE8550F60165A88491CA340577EE2BEFA4E380750D314416C2485E2366C",
           "rule": {
             "module": "Examples.WeightedSettlement",
             "kind": "function",
@@ -466914,45 +467039,20 @@
             "line": 58,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.WeightedSettlement.Allocate",
-            "entry": "Allocate_weighted_settlement_and_final_balance_Case2",
+            "entry": "Allocate_weighted_settlement_and_final_balance_Case4",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
           "question": "Should Allocate return a value when firstWeight is -0.01?",
-          "input": "Allocate(0.01, -0.01, 1.0)",
+          "input": "Allocate(10.0, -0.01, 1.0)",
           "execution": "rejected",
           "observed": "AllocationError.NegativeWeight",
-          "anchor": "/declarations/function/416c6c6f63617465/questions/E82A0403053B29239043103C1E2354C8BC3734AA3A504993ED09CEBFF8D0EDC1"
+          "anchor": "/declarations/function/416c6c6f63617465/questions/5CB86BE8550F60165A88491CA340577EE2BEFA4E380750D314416C2485E2366C"
         },
         {
-          "id": "A6AF224D9BF653392F08A94308F2D5B2469B31F8F33F0FFD085E90B14BB1F82A",
-          "rule": {
-            "module": "Examples.WeightedSettlement",
-            "kind": "function",
-            "name": "Allocate",
-            "anchor": "/declarations/function/416c6c6f63617465"
-          },
-          "comparison": {
-            "module": "Examples.WeightedSettlement",
-            "line": 59,
-            "column": 9
-          },
-          "example": {
-            "target": "Examples.WeightedSettlement.Allocate",
-            "entry": "Allocate_weighted_settlement_and_final_balance_Case2",
-            "kind": "row"
-          },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "Should Allocate return a value when secondWeight is -0.01?",
-          "input": "Allocate(0.01, 1.0, -0.01)",
-          "execution": "rejected",
-          "observed": "AllocationError.NegativeWeight",
-          "anchor": "/declarations/function/416c6c6f63617465/questions/A6AF224D9BF653392F08A94308F2D5B2469B31F8F33F0FFD085E90B14BB1F82A"
-        },
-        {
-          "id": "0EB8E25859522AA02D0DA972565B53CCB233FA75FC2104CF5D92728FB5B08892",
+          "id": "7FACDF2ABCF49C694159E688E45A194D64F6B80E46936D43FC55D69C4B7BFF96",
           "rule": {
             "module": "Examples.WeightedSettlement",
             "kind": "function",
@@ -466964,20 +467064,20 @@
             "line": 58,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.WeightedSettlement.Allocate",
-            "entry": "Allocate_weighted_settlement_and_final_balance_Case3",
+            "entry": "Allocate_weighted_settlement_and_final_balance_Case7",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "Should Allocate return a value when firstWeight is -0.01?",
-          "input": "Allocate(0.0, -0.01, 1.0)",
+          "question": "What should Allocate do when firstWeight is 0.00?",
+          "input": "Allocate(10.0, 0.00, -1.0)",
           "execution": "rejected",
           "observed": "AllocationError.NegativeWeight",
-          "anchor": "/declarations/function/416c6c6f63617465/questions/0EB8E25859522AA02D0DA972565B53CCB233FA75FC2104CF5D92728FB5B08892"
+          "anchor": "/declarations/function/416c6c6f63617465/questions/7FACDF2ABCF49C694159E688E45A194D64F6B80E46936D43FC55D69C4B7BFF96"
         },
         {
-          "id": "05F64AE3A4DA3370854285A25D1222D017D34853B93B68EA0DCF0E0B988C3D82",
+          "id": "3446EB024FEECCE8982255AEC9DF3F4B4BAC2DDDCFD756CA716B309F5B30AE55",
           "rule": {
             "module": "Examples.WeightedSettlement",
             "kind": "function",
@@ -466986,20 +467086,45 @@
           },
           "comparison": {
             "module": "Examples.WeightedSettlement",
-            "line": 59,
+            "line": 58,
             "column": 9
           },
-          "example": {
+          "sourceExample": {
             "target": "Examples.WeightedSettlement.Allocate",
-            "entry": "Allocate_weighted_settlement_and_final_balance_Case3",
+            "entry": "Allocate_weighted_settlement_and_final_balance_Case7",
             "kind": "row"
           },
           "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
-          "question": "Should Allocate return a value when secondWeight is -0.01?",
-          "input": "Allocate(0.0, 1.0, -0.01)",
+          "question": "Should Allocate return a value when firstWeight is -0.01?",
+          "input": "Allocate(10.0, -0.01, -1.0)",
           "execution": "rejected",
           "observed": "AllocationError.NegativeWeight",
-          "anchor": "/declarations/function/416c6c6f63617465/questions/05F64AE3A4DA3370854285A25D1222D017D34853B93B68EA0DCF0E0B988C3D82"
+          "anchor": "/declarations/function/416c6c6f63617465/questions/3446EB024FEECCE8982255AEC9DF3F4B4BAC2DDDCFD756CA716B309F5B30AE55"
+        },
+        {
+          "id": "1E3E19F563325327091F393EC0F20C09E1501398A7028AB5346079EDC6BA4911",
+          "rule": {
+            "module": "Examples.WeightedSettlement",
+            "kind": "function",
+            "name": "Allocate",
+            "anchor": "/declarations/function/416c6c6f63617465"
+          },
+          "comparison": {
+            "module": "Examples.WeightedSettlement",
+            "line": 58,
+            "column": 9
+          },
+          "sourceExample": {
+            "target": "Examples.WeightedSettlement.Allocate",
+            "entry": "Allocate_weighted_settlement_and_final_balance_Case7",
+            "kind": "row"
+          },
+          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "question": "What should Allocate do when firstWeight is 0.01?",
+          "input": "Allocate(10.0, 0.01, -1.0)",
+          "execution": "rejected",
+          "observed": "AllocationError.NegativeWeight",
+          "anchor": "/declarations/function/416c6c6f63617465/questions/1E3E19F563325327091F393EC0F20C09E1501398A7028AB5346079EDC6BA4911"
         }
       ],
       "usedBy": [],
@@ -469739,7 +469864,7 @@
   "revision": {
     "sourceDigest": "4536ee6582d7113c3499ad192f3bb125cad68998065f9e48b8c33ed3ee8dea5b",
     "logicDigest": "940eb2a38d59f7ff599e6e5b90e2da3822fcfa8c7351e601d4d0d7ad8d623f4c",
-    "toolchain": "0.5.0-alpha.0.89",
+    "toolchain": "0.5.0-alpha.0.91",
     "evidenceRevision": "4536ee6582d7113c3499ad192f3bb125cad68998065f9e48b8c33ed3ee8dea5b",
     "settings": [
       {
@@ -473972,7 +474097,7 @@
     },
     {
       "name": "Examples.CourierDispatch.md",
-      "sha256": "7b453fb094abb319a0657e59b86382185c5b7f6bed215e4a244edc288f8f29d6"
+      "sha256": "7ce3369699523293603c3c965824138c586cfaeadafa0611353c857f90e25501"
     },
     {
       "name": "Examples.EventsAndProjections.md",
@@ -474000,7 +474125,7 @@
     },
     {
       "name": "Examples.Shared.md",
-      "sha256": "410bb896fd087d3364d4d3d759f6d79e16c30181a8cfff70535534547f342225"
+      "sha256": "ad6adc0607996b17c394fd62148bdb1ed0da6419670bd673f3be319553c4d017"
     },
     {
       "name": "Examples.TrustEntries.md",
@@ -474008,7 +474133,7 @@
     },
     {
       "name": "Examples.WeightedSettlement.md",
-      "sha256": "2293f23d39e5ac3959caf9abb5f2ef766ee230f4ffc220504be82c21551c2c0f"
+      "sha256": "778b652d3f2b441c110dc31f6b31a1687110d986a4fd8887545de015a90798e9"
     },
     {
       "name": "FLOWS.md",
@@ -474048,7 +474173,7 @@
     },
     {
       "name": "Trulic.Cli.CheckPolicy.md",
-      "sha256": "a22acb0b5e4866ba446c9c12011e001d11099b5c4d5a9b850cdce012b6ecc2e4"
+      "sha256": "4a94afdeee8644ef485e515dc5a96f7261d67a2ddb50eb16f1ea7873d1567c57"
     },
     {
       "name": "Trulic.Cli.CliPolicy.md",
@@ -474056,11 +474181,11 @@
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "b6cbc839f5478322769c7daf52751d7177a57e4ef31f59d93435f01ecc1d6923"
+      "sha256": "9b7cc06c21f8af1539a22828fcd64a17c52716fcf98e8069411b401b4a0401f9"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
-      "sha256": "4e5f37964afb79d6ab2beaaa4fc665aeaee57231c6ae90fa7435b7294548a0a7"
+      "sha256": "c9ac0c61c494734fb326a26e32d84114266d8664cf746f129a2ebd11e7861b6c"
     },
     {
       "name": "Trulic.Cli.ReleasePolicy.md",
@@ -474080,7 +474205,7 @@
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
-      "sha256": "1a5f60064ef8b449d0a630589c866eb8a3cf919d306f53ef1c7675def8fd4002"
+      "sha256": "392f82b925a1d8741bcbc04f98af4c713892129bd0ad06c644ced558644ad46e"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy.md",
@@ -474092,7 +474217,7 @@
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy.md",
-      "sha256": "bd259c2f03a02d21ea0ed6cc4c3a31a4cd46ad1c90464d4a5594e1155c449000"
+      "sha256": "d01bb66245ac2c1488f46f39400d0657317c487e05ae173805b96aa1fd0497d5"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy.md",
@@ -474152,7 +474277,7 @@
     },
     {
       "name": "Trulic.Verification.ExplorationPolicy.md",
-      "sha256": "ec3819814471b9b0f39b6cdb71551db87debdeb13c48a247661062bac8492f87"
+      "sha256": "aac2f714252bfebc3f17fab226dfcc97fd3baa22b982f806c7bf85654cd4e1c2"
     },
     {
       "name": "Trulic.Verification.MutationDisclosurePolicy.md",
@@ -474160,7 +474285,7 @@
     },
     {
       "name": "Trulic.Verification.MutationPolicy.md",
-      "sha256": "0a3c8eca00e9d28803b280721b73ce87407419c00fc32df8f353b4830be294d7"
+      "sha256": "fa6087f03a4f4e7ccf11db85a1bbf457d2294e75e55ac952bd16fb2f22374f72"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy.md",
@@ -474176,7 +474301,7 @@
     },
     {
       "name": "index.html",
-      "sha256": "aef5aed54a605441a3308d2018ddc08a0211e1846c5b6bdeb5840853c1f0ba32"
+      "sha256": "b1f21ca7a795ef6bda44b8511003fc3a607aea6bbe3af81b3d77a6d59c0fe3d5"
     }
   ]
 }

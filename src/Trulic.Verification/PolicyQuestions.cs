@@ -20,9 +20,13 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
     private const int PerRule = 6;
     private const int MaxRows = 64;
     private const int MaxSites = 8;
-    private const int MaxSeeds = 8;
+    private const int MaxContexts = 8;
     private readonly Lazy<CoreEvaluator> _evaluator = new(() => CoreEvaluator.BuildLazy(
-        run.Analysis!.Hir, run.ModulePaths, run.Config, new CoreEvaluationBudget(20_000)));
+        run.Analysis!.Hir, run.ModulePaths, run.Config, new CoreEvaluationBudget(20_000)
+        {
+            ChargeExpansion = true,
+            AllowsDecimalGrid = static places => NumericEvidencePolicy.NumericEvidencePolicyFunctions.EncodesDecimalGrid(places),
+        }));
     private readonly Lazy<DecisionExamples> _examples = new(() => new(run.Analysis!));
 
     internal IReadOnlyList<DocPolicyQuestion> For(BoundModule module, DocModule page, DocRedaction redaction)
@@ -34,6 +38,7 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
         foreach (var declaration in module.Declarations)
         {
             if (slots == 0) break;
+            if (declaration.Visibility != Visibility.Public) continue;
             if (declaration is not (BoundFunctionDecl { Kind: FunctionKind.Pure } or BoundRecordDecl { Transitions: not null }
                 or BoundUnionDecl { Transitions: not null })) continue;
             if (redaction.Restricts(module, declaration) || redaction.ProtectsGeneratedInputs(module, declaration)) continue;
@@ -151,6 +156,9 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
         internal List<DocPolicyQuestion> Probe(BoundVerifyRow[] rows, Site[] sites, int budget, string revision, DecisionExamples examples,
             ILookup<(int Line, int Column), DocExampleEvidence> evidence)
         {
+            var axis = sites.FirstOrDefault(s => parameters[s.Index].Type.Type is { } t &&
+                evaluator.History.BuiltInNameOf(t, _module.Analysis) is "Integer" or "Decimal" or "Rational");
+            if (axis is null) return [];
             var seeds = new List<Seed>();
             foreach (var row in rows)
             {
@@ -159,48 +167,65 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
                 if (Answered.Add(Identity(seed.State, seed.Arguments))) seeds.Add(seed);
             }
             var questions = new List<DocPolicyQuestion>();
-            var seen = new HashSet<string>();
-            foreach (var seed in seeds.Take(MaxSeeds))
+            var comparisons = sites.Where(site => site.Index == axis.Index).ToArray();
+            var type = parameters[axis.Index].Type.Type!;
+            var kind = evaluator.History.BuiltInNameOf(type, _module.Analysis)!;
+            // A plain literal could select a different overload from a typed constant in the original row.
+            if (entry is not null && block!.Entries.Count(e => e.Name == entry.Name && e.Parameters.Length == parameters.Length) > 1
+                && type.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" or "Decimal" }) return [];
+            var unit = kind == "Integer" ? new Rational(1) : new Rational(1, 100);
+            // An answer must not start a search on another argument or reorder the fixed inputs.
+            var contexts = seeds.GroupBy(seed => Identity(seed.State, [.. seed.Arguments.Where((_, i) => i != axis.Index)]))
+                .OrderBy(group => group.Key, StringComparer.Ordinal).Take(MaxContexts);
+            foreach (var context in contexts)
             {
-                var source = seed.Row.Location;
-                if (evidence[(source.Line, source.Column)].SingleOrDefault() is not { Reference.Protected: not true } example) continue;
-                evaluator.BeginRun();
-                try { Replay(seed, seed.Arguments); }
-                catch (Exception ex) when (Unavailable(ex)) { continue; }
-                var comparisons = new Dictionary<CoreOrigin, (object? Left, object? Right)>(_comparisons);
-                foreach (var site in sites)
+                var reached = new Dictionary<CoreOrigin, (Seed Seed, DocEvidenceReference Example, object? Left, object? Right)>();
+                void Record(Seed seed, DocEvidenceReference example)
+                {
+                    foreach (var (origin, operands) in _comparisons)
+                        reached.TryAdd(origin, (seed, example, operands.Left, operands.Right));
+                }
+                foreach (var row in context)
+                {
+                    var source = row.Row.Location;
+                    if (evidence[(source.Line, source.Column)].SingleOrDefault() is not { Reference.Protected: not true } example) continue;
+                    evaluator.BeginRun();
+                    try { Replay(row, row.Arguments); }
+                    catch (Exception ex) when (Unavailable(ex)) { continue; }
+                    Record(row, example.Reference);
+                }
+                // A probe can reach a nested comparison before an author adds the same input as a row.
+                var candidates = new Dictionary<CoreOrigin, List<DocPolicyQuestion>>();
+                while (comparisons.FirstOrDefault(s => reached.ContainsKey(CoreOrigin.Of(s.Comparison))
+                    && !candidates.ContainsKey(CoreOrigin.Of(s.Comparison))) is { } site)
                 {
                     var origin = CoreOrigin.Of(site.Comparison);
-                    if (!comparisons.TryGetValue(origin, out var pair)) continue;
-                    var parameter = parameters[site.Index];
+                    var pair = reached[origin];
+                    var group = candidates[origin] = [];
                     var threshold = Scalar(site.Left ? pair.Right : pair.Left);
-                    if (parameter.Type.Type is not { } type || threshold is not (long or decimal or Rational))
-                        continue;
-                    var kind = evaluator.History.BuiltInNameOf(type, _module.Analysis);
-                    if (kind is not ("Integer" or "Decimal" or "Rational")) continue;
-                    // A plain literal could select a different overload from a typed constant in the original row.
-                    if (entry is not null && block!.Entries.Count(e => e.Name == entry.Name && e.Parameters.Length == parameters.Length) > 1
-                        && type.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" or "Decimal" }) continue;
+                    if (threshold is not (long or decimal or Rational)) continue;
                     var limit = CoreInterpreter.ToRational(threshold, null);
-                    var unit = kind == "Integer" ? new Rational(1) : new Rational(1, 100);
                     var first = DecisionPolicyFunctions.FirstOffset(site.Comparison.Operator);
                     Rational[] probes = [limit + first * unit, -unit, 0, unit, limit, limit + unit, limit - unit];
                     foreach (var amount in probes.Distinct())
                     {
                         DocPolicyQuestion? question;
-                        try { question = TryQuestion(seed, site, amount, limit, type, kind, example.Reference, revision, examples, seen); }
+                        try { question = TryQuestion(pair.Seed, site, amount, limit, type, kind, pair.Example, revision, examples); }
                         catch (Exception ex) when (Unavailable(ex)) { continue; }
                         if (question is null) continue;
-                        questions.Add(question);
-                        if (questions.Count == budget) return questions;
+                        group.Add(question);
+                        Record(pair.Seed, pair.Example);
                     }
                 }
+                questions.AddRange(comparisons.SelectMany(s => candidates.GetValueOrDefault(CoreOrigin.Of(s.Comparison)) ?? [])
+                    .DistinctBy(q => q.Id).Take(budget - questions.Count));
+                if (questions.Count == budget) break;
             }
             return questions;
         }
 
         private DocPolicyQuestion? TryQuestion(Seed seed, Site site, Rational amount, Rational limit, BoundType type,
-            string kind, DocEvidenceReference example, string revision, DecisionExamples examples, HashSet<string> seen)
+            string kind, DocEvidenceReference example, string revision, DecisionExamples examples)
         {
             evaluator.BeginRun();
             object raw = kind switch
@@ -214,7 +239,6 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
             var args = (object?[])seed.Arguments.Clone();
             args[site.Index] = landed;
             var id = Identity(seed.State, args);
-            if (seen.Contains(id)) return null;
             var result = Replay(seed, args);
             if (!_comparisons.ContainsKey(CoreOrigin.Of(site.Comparison)) || Observe(result, block) is not { } outcome)
                 return null;
@@ -229,12 +253,12 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
                 return null;
             var condition = site.Field is null ? "" : $" when {site.Field} is {Show(limit, kind)}";
             var parameter = parameters[site.Index].Name;
+            var argument = parameters.Length > 1 ? $" for {parameter}" : "";
             var question = entry is not null
-                ? $"Should {_command} accept {number} on {written[0]}{condition}?"
+                ? $"Should {_command} accept {number}{argument} on {written[0]}{condition}?"
                 : amount < 0
                     ? $"Should {name} return a value when {parameter} is {number}?"
                     : $"What should {name} do when {parameter} is {number}?";
-            seen.Add(id);
             return new(id, target, _command, new(target.Module, at.Line, at.Column),
                 example, revision, question, input, outcome.Exit, outcome.Value);
         }
@@ -246,8 +270,12 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
         return value;
     }
 
-    private static string Show(Rational value, string kind) => kind == "Integer" ? value.ToString()
-        : value.ToDecimalExact().ToString("0.00##########################", CultureInfo.InvariantCulture);
+    private static string Show(Rational value, string kind)
+    {
+        if (kind == "Integer") return value.ToString();
+        try { return value.ToDecimalExact().ToString("0.00##########################", CultureInfo.InvariantCulture); }
+        catch (Exception ex) when (ex is OverflowException or InvalidOperationException) { return value.ToString(); }
+    }
 
     private static (DocExecution Exit, string Value)? Observe(object? result, BoundTransitions? block)
     {

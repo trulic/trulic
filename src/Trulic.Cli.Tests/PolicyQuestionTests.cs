@@ -175,4 +175,99 @@ public sealed class PolicyQuestionTests : IDisposable
         var after = Compile(source.Replace("verify \"whole\" {", "verify \"whole\" {\n      Pay(State.Draft, 0) rejects Fault.TooSmall"));
         Assert.Equal(before.Where(q => Id(q) != Id(zero)).Select(Id), after.Select(Id));
     }
+
+    [Fact]
+    public void PrivateRulesGiveNoQuestions()
+    {
+        Assert.Empty(Compile(Example("MutationStrengthened").Replace("pure ParcelFee", "private pure ParcelFee")));
+    }
+
+    [Fact]
+    public void AnAnswerDoesNotChangeTheOtherInputsForReview()
+    {
+        const string source = """
+            module Limits
+            pure Enough(a: Integer, b: Integer): Boolean {
+              return a >= b
+              verify "enough" {
+                (10, 0) == true
+                (1, 1) == true
+              }
+            }
+            """;
+        var before = Compile(source);
+        var zero = Assert.Single(before, q => Input(q) == "Enough(0, 0)");
+        var after = Compile(source.Replace("(10, 0)", "(0, 0) == true\n    (10, 0)"));
+        Assert.Equal(before.Where(q => Id(q) != Id(zero)).Select(Id), after.Select(Id));
+    }
+
+    [Fact]
+    public void ReplayOmitsAnOversizedListBeforeItAllocates()
+    {
+        const string source = """
+            module Limits
+            pure Count(n: Integer): Integer {
+              return n >= 25000 ? List.Repeat(1, n).Length : 0
+              verify "small" {
+                (1) == 0
+                (25000) == 25000
+              }
+            }
+            """;
+        Assert.Equal(["Count(-1)", "Count(0)", "Count(24999)"], Compile(source).Select(Input));
+    }
+
+    [Fact]
+    public void FractionalLimitsKeepTheirExactValue()
+    {
+        const string source = """
+            module Limits
+            const Third: Rational = 1.0 / 3.0
+            pure Enough(n: Rational): Boolean {
+              return n >= Third
+              verify "threshold" {
+                (1.0 / 3.0) == true
+                (0.0) == false
+              }
+            }
+            """;
+        Assert.Equal(["Enough(-0.01)", "Enough(0.01)", "Enough(103/300)", "Enough(97/300)"], Compile(source).Select(Input));
+    }
+
+    [Fact]
+    public void DecimalScaleInsideAnOptionDoesNotChangeTheScenario()
+    {
+        const string source = """
+            module Limits
+            pure Enough(n: Integer, _cap: Option<Decimal>): Boolean {
+              return n >= 2
+              verify "threshold" {
+                (2, Some(10.00)) == true
+                (1, Some(10.00)) == false
+              }
+            }
+            """;
+        var before = Compile(source);
+        Assert.NotEmpty(before);
+        Assert.Equal(before.Select(Id), Compile(source.Replace("10.00", "10.000")).Select(Id));
+    }
+
+    [Fact]
+    public void AnsweringAQuestionThatReachesANestedComparisonKeepsTheOtherQuestions()
+    {
+        const string source = """
+            module Limits
+            pure Price(n: Integer): Integer {
+              if (n < 0) {
+                return n < -10 ? 2 : 1
+              }
+              return 0
+              verify "zero" { (0) == 0 }
+            }
+            """;
+        var before = Compile(source, 1);
+        var negative = Assert.Single(before, q => Input(q) == "Price(-1)");
+        var after = Compile(source.Replace("verify", "verify \"negative\" { (-1) == 1 }\n  verify"), 1);
+        Assert.Equal(before.Where(q => Id(q) != Id(negative)).Select(Id), after.Select(Id));
+    }
 }

@@ -704,7 +704,7 @@ public static partial class DocumentationMarkdownEmitter
                     .Append(item.Command is not null && item.Execution == DocExecution.Returned
                         ? " reached " + InlineCode(item.Observed)
                         : " " + DocDecisionExample.OutcomeText(item.Execution, item.Observed, InlineCode))
-                    .Append(". Based on ").Append(EvidenceReference(this, item.Example)).Append(".\n");
+                    .Append(". Based on ").Append(EvidenceReference(this, item.SourceExample)).Append(".\n");
             }
             if (!first) Builder.Append('\n');
         }

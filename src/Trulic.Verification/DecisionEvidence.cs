@@ -110,7 +110,7 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
             var fields = type.GetFields(flags).OrderBy(f => f.Name, StringComparer.Ordinal)
-                .Select(f => new { f.Name, Value = Value(f.GetValue(value), depth + 1) });
+                .Select(f => new { f.Name, Value = Nested(f.GetValue(value)) });
             return Digest(new { name, Fields = fields });
         }
         return Digest(new { name, Text = TrulicRender.DescribeNested(value) });

@@ -400,12 +400,16 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
 
 Ask the policy owner for the expected result. Each replay shows what the current rule does.
 
-- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/1724A06AD4A79F776154453BEEC20A8ECFE520069A1EEFE2F60D50284A7CED55"></a>**Should MutateMeasurementLoss return a value when derived is -1?**
-  `MutateMeasurementLoss(0, 0, 0, -1)` returned `MutationLoss.NoLoss`. Based on ["Measurement loss", row 1](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/1).
-- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/13F6BAF562BDD12622A8C2AF900FFD81CA049BBDF5CC40DADD9DFC268C4F688A"></a>**Should MutateMeasurementLoss return a value when derived is -1?**
-  `MutateMeasurementLoss(0, 0, 1, -1)` returned `MutationLoss.NoLoss`. Based on ["Measurement loss", row 2](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/2).
-- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/8CA415A16B153AEE6EF3413908862667E8DFC71E3CA0BB88B1B53153CA7A0814"></a>**What should MutateMeasurementLoss do when derived is 0?**
-  `MutateMeasurementLoss(0, 0, 1, 0)` returned `MutationLoss.NothingDerived`. Based on ["Measurement loss", row 2](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/2).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/2EF041F5C3F1F02201277F92B49302130087C622A8A6C7067DD5C6E3E0329D0D"></a>**What should MutateMeasurementLoss do when derived is 1?**
+  `MutateMeasurementLoss(1, 1, 0, 1)` returned `MutationLoss.VariantsLost`. Based on ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/EC123542B9ABC61B816A61A755C89068202833497FD0870E3A9DD5BA59B65164"></a>**Should MutateMeasurementLoss return a value when derived is -1?**
+  `MutateMeasurementLoss(1, 1, 0, -1)` returned `MutationLoss.VariantsLost`. Based on ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/E82DF5BCB3E7797D5119FE3E168DCC22462CB975E5F1E665E61EA71686E477C5"></a>**What should MutateMeasurementLoss do when derived is 0?**
+  `MutateMeasurementLoss(1, 1, 0, 0)` returned `MutationLoss.NothingDerived`. Based on ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/8FD2E00E62FD69F03307D1DB74DE258F0D350B2B5AB0FC5FBB34C187FCE643BA"></a>**Should MutateMeasurementLoss return a value when derived is -1?**
+  `MutateMeasurementLoss(0, 1, 0, -1)` returned `MutationLoss.NothingAssessed`. Based on ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4).
+- <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373/questions/C6386B218F92E6329F795A3C51D7FA2080AEB5BD8CFCD2769158FD5561A62DA1"></a>**What should MutateMeasurementLoss do when derived is 0?**
+  `MutateMeasurementLoss(0, 1, 0, 0)` returned `MutationLoss.NothingDerived`. Based on ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4).
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 

@@ -169,10 +169,12 @@ the next.
 
 Ask the policy owner for the expected result. Each replay shows what the current rule does.
 
-- <a id="/declarations/function/526f6f6d4c6566744b67/questions/642BE5F977B34194CDF3968DA770C074D2E765C0FF75EF42F0A59CAC99AF6981"></a>**What should RoomLeftKg do when capacityKg is 0?**
-  `RoomLeftKg(0, [])` returned `0`. Based on ["capacity and weights cannot be negative", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1).
-- <a id="/declarations/function/526f6f6d4c6566744b67/questions/B62704E9A7DC860B4552DE8683458ACD59D2C8CDBABD4CEA0205E1B9C9FD4270"></a>**What should RoomLeftKg do when capacityKg is 1?**
-  `RoomLeftKg(1, [])` returned `1`. Based on ["capacity and weights cannot be negative", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1).
+- <a id="/declarations/function/526f6f6d4c6566744b67/questions/CD0988430675152FFEF5F66C85866F72560D15F017663B7785CC9020F278E549"></a>**What should RoomLeftKg do when capacityKg is 0?**
+  `RoomLeftKg(0, [3, 4])` returned `0`. Based on ["every parcel fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/2/row/1).
+- <a id="/declarations/function/526f6f6d4c6566744b67/questions/8B3DB05BC73FBF2EE90BDE89D916144D10CB0C84F8B4C5C468D251AB93F72033"></a>**Should RoomLeftKg return a value when capacityKg is -1?**
+  `RoomLeftKg(-1, [3, 4])` rejected with `LoadError.NegativeCapacity`. Based on ["every parcel fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/2/row/1).
+- <a id="/declarations/function/526f6f6d4c6566744b67/questions/EEC81070D178B1D70BEB713C179844E31E7F5983EBA66D70B98C5C91F7F475E5"></a>**What should RoomLeftKg do when capacityKg is 1?**
+  `RoomLeftKg(1, [3, 4])` returned `1`. Based on ["every parcel fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/2/row/1).
 - <a id="/declarations/function/526f6f6d4c6566744b67/questions/CA9FAEE771DC705162DEBD8A81B1D9CDE0AC82EC82CCC7272747A79527C9072D"></a>**Should RoomLeftKg return a value when capacityKg is -1?**
   `RoomLeftKg(-1, [0])` rejected with `LoadError.NegativeCapacity`. Based on ["capacity and weights cannot be negative", row 2](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/2).
 - <a id="/declarations/function/526f6f6d4c6566744b67/questions/952DA9984C34931C788FF861AA52E363FD9CADE25F85FF1E662B96AE051C97B9"></a>**What should RoomLeftKg do when capacityKg is 1?**

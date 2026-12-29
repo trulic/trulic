@@ -20,6 +20,7 @@ Keep [generated questions](../language-reference.md#generated-questions) outside
 An explicit example answers its own question even when it fails. The failure then shows the disagreement.
 A requirement for [approval](0119-review-business-decisions.md) would ask for the same answer twice.
 
+Vary one argument per rule. Group examples by the other inputs so that a new answer cannot start a search on a different argument.
 Reserve the limited places before removing answered cases. This can leave fewer questions on the page.
 It lets a reviewer resolve one case without a different case immediately taking its place.
 This assumes a short list for review is more useful than a search for every difference.

@@ -20,7 +20,7 @@ When the shape changes:
 
 ## 0.80 — Generated questions beside examples (#1821)
 
-A module can list `policyQuestions`. Each entry gives the rule, optional command key, comparison location and the example that supplied the fixed inputs.
+A module can list `policyQuestions`. Each entry gives the rule, optional command key, comparison location and a reference (`sourceExample`) to the row that supplied the fixed inputs.
 The `id` identifies the rule and full scenario across revisions. The `anchor` identifies the question in the guide.
 Match `sourceDigest` to the project's revision before you use `execution` and `observed`.
 The `input` and `question` contain no expected result. The replay adds no claim or approval.

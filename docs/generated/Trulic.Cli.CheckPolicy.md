@@ -235,12 +235,14 @@ Failed and unverified concrete examples always fail the check (ADR-0067); only r
 
 Ask the policy owner for the expected result. Each replay shows what the current rule does.
 
-- <a id="/declarations/function/436865636b45786974436f6465/questions/B29BFB86EE98E24879C42F1632B38DE4CE2AD5BA4B046F9032474548DEE1E6F5"></a>**Should CheckExitCode return a value when failed is -1?**
-  `CheckExitCode(false, false, -1, 0, 0, false)` returned `0`. Based on ["exit codes", row 1](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/1).
-- <a id="/declarations/function/436865636b45786974436f6465/questions/CDCA152D40E8AEEECE97D723E486E1246F9D689A5E1B203F2A0A8D3A4F78FA4C"></a>**Should CheckExitCode return a value when unverified is -1?**
-  `CheckExitCode(false, false, 0, -1, 0, false)` returned `0`. Based on ["exit codes", row 1](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/1).
-- <a id="/declarations/function/436865636b45786974436f6465/questions/840B4E89D6C136A74F51115A21D0E0F2CDE36F3C9DA1B2387BA92F58C4780485"></a>**Should CheckExitCode return a value when refused is -1?**
-  `CheckExitCode(false, false, 0, 0, -1, false)` returned `0`. Based on ["exit codes", row 1](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/1).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/8CE4EB1FF4666BC4024AF638B3986CC9232A95C03A6895BCD93C7BCEA5D38264"></a>**Should CheckExitCode return a value when failed is -1?**
+  `CheckExitCode(false, false, -1, 1, 0, false)` returned `1`. Based on ["exit codes", row 6](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/6).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/4DBA868D71ACA11CBE7FE29877BBAEE5FA020EB224C64F1F8DB3DADAA6F935A3"></a>**What should CheckExitCode do when failed is 1?**
+  `CheckExitCode(false, false, 1, 1, 0, false)` returned `1`. Based on ["exit codes", row 6](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/6).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/6ED403934ED041554957BC3D1C924A9AA31564622454D829CC37BA6D199830D0"></a>**Should CheckExitCode return a value when failed is -1?**
+  `CheckExitCode(false, false, -1, 0, 1, false)` returned `0`. Based on ["exit codes", row 8](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/8).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/C5064FC05C3ACEE6E3EE139C7EC241F5BB5A09C3B545EA9C99FEA36F1B685ADD"></a>**What should CheckExitCode do when failed is 1?**
+  `CheckExitCode(false, false, 1, 0, 1, false)` returned `1`. Based on ["exit codes", row 8](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/8).
 
 **Evidence:** 16 outcomes · 16 by rows · CC 7
 

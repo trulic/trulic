@@ -69,12 +69,12 @@ conditions are comparable while the types and the called rules mean the same.
 
 Ask the policy owner for the expected result. Each replay shows what the current rule does.
 
-- <a id="/declarations/function/446f6d61696e4f66/questions/E29BF2E8CD3D5578C57407F014615F07FEDD28C47047D485FCAB70FE6F013B04"></a>**Should DomainOf return a value when added is -1?**
-  `DomainOf(true, -1, 0)` returned `Domain.Same`. Based on ["conditions that are new or gone", row 1](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/1).
-- <a id="/declarations/function/446f6d61696e4f66/questions/EF04372F011EBE3B0D5983C9D4C99443F41E7259DAB23717088196670B2764EE"></a>**Should DomainOf return a value when removed is -1?**
-  `DomainOf(true, 0, -1)` returned `Domain.Same`. Based on ["conditions that are new or gone", row 1](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/1).
-- <a id="/declarations/function/446f6d61696e4f66/questions/9FE4AA4A4888F2AB1B05246FC1B9D0EAB7D2F7EB4F0C0317CE99A8A652D27BF2"></a>**Should DomainOf return a value when removed is -1?**
-  `DomainOf(true, 1, -1)` returned `Domain.Narrower`. Based on ["conditions that are new or gone", row 2](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/2).
+- <a id="/declarations/function/446f6d61696e4f66/questions/F2A804FF1C3DD7732FF4819C3F82ED4AA2052773A9E5801028EC212B0BE64884"></a>**Should DomainOf return a value when added is -1?**
+  `DomainOf(false, -1, 0)` returned `Domain.Unknown`. Based on ["conditions that are new or gone", row 5](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/5).
+- <a id="/declarations/function/446f6d61696e4f66/questions/1D11E13B4BA319969FACFB4CFD162D00CDCA8A274B864771F82AF4C618BE3F6A"></a>**What should DomainOf do when added is 1?**
+  `DomainOf(false, 1, 0)` returned `Domain.Unknown`. Based on ["conditions that are new or gone", row 5](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/5).
+- <a id="/declarations/function/446f6d61696e4f66/questions/C200619010DEAD2D5868B200453A74FCC439CE21C81F2ABC80E2B831AE2873B2"></a>**Should DomainOf return a value when added is -1?**
+  `DomainOf(true, -1, 1)` returned `Domain.Wider`. Based on ["conditions that are new or gone", row 3](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/3).
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -288,10 +288,10 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 - <a id="/declarations/function/4661696c73/questions/D2506E437C404256D56059B5D40791E2B4A121D8906774028D1875BD4E1CA20E"></a>**Should Fails return a value when lost is -1?**
   `Fails(-1, 0)` returned `false`. Based on ["exit code", row 1](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/1).
-- <a id="/declarations/function/4661696c73/questions/1388E2B88F6030D91A08A925BEFE1C403B6FDEF8DD3C198B559825A194B4DC3B"></a>**Should Fails return a value when unmatched is -1?**
-  `Fails(0, -1)` returned `false`. Based on ["exit code", row 1](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/1).
 - <a id="/declarations/function/4661696c73/questions/0B9CA3D8D0227CE0E2C4A7C84BDFA41F29EA4836F878FB4A3EFF0260B709F7BF"></a>**Should Fails return a value when lost is -1?**
   `Fails(-1, 1)` returned `true`. Based on ["exit code", row 3](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/3).
+- <a id="/declarations/function/4661696c73/questions/DF4EF0A3C738BB7BA52E716813186919945F5B72EC76AD6B07434F967949B631"></a>**What should Fails do when lost is 1?**
+  `Fails(1, 1)` returned `true`. Based on ["exit code", row 3](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/3).
 
 **Evidence:** no branch outcomes to cover · CC 1
 
