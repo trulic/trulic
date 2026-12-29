@@ -63,13 +63,17 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         ? type.GetGenericTypeDefinition().FullName + "<" + string.Join(",", type.GetGenericArguments().Select(TypeName)) + ">"
         : type.FullName ?? type.Name;
 
+    internal static string ScenarioValue(object? value) => Value(value, scenario: true);
+
     // Generated records hide protected fields in display text. Digest their stored values before the assembly unloads.
-    private static string Value(object? value, int depth = 0)
+    private static string Value(object? value, int depth = 0, bool scenario = false)
     {
         if (value is null) return Digest("absent");
         var type = value.GetType();
         if (depth >= 64) throw new ObservationTooDeepException();
-        string Nested(object? item) => Value(item, depth + 1);
+        string Nested(object? item) => Value(item, depth + 1, scenario);
+        // An authored 20.010 answers a question about 20.01. Approval still records the original representation.
+        if (scenario && value is decimal amount) return Digest(Rational.FromDecimal(amount).ToString());
         switch (value)
         {
             case EvaluatedRecord record:
@@ -92,7 +96,7 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         var name = TypeName(type);
         var generic = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
         if (value is IEnumerable items && (generic == typeof(TrulicList<>) || generic == typeof(TrulicMap<,>)))
-            return Digest(new { name, Elements = items.Cast<object?>().Select(item => Value(item, depth + 1)) });
+            return Digest(new { name, Elements = items.Cast<object?>().Select(Nested) });
         if (generic == typeof(DomainOutcome<>))
             return Digest(new
             {

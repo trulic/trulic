@@ -19,15 +19,14 @@ _Project: `src/Trulic.Cli`_
 - Artifact result mapping · `ProofArtifactIsChecked` · verified
 - each source mode and member limit · `MemberSource` · verified
 - a forward step between release lines · `SupportsMigration` · verified
-- preserve local edits and allow repeated setup or removal · `PlanInstructions` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
-- **Examples:** 40 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 7, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9, [SupportsMigration](Trulic.Cli.CliPolicy.md#/declarations/function/537570706f7274734d6967726174696f6e) 4, [PlanInstructions](Trulic.Cli.CliPolicy.md#/declarations/function/506c616e496e737472756374696f6e73) 6)
+- **Examples:** 34 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 7, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9, [SupportsMigration](Trulic.Cli.CliPolicy.md#/declarations/function/537570706f7274734d6967726174696f6e) 4)
 - **Claims about all inputs:** none
-- **Outcomes:** 17 of 17 with passing evidence (17 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 5, [PlanInstructions](Trulic.Cli.CliPolicy.md#/declarations/function/506c616e496e737472756374696f6e73) 4)
-- **Would we notice a change?** [24 changes](Trulic.Cli.CliPolicy.md#/evidence) · 23 detected · 1 equivalent
+- **Outcomes:** 13 of 13 with passing evidence (13 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 5)
+- **Would we notice a change?** [20 changes](Trulic.Cli.CliPolicy.md#/evidence) · 19 detected · 1 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -193,40 +192,6 @@ Only a release pair with a migration in this CLI can issue a preview.
 - `== -> !=` (occurrence 1) caught by `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 1](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/1), `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 4](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/4)
 - `== -> !=` (occurrence 2) caught by `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 1](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/1), `Trulic.Cli.CliPolicy.SupportsMigration` ["a forward step between release lines", row 3](Trulic.Cli.CliPolicy.md#/functions/SupportsMigration/verify/1/row/3)
 
-<a id="/declarations/function/506c616e496e737472756374696f6e73"></a>
-
-### `pure PlanInstructions`(block: [InstructionBlock](Trulic.Cli.CliPolicy.md#/declarations/union/496e737472756374696f6e426c6f636b), remove: `Boolean`): [InstructionEdit](Trulic.Cli.CliPolicy.md#/declarations/union/496e737472756374696f6e45646974)
-
-Only a single, intact block belongs to the CLI.
-
-**Rule:** decision table
-
-| `block` | `remove` | result | shown by |
-|---|---|---|---|
-| `Conflict` | `_` | `InstructionEdit.Decline` | ["preserve local edits and allow repeated setup or removal", row 5](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/5), ["preserve local edits and allow repeated setup or removal", row 6](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/6) |
-| `Absent` | `false` | `InstructionEdit.Add` | ["preserve local edits and allow repeated setup or removal", row 1](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/1) |
-| `Intact` | `true` | `InstructionEdit.Remove` | ["preserve local edits and allow repeated setup or removal", row 4](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/4) |
-| `_` | `_` | `InstructionEdit.Unchanged` | ["preserve local edits and allow repeated setup or removal", row 2](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/2), ["preserve local edits and allow repeated setup or removal", row 3](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/3) |
-
-**Verified behaviors:**
-
-- **preserve local edits and allow repeated setup or removal** _[verified]_ — listed examples checked
-  - <a id="/functions/PlanInstructions/verify/1/row/1"></a>`(block: InstructionBlock.Absent, remove: false)` == InstructionEdit.Add _[verified]_ — returned a value
-  - <a id="/functions/PlanInstructions/verify/1/row/2"></a>`(block: InstructionBlock.Absent, remove: true)` == InstructionEdit.Unchanged _[verified]_ — returned a value
-  - <a id="/functions/PlanInstructions/verify/1/row/3"></a>`(block: InstructionBlock.Intact, remove: false)` == InstructionEdit.Unchanged _[verified]_ — returned a value
-  - <a id="/functions/PlanInstructions/verify/1/row/4"></a>`(block: InstructionBlock.Intact, remove: true)` == InstructionEdit.Remove _[verified]_ — returned a value
-  - <a id="/functions/PlanInstructions/verify/1/row/5"></a>`(block: InstructionBlock.Conflict, remove: false)` == InstructionEdit.Decline _[verified]_ — returned a value
-  - <a id="/functions/PlanInstructions/verify/1/row/6"></a>`(block: InstructionBlock.Conflict, remove: true)` == InstructionEdit.Decline _[verified]_ — returned a value
-
-**Evidence:** 4 outcomes · 4 by rows · CC 4
-
-**Mutation:** 4 changes · 4 caught by examples
-
-- `InstructionEdit.Decline -> InstructionEdit.Add` (occurrence 1) caught by `Trulic.Cli.CliPolicy.PlanInstructions` ["preserve local edits and allow repeated setup or removal", row 5](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/5), `Trulic.Cli.CliPolicy.PlanInstructions` ["preserve local edits and allow repeated setup or removal", row 6](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/6)
-- `InstructionEdit.Add -> InstructionEdit.Remove` (occurrence 1) caught by `Trulic.Cli.CliPolicy.PlanInstructions` ["preserve local edits and allow repeated setup or removal", row 1](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/1)
-- `InstructionEdit.Remove -> InstructionEdit.Unchanged` (occurrence 1) caught by `Trulic.Cli.CliPolicy.PlanInstructions` ["preserve local edits and allow repeated setup or removal", row 4](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/4)
-- `InstructionEdit.Unchanged -> InstructionEdit.Decline` (occurrence 1) caught by `Trulic.Cli.CliPolicy.PlanInstructions` ["preserve local edits and allow repeated setup or removal", row 2](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/2), `Trulic.Cli.CliPolicy.PlanInstructions` ["preserve local edits and allow repeated setup or removal", row 3](Trulic.Cli.CliPolicy.md#/functions/PlanInstructions/verify/1/row/3)
-
 ## Unions
 
 <a id="/declarations/union/5265706f72744b696e64"></a>
@@ -255,33 +220,15 @@ The result of a requested proof artifact operation.
 - **`ProofRejected`**
 - **`TimedOut`**
 
-<a id="/declarations/union/496e737472756374696f6e426c6f636b"></a>
-
-### `InstructionBlock`
-
-- **`Absent`**
-- **`Intact`**
-- **`Conflict`**
-
-<a id="/declarations/union/496e737472756374696f6e45646974"></a>
-
-### `InstructionEdit`
-
-- **`Add`**
-- **`Remove`**
-- **`Unchanged`**
-- **`Decline`**
-
 ## Verification work
 
-- `Trulic.Cli.CliPolicy.NeedsCompileDefault` arguments · routine check · reached the input budget. Distinct inputs 70 of 70, checked 70, excluded 0, lost 0. Evaluator calls 70. Evaluator only. Sources Example 8, Boundary 5, Draw 66. Independent draws 7. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · routine check · reached the input budget. Distinct inputs 70 of 70, checked 70, excluded 0, lost 0. Evaluator calls 70. Evaluator only. Sources Example 7, Boundary 7, Draw 68. Independent draws 7. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.MemberSource` arguments · routine check · reached the input budget. Distinct inputs 70 of 70, checked 70, excluded 0, lost 0. Evaluator calls 70. Evaluator only. Sources Example 9, Boundary 9, Draw 60. Independent draws 7. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.SupportsMigration` arguments · routine check · reached the input budget. Distinct inputs 70 of 70, checked 70, excluded 0, lost 0. Evaluator calls 70. Evaluator only. Sources Example 4, Boundary 7, Draw 67. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.NeedsCompileDefault` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 8, Boundary 5, Draw 67. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 7, Boundary 7, Draw 69. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.MemberSource` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 9, Boundary 9, Draw 61. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.SupportsMigration` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 4, Boundary 7, Draw 68. Independent draws 7. Generator 4, seed 42.
 - `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.PlanInstructions` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 6, failures 0, unresolved 4.
-- Inputs from the budget 292. Evaluator calls 292, emitted calls 0, reused observations 0.
+- Exploration · questions 5, failures 0, unresolved 4.
+- Inputs from the budget 290. Evaluator calls 290, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -290,9 +237,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 17 outcomes · 17 by rows · CC 19
+**Evidence:** 13 outcomes · 13 by rows · CC 15
 
-**Mutation:** 24 changes · 23 caught by examples · 1 equivalent on all inputs
+**Mutation:** 20 changes · 19 caught by examples · 1 equivalent on all inputs
 
 ## Trust
 

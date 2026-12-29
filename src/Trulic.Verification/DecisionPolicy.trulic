@@ -83,3 +83,21 @@ pure PendingChange(exists: Boolean, settled: Boolean): String {
     (exists: true, settled: true) == "Detachment"
   }
 }
+
+/// Exact and minimum agree at the limit. Strict and inclusive differ there.
+pure FirstOffset(comparison: String): Integer {
+  return match comparison {
+    "==" => 1
+    "!=" => 1
+    _ => 0
+  }
+
+  verify "Try the side that separates two policies first" {
+    ("==") == 1
+    ("!=") == 1
+    (">") == 0
+    (">=") == 0
+    ("<") == 0
+    ("<=") == 0
+  }
+}

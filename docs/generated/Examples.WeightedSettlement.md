@@ -25,7 +25,7 @@ _Project: `examples`_
 - storage boundary · `AllocateStored` · verified
 - money · `Money` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 26 passed ([Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 6, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 9, [ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765) 1, [AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564) 3, [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 7)
@@ -64,6 +64,19 @@ The exact entitlement remains available for accounting and audit.
   - `(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
   - <a id="/functions/Entitlement/verify/1/row/6"></a>`(10.0, weight: -1.0, totalWeight: 0.0)` rejects AllocationError.NegativeWeight("weight") _[verified]_ — rejected
     - checks `rejection` (member), `rejection.Message`
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/456e7469746c656d656e74/questions/E4BC3FCB4CCBBFA1BDC1E01E88A5E187945A02BB78AF4D4A11A9189F3F6780A3"></a>**Should Entitlement return a value when weight is -0.01?**
+  `Entitlement(10.0, -0.01, 3.0)` rejected with `AllocationError.NegativeWeight`. Based on ["exact variable divisor", row 1](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/1).
+- <a id="/declarations/function/456e7469746c656d656e74/questions/9ECDD9EB217AD1798FB8140BD0A677D3D14DE281A95DDAC3B6AA5D8677500551"></a>**What should Entitlement do when weight is 0.01?**
+  `Entitlement(10.0, 0.01, 3.0)` returned `1/30`. Based on ["exact variable divisor", row 1](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/1).
+- <a id="/declarations/function/456e7469746c656d656e74/questions/0CFD95D65681088C3A827B8707D734AB6E87D46F2A2C7AE325330103F1066BAC"></a>**Should Entitlement return a value when totalWeight is -0.01?**
+  `Entitlement(10.0, 1.0, -0.01)` rejected with `AllocationError.ZeroWeight`. Based on ["exact variable divisor", row 1](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/1).
+- <a id="/declarations/function/456e7469746c656d656e74/questions/8FE06AA94AB87E42BB257D69764675286AB39F07A584D8CF947CF3187D8193B5"></a>**What should Entitlement do when totalWeight is 0.01?**
+  `Entitlement(10.0, 1.0, 0.01)` returned `1000`. Based on ["exact variable divisor", row 1](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/1).
 
 **Claims about all inputs:**
 
@@ -120,7 +133,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
     - checks `result.First`, `result.Second`, `result.ExactFirst`
   - <a id="/functions/Allocate/verify/1/row/2"></a>`(0.01, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.01, ExactFirst: 0.005 } _[verified]_ — returned a value
     - checks `result.First`, `result.Second`, `result.ExactFirst`
-  - `(0.0, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.0, ExactFirst: 0.0 } _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/1/row/3"></a>`(0.0, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.0, ExactFirst: 0.0 } _[verified]_ — returned a value
     - checks `result.First`, `result.Second`, `result.ExactFirst`
   - <a id="/functions/Allocate/verify/1/row/4"></a>`(10.0, firstWeight: 0.0, secondWeight: 1.0)` is { First: 0.0, Second: 10.0, ExactFirst: 0.0 } _[verified]_ — returned a value
     - checks `result.First`, `result.Second`, `result.ExactFirst`
@@ -133,6 +146,23 @@ Recipient order decides who receives the remainder; domain checks run on both ou
   - <a id="/functions/Allocate/verify/1/row/8"></a>`(10.0, firstWeight: -1.0, secondWeight: -1.0)` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
     - checks `rejection` (member), `rejection.Message`
   - <a id="/functions/Allocate/verify/1/row/9"></a>`(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/416c6c6f63617465/questions/63AC8756D086157E3D7C02CC17E98239A312419C9BE0FE2C02114F92F88AE281"></a>**Should Allocate return a value when firstWeight is -0.01?**
+  `Allocate(10.0, -0.01, 2.0)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1).
+- <a id="/declarations/function/416c6c6f63617465/questions/45CCAC1A96075164E9E269993754874C859EAFEF2DADDBFFA41D3B70593207A3"></a>**Should Allocate return a value when secondWeight is -0.01?**
+  `Allocate(10.0, 1.0, -0.01)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1).
+- <a id="/declarations/function/416c6c6f63617465/questions/E82A0403053B29239043103C1E2354C8BC3734AA3A504993ED09CEBFF8D0EDC1"></a>**Should Allocate return a value when firstWeight is -0.01?**
+  `Allocate(0.01, -0.01, 1.0)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 2](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/2).
+- <a id="/declarations/function/416c6c6f63617465/questions/A6AF224D9BF653392F08A94308F2D5B2469B31F8F33F0FFD085E90B14BB1F82A"></a>**Should Allocate return a value when secondWeight is -0.01?**
+  `Allocate(0.01, 1.0, -0.01)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 2](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/2).
+- <a id="/declarations/function/416c6c6f63617465/questions/0EB8E25859522AA02D0DA972565B53CCB233FA75FC2104CF5D92728FB5B08892"></a>**Should Allocate return a value when firstWeight is -0.01?**
+  `Allocate(0.0, -0.01, 1.0)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 3](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/3).
+- <a id="/declarations/function/416c6c6f63617465/questions/05F64AE3A4DA3370854285A25D1222D017D34853B93B68EA0DCF0E0B988C3D82"></a>**Should Allocate return a value when secondWeight is -0.01?**
+  `Allocate(0.0, 1.0, -0.01)` rejected with `AllocationError.NegativeWeight`. Based on ["weighted settlement and final balance", row 3](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/3).
 
 **Claims about all inputs:**
 

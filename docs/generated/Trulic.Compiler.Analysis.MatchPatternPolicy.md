@@ -28,7 +28,7 @@ _Project: `src/Trulic.Compiler`_
 - A near case is one edit away, or one edit for each three letters · `IsNearCase` · verified
 - One noun for each owner · `CaseNoun` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 93 passed ([ClassOfType](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f6654797065) 22, [ClassOfLiteral](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f664c69746572616c) 6, [ClassifyLiteralPattern](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173736966794c69746572616c5061747465726e) 36, [ClosableByWildcard](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6f7361626c65427957696c6463617264) 6, [RemediesFor](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/52656d6564696573466f72) 6, [SpellsCase](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/5370656c6c7343617365) 5, [IsNearCase](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/49734e65617243617365) 8, [CaseNoun](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436173654e6f756e) 4)
@@ -396,6 +396,19 @@ name. Zero edits is SpellsCase, which has its own diagnostic.
   - <a id="/functions/IsNearCase/verify/1/row/6"></a>`(distance: 3, length: 8)` == false _[verified]_ — returned a value
   - <a id="/functions/IsNearCase/verify/1/row/7"></a>`(distance: 3074457345618258602, length: 9223372036854775807)` == true _[verified]_ — returned a value
   - <a id="/functions/IsNearCase/verify/1/row/8"></a>`(distance: 3074457345618258603, length: 9223372036854775807)` == false _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/49734e65617243617365/questions/5726CE8F521A2C7D0933D04BDD673DDC4421F9D79572C50389938D3B893EA370"></a>**Should IsNearCase return a value when distance is -1?**
+  `IsNearCase(-1, 5)` returned `false`. Based on ["A near case is one edit away, or one edit for each three letters", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/1).
+- <a id="/declarations/function/49734e65617243617365/questions/92CB3974697BBBFDEB6531516A8DAB11B19200D7BD43E8998E3F971F1001E494"></a>**What should IsNearCase do when distance is 1?**
+  `IsNearCase(1, 5)` returned `true`. Based on ["A near case is one edit away, or one edit for each three letters", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/1).
+- <a id="/declarations/function/49734e65617243617365/questions/69565D13582C8CDC494D146ACC1E29748CB26C43C9C250F2DB9927DBB5525FC7"></a>**What should IsNearCase do when distance is 0?**
+  `IsNearCase(0, 2)` returned `false`. Based on ["A near case is one edit away, or one edit for each three letters", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/2).
+- <a id="/declarations/function/49734e65617243617365/questions/457C590C6D2D3902FF2A6216DFFCA98BA01C48960146B05E785DA3A3425AC267"></a>**Should IsNearCase return a value when distance is -1?**
+  `IsNearCase(-1, 2)` returned `false`. Based on ["A near case is one edit away, or one edit for each three letters", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/2).
 
 **Evidence:** no branch outcomes to cover · CC 1
 

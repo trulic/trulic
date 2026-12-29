@@ -951,6 +951,23 @@
         }
       ]
     },
+    "Trulic.Verification.DecisionPolicy.FirstOffset": {
+      "Logic": "e2696d3fbb71512a",
+      "Rows": "f773cbc3206c8ac9",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Verification.DecisionPolicy.PendingChange": {
       "Logic": "0305ef3acc850c6b",
       "Rows": "1f8093e7e112ee39",

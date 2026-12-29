@@ -126,6 +126,9 @@ A confirmed overflow fails the build even outside a claim’s filter. The build 
 Only the `transitions` block can change `Status`. The `never ever` claim checks every route through the graph.
 The host supplies `Moment` to `IsOverdue`. Each example supplies its own time.
 
+Should `Pay` accept 20.01 on a draft for 20.00? The [generated questions](docs/language-reference.md#generated-questions) show that this rule rejects it.
+Ask the policy owner what should happen before you write the example.
+
 The two `AmountDue` examples check individual calls. Its `forall` claim proves that a zero discount preserves the total for every valid order.
 When the proof tier refuses a claim, the sampler can try individual inputs.
 The [usage guide](docs/usage-guide.md#7a-beyond-verify-verify--forall) explains what that evidence establishes.

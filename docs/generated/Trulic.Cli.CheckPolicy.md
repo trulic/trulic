@@ -20,7 +20,7 @@ _Project: `src/Trulic.Cli`_
 - global invalidation reasons · `ClassifyGlobalInvalidation` · verified
 - per-entry invalidation reasons · `ClassifyEntryInvalidation` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 74 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8, [InvalidationReasonText](Trulic.Cli.CheckPolicy.md#/declarations/function/496e76616c69646174696f6e526561736f6e54657874) 8, [ClassifyGlobalInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679476c6f62616c496e76616c69646174696f6e) 11, [ClassifyEntryInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679456e747279496e76616c69646174696f6e) 14)
@@ -230,6 +230,17 @@ Failed and unverified concrete examples always fail the check (ADR-0067); only r
   - <a id="/functions/CheckExitCode/verify/1/row/6"></a>`(hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 1, refused: 0, failOnRefused: false)` == 1 _[verified]_ — returned a value
   - <a id="/functions/CheckExitCode/verify/1/row/7"></a>`(hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 1, failOnRefused: true)` == 1 _[verified]_ — returned a value
   - <a id="/functions/CheckExitCode/verify/1/row/8"></a>`(hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 1, failOnRefused: false)` == 0 _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/436865636b45786974436f6465/questions/B29BFB86EE98E24879C42F1632B38DE4CE2AD5BA4B046F9032474548DEE1E6F5"></a>**Should CheckExitCode return a value when failed is -1?**
+  `CheckExitCode(false, false, -1, 0, 0, false)` returned `0`. Based on ["exit codes", row 1](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/1).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/CDCA152D40E8AEEECE97D723E486E1246F9D689A5E1B203F2A0A8D3A4F78FA4C"></a>**Should CheckExitCode return a value when unverified is -1?**
+  `CheckExitCode(false, false, 0, -1, 0, false)` returned `0`. Based on ["exit codes", row 1](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/1).
+- <a id="/declarations/function/436865636b45786974436f6465/questions/840B4E89D6C136A74F51115A21D0E0F2CDE36F3C9DA1B2387BA92F58C4780485"></a>**Should CheckExitCode return a value when refused is -1?**
+  `CheckExitCode(false, false, 0, 0, -1, false)` returned `0`. Based on ["exit codes", row 1](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/1).
 
 **Evidence:** 16 outcomes · 16 by rows · CC 7
 
@@ -461,15 +472,15 @@ Reason a verification example was reused or recomputed in a CLI check session.
 
 ## Verification work
 
-- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 70 of 70, checked 70, excluded 0, lost 0. Evaluator calls 70. Evaluator only. Sources Example 15, Boundary 11, Draw 44. Independent draws 7. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 70 of 70, checked 70, excluded 0, lost 0. Evaluator calls 70. Evaluator only. Sources Example 8, Boundary 28, Draw 34. Independent draws 7. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` arguments · routine check · reached the input budget. Population 256 before admission. Distinct inputs 70 of 70, checked 70, excluded 0, lost 0. Evaluator calls 70. Evaluator only. Sources Example 14, Boundary 9, Draw 50. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 15, Boundary 11, Draw 46. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 8, Boundary 28, Draw 35. Independent draws 7. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.ClassifyEntryInvalidation` arguments · routine check · reached the input budget. Population 256 before admission. Distinct inputs 71 of 71, checked 71, excluded 0, lost 0. Evaluator calls 71. Evaluator only. Sources Example 14, Boundary 9, Draw 51. Independent draws 7. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.MustWiden` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.WideningReason` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.InvalidationReasonText` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Cli.CheckPolicy.ClassifyGlobalInvalidation` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 11, Enumeration 17, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 7, failures 0, unresolved 3.
-- Inputs from the budget 254. Evaluator calls 254, emitted calls 0, reused observations 0.
+- Inputs from the budget 257. Evaluator calls 257, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

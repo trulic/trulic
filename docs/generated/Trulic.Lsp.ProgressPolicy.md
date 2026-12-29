@@ -14,7 +14,7 @@ _Project: `src/Trulic.Lsp`_
 
 - process and age · `MutationProgressIsLive` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 4 passed ([MutationProgressIsLive](Trulic.Lsp.ProgressPolicy.md#/declarations/function/4d75746174696f6e50726f677265737349734c697665) 4)
@@ -39,10 +39,21 @@ that crashed or was killed.
 **Verified behaviors:**
 
 - **process and age** _[verified]_ — listed examples checked
-  - `(processRunning: true, secondsSinceUpdate: 0)` == true _[verified]_ — returned a value
+  - <a id="/functions/MutationProgressIsLive/verify/1/row/1"></a>`(processRunning: true, secondsSinceUpdate: 0)` == true _[verified]_ — returned a value
   - <a id="/functions/MutationProgressIsLive/verify/1/row/2"></a>`(processRunning: true, secondsSinceUpdate: 30)` == true _[verified]_ — returned a value
   - <a id="/functions/MutationProgressIsLive/verify/1/row/3"></a>`(processRunning: true, secondsSinceUpdate: 31)` == false _[verified]_ — returned a value
   - <a id="/functions/MutationProgressIsLive/verify/1/row/4"></a>`(processRunning: false, secondsSinceUpdate: 0)` == false _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/4d75746174696f6e50726f677265737349734c697665/questions/2DCC7E472205FDAB13CB55073357B716ABDFE391CA6F5000483C1049368AD88E"></a>**Should MutationProgressIsLive return a value when secondsSinceUpdate is -1?**
+  `MutationProgressIsLive(true, -1)` returned `true`. Based on ["process and age", row 1](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/1).
+- <a id="/declarations/function/4d75746174696f6e50726f677265737349734c697665/questions/93292AE313A2BD088045AB5BA191A5886700D6E9BBA4B955A4F5A3CA82D956C2"></a>**What should MutationProgressIsLive do when secondsSinceUpdate is 1?**
+  `MutationProgressIsLive(true, 1)` returned `true`. Based on ["process and age", row 1](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/1).
+- <a id="/declarations/function/4d75746174696f6e50726f677265737349734c697665/questions/FB3C9174383BD6F81F89D9A8027801BC48DCD2D0C12970C5C96C42F91B334F2B"></a>**What should MutationProgressIsLive do when secondsSinceUpdate is 29?**
+  `MutationProgressIsLive(true, 29)` returned `true`. Based on ["process and age", row 1](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/1).
 
 **Evidence:** no branch outcomes to cover · CC 1
 

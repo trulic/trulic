@@ -673,6 +673,8 @@ internal sealed partial class CoreInterpreter
 
     // ── Operators ───────────────────────────────────────────────────────────────────────────────────────────────
 
+    internal Action<CoreProgramModule, CoreBinary, object?, object?>? Compared { get; set; }
+
     private object? BinaryValue(CoreBinary binary, Frame frame)
     {
         var analysis = frame.Analysis;
@@ -687,6 +689,7 @@ internal sealed partial class CoreInterpreter
                 var type = EqualityTypeOf(binary.Left, binary.Right, analysis);
                 var left = EqualityOperand(binary.Left, type, frame);
                 var right = EqualityOperand(binary.Right, type, frame);
+                Compared?.Invoke(frame.Module, binary, left, right);
                 var same = TrulicEquality.AreEqual(left, right);
                 return binary.Operator == CoreBinaryOperator.Equal ? same : !same;
             }
@@ -713,12 +716,14 @@ internal sealed partial class CoreInterpreter
             {
                 var l = CastNumber(ScalarValue(binary.Left, frame), common, binary);
                 var r = CastNumber(ScalarValue(binary.Right, frame), common, binary);
+                Compared?.Invoke(frame.Module, binary, l, r);
                 order = CompareHost(l, r, binary);
             }
             else
             {
                 var l = ScalarValue(binary.Left, frame);
                 var r = ScalarValue(binary.Right, frame);
+                Compared?.Invoke(frame.Module, binary, l, r);
                 order = CompareHost(l, r, binary);
             }
             return binary.Operator switch

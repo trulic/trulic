@@ -361,6 +361,7 @@ internal static class DocsOutput
         var coverage = verified ? (precomputedCoverage ?? TrulicCoverage.Compute(run)) : null;
         var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence, coverage) : null;
         var callerCredit = verified ? CallerRows.DocCredit(run, coverage) : null;
+        var revision = verified ? DocSystemBuilder.SourceDigest(run.Modules) : null;
         var build = DocSystemBuilder.Build(
             run.Modules,
             run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
@@ -368,7 +369,8 @@ internal static class DocsOutput
             new DocRunFacts
             {
                 SourceFiles = SourceFiles(project, run),
-                EvidenceRevision = verified ? DocSystemBuilder.SourceDigest(run.Modules) : null,
+                EvidenceRevision = revision,
+                PolicyQuestions = revision is null ? null : new PolicyQuestions(run, revision).For,
                 Toolchain = TrulicVersion.Current,
                 Settings = settings,
                 ImplDigest = ImplDigest(run),

@@ -27,7 +27,7 @@ _Project: `src/Trulic.Compiler`_
 - Value rejection boundary · `CarriesRejectionValue` · verified
 - Function check member values · `FunctionCheckReadsMemberValue` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 26 passed ([OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564) 2, [JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773) 5, [JudgeRun](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a7564676552756e) 3, [RefuseForeignOwnedRow](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/526566757365466f726569676e4f776e6564526f77) 8, [CarriesRejectionValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4361727269657352656a656374696f6e56616c7565) 4, [FunctionCheckReadsMemberValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565) 4)
@@ -120,6 +120,13 @@ regardless of visibility or the number of rows that ran the body.
   - <a id="/functions/JudgeRun/verify/1/row/1"></a>`0` == HappyPathObligation.Satisfied _[verified]_ — returned a value
   - <a id="/functions/JudgeRun/verify/1/row/2"></a>`1` == HappyPathObligation.UntakenOutcomes(1) _[verified]_ — returned a value
   - <a id="/functions/JudgeRun/verify/1/row/3"></a>`2` == HappyPathObligation.UntakenOutcomes(2) _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/4a7564676552756e/questions/A5A442F64F50A8A26F785564BAF12602922B480EBACC050DA5B3A6E2638FDFCA"></a>**Should JudgeRun return a value when untakenOutcomes is -1?**
+  `JudgeRun(-1)` returned `HappyPathObligation.Satisfied`. Based on ["Obligation after the rows ran", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/1).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

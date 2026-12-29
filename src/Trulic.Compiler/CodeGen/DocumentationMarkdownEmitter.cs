@@ -689,6 +689,26 @@ public static partial class DocumentationMarkdownEmitter
                 Builder.Append(Reader?.Anchor(links.Target.Anchor) ?? $"<a id=\"{links.Target.Anchor}\"></a>").Append("\n\n");
         }
 
+        public void PolicyQuestions()
+        {
+            if (Current is null || module.PolicyQuestions.Count == 0) return;
+            var first = true;
+            foreach (var item in module.PolicyQuestions.Where(q => q.Rule == Current.Target))
+            {
+                if (first)
+                    Builder.Append("**Generated questions**\n\nAsk the policy owner for the expected result. Each replay shows what the current rule does.\n\n");
+                first = false;
+                Builder.Append("- ").Append(Reader?.Passage(item.Anchor, "Generated question") ?? Anchor(item.Anchor))
+                    .Append("**").Append(EscapeInline(item.Question)).Append("**\n  ")
+                    .Append(InlineCode(item.Input))
+                    .Append(item.Command is not null && item.Execution == DocExecution.Returned
+                        ? " reached " + InlineCode(item.Observed)
+                        : " " + DocDecisionExample.OutcomeText(item.Execution, item.Observed, InlineCode))
+                    .Append(". Based on ").Append(EvidenceReference(this, item.Example)).Append(".\n");
+            }
+            if (!first) Builder.Append('\n');
+        }
+
         public bool HasListing => Reader is not null && Current?.Listing is not null;
 
         public void Listing(string? rule = null) => Reader?.Listing(Builder.Length, Current, rule);
@@ -1250,6 +1270,7 @@ public static partial class DocumentationMarkdownEmitter
                     f.Capabilities.Count > 0 || f.Rule is DocRule.Formula or DocRule.Source, f.Params);
             }
 
+            page.PolicyQuestions();
             if (f.Callers is { Quotes.Count: > 0 } callers)
             {
                 var start = sb.Length;
@@ -1799,6 +1820,7 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append('\n');
             page.Reader?.Examples(examples, sb.Length, graph.Verifications, anchorBase, false);
         }
+        page.PolicyQuestions();
         // A claim over a transition reads as a function's does.
         if (graph.ForallClaims.Count > 0)
             WriteForallSection(page, graph.ForallClaims, anchorBase);

@@ -39,7 +39,7 @@ _Project: `examples`_
 - 10% off 100 · `ApplyDiscount` · verified
 - both bounds belong to the range · `Amount` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 5, [Sum](Examples.PropertyVerification.md#/declarations/function/53756d) 1, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 3, [ApplyDiscount](Examples.PropertyVerification.md#/declarations/function/4170706c79446973636f756e74) 1, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4)
@@ -70,11 +70,24 @@ every call. The claim compares multiplication and addition on that range.
 **Verified behaviors:**
 
 - **limits of a doubled integer** _[verified]_ — listed examples checked
-  - `-4611686018427387905` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
+  - <a id="/functions/Double/verify/1/row/1"></a>`-4611686018427387905` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
   - <a id="/functions/Double/verify/1/row/2"></a>`-4611686018427387904` == -9223372036854775808 _[verified]_ — returned a value
   - <a id="/functions/Double/verify/1/row/3"></a>`3` == 6 _[verified]_ — returned a value
   - <a id="/functions/Double/verify/1/row/4"></a>`4611686018427387903` == 9223372036854775806 _[verified]_ — returned a value
   - `4611686018427387904` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/446f75626c65/questions/C8047950C32457DA8A35F5B77B2CA2F789E01564C84F7E8E240452E000C35271"></a>**Should Double return a value when n is -1?**
+  `Double(-1)` returned `-2`. Based on ["limits of a doubled integer", row 1](Examples.PropertyVerification.md#/functions/Double/verify/1/row/1).
+- <a id="/declarations/function/446f75626c65/questions/58702FADD6A495A9FD124873425553CB6A2FB9DE2B656FCD5325659FF28DDFCC"></a>**What should Double do when n is 0?**
+  `Double(0)` returned `0`. Based on ["limits of a doubled integer", row 1](Examples.PropertyVerification.md#/functions/Double/verify/1/row/1).
+- <a id="/declarations/function/446f75626c65/questions/8766FDEE5CCFED986AA13887AA9D9D5D2769D92E246331A7015C17EEC7BEB44E"></a>**What should Double do when n is 1?**
+  `Double(1)` returned `2`. Based on ["limits of a doubled integer", row 1](Examples.PropertyVerification.md#/functions/Double/verify/1/row/1).
+- <a id="/declarations/function/446f75626c65/questions/D210FB81EE39C2F51B14FCD08F1586ADBBAE0454E13E23DEE6967C535DC226EB"></a>**Should Double return a value when n is -4611686018427387903?**
+  `Double(-4611686018427387903)` returned `-9223372036854775806`. Based on ["limits of a doubled integer", row 1](Examples.PropertyVerification.md#/functions/Double/verify/1/row/1).
 
 **Claims about all inputs:**
 
@@ -142,9 +155,20 @@ quantify over a type that isn't a parameter of the function.
 **Verified behaviors:**
 
 - **only the smallest integer has no positive counterpart** _[verified]_ — listed examples checked
-  - `-9223372036854775808` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
+  - <a id="/functions/Abs/verify/1/row/1"></a>`-9223372036854775808` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
   - <a id="/functions/Abs/verify/1/row/2"></a>`-9223372036854775807` == 9223372036854775807 _[verified]_ — returned a value
   - <a id="/functions/Abs/verify/1/row/3"></a>`-5` == 5 _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/416273/questions/29A6313734D55D8482B5AB78A7C9C5EFAF35BDB95A50E2CD312E4B36E538D366"></a>**Should Abs return a value when n is -1?**
+  `Abs(-1)` returned `1`. Based on ["only the smallest integer has no positive counterpart", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1).
+- <a id="/declarations/function/416273/questions/CDD74E24D1ECF01D49CA9BCA5D98E1B9317C1FC2C850F11E62ECDEFC10496477"></a>**What should Abs do when n is 0?**
+  `Abs(0)` returned `0`. Based on ["only the smallest integer has no positive counterpart", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1).
+- <a id="/declarations/function/416273/questions/404C515303E4674C73E586C6D991F796A1058C705C6789F8FE02DDE7F857DB6E"></a>**What should Abs do when n is 1?**
+  `Abs(1)` returned `1`. Based on ["only the smallest integer has no positive counterpart", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1).
 
 **Claims about all inputs:**
 

@@ -37,7 +37,7 @@ _Project: `examples`_
 - two of three free · `MostlyFree` · verified
 - exactly half is not more than half · `MostlyFree` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 24 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 9, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
@@ -164,6 +164,19 @@ the next.
   - <a id="/functions/RoomLeftKg/verify/4/row/1"></a>`(5, [5])` == 0 _[verified]_ — returned a value
 - **no parcels leave the van empty** _[verified]_ — listed examples checked
   - `(10, [])` == 10 — inferred: `[]: List<Integer>` _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/526f6f6d4c6566744b67/questions/642BE5F977B34194CDF3968DA770C074D2E765C0FF75EF42F0A59CAC99AF6981"></a>**What should RoomLeftKg do when capacityKg is 0?**
+  `RoomLeftKg(0, [])` returned `0`. Based on ["capacity and weights cannot be negative", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1).
+- <a id="/declarations/function/526f6f6d4c6566744b67/questions/B62704E9A7DC860B4552DE8683458ACD59D2C8CDBABD4CEA0205E1B9C9FD4270"></a>**What should RoomLeftKg do when capacityKg is 1?**
+  `RoomLeftKg(1, [])` returned `1`. Based on ["capacity and weights cannot be negative", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1).
+- <a id="/declarations/function/526f6f6d4c6566744b67/questions/CA9FAEE771DC705162DEBD8A81B1D9CDE0AC82EC82CCC7272747A79527C9072D"></a>**Should RoomLeftKg return a value when capacityKg is -1?**
+  `RoomLeftKg(-1, [0])` rejected with `LoadError.NegativeCapacity`. Based on ["capacity and weights cannot be negative", row 2](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/2).
+- <a id="/declarations/function/526f6f6d4c6566744b67/questions/952DA9984C34931C788FF861AA52E363FD9CADE25F85FF1E662B96AE051C97B9"></a>**What should RoomLeftKg do when capacityKg is 1?**
+  `RoomLeftKg(1, [0])` returned `1`. Based on ["capacity and weights cannot be negative", row 2](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/2).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 

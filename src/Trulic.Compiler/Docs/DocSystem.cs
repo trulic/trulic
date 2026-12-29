@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.79";
+    public const string ArtifactVersion = "0.80";
 
     [DocOptional]
     [Description("Business questions and decisions. A restricted entry discloses only its status.")]
@@ -196,6 +196,10 @@ public sealed record DocModule(
     [property: Description("The worst outcome across the module's claims. Absent when the build ran no claims.")]
     DocModuleBadge? Badge)
 {
+    [DocOptional]
+    [Description("Generated questions for public rules, in review order. Each observation comes from a replay in this build.")]
+    public IReadOnlyList<DocPolicyQuestion> PolicyQuestions { get; init; } = [];
+
     [Description("Sorted distinct modules that import this module, including imports with no declaration reference. Empty when none import it.")]
     public IReadOnlyList<string> UsedBy { get; init; } = [];
 

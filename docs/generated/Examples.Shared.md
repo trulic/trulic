@@ -25,7 +25,7 @@ _Project: `examples`_
 - a zip code has five characters · `ZipCode` · verified
 - both bounds belong to the range · `Rate` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Clamp](Examples.Shared.md#/declarations/function/436c616d70) 5, [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4)
@@ -80,6 +80,23 @@ _Project: `examples`_
   - <a id="/functions/Clamp/verify/4/row/1"></a>`(value: 0, min: 0, max: 0)` == 0 _[verified]_ — returned a value
 - **crossed bounds are rejected** _[verified]_ — listed examples checked
   - <a id="/functions/Clamp/verify/5/row/1"></a>`(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed _[verified]_ — rejected
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/436c616d70/questions/8FA701F8751E3B32C60E2159A40E359D17B47D6F6B96E8B2588C44B9BB0E7B33"></a>**What should Clamp do when min is 100?**
+  `Clamp(0, 100, 100)` returned `100`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
+- <a id="/declarations/function/436c616d70/questions/A71ED53D4785BE2392494E64A924882DABF48A2663AEA4F7E38B8AD496DA6B8E"></a>**Should Clamp return a value when min is -1?**
+  `Clamp(0, -1, 100)` returned `0`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
+- <a id="/declarations/function/436c616d70/questions/413F1F4C3B70A7C3414BF4E4E6A3A0D0C7748AB378ACB10F88EED7FA007E73C6"></a>**What should Clamp do when min is 0?**
+  `Clamp(0, 0, 100)` returned `0`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
+- <a id="/declarations/function/436c616d70/questions/438741CCD0225CDA40F5B6DA3A5CFCFE5F247AB7C5A88C23F63DB6AC323864E4"></a>**What should Clamp do when min is 1?**
+  `Clamp(0, 1, 100)` returned `1`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
+- <a id="/declarations/function/436c616d70/questions/2779D6B71D5E797FA7E172001599877E3FF5CED6C2C102EAC7C170FBA1BBCDEF"></a>**What should Clamp do when min is 101?**
+  `Clamp(0, 101, 100)` rejected with `ClampError.BoundsCrossed`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
+- <a id="/declarations/function/436c616d70/questions/9D4E8B6F68184AB50619E8F311CF3F62450CB29A4F1120CA255BEE56E9200E05"></a>**What should Clamp do when min is 99?**
+  `Clamp(0, 99, 100)` returned `99`. Based on ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 

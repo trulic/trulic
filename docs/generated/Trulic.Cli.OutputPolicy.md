@@ -17,7 +17,7 @@ _Project: `src/Trulic.Cli`_
 - tenths, the 30-second limit and the quiet start · `HeartbeatDue` · verified
 - every severity · `AnnotationCommandOf` · verified
 
-**Evidence in this build** · source `dda902918987`
+**Evidence in this build** · source `4536ee6582d7`
 
 - **Build:** passed
 - **Examples:** 13 passed ([ProgressStyleOf](Trulic.Cli.OutputPolicy.md#/declarations/function/50726f67726573735374796c654f66) 4, [HeartbeatDue](Trulic.Cli.OutputPolicy.md#/declarations/function/486561727462656174447565) 6, [AnnotationCommandOf](Trulic.Cli.OutputPolicy.md#/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66) 3)
@@ -79,6 +79,21 @@ The first 5 seconds get none, so a fast build prints no progress.
   - <a id="/functions/HeartbeatDue/verify/1/row/4"></a>`(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 29)` == false _[verified]_ — returned a value
   - <a id="/functions/HeartbeatDue/verify/1/row/5"></a>`(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)` == true _[verified]_ — returned a value
   - <a id="/functions/HeartbeatDue/verify/1/row/6"></a>`(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)` == true _[verified]_ — returned a value
+
+**Generated questions**
+
+Ask the policy owner for the expected result. Each replay shows what the current rule does.
+
+- <a id="/declarations/function/486561727462656174447565/questions/BF66BE72AFC7A5026E0709D2B67F44FE575170A8460DE0DD44FF469E34509F34"></a>**What should HeartbeatDue do when secondsSinceStart is 5?**
+  `HeartbeatDue(5, 5, 0, 4)` returned `true`. Based on ["tenths, the 30-second limit and the quiet start", row 1](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/1).
+- <a id="/declarations/function/486561727462656174447565/questions/14D95A6C238BF9BD919F957E37B14BEF0ABDDE4562D8CAC7BC2164A9567C47E1"></a>**Should HeartbeatDue return a value when secondsSinceStart is -1?**
+  `HeartbeatDue(-1, 5, 0, 4)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 1](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/1).
+- <a id="/declarations/function/486561727462656174447565/questions/0B22AA3C3C538BE6C12AD96DCB88F3ED4191C5EEE77ACE8619DBA9FDB06FB873"></a>**What should HeartbeatDue do when secondsSinceStart is 0?**
+  `HeartbeatDue(0, 5, 0, 4)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 1](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/1).
+- <a id="/declarations/function/486561727462656174447565/questions/C2B58D7FC7378570FE73B41F4FACCEAD4453B2C7AC619617F7807D4FF92C7996"></a>**What should HeartbeatDue do when secondsSinceStart is 1?**
+  `HeartbeatDue(1, 5, 0, 4)` returned `false`. Based on ["tenths, the 30-second limit and the quiet start", row 1](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/1).
+- <a id="/declarations/function/486561727462656174447565/questions/583DA57C4BC2594CBBBEEE225595C9FA921E86823CEABE301E41892F8CD17E5B"></a>**What should HeartbeatDue do when secondsSinceStart is 6?**
+  `HeartbeatDue(6, 5, 0, 4)` returned `true`. Based on ["tenths, the 30-second limit and the quiet start", row 1](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/1).
 
 **Evidence:** no branch outcomes to cover · CC 1
 
@@ -142,11 +157,11 @@ The severity of a diagnostic the build prints.
 
 ## Verification work
 
-- `Trulic.Cli.OutputPolicy.HeartbeatDue` arguments · routine check · reached the input budget. Distinct inputs 69 of 69, checked 69, excluded 0, lost 0. Evaluator calls 69. Evaluator only. Sources Example 6, Boundary 58, Draw 6. Independent draws 6. Generator 4, seed 42.
+- `Trulic.Cli.OutputPolicy.HeartbeatDue` arguments · routine check · reached the input budget. Distinct inputs 70 of 70, checked 70, excluded 0, lost 0. Evaluator calls 70. Evaluator only. Sources Example 6, Boundary 58, Draw 7. Independent draws 7. Generator 4, seed 42.
 - `Trulic.Cli.OutputPolicy.ProgressStyleOf` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Cli.OutputPolicy.AnnotationCommandOf` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 76. Evaluator calls 76, emitted calls 0, reused observations 0.
+- Inputs from the budget 77. Evaluator calls 77, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

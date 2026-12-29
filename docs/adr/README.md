@@ -22,6 +22,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0058. Keep the domain library separate from host code by default](0058-standalone-domain-library-boundary.md)
 - [0117. Keep business answers separate from verification](0117-business-decisions.md)
 - [0119. Review each target of a business decision](0119-review-business-decisions.md)
+- [0123. Ask about an input independently of its result](0123-generated-questions.md)
 
 ## Names, calls and expressions
 
