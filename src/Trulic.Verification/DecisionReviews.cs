@@ -226,7 +226,8 @@ internal static class DecisionReviews
         if (now.Evidence is null || old.Evidence is null) yield break;
         var observed = now.Evidence.Zip(old.Evidence).Where(pair => pair.First is not null).ToArray();
         var comparable = observed.Where(pair => pair.First!.Strength == pair.Second?.Strength);
-        if (comparable.Any(pair => pair.First!.Inputs != pair.Second?.Inputs)) yield return "The inputs changed.";
+        var moved = now.Parameters?.Any(p => old.Parameters?.TryGetValue(p.Key, out var index) == true && index != p.Value) == true;
+        if (moved || comparable.Any(pair => pair.First!.Inputs != pair.Second?.Inputs)) yield return "The inputs changed.";
         if (comparable.Any(pair => pair.First!.Observations != pair.Second?.Observations)) yield return "The result changed.";
         if (observed.Any(pair => pair.First!.Strength != pair.Second?.Strength)) yield return "The evidence strength changed.";
     }

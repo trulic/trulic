@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -28,6 +29,10 @@ internal sealed record DecisionFingerprint(string Definition, string Decision, s
 
     /// <summary>The subject of an example without its name and its checks. A renamed subject keeps it.</summary>
     public string? Subject { get; init; }
+
+    /// <summary>Where each parameter that an example fills stands. An input without a label takes its meaning from it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, int>? Parameters { get; init; }
 
     /// <summary>The places that a tag protected in the project, as a digest.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -172,6 +177,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
             .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] })
             .Concat(examples.Select(e => new { Name = e.Key, Hash = e.Value }));
+        var declaration = evidence is null ? null : module.Declarations.FirstOrDefault(d => d.Name == target.Declaration);
         return new(Digest(decision.Module), Digest(decision.Marker.Name), record.Answer, record.References,
             Digest(target.Module), owner.Kind.ToString(), Digest(target.Declaration),
             Digest(new { Path = Branches(owner), Domain = domain, Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
@@ -186,9 +192,29 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
                 SyntaxKind.ExampleBlock => Digest((SyntaxView.Of(owner) as ExampleBlockSyntax)?.Name),
                 _ => null,
             },
-            Subject = evidence is not null && module.Declarations.FirstOrDefault(d => d.Name == target.Declaration) is { } declaration
-                ? SubjectOf(declaration.Syntax) : null,
+            Subject = declaration is null ? null : SubjectOf(declaration.Syntax),
+            Parameters = Positions(),
         };
+
+        Dictionary<string, int>? Positions()
+        {
+            (string Command, ImmutableArray<BoundParameter> Parameters)[] called = declaration switch
+            {
+                BoundFunctionDecl function => [("", function.Parameters)],
+                BoundRecordDecl { Transitions: { } block } => Commands(block),
+                BoundUnionDecl { Transitions: { } block } => Commands(block),
+                _ => [],
+            };
+            var positions = called.Where(c => c.Parameters.Length > 1).SelectMany(c => c.Parameters.Select((p, i) =>
+                (Name: Digest(new { c.Command, p.Name }), Index: i))).ToDictionary(p => p.Name, p => p.Index);
+            return positions.Count == 0 ? null : positions;
+        }
+
+        (string, ImmutableArray<BoundParameter>)[] Commands(BoundTransitions block)
+        {
+            var named = parts.SelectMany(p => p.DescendantTokens()).Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value).ToHashSet();
+            return [.. block.Entries.Where(e => named.Contains(e.Name)).DistinctBy(e => e.Name).Select(e => (e.Name, e.Parameters))];
+        }
 
         bool Omit(SyntaxElement element) =>
             element == declaredName ||

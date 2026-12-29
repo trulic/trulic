@@ -240,6 +240,38 @@ public sealed class DecisionApprovalTests : IDisposable
         Assert.Contains(DiagnosticCodes.DecisionApprovalLost, Codes(run));
     }
 
+    [Theory]
+    [InlineData("amount: Integer, tip: Integer", "tip: Integer, amount: Integer", false)]
+    [InlineData("amount: Integer, tip: Integer", "paid: Integer, extra: Integer", true)]
+    public void AParameterThatMovesEndsTheApprovalOfAnExample(string from, string to, bool kept)
+    {
+        const string source = """
+            module Refunds
+            pure Positive(amount: Integer, tip: Integer): Boolean {
+                return true
+                verify "sum" { (20, 5) == true [#Window] }
+                verify "all" forall (n: Integer, m: Integer) where n > m [#Window] { (n, m) == true }
+            }
+            union Status { Draft, Paid }
+            entity Order {
+                Id: Integer
+                Status: Status
+                transitions on Status {
+                    init Draft
+                    Pay(amount: Integer, tip: Integer): Draft => Paid
+                    verify "pay" { Pay(Order.Draft, 20, 5) is { Status: Status.Paid } [#Window] }
+                }
+                example Draft { Id: 1, Status: Status.Draft }
+            }
+            """;
+        Approve(source + Settlement);
+        Assert.All(Examples(Run(source.Replace(from, to) + Settlement)), e =>
+        {
+            Assert.Equal(kept ? Approved : Lost, e.Approval.Status);
+            Assert.Equal(kept ? [] : ["The inputs changed."], e.Approval.Reasons);
+        });
+    }
+
     [Fact]
     public void ARemovedExampleFollowsTheNewNameOfItsDecision()
     {
