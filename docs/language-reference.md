@@ -11384,7 +11384,7 @@ pure Combine(a: @PII String, b: @Secret String): String {
 
 Propagation is structural: binary operators, branches of `?:` and `match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call carries the declared propagating return tags and the tags that reach a return through the body. An argument contributes its tags only where the result depends on it. A fixed replacement therefore carries no tags from the replaced argument. An `extern` with return tags supplies the trusted contract below.
 
-A name a `match` arm binds has the type its case narrows to (§3.5.3): over `union Pay(Card, Invoice)`, `Card c` binds a `Card`, so `c.Number` carries the tag `Card` puts on `Number`, as `card.Number` does, and a card that `Some(c)` unwraps from an `Option<Card>` case is a `Card` too. A field of an inline case bound whole, `Cash c => c.Note`, carries the field's tag and the subject's taint, as the same field bound by position, `Cash(note)`, does. A type case destructures through the fields of the type it holds, so `Card { Number: n }` binds `n` with the tag `Card` puts on `Number` and the subject's taint, a held entity's tagged field the same way, and a record pattern nested in it (`Holder { Inner: Card { Number: n } }`) reads the inner type's fields in turn.
+A name a `match` arm binds has the type its case narrows to (§3.5.3): over `union Pay(Card, Invoice)`, `Card c` binds a `Card`, so `c.Number` carries the tag `Card` puts on `Number`, as `card.Number` does, and a card that `Some(c)` unwraps from an `Option<Card>` case is a `Card` too. A field of an inline case bound whole, `Cash c => c.Note`, carries the field's tag and the subject's taint, as the same field bound by position, `Cash(note)`, does. A type case destructures through the fields of the type it holds, so `Card { Number: n }` binds `n` with the tag `Card` puts on `Number` and the subject's taint, a held entity's tagged field the same way, and a record pattern nested in it (`Holder { Inner: Card { Number: n } }`) reads the inner type's fields in turn. A pattern without a type name, `{ Number: n }`, and a dotted pattern, `{ Inner.Number: n }`, read the same fields.
 
 Data flowing into a field not tagged for it — a shape construct, a `with` update, or an event or error in `emit`, command `emits` or `reject` — is reported as `TRULIC2023`:
 
@@ -11557,6 +11557,11 @@ non-configurable policy:
   field reads `[redacted]` without quotes. A row keeps its operator and hides
   the expected result if the return declares a protected tag or the result
   depends on a protected value. Only declared tags appear in `returnTags`.
+  A tag protects the field it is on, in each shape, entity or case that
+  declares the field. A trait field and the field that a shape gives for it,
+  by name or in an `implement` block, hold one value, so a tag on one protects
+  both. A field with that name in another type stays visible. If
+  the guide cannot tell which type holds a field, it hides the value.
   A rejection keeps its own field tags. A transition hides protected command
   arguments and writes to protected fields in `init` and `with`. A rejection
   or a transition result also hides each field that receives a protected
@@ -11588,14 +11593,17 @@ non-configurable policy:
   The same rule applies to checks,
   caller quotes, search and failed builds. The help of `TRULIC2067`,
   `TRULIC2222` and `TRULIC6006` and the messages of `TRULIC2188`, `TRULIC2215`,
-  `TRULIC2216`, `TRULIC2220` and `TRULIC2221` write a row or a
-  definition again. They show `[redacted]` for each value that the guide hides
+  `TRULIC2216`, `TRULIC2220`, `TRULIC2221`, `TRULIC6001`, `TRULIC6002` and
+  `TRULIC6003` write a row or a definition again. They show `[redacted]` for each value that the guide hides
   there, in the build output, the reports, the guide and the editor. Their fixes
   keep the source. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value
   reads a protected one ([§4.9](#49-module-constants)).
-  The guide hides a mutation edit that quotes a protected value or could
-  disclose a protected result. A row that a survivor suggests shows each value
+  In a rule, the guide hides each condition, calculation and result that reads a
+  protected value, and each pattern of a protected `match` subject. The number in
+  `card.Pin == 4711` states as much as the field, so the whole condition shows
+  `[redacted]`. A `TRULIC3005` hint and a mutation edit hide the same parts. The
+  guide also hides an edit that could disclose a protected result. A row that a survivor suggests shows each value
   as the same row written in a verify block of its function shows it. The
   rejection that the variant raises hides the payload fields that a rejection
   of the function hides. Operators, modes and precisions stay visible.

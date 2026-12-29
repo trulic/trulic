@@ -799,7 +799,7 @@ public sealed class Account : global::System.IEquatable<Account>, global::System
     {
         if (!(__Check0(Balance, Limit)))
             throw new global::Trulic.Runtime.RecordValidationException(
-                new global::Trulic.Runtime.ValidationError("Account", "OutOfRange", "a balance stays above the limit"),
+                new global::Trulic.Runtime.ValidationError("Account", "Custom:Overdrawn", "a balance stays above the limit"),
                 "Snapshot.EntryCheck.Account.Overdrawn", null, null,
                 "Not a valid Account: a balance stays above the limit",
                 rejection: Account.Overdrawn);

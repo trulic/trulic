@@ -54,6 +54,20 @@ internal abstract record BoundRecordDecl(
     /// of each field, so each field carries it here.</summary>
     public ImmutableArray<BoundField> ProtectedFields() =>
         Tags.IsEmpty ? Fields : [.. Fields.Select(held => held with { Tags = held.Tags.AddRange(Tags) })];
+
+    /// <summary>The traits that this record of <paramref name="declaring"/> lists, each with its module.</summary>
+    public IEnumerable<(BoundModule Module, BoundTraitDecl Trait)> TraitsIn(BoundModule declaring)
+    {
+        foreach (var listed in Traits)
+            if (listed.Type is { } named && declaring.Analysis.ResolvedDeclarationOf(named) is { } found
+                && declaring.Declaring(found.Module) is var module && module.Declaration<BoundTraitDecl>(found.Name) is { } trait)
+                yield return (module, trait);
+    }
+
+    /// <summary>The path in this record that gives the field <paramref name="field"/> of <paramref name="trait"/>.</summary>
+    public ImmutableArray<string> SourceOf(BoundTraitDecl trait, string field) =>
+        Implementations.Where(block => block.Trait == trait.Name).SelectMany(block => block.Mappings)
+            .FirstOrDefault(mapping => mapping.TraitField == field).Source is { IsDefaultOrEmpty: false } source ? source : [field];
 }
 
 internal sealed record BoundShapeDecl(
@@ -356,9 +370,13 @@ internal sealed record BoundCheck(SyntaxNode Syntax, string? Label, BoundExpr Co
     /// <summary>The kind the check declares inline: a bare name that no owner qualifies, or null.</summary>
     public string? InlineVariant => RejectionForm is { Owner: null } form && !RejectsConstruction ? form.Variant : null;
 
-    /// <inheritdoc cref="CheckFailureDescriptor.Of"/>
-    public CheckFailureDescriptor Failure(string? aliasName, CoreIr.CoreExpr? inferFrom, string? rejectionIdentity = null) =>
-        CheckFailureDescriptor.Of(this, aliasName, inferFrom, rejectionIdentity);
+    /// <inheritdoc cref="CheckFailureDescriptor.OfAlias"/>
+    public CheckFailureDescriptor AliasFailure(CoreIr.CoreCheck core, string name, string? rejectionIdentity = null) =>
+        CheckFailureDescriptor.OfAlias(this, core, name, rejectionIdentity);
+
+    /// <inheritdoc cref="CheckFailureDescriptor.OfRecord"/>
+    public CheckFailureDescriptor RecordFailure(CoreIr.CoreCheck core, string? rejectionIdentity = null) =>
+        CheckFailureDescriptor.OfRecord(this, core, rejectionIdentity);
 
     /// <summary>The rejection the check names with the owner it resolves to in <paramref name="analysis"/>: an inline
     /// kind with an empty owner; null when the check rejects with a value or names an owner that does not resolve.</summary>

@@ -794,6 +794,45 @@ public sealed class BoundaryParserCoercionTests
         Assert.Equal(("Held", code, code, code), (error.Path, error.Code, constructed.Error.Code, evaluated.Error.Code));
     }
 
+    /// <summary>The form of a check of several fields names no code, and <c>Invalid&lt;Name&gt;</c> names one only for a
+    /// constrained alias. The parser, the constructor and the evaluator report the same code.</summary>
+    [Theory]
+    [InlineData("Low < High", "Reversed", "", "Custom:Reversed")]
+    [InlineData("Low >= 5 && High >= 5", "Reversed", "", "Custom:Reversed")]
+    [InlineData("Low < High", "InvalidRow", "", "Custom:InvalidRow")]
+    [InlineData("Low < High", "OutOfRange", "", "OutOfRange")]
+    [InlineData("Names.Length >= Low", "Short", "", "Custom:Short")]
+    [InlineData("Low >= 5", "InvalidRow", "Low", "OutOfRange")]
+    [InlineData("Low == 5", "InvalidRow", "Low", "Custom:InvalidRow")]
+    public void AShapeCheck_ReportsOneCode_InEachHost(string check, string kind, string path, string code)
+    {
+        var (assembly, modules) = Compile($$"""
+            module Test.Codes
+
+            shape Row {
+              Low: Integer
+              High: Integer
+              Names: List<String>
+              check {{check}} rejects {{kind}}
+            }
+
+            pure Build(low: Integer, high: Integer, names: List<String>): Row {
+              return Row { Low: low, High: high, Names: names }
+            }
+            """);
+
+        var parsed = assembly.GetType("Test.Codes.Row")!.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!
+            .Invoke(null, [new Dictionary<string, object?> { ["Low"] = 2L, ["High"] = 1L, ["Names"] = TrulicList.From<string>([]) }])!;
+        var build = assembly.GetType("Test.Codes.CodesFunctions")!.GetMethod("Build")!;
+        var constructed = Assert.IsType<RecordValidationException>(
+            Assert.Throws<TargetInvocationException>(() => build.Invoke(null, [2L, 1L, TrulicList.From<string>([])])).InnerException);
+        var evaluated = Assert.Throws<RecordValidationException>(() => CoreEvaluator.Build(modules, ["codes.trulic"], config: null)
+            .Call("Test.Codes", "Build", [2L, 1L, TrulicList.From<object?>([])]));
+
+        var error = Assert.Single(((IEnumerable)parsed.GetType().GetProperty("Errors")!.GetValue(parsed)!).Cast<ParseError>());
+        Assert.Equal((path, code, code, code), (error.Path, error.Code, constructed.Error.Code, evaluated.Error.Code));
+    }
+
     /// <summary>A field that is itself named <c>Length</c> holds a number, so its bound is a range.</summary>
     [Fact]
     public void AFieldNamedLength_ReportsARange()

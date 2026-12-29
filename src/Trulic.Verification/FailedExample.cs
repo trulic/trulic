@@ -65,7 +65,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                     arguments.AddRange(fn.Inputs.Zip(call.Arguments, (input, value) => $"{input.Name} = {ShownText.Value(value)}"));
                 if (execution.CallTaken[i].Count == 0) continue;
                 if (!decisions.TryGetValue(fn.Target, out var index))
-                    decisions[fn.Target] = index = OutcomeObligationRule.Decisions.Of(fn, module);
+                    decisions[fn.Target] = index = OutcomeObligationRule.Decisions.Of(fn, module, redaction);
                 foreach (var key in execution.CallTaken[i])
                 {
                     if (index.Describe(key) is not { } arm) continue;

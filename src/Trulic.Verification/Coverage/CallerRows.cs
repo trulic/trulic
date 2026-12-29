@@ -161,7 +161,7 @@ public static class CallerRows
         if (located is not { } at) return null;
         var function = at.Function ? FunctionOf(modules, row.TargetFunction) : at.Row.ObservationIn(at.Module);
         var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row);
-        var tagged = secrets.TaggedFields.CollectRedacted(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, at.Module, secrets.RedactingTagNames));
+        var tagged = secrets.TaggedFields.CollectRedacted(at.Module, at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, at.Module, secrets.RedactingTagNames));
         var redacted = DocRowDisclosure.AddPayloadRedactions(
             at.Row.Expectation,
             secrets.Results.HiddenPayload(function, at.Row, PayloadKind.Event),

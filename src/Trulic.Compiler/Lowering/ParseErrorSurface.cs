@@ -220,7 +220,7 @@ internal sealed class ParseErrorSurface
             {
                 BoundTypeAliasDecl alias => Value(At(alias.Base), path, redact: false, source)
                     .Concat(alias.Checks.Zip(surface.CoreOf(module).DeclarationsOf<CoreTypeAlias>().First(core => core.Name == alias.Name).Checks,
-                        (check, core) => new Error(path, check.Failure(alias.Name, core.Condition).Code)))
+                        (check, core) => new Error(path, check.AliasFailure(core, alias.Name).Code)))
                     // A key can hold the JSON `null`. Any other place answers for null itself.
                     .Concat(source is Source.KeyJson ? [new(path, MissingRequired)] : []),
                 BoundEnumDecl => source is Source.KeyText ? [new(path, "UnknownEnumValue")] : [new(path, "UnknownEnumValue"), new(path, InvalidFormat)],
@@ -228,9 +228,9 @@ internal sealed class ParseErrorSurface
                     [new(path, "CreationNotAllowed")],
                 BoundRecordDecl record => Fields(record.ProtectedFields(), path)
                     .Concat(record.Checks.Zip(surface.CoreOf(module).DeclarationsOf<CoreRecordDecl>().First(core => core.Name == record.Name).Checks,
-                        (check, core) => core.FieldsRead is { Count: 1 } reads
-                            ? new Error(path.Add(Wire(reads.First())), check.Failure(null, core.Condition).Code)
-                            : new Error(path, check.Failure(null, null).Code)))
+                        (check, core) => new Error(
+                            core.FieldsRead is { Count: 1 } reads ? path.Add(Wire(reads.First())) : path,
+                            check.RecordFailure(core).Code)))
                     .Concat(record.Transitions is { TargetField: { } state } ? [new(path.Add(Wire(state)), "InvalidInitialState")] : [])
                     .Prepend(new(path, InvalidFormat)),
                 BoundErrorDecl error => Cases(error.AsUnion(module.EffectiveVariantsOf(error))),

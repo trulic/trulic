@@ -28,7 +28,8 @@ between versions; `Code` is the handle to branch on.
 ## Mapping a `check` to a code
 
 Every `rejects` kind on a `check` predicate maps deterministically and totally
-to a code, in this order:
+to a code, in this order. The exception of a constructor carries the same code in
+`Error.Code`:
 
 1. **Explicit name wins.** If the rejection kind name is a recognized standard
    name from the table above, or — for a constrained alias — matches the

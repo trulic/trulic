@@ -529,8 +529,11 @@ internal sealed partial class HirTyping
         {
             var exampleType = example.Type is null ? named : _analysis.BindType(example.Type) ?? named;
             foreach (var assignment in example.Assignments)
+            {
+                _typed.RecordFieldOwner(assignment, exampleType);
                 if (assignment.Path.Count > 0 && assignment.Value is { } value && exampleType is not null)
                     BuildSlot(value, exampleType, assignment.Path);
+            }
         }
         foreach (var check in checks)
             if (check.Condition is { } condition)
@@ -624,8 +627,11 @@ internal sealed partial class HirTyping
         }
         if (transitions.InitRecord is { } record && owner is not null)
             foreach (var assignment in record)
+            {
+                _typed.RecordFieldOwner(assignment, owner);
                 if (assignment.Path.Count > 0 && assignment.Value is { } val)
                     BuildSlot(val, owner, assignment.Path);
+            }
         foreach (var group in transitions.Handles)
         {
             var events = group.Union is null ? null : _analysis.BindType(group.Union);

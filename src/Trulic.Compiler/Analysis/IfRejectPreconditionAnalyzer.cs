@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -35,7 +36,7 @@ public static class IfRejectPreconditionAnalyzer
         CollectFile(HirBinder.BindOver(module, analysis), analyses, errors);
 
     internal static IReadOnlyList<Finding> CollectFile(
-        BoundModule hir, ModuleAnalysisSet analyses, IReadOnlyList<Diagnostic> moduleErrors)
+        BoundModule hir, ModuleAnalysisSet analyses, IReadOnlyList<Diagnostic> moduleErrors, DocHiddenSource? hiddenSource = null)
     {
         var findings = new List<Finding>();
         var analysis = hir.Analysis;
@@ -48,7 +49,7 @@ public static class IfRejectPreconditionAnalyzer
                 || bound.Location != function.Location || bound.Body is not { } boundBody
                 || boundBody.Statements.Count != body.Statements.Length)
                 continue;
-            AnalyzeBody(function, body, hir, analyses, conversions, moduleErrors, findings);
+            AnalyzeBody(function, body, hir, analyses, conversions, moduleErrors, hiddenSource, findings);
         }
         return findings;
     }
@@ -63,7 +64,7 @@ public static class IfRejectPreconditionAnalyzer
         BoundFunctionDecl func, BoundBlock body,
         BoundModule hir, ModuleAnalysisSet analyses,
         System.Lazy<TemporalRejectionSites.Sites> conversions,
-        IReadOnlyList<Diagnostic> errors, List<Finding> findings)
+        IReadOnlyList<Diagnostic> errors, DocHiddenSource? hiddenSource, List<Finding> findings)
     {
         var paramNames = new HashSet<string>(func.Parameters.Select(p => p.Name), System.StringComparer.Ordinal);
         var statements = body.Statements;
@@ -89,7 +90,7 @@ public static class IfRejectPreconditionAnalyzer
                 below.Add(body.Result);
 
             var classified = Classify(func, paramNames, lets, ifs, below,
-                hir, analyses, conversions, errors);
+                hir, analyses, conversions, errors, hiddenSource);
             if (classified is null)
                 return; // not a clean guard: stop — the rest is body logic.
 
@@ -105,7 +106,8 @@ public static class IfRejectPreconditionAnalyzer
         BoundIf ifs,
         List<BoundNode> below,
         BoundModule hir, ModuleAnalysisSet analyses,
-        System.Lazy<TemporalRejectionSites.Sites> conversions, IReadOnlyList<Diagnostic> errors)
+        System.Lazy<TemporalRejectionSites.Sites> conversions, IReadOnlyList<Diagnostic> errors,
+        DocHiddenSource? hiddenSource)
     {
         if (!TrySingleReject(ifs.Then, out var reject))
             return null;
@@ -208,11 +210,18 @@ public static class IfRejectPreconditionAnalyzer
         }
 
         var checkText = RenderCheck(condition, condBindings, errorView, bindingTexts);
+        var shownText = checkText;
+        if (hiddenSource?.InRule(hir, func) is { } hidden)
+        {
+            Dictionary<string, string> Shown(Dictionary<string, string> bindings) => bindings.Keys.ToDictionary(
+                name => name, name => SubstituteText(bindingViews[name], EmptyBindings, hidden), System.StringComparer.Ordinal);
+            shownText = RenderCheck(condition, Shown(condBindings), errorView, Shown(bindingTexts), hidden);
+        }
         if (condition is BinaryExpressionSyntax { Operator: "&&" or "||" })
         {
             return Advisory(
                 DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
-                $"this compound `if`-reject can be expressed as a precondition: `check {checkText}`",
+                $"this compound `if`-reject can be expressed as a precondition: `check {shownText}`",
                 ifs.Location);
         }
 
@@ -225,7 +234,7 @@ public static class IfRejectPreconditionAnalyzer
 
         var diagnostic = new Diagnostic(
             code,
-            $"this `if`-reject can be expressed as a precondition: `check {checkText}`",
+            $"this `if`-reject can be expressed as a precondition: `check {shownText}`",
             DiagnosticSeverity.Info,
             ifs.Location)
         {
@@ -349,24 +358,28 @@ public static class IfRejectPreconditionAnalyzer
 
     private static string RenderCheck(
         SyntaxView condition, Dictionary<string, string> condBindings,
-        SyntaxView error, Dictionary<string, string> errorBindings)
+        SyntaxView error, Dictionary<string, string> errorBindings, HashSet<SyntaxNode>? hidden = null)
     {
         string conditionText;
-        if (condition is BinaryExpressionSyntax { Left: { } left, Right: { } right, Operator: { } op }
+        if (hidden is not null && DocHiddenSource.Hides(hidden, condition.Node))
+        {
+            conditionText = DocRedaction.Placeholder;
+        }
+        else if (condition is BinaryExpressionSyntax { Left: { } left, Right: { } right, Operator: { } op }
             && Flip(op) is { } flipped)
         {
-            conditionText = $"({SubstituteText(left, condBindings)}) {flipped} ({SubstituteText(right, condBindings)})";
+            conditionText = $"({SubstituteText(left, condBindings, hidden)}) {flipped} ({SubstituteText(right, condBindings, hidden)})";
         }
         else if (condition is UnaryExpressionSyntax { Operator: "!", Operand: { } operand })
         {
-            conditionText = SubstituteText(operand, condBindings);
+            conditionText = SubstituteText(operand, condBindings, hidden);
         }
         else
         {
-            conditionText = $"!({SubstituteText(condition, condBindings)})";
+            conditionText = $"!({SubstituteText(condition, condBindings, hidden)})";
         }
 
-        var errorText = SubstituteText(error, errorBindings);
+        var errorText = SubstituteText(error, errorBindings, hidden);
         return $"{Formatter.FormatExpression(conditionText)} rejects {Formatter.FormatExpression(errorText)}";
     }
 
@@ -380,20 +393,27 @@ public static class IfRejectPreconditionAnalyzer
     private static string RawText(SyntaxNode node) =>
         node.Tree.Text.Substring(node.Span.Start, node.Span.Length);
 
-    private static string SubstituteText(SyntaxView expr, Dictionary<string, string> bindings)
+    private static string SubstituteText(SyntaxView expr, Dictionary<string, string> bindings, HashSet<SyntaxNode>? hidden)
     {
         var baseSpan = expr.Node.Span;
         var text = expr.Node.Tree.Text.Substring(baseSpan.Start, baseSpan.Length);
-        if (bindings.Count == 0)
+        if (bindings.Count == 0 && hidden is null)
             return text;
         var changes = new List<TextChange>();
-        CollectSubstitutions(expr, baseSpan.Start, bindings, changes);
+        CollectSubstitutions(expr, baseSpan.Start, bindings, hidden, changes);
         return changes.Count == 0 ? text : TextChange.Apply(text, changes);
     }
 
     private static void CollectSubstitutions(
-        SyntaxView view, int baseOffset, Dictionary<string, string> bindings, List<TextChange> changes)
+        SyntaxView view, int baseOffset, Dictionary<string, string> bindings, HashSet<SyntaxNode>? hidden,
+        List<TextChange> changes)
     {
+        if (hidden is not null && DocHiddenSource.Hides(hidden, view.Node))
+        {
+            var span = view.Node.Span;
+            changes.Add(new TextChange(new SourceSpan(span.Start - baseOffset, span.Length), DocRedaction.Placeholder));
+            return;
+        }
         if (view is NameExpressionSyntax { Name: { } name } && bindings.TryGetValue(name, out var replacement))
         {
             var span = view.Node.Span;
@@ -401,7 +421,7 @@ public static class IfRejectPreconditionAnalyzer
             return;
         }
         foreach (var child in SyntaxWalk.Children(view))
-            CollectSubstitutions(child, baseOffset, bindings, changes);
+            CollectSubstitutions(child, baseOffset, bindings, hidden, changes);
     }
 
     private static bool HasRemainingLet(

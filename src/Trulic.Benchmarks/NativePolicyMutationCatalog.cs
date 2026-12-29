@@ -111,6 +111,14 @@ internal static class NativePolicyMutationCatalog
         new("MemberSource", "ArmReorder", MemberSourceArms, "(_, \"none\") => \"none\"\n    (\"links\", _) => \"links\"",
             "(\"links\", _) => \"links\"\n    (_, \"none\") => \"none\"",
             "(_, \"none\"); (\"links\", _)", "(\"links\", _); (_, \"none\")"),
+        new("SupportsMigration", "ParameterTransposition",
+            "pure SupportsMigration(source: String, target: String)", "source: String, target: String", "target: String, source: String",
+            "(source: String, target: String)", "(target: String, source: String)",
+            Body: new("return source == \"0.4\" && target == \"0.5\"", "source == \"0.4\" && target", "target == \"0.4\" && source")),
+        new("SupportsMigration", "BooleanConnectiveSwap", "return source == \"0.4\" && target == \"0.5\"",
+            "source == \"0.4\" && target == \"0.5\"", "source == \"0.4\" || target == \"0.5\"", "&&", "||"),
+        new("SupportsMigration", "RelationalSwap", "return source == \"0.4\" && target == \"0.5\"", "source == \"0.4\"", "source != \"0.4\"", "==", "!="),
+        new("SupportsMigration", "RelationalSwap", "return source == \"0.4\" && target == \"0.5\"", "target == \"0.5\"", "target != \"0.5\"", "==", "!="),
     ];
 
     private static readonly NativeMutationSite[] LspSites =

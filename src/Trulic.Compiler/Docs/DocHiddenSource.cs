@@ -37,6 +37,14 @@ internal sealed class DocHiddenSource(IReadOnlyList<BoundModule> system)
         }
     }
 
+    /// <summary>The parts of <paramref name="declaration"/> that a page hides (<see cref="DocRedaction.HiddenInRule"/>), or
+    /// null when it hides none.</summary>
+    public HashSet<SyntaxNode>? InRule(BoundModule module, BoundDecl declaration)
+    {
+        lock (_byModule)
+            return (_redaction ??= new DocRedaction(system)).HiddenInRule(module, declaration) is { Count: > 0 } hidden ? hidden : null;
+    }
+
     /// <summary>The spelling of <paramref name="node"/> with each value that a page hides replaced.</summary>
     public string Spell(ParsedModule module, BoundNode node)
     {

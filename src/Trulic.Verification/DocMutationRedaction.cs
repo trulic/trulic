@@ -34,7 +34,8 @@ internal sealed class DocMutationRedaction
                 var subject = module.Name + "." + declaration.Name;
                 if (declaration is BoundFunctionDecl function && _functions.TryAdd(subject, function))
                     _functionOwners[subject] = module;
-                var hidden = _redaction.HiddenValues(module, declaration);
+                // The tag of a return hides a result by its position (MutationDisclosurePolicy).
+                var hidden = _redaction.HiddenInRule(module, declaration, results: false);
                 if (hidden is not null)
                     _hiddenValues[subject] = hidden;
                 if (_redaction.ProtectsEvidence(module, declaration) || _redaction.Implementations.Contains(subject))
@@ -182,8 +183,10 @@ internal sealed class DocMutationRedaction
         // A rounding step edits a `by` increment's literal or a precision.
         var byIncrement = node is not BoundRounded rounded || rounded.Increment is not null;
         var text = Policy.MutationDisclosurePolicyFunctions.TextOf(OperatorOf(variant.Op), byIncrement);
+        // The text of a removed `if` leaves its body out.
+        var shown = text == Policy.EditText.Guard && node is BoundIf decision ? decision.Condition.Syntax : node?.Syntax;
         var protectedEdit = text != Policy.EditText.Operator && _hiddenValues.TryGetValue(variant.TargetFqn, out var hidden)
-            && (node is null || hidden.Any(value => value.Span.Start < node.Syntax.Span.End && node.Syntax.Span.Start < value.Span.End));
+            && (shown is null || hidden.Any(value => value.Span.Start < shown.Span.End && shown.Span.Start < value.Span.End));
         return !protectedEdit && Policy.MutationDisclosurePolicyFunctions.ShowsEdit(text, position, _redaction.Results.Contains(function));
     }
 

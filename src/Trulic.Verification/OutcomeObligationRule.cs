@@ -105,7 +105,7 @@ public static class OutcomeObligationRule
                 switch (Obligation.ObligationPolicyFunctions.JudgeRun(untaken.Count))
                 {
                     case Obligation.HappyPathObligation.Variants.UntakenOutcomes:
-                        var decisions = Decisions.Of(fn, module);
+                        var decisions = Decisions.Of(fn, module, redaction ??= DocDiagnosticRedaction.ForBoundModules(boundModules));
                         foreach (var outcome in untaken)
                         {
                             var key = outcome.Key;
@@ -290,13 +290,18 @@ public static class OutcomeObligationRule
         return untaken;
     }
 
+    /// <summary>The decisions of a rule as text, with <see cref="DocRedaction.Placeholder"/> for each part that the guide
+    /// hides (<see cref="RuleDisclosure"/>).</summary>
     internal sealed class Decisions
     {
+        private readonly HashSet<SyntaxNode>? _hidden;
         private readonly Dictionary<(SourceLocation, BranchSiteKind), BoundNode> _at = new();
 
-        public static Decisions Of(BoundCheckOwner fn, BoundModule hir)
+        private Decisions(HashSet<SyntaxNode>? hidden) => _hidden = hidden;
+
+        public static Decisions Of(BoundCheckOwner fn, BoundModule hir, DocDiagnosticRedaction redaction)
         {
-            var decisions = new Decisions();
+            var decisions = new Decisions(redaction.HiddenInRule(hir, fn.Declaration));
             var scratch = new List<BoundNode>(32);
             foreach (var check in fn.Checks)
             {
@@ -376,34 +381,40 @@ public static class OutcomeObligationRule
             }
         }
 
-        private static string Condition(BoundExpr condition) => $"`if ({FormatExpr(condition)})`";
+        private string Condition(BoundExpr condition) => $"`if ({FormatExpr(condition)})`";
 
-        private static string FormatMatchArm(BoundMatchArm arm)
+        private bool Hides(BoundNode node) => _hidden is not null && DocHiddenSource.Hides(_hidden, node.Syntax);
+
+        private string FormatMatchArm(BoundMatchArm arm)
         {
+            if (Hides(arm)) return DocRedaction.Placeholder;
             if (!arm.Synthesized && !ReferenceEquals(arm.Syntax, Synthesis.NoSyntax))
-                return Formatter.FormatMatchArmNode(arm.Syntax);
+                return Formatter.FormatMatchArmNode(arm.Syntax, _hidden);
             var guard = arm.Guard is null ? "" : " when " + FormatExpr(arm.Guard);
             if (arm.Body is BoundBlock { Form: BoundBlockForm.Block })
                 return $"{FormatPattern(arm.Pattern)}{guard} => {{ … }}";
             return Formatter.FormatMatchArm($"{FormatPattern(arm.Pattern)}{guard} => {FormatExpr(arm.Body)}");
         }
 
-        private static string FormatTableRow(BoundTableRow row)
+        private string FormatTableRow(BoundTableRow row)
         {
+            if (Hides(row)) return DocRedaction.Placeholder;
             if (!row.Synthesized && !ReferenceEquals(row.Syntax, Synthesis.NoSyntax))
-                return Formatter.FormatTableRowNode(row.Syntax);
+                return Formatter.FormatTableRowNode(row.Syntax, _hidden);
             return Formatter.FormatTableRow($"({string.Join(", ", row.Patterns.Select(FormatPattern))}) => {FormatExpr(row.Result)}");
         }
 
-        private static string FormatPattern(BoundPattern pattern)
+        private string FormatPattern(BoundPattern pattern)
         {
             if (!pattern.Synthesized && !ReferenceEquals(pattern.Syntax, Synthesis.NoSyntax))
-                return Formatter.FormatPatternNode(pattern.Syntax);
+                return Formatter.FormatPatternNode(pattern.Syntax, _hidden);
             return Formatter.FormatPattern(AstShape.Format(pattern));
         }
 
-        private static string FormatExpr(BoundExpr node)
+        private string FormatExpr(BoundExpr node)
         {
+            if (_hidden is { Count: > 0 } && !node.Synthesized && !ReferenceEquals(node.Syntax, Synthesis.NoSyntax))
+                return Hides(node) ? DocRedaction.Placeholder : DocBoundSpelling.Format(node, _hidden);
             if (IsSimpleScalarExpr(node))
             {
                 var spelled = AstShape.Format(node);

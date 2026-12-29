@@ -120,7 +120,7 @@ internal sealed class StateMachineProgram
                 return new($"{name}.Value", scope => scope.Values[name]);
             }
             var literal = _random.Next(-1, 4);
-            return new($"{literal}", _ => literal);
+            return new(FormattableString.Invariant($"{literal}"), _ => literal);
         }
 
         var (a, b) = (Value(depth - 1, names), Value(depth - 1, names));
@@ -403,7 +403,7 @@ internal sealed class StateMachineProgram
                 var expected = Take(command, host, arguments) switch
                 {
                     Step.Moved(var to) => _record && _random.Next(2) == 0 ? $" is {FieldsOf(to)}" : $" == {(_record ? "" : "Stage.")}{Text(to)}",
-                    Step.Rejected(var error, var by) => $" rejects Refusal.{error}{(by is null ? "" : $"({by})")}",
+                    Step.Rejected(var error, var by) => $" rejects Refusal.{error}{(by is null ? "" : FormattableString.Invariant($"({by})"))}",
                     Step.NotAllowed => " rejects NotAllowed",
                     _ => null,
                 };

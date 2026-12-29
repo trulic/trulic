@@ -343,7 +343,7 @@ public static class TypeEmitter
             WriteValueNormalization(session, writer, decl);
             foreach (var check in owner.Checks)
             {
-                var failure = check.Declared.Failure(name, check.Core.Condition, rejectionIdentity?.Invoke(check.Declared));
+                var failure = check.Declared.AliasFailure(check.Core, name, rejectionIdentity?.Invoke(check.Declared));
                 var message = failure.Message is null
                     ? "null"
                     : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Message)}\"";

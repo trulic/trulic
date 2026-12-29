@@ -19,6 +19,18 @@ When the contract changes:
 
 ## 0.8 — 2026-12 (current)
 
+### 2026-12 — A constructor gives the code of the parser (#2179)
+
+The exception that the constructor of a shape or an entity throws now carries the code that `Parse` gives for the same check. The codes of `Parse` do not change. **Breaking for hosts that read `Error.Code` from a `RecordValidationException`.**
+
+| Check of a shape or an entity | Before, in the exception | Now |
+|---|---|---|
+| Of several fields, such as `Low < High rejects Reversed` | `OutOfRange` | `Custom:Reversed` |
+| With the length of one field and another field, such as `Names.Length >= Low rejects Short` | `InvalidLength` | `Custom:Short` |
+| With the kind `Invalid<Name>` of its own shape, such as `Low < High rejects InvalidRow` | `InvalidRow` | `Custom:InvalidRow`, or the code of the form for a check of one field |
+
+`Invalid<Name>` stays a standard name for a constrained alias.
+
 ### 2026-12 — Length codes for the check of a field (#2120)
 
 A check on the length of a field now gives the code that `docs/parse-codes.md` promises. **Breaking for hosts that select by the old code.** A check whose rejection has a standard name keeps that name.

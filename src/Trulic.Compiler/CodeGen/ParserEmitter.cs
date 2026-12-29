@@ -261,7 +261,7 @@ public static class ParserEmitter
         foreach (var check in owner.Checks)
         {
             var condition = owner.Condition(check);
-            var failure = check.Declared.Failure(name, check.Core.Condition);
+            var failure = check.Declared.AliasFailure(check.Core, name);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             var guard = deferAliasInDraft ? "!draft && " : "";
             sb.AppendLine($"        if ({guard}!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
@@ -353,7 +353,7 @@ public static class ParserEmitter
                 foreach (var check in fchecks)
                 {
                     var condition = owner.Condition(check, onlyReads: true);
-                    var failure = check.Declared.Failure(null, check.Core.Condition);
+                    var failure = check.Declared.RecordFailure(check.Core);
                     var message = fieldRedact || failure.Message is null ? "" : $", {Quote(failure.Message)}";
                     sb.AppendLine($"        if ({draftGuard}{OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", fieldWire)}, {Quote(failure.Code)}{message}));");
                 }
@@ -364,7 +364,7 @@ public static class ParserEmitter
         {
             var gate = check.Reads.Count == 0 ? "true" : string.Join(" && ", check.Reads.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
             var condition = owner.Condition(check);
-            var failure = check.Declared.Failure(null, null);
+            var failure = check.Declared.RecordFailure(check.Core);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }

@@ -184,6 +184,137 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         Assert.Equal(source + "\n", File.ReadAllText(Path.Combine(input, "Module.trulic")));
     }
 
+    /// <summary>A hint quotes a rule as the guide shows it: a decision that reads a protected value is hidden whole, with the
+    /// number it compares, and a decision that reads none stays.</summary>
+    [Fact]
+    public void AHint_HidesEachPartOfARule_ThatTheGuideHides()
+    {
+        const string source = """
+            module Test.Hints
+
+            tag Vault redacts
+
+            shape Card { @Vault Pin: Integer, Level: Integer }
+
+            @Vault const Limit: Integer = 7000001
+
+            pure Over(n: Integer, limit: @Vault Integer): Boolean {
+                return n > limit
+                verify "over" { (n: 2, limit: 1) == true }
+            }
+
+            pure Argument(n: Integer): Integer {
+                if (Over(n: n, limit: 7000002)) { return 1 }
+                return 0
+                verify "small" { (1) == 0 }
+            }
+
+            pure Parameter(pin: @Vault Integer): Integer {
+                return pin == 7000003 ? 1 : 0
+                verify "small" { (1) == 0 }
+            }
+
+            pure Local(card: Card): Integer {
+                let held = card.Pin + 7000004
+                if (held == 7000013) { return 1 }
+                return 0
+                verify "small" { (Card { Pin: 1, Level: 1 }) == 0 }
+            }
+
+            pure Field(card: Card): Integer {
+                if (card.Pin == 7000006 && card.Level == 3) { return 1 }
+                return 0
+                verify "small" { (Card { Pin: 1, Level: 1 }) == 0 }
+            }
+
+            pure Constant(n: Integer): Integer {
+                if (n == Limit) { return 1 }
+                return 0
+                verify "small" { (1) == 0 }
+            }
+
+            pure Arm(card: Card): Integer {
+                return match card.Pin {
+                    7000007 => 1
+                    n when n > 7000008 => 2
+                    _ => 0
+                }
+                verify "small" { (Card { Pin: 1, Level: 1 }) == 0 }
+            }
+
+            pure Row(level: Integer, pin: @Vault Integer): Integer {
+                return match (level, pin) {
+                    (4, 7000009) => 1
+                    (_, _) => 0
+                }
+                verify "small" { (1, 1) == 0 }
+            }
+
+            pure Made(n: Integer): Card {
+                return match n {
+                    5 => Card { Pin: 7000010, Level: 6 }
+                    _ => Card { Pin: 1, Level: 1 }
+                }
+                verify "small" { (1) is { Level: 1 } }
+            }
+
+            pure Public(n: Integer): Card {
+                if (n > 8) { return Card { Pin: 7000011, Level: 9 } }
+                return Card { Pin: 1, Level: 1 }
+                verify "small" { (1) is { Level: 1 } }
+            }
+
+            pure Step(pin: @Vault Integer): Integer {
+                let code = match pin {
+                    7000014 => 1
+                    _ => 0
+                }
+                return code
+                verify "small" { (1) == 0 }
+            }
+
+            pure Issued(n: Integer): @Vault Integer {
+                return match n {
+                    10 => 7000012
+                    _ => 0
+                }
+                verify "small" { (1) == 0 }
+            }
+            """;
+        var input = Workspace(source, """{ "docs": { "formats": ["markdown"] } }""");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile", "--no-explore");
+        Assert.Equal(1, exit);
+        var lines = CliCommandHarness.DiagnosticsAndVerdict(output).ToList();
+
+        Assert.Equal(
+            [
+                "Argument: then branch of `if ([redacted])`",
+                "Parameter: then branch of `[redacted] ? …`",
+                "Local: then branch of `if ([redacted])`",
+                "Field: then branch of `if ([redacted])`",
+                "Field: the true side of condition `[redacted]`",
+                "Field: the false side of condition `[redacted]`",
+                "Field: the true side of condition `[redacted]`",
+                "Constant: then branch of `if ([redacted])`",
+                "Arm: arm `[redacted] => 1`",
+                "Arm: arm `[redacted] when [redacted] => 2`",
+                "Arm: the true side of guard `[redacted]`",
+                "Row: table row `(4, [redacted]) => 1`",
+                "Made: arm `5 => Card { Pin: [redacted], Level: 6 }`",
+                "Public: then branch of `if (n > 8)`",
+                "Step: arm `[redacted]`",
+                "Issued: arm `10 => [redacted]`",
+            ],
+            lines.Where(line => line.Contains("TRULIC3005", StringComparison.Ordinal))
+                .Select(line => line[(line.IndexOf("): ", StringComparison.Ordinal) + 3)..line.IndexOf(" (line ", StringComparison.Ordinal)]));
+        Assert.Contains(lines, line => line.Contains("Test.Hints.Argument': [redacted] ", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("Test.Hints.Public': `if (n > 8) { … }` -> `(removed)`", StringComparison.Ordinal));
+
+        var pages = Directory.GetFiles(Path.Combine(input, "docs", "generated"), "*.md").Select(File.ReadAllText).ToList();
+        Assert.Contains(pages, page => page.Contains("`if (n > 8) { … } -> (removed)`", StringComparison.Ordinal));
+        Assert.DoesNotMatch("70000[01][0-9]", string.Join("\n", [output, .. pages]));
+    }
+
     [Fact]
     public void Compile_ExitsNonZero_AndNamesTheOutcome()
     {

@@ -12,7 +12,7 @@ public static partial class DocSystemBuilder
     {
         if (function.Body is not { } body)
             return null;
-        var disclosure = new RuleDisclosure(scope, function);
+        var disclosure = new PageRule(scope, function);
         var count = 0;
         while (count < body.Statements.Length && body.Statements[count] is BoundLet step)
         {
@@ -29,7 +29,7 @@ public static partial class DocSystemBuilder
         return count == 0 ? result : result with { Steps = disclosure.Steps(body, count) };
     }
 
-    private static DocRule? ResultRule(BoundBlock body, RuleDisclosure disclosure, string target)
+    private static DocRule? ResultRule(BoundBlock body, PageRule disclosure, string target)
     {
         var returned = body switch
         {
@@ -78,7 +78,7 @@ public static partial class DocSystemBuilder
             {
                 var hidden = disclosure.Reads(match.Subject, []);
                 return new DocRule.Cases(
-                    hidden && !IsNamePath(match.Subject) ? disclosure.Hide(match.Subject) : disclosure.Shown(match.Subject, ModuleScope.FormatExpression),
+                    hidden && !RuleDisclosure.IsNamePath(match.Subject) ? disclosure.Hide(match.Subject) : disclosure.Shown(match.Subject, ModuleScope.FormatExpression),
                     [.. match.Arms.Select((arm, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
@@ -160,40 +160,22 @@ public static partial class DocSystemBuilder
     private static DocOutcomeId Outcome(string target, SourceLocation site, BranchSiteKind kind, int ordinal) =>
         new(target, site.Line, site.Column, kind, ordinal);
 
-    private static bool IsNamePath(BoundExpr node) => HirBinder.Unwrap(node) switch
+    /// <summary>The <see cref="RuleDisclosure"/> of <paramref name="function"/> as the values of a page.</summary>
+    private sealed class PageRule(ModuleScope scope, BoundFunctionDecl function)
     {
-        BoundReference { SelfObject: null } or BoundPath => true,
-        BoundReference { SelfObject: { } self } => IsNamePath(self),
-        BoundMemberAccess member => IsNamePath(member.Object),
-        _ => false,
-    };
+        private readonly RuleDisclosure _rule = new(scope.Context.Redaction, scope.Hir, function);
 
-    private sealed class RuleDisclosure(ModuleScope scope, BoundFunctionDecl function)
-    {
-        private readonly DocRedaction _redaction = scope.Context.Redaction;
-        private readonly ModuleScope _scope = scope;
-        private HashSet<SyntaxNode>? _redacted = scope.Context.Redaction.HiddenExpressions(scope.Hir, function.Body!);
-        private readonly HashSet<string> _hidden = DocRowDisclosure.RedactingParameters(function, scope.Context.Redaction.Tags);
-        private readonly bool _result = DocRedaction.ShouldRedact(function.ReturnTags, scope.Context.Redaction.Tags);
-
-        public void Bind(BoundLet step)
-        {
-            if (!Reads(step.Value, [])) return;
-            _hidden.Add(step.Name);
-            (_redacted ??= []).Add(step.Value.Syntax);
-        }
+        public void Bind(BoundLet step) => _rule.Bind(step);
 
         public DocValue.Redacted Hide(BoundNode node)
         {
-            (_redacted ??= []).Add(node.Syntax);
+            _rule.Hide(node);
             return new DocValue.Redacted();
         }
 
         public List<DocRuleStep> Steps(BoundBlock body, int count)
         {
-            // A public literal can supply the other side of a protected comparison.
-            if (_redacted is not null)
-                DocRedaction.HideCalculations(_scope.Hir, _redacted);
+            _rule.HideCalculations();
             var steps = new List<DocRuleStep>(count);
             for (var i = 0; i < count; i++)
             {
@@ -203,105 +185,21 @@ public static partial class DocSystemBuilder
             return steps;
         }
 
-        public bool Reads(BoundNode node, HashSet<string> bound) =>
-            ReadsUnder(node, bound.Count == 0 ? _hidden : new HashSet<string>(_hidden.Concat(bound), StringComparer.Ordinal));
+        public bool Reads(BoundNode node, HashSet<string> bound) => _rule.Reads(node, bound);
 
-        private bool ReadsUnder(BoundNode node, HashSet<string> hidden)
-        {
-            if (DocRowDisclosure.ReadsHiddenAt(node, hidden, _redaction.Results, _scope.Hir, _redaction.Fields))
-                return true;
-            switch (node)
-            {
-                case BoundMatch match:
-                {
-                    if (ReadsUnder(match.Subject, hidden))
-                        return true;
-                    return match.Arms.Any(arm =>
-                    {
-                        var inner = With(hidden, Binders(arm.Pattern));
-                        return ReadsUnder(arm.Pattern, hidden)
-                            || (arm.Guard is { } guard && ReadsUnder(guard, inner))
-                            || ReadsUnder(arm.Body, inner);
-                    });
-                }
-                case BoundTable table:
-                {
-                    if (table.Inputs.Any(column => ReadsUnder(column, hidden)))
-                        return true;
-                    return table.Rows.Any(row =>
-                    {
-                        var inner = new HashSet<string>(hidden, StringComparer.Ordinal);
-                        for (var column = 0; column < row.Patterns.Length && column < table.Inputs.Length; column++)
-                        {
-                            if (ReadsUnder(row.Patterns[column], hidden))
-                                return true;
-                            inner.UnionWith(Binders(row.Patterns[column]));
-                        }
-                        return ReadsUnder(row.Result, inner);
-                    });
-                }
-                default:
-                    return HirWalk.Children(node).Any(child => ReadsUnder(child, hidden));
-            }
-        }
-
-        private static HashSet<string> With(HashSet<string> hidden, HashSet<string> more)
-        {
-            if (more.Count == 0)
-                return hidden;
-            var joined = new HashSet<string>(hidden, StringComparer.Ordinal);
-            joined.UnionWith(more);
-            return joined;
-        }
-
-        /// <summary>The names a pattern binds below a field whose tags redact it, or below a case whose spelling the
-        /// page redacts.</summary>
-        public HashSet<string> Binders(BoundPattern pattern)
-        {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            void Walk(BoundPattern node)
-            {
-                var destructures = node is BoundVariantPattern { Head: not null } or BoundRecordPattern or BoundSomePattern;
-                var spelled = destructures && node.Positions.Any(position => position.Field is null)
-                    && _redaction.Fields.Redacts(node);
-                foreach (var position in node.Positions)
-                {
-                    var tagged = position.Field is { } field
-                        ? field.Tags.Any(tag => tag.Name is { } tagName && _redaction.Tags.Contains(tagName))
-                        : spelled;
-                    if (tagged)
-                        names.UnionWith(position.Pattern.Binders.Select(binder => binder.Name));
-                    else
-                        Walk(position.Pattern);
-                }
-            }
-            Walk(pattern);
-            return names;
-        }
-
-        public DocValue Pattern(BoundPattern pattern, bool hidden, HashSet<string> bound)
-        {
-            if (pattern is BoundWildcardPattern)
-                return Shown(pattern, ModuleScope.FormatPattern);
-            if (hidden)
-            {
-                bound.UnionWith(pattern.Binders.Select(binder => binder.Name));
-                return new DocValue.Redacted();
-            }
-            bound.UnionWith(Binders(pattern));
-            return Shown(pattern, ModuleScope.FormatPattern);
-        }
+        public DocValue Pattern(BoundPattern pattern, bool hidden, HashSet<string> bound) =>
+            _rule.HidesPattern(pattern, hidden, bound) ? new DocValue.Redacted() : Shown(pattern, ModuleScope.FormatPattern);
 
         public DocValue Result(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<SyntaxNode>?, string> format) =>
-            _result ? Hide(node) : Value(node, bound, format);
+            _rule.HidesResults ? Hide(node) : Value(node, bound, format);
 
         public DocValue Value(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<SyntaxNode>?, string> format) =>
             Reads(node, bound) ? Hide(node) : Shown(node, format);
 
         public DocValue Shown(BoundNode node, Func<BoundNode, ISet<SyntaxNode>?, string> format)
-            => _redacted?.Contains(node.Syntax) == true
-                || !_scope.Context.Embeds(_scope.Name) && HirWalk.DescendantsAndSelf(node).Any(n => n is BoundBlock { Form: BoundBlockForm.Block })
+            => _rule.Hidden?.Contains(node.Syntax) == true
+                || !scope.Context.Embeds(scope.Name) && HirWalk.DescendantsAndSelf(node).Any(n => n is BoundBlock { Form: BoundBlockForm.Block })
                 ? new DocValue.Redacted()
-                : new DocValue.Shown(format(node, _redacted), null);
+                : new DocValue.Shown(format(node, _rule.Hidden), null);
     }
 }

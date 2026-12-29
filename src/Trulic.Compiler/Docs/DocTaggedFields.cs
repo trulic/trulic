@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
@@ -8,6 +9,9 @@ namespace Trulic.Compiler.Docs;
 internal sealed class DocTaggedFields
 {
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+
+    // A printed value names the fields of its own type, never a field of a trait.
+    private readonly HashSet<string> _printed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> _positions = new(StringComparer.Ordinal);
 
     private readonly HashSet<SyntaxNode> _hiddenValues = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
@@ -16,16 +20,30 @@ internal sealed class DocTaggedFields
 
     private readonly IReadOnlyCollection<string> _redacting;
 
-    private DocTaggedFields(IReadOnlyCollection<string> redacting) => _redacting = redacting;
+    private readonly TraitProtection _traits;
 
+    private DocTaggedFields(IReadOnlyCollection<string> redacting, TraitProtection traits) => (_redacting, _traits) = (redacting, traits);
+
+    /// <summary>Whether a tag redacts the field <paramref name="name"/> of <paramref name="owner"/>. An owner that this
+    /// cannot resolve protects each field that shares its name with a redacted one.</summary>
     public bool Protects(BoundModule module, BoundType? owner, string name)
     {
         if (!_names.Contains(name)) return false;
-        if (owner is null || module.Analysis.ResolvedDeclarationOf(owner)?.Declaration is not RecordDeclarationSyntax record)
-            return true;
-        var field = record.Fields.FirstOrDefault(f => f.Name == name);
-        return field is null || field.Tags.Concat(record.Tags).Any(t => t.Name is null || _redacting.Contains(t.Name));
+        if (owner?.Identity is BoundTypeIdentity.Case { CaseName: var caseName } && module.Analysis.UnionOfCase(owner) is { } union)
+            return PayloadOf(module, union, caseName)?.FirstOrDefault(field => field.Name == name) is not { } held || IsRedacted(held);
+        owner = owner is null ? null : module.Analysis.ResolveBaseType(owner)?.Base ?? owner;
+        return (owner is null ? null : module.Analysis.ResolvedDeclarationOf(owner)) switch
+        {
+            { Declaration: RecordDeclarationSyntax record } declared => Protects(module.Declaring(declared.Module), record, name),
+            { Declaration: TraitDeclarationSyntax } trait => _traits.Protects(trait.ModuleName, trait.Name, name),
+            _ => true,
+        };
     }
+
+    private bool Protects(BoundModule declaring, RecordDeclarationSyntax record, string name) =>
+        declaring.Declaration<BoundRecordDecl>(record.Name ?? "") is not { } declared
+        || _traits.FieldsOf(declaring, declared).FirstOrDefault(field => field.Name == name) is not { } held
+        || DocRedaction.ShouldRedact(held.Tags, _redacting);
 
     public bool Protects(BoundModule module, BoundPath path)
     {
@@ -36,6 +54,62 @@ internal sealed class DocTaggedFields
             if (Protects(module, owner ?? module.PathPrefixTypeOf(path, i), path.Parts[i])) return true;
         }
         return false;
+    }
+
+    /// <summary>Whether a tag redacts <paramref name="field"/>, a field that a declaration reads of itself.</summary>
+    public bool Protects(BoundModule module, BoundFieldReference field)
+    {
+        if (!_names.Contains(field.Name)) return false;
+        if (field.SelfObject?.Type is { } self) return Protects(module, self, field.Name);
+        for (var at = field.Synthesized ? null : field.Syntax; at is not null; at = at.Parent)
+            switch (SyntaxView.Of(at))
+            {
+                case FieldExpectationSyntax:
+                    return !module.Facts.TryGetFieldOwner(at, out var expected) || Protects(module, expected, field.Name);
+                case RecordDeclarationSyntax record:
+                    return Protects(module, record, field.Name);
+            }
+        return true;
+    }
+
+    /// <summary>Whether a tag redacts a field that <paramref name="path"/> crosses from <paramref name="owner"/>: a write
+    /// through a redacted field, such as <c>Card.Number</c>, gives a part of its value.</summary>
+    private bool ProtectsAlong(BoundModule module, BoundType? owner, IReadOnlyList<(string Field, bool Item)> path)
+    {
+        if (!path.Any(step => _names.Contains(step.Field))) return false;
+        foreach (var (field, item) in path)
+        {
+            if (Protects(module, owner, field)) return true;
+            var held = owner is null ? null
+                : module.Analysis.MemberTypeOf(module.Analysis.ResolveBaseType(owner)?.Base ?? owner, field);
+            owner = item && held is not null ? LandingSites.ElementOf(held, module.Analysis) : held;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a page hides the value that <paramref name="field"/> writes to a field of
+    /// <paramref name="owner"/>.</summary>
+    public bool ProtectsWrite(BoundModule module, BoundFieldInit field, BoundType? owner = null) =>
+        ProtectsAlong(module, owner ?? OwnerOf(module, field), Steps(field.Path));
+
+    private static (string Field, bool Item)[] Steps(ImmutableArray<string> path) => [.. path.Select(name => (name, false))];
+
+    private static BoundType? OwnerOf(BoundModule module, BoundNode assignment) =>
+        !assignment.Synthesized && module.Facts.TryGetFieldOwner(assignment.Syntax, out var owner) ? owner : null;
+
+    private static IReadOnlyList<VariantField>? PayloadOf(BoundModule module, BoundType union, string caseName) =>
+        module.Analysis.VariantDomainOf(union, module.Analysis.VariantInjectionScope())?.PayloadOf(caseName);
+
+    private bool IsRedacted(VariantField field) => field.TagNames.Any(tag => tag.Length == 0 || _redacting.Contains(tag));
+
+    /// <summary>The positions that a page hides in the payload of the case <paramref name="variant"/>. A case that did not
+    /// bind takes the positions of each case with its name.</summary>
+    private HashSet<int>? PositionsOf(BoundModule module, BoundSymbol? symbol, string variant)
+    {
+        if (!_positions.TryGetValue(variant, out var named) || symbol is not BoundVariantSymbol bound
+            || PayloadOf(module, bound.Owner, bound.Name) is not { } payload)
+            return named;
+        return [.. named.Where(i => i >= payload.Count || IsRedacted(payload[i]))];
     }
 
     public void HideResult(BoundVerifyRow row, BoundExpr value)
@@ -51,16 +125,17 @@ internal sealed class DocTaggedFields
 
     /// <summary>The fields of <paramref name="modules"/> whose tags redact them: by name, and for a case of a union or
     /// an error, by position.</summary>
-    public static DocTaggedFields Of(IEnumerable<BoundModule> modules, IReadOnlyCollection<string> redacting)
+    public static DocTaggedFields Of(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> redacting)
     {
-        var fields = new DocTaggedFields(redacting);
+        var traits = new TraitProtection(modules, redacting);
+        var fields = new DocTaggedFields(redacting, traits);
         foreach (var module in modules)
             foreach (var declaration in module.Declarations)
             {
                 switch (declaration)
                 {
                     case BoundRecordDecl record:
-                        fields.Add(null, record.ProtectedFields(), redacting);
+                        fields.Add(null, traits.FieldsOf(module, record), redacting);
                         break;
                     case BoundUnionDecl union:
                         foreach (var variant in union.Variants)
@@ -71,7 +146,7 @@ internal sealed class DocTaggedFields
                             fields.Add(variant.Name, variant.Fields, redacting);
                         break;
                     case BoundTraitDecl trait:
-                        fields.Add(null, trait.Fields, redacting);
+                        fields._names.UnionWith(traits.FieldsOf(module.Name, trait));
                         break;
                     case BoundTagDecl tag:
                         fields.Add(null, tag.Fields, redacting);
@@ -87,6 +162,7 @@ internal sealed class DocTaggedFields
         {
             if (!DocRedaction.ShouldRedact(fields[i].Tags, redacting)) continue;
             _names.Add(fields[i].Name);
+            _printed.Add(fields[i].Name);
             if (variant is null) continue;
             if (!_positions.TryGetValue(variant, out var at)) _positions[variant] = at = [];
             at.Add(i);
@@ -95,11 +171,20 @@ internal sealed class DocTaggedFields
 
     public bool Contains(string name) => _names.Contains(name);
 
+    /// <summary>Whether a printed value can show a redacted field <paramref name="name"/>.</summary>
+    public bool Prints(string name) => _printed.Contains(name);
+
+    /// <summary>Whether a page hides the value that <paramref name="field"/> of <paramref name="pattern"/> reads.</summary>
+    public bool ProtectsRead(BoundModule module, BoundRecordPattern pattern, BoundRecordPatternField field) =>
+        ProtectsAlong(module, OwnerOf(pattern), Steps(field.Path));
+
+    private static BoundType? OwnerOf(BoundRecordPattern pattern) => pattern.Head?.Type ?? pattern.Type ?? pattern.Slot;
+
     public HashSet<int>? PositionsOf(string variant) => _positions.TryGetValue(variant, out var at) ? at : null;
 
     public bool Renders(string rendered)
     {
-        foreach (var name in _names)
+        foreach (var name in _printed)
             if (rendered.Contains("{ " + name + " = ", StringComparison.Ordinal)
                 || rendered.Contains(", " + name + " = ", StringComparison.Ordinal)
                 || rendered.Contains("{ " + name + ": ", StringComparison.Ordinal)
@@ -114,151 +199,172 @@ internal sealed class DocTaggedFields
 
     public bool IsEmpty => _names.Count == 0 && _hiddenValues.Count == 0 && _rowResults.Count == 0;
 
-    public HashSet<SyntaxNode>? CollectRedacted(BoundVerifyRow row, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+    public HashSet<SyntaxNode>? CollectRedacted(
+        BoundModule module, BoundVerifyRow row, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
-        if (IsEmpty && protectedArguments is null) return null;
-        HashSet<SyntaxNode>? redacted = null;
-        Collect(row, protectedArguments, ref redacted);
+        var redacted = CollectRedacted(module, (BoundNode)row, protectedArguments);
         if (_rowResults.TryGetValue(row.Syntax, out var results))
-            foreach (var result in results)
-                AddRedacted(ref redacted, result);
+            (redacted ??= new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)).UnionWith(results);
         return redacted;
     }
 
-    public HashSet<SyntaxNode>? CollectRedacted(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+    public HashSet<SyntaxNode>? CollectRedacted(
+        BoundModule module, BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         if (IsEmpty && protectedArguments is null) return null;
-        HashSet<SyntaxNode>? redacted = null;
-        Collect(node, protectedArguments, ref redacted);
-        return redacted;
+        var collector = new Collector(this, module, protectedArguments);
+        collector.Visit(node);
+        return collector.Redacted;
     }
 
-    public bool Redacts(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null) =>
-        CollectRedacted(node, protectedArguments) is { Count: > 0 };
+    public bool Redacts(BoundModule module, BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null) =>
+        CollectRedacted(module, node, protectedArguments) is { Count: > 0 };
 
-    private void Collect(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments, ref HashSet<SyntaxNode>? redacted)
+    private sealed class Collector(DocTaggedFields fields, BoundModule module, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments)
     {
-        if (node is BoundExpr && _hiddenValues.Contains(node.Syntax))
+        public HashSet<SyntaxNode>? Redacted { get; private set; }
+
+        private void Hide(BoundNode node)
         {
-            AddRedacted(ref redacted, node.Syntax);
-            return;
+            // A dotted pattern such as `Card.Pin: 1` writes only the leaf of the record patterns that it stands for.
+            if (node is BoundRecordPattern { Synthesized: true } dotted)
+                foreach (var field in dotted.Fields)
+                    Hide(field.Pattern);
+            else
+                Hide(node.Syntax);
         }
-        switch (node)
+
+        private void Hide(SyntaxNode node) => (Redacted ??= new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)).Add(node);
+
+        private void HideOrVisit(bool hide, BoundNode node)
         {
-            case BoundFieldInit field:
-                if (field.Key is not null)
-                    Collect(field.Key, protectedArguments, ref redacted);
-                // A path through a protected field, such as `Card.Number`, reads a part of its value.
-                if (!field.IsMapEntry && field.Path.Any(_names.Contains))
-                    AddRedacted(ref redacted, field.Value.Syntax);
-                else
-                    Collect(field.Value, protectedArguments, ref redacted);
-                return;
-            case BoundIndexedFieldUpdate update:
-                foreach (var segment in update.Segments)
-                    Collect(segment, protectedArguments, ref redacted);
-                if (update.Segments.Any(segment => _names.Contains(segment.Field)))
-                    AddRedacted(ref redacted, update.Value.Syntax);
-                else
-                    Collect(update.Value, protectedArguments, ref redacted);
-                return;
-            case BoundRecordPatternField field:
-                if (field.Path.Any(_names.Contains))
-                    AddRedacted(ref redacted, field.Pattern.Syntax);
-                else
-                    Collect(field.Pattern, protectedArguments, ref redacted);
-                return;
-            // A predicate item compares a protected field with the value it states, as a check condition does.
-            case BoundExpectationItem { Field: null, Predicate: { } predicate } when ReadsTaggedField(predicate):
-                AddRedacted(ref redacted, predicate.Syntax);
-                return;
-            case BoundVariantPattern variant:
+            if (hide) Hide(node);
+            else Visit(node);
+        }
+
+        /// <summary>Hides the protected values below <paramref name="node"/>. <paramref name="owner"/> is the value whose
+        /// field an assignment or a field pattern names, when its parent knows it.</summary>
+        public void Visit(BoundNode node, BoundType? owner = null)
+        {
+            if (node is BoundExpr && fields._hiddenValues.Contains(node.Syntax))
             {
-                var positions = _positions.TryGetValue(variant.Variant, out var at) ? at : null;
-                for (var i = 0; i < variant.Payload.Length; i++)
-                {
-                    if (positions is not null && positions.Contains(i))
-                        AddRedacted(ref redacted, variant.Payload[i].Syntax);
-                    else
-                        Collect(variant.Payload[i], protectedArguments, ref redacted);
-                }
+                Hide(node);
                 return;
             }
-            case BoundCall call:
+            switch (node)
             {
-                var at = Hidden(call, protectedArguments);
-                if (at is { Count: > 0 } && at.Contains(DocRowDisclosure.Receiver)
-                    && call.Callee.WrittenMemberAccess is { Object: var receiverObject })
-                    AddRedacted(ref redacted, receiverObject.Syntax);
+                case BoundRecord record:
+                    VisitChildren(record, !record.Fields.Any(field => field.Path.Any(fields._names.Contains)) ? null
+                        : FieldNameAnalyzer.PayloadCaseOf(record, module.Analysis) ?? record.Type);
+                    return;
+                case BoundWith with:
+                    VisitChildren(with, HirBinder.Unwrap(with.Base).Type ?? with.Type);
+                    return;
+                case BoundRecordPattern pattern:
+                    VisitChildren(pattern, OwnerOf(pattern));
+                    return;
+                case BoundFieldInit field:
+                    if (field.Key is not null)
+                        Visit(field.Key);
+                    HideOrVisit(!field.IsMapEntry && fields.ProtectsWrite(module, field, owner), field.Value);
+                    return;
+                case BoundIndexedFieldUpdate update:
+                    foreach (var segment in update.Segments)
+                        Visit(segment);
+                    HideOrVisit(fields.ProtectsAlong(module, owner ?? OwnerOf(module, update),
+                        [.. update.Segments.Select(segment => (segment.Field, segment.Index is not null))]), update.Value);
+                    return;
+                case BoundRecordPatternField field:
+                    HideOrVisit(fields.ProtectsAlong(module, owner, Steps(field.Path)), field.Pattern);
+                    return;
+                // A predicate item compares a protected field with the value it states, as a check condition does.
+                case BoundExpectationItem { Field: null, Predicate: { } predicate } item when ReadsTaggedField(item, predicate):
+                    Hide(predicate);
+                    return;
+                case BoundVariantPattern variant:
+                    var positions = fields.PositionsOf(module, variant.Symbol, variant.Variant);
+                    for (var i = 0; i < variant.Payload.Length; i++)
+                        HideOrVisit(positions?.Contains(i) == true, variant.Payload[i]);
+                    return;
+                case BoundCall call:
+                    VisitCall(call);
+                    return;
+                default:
+                    VisitChildren(node, null);
+                    return;
+            }
+        }
+
+        private void VisitChildren(BoundNode node, BoundType? owner)
+        {
+            foreach (var child in HirWalk.Children(node))
+                Visit(child, owner);
+        }
+
+        private void VisitCall(BoundCall call)
+        {
+            var hidden = Hidden(call);
+            if (hidden?.Contains(DocRowDisclosure.Receiver) == true && call.Callee.WrittenMemberAccess is { Object: var receiver })
+                Hide(receiver.Syntax);
+            else
+                Visit(call.Callee);
+            for (var i = 0; i < call.Arguments.Length; i++)
+            {
+                var argument = call.Arguments[i];
+                if (hidden?.Contains(i) != true)
+                    Visit(argument);
+                else if (HirBinder.Unwrap(argument) is BoundFieldInit named)
+                {
+                    if (named.Key is not null)
+                        Visit(named.Key);
+                    Hide(named.Value);
+                }
                 else
-                    Collect(call.Callee, protectedArguments, ref redacted);
+                    Hide(argument);
+            }
+        }
+
+        private HashSet<int>? Hidden(BoundCall call)
+        {
+            HashSet<int>? hidden = null;
+            if (VariantOf(call) is { } variant && fields.PositionsOf(module, call.Target, variant) is { } at)
                 for (var i = 0; i < call.Arguments.Length; i++)
-                {
-                    var argument = call.Arguments[i];
-                    if (at is { Count: > 0 } && at.Contains(i))
-                    {
-                        if (HirBinder.Unwrap(argument) is BoundFieldInit named)
-                        {
-                            if (named.Key is not null)
-                                Collect(named.Key, protectedArguments, ref redacted);
-                            AddRedacted(ref redacted, named.Value.Syntax);
-                        }
-                        else
-                        {
-                            AddRedacted(ref redacted, argument.Syntax);
-                        }
-                    }
-                    else
-                    {
-                        Collect(argument, protectedArguments, ref redacted);
-                    }
-                }
-                return;
-            }
-            default:
-                foreach (var child in HirWalk.Children(node))
-                    Collect(child, protectedArguments, ref redacted);
-                return;
+                    if (HirBinder.Unwrap(call.Arguments[i]) is not BoundFieldInit && at.Contains(i))
+                        (hidden ??= []).Add(i);
+            if (protectedArguments?.Invoke(call) is { } slots)
+                (hidden ??= []).UnionWith(slots);
+            return hidden;
+        }
+
+        private bool ReadsTaggedField(BoundExpectationItem item, BoundExpr predicate)
+        {
+            var subject = OwnerOf(module, item);
+            return HirWalk.DescendantsAndSelf(predicate).Any(node => node switch
+            {
+                // The binder reads the path that the item names from the value the row expects.
+                BoundFieldReference { Synthesized: true } field => fields.Protects(module, subject, field.Name),
+                BoundPath { Synthesized: true } path => fields.ProtectsAlong(module, subject, Steps(path.Parts)),
+                BoundFieldReference field => fields.Protects(module, field),
+                BoundPath path => path.Parts.Any(fields._names.Contains),
+                _ => false,
+            });
         }
     }
-
-    private bool ReadsTaggedField(BoundExpr predicate) =>
-        HirWalk.DescendantsAndSelf(predicate).Any(node =>
-            node is BoundFieldReference field && _names.Contains(field.Name)
-            || node is BoundPath path && path.Parts.Any(_names.Contains));
-
-    private static void AddRedacted(ref HashSet<SyntaxNode>? redacted, SyntaxNode node) =>
-        (redacted ??= new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)).Add(node);
 
     /// <summary><paramref name="value"/> as the formatter spells it with each value a page hides replaced, or null when
     /// the page hides the whole value.</summary>
     public string? Disclosed(
-        BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+        BoundModule module, BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
-        var redacted = CollectRedacted((BoundNode)value, protectedArguments);
+        var redacted = CollectRedacted(module, value, protectedArguments);
         return redacted is not null && (redacted.Contains(value.Syntax) || redacted.Contains(HirBinder.Unwrap(value).Syntax))
             ? null
             : DocBoundSpelling.Format(value, redacted);
     }
 
     /// <summary><paramref name="tag"/> as the formatter spells it, with each argument a page hides replaced.</summary>
-    public string Spelled(BoundTag tag, Func<BoundCall, IReadOnlyCollection<int>?> protectedArguments)
-    {
-        var redacted = CollectRedacted(tag, protectedArguments);
-        return DocBoundSpelling.FormatTag(tag, redacted);
-    }
-
-    private HashSet<int>? Hidden(BoundCall call, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments)
-    {
-        HashSet<int>? hidden = null;
-        if (VariantOf(call) is { } variant && _positions.TryGetValue(variant, out var at))
-            for (var i = 0; i < call.Arguments.Length; i++)
-                if (HirBinder.Unwrap(call.Arguments[i]) is not BoundFieldInit && at.Contains(i))
-                    (hidden ??= []).Add(i);
-        if (protectedArguments?.Invoke(call) is { } slots)
-            (hidden ??= []).UnionWith(slots);
-        return hidden;
-    }
+    public string Spelled(BoundModule module, BoundTag tag, Func<BoundCall, IReadOnlyCollection<int>?> protectedArguments) =>
+        DocBoundSpelling.FormatTag(tag, CollectRedacted(module, tag, protectedArguments));
 
     private static string? VariantOf(BoundCall call) => call.Target is BoundVariantSymbol variant
         ? variant.Name

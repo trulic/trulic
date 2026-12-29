@@ -1787,6 +1787,59 @@ public class TaintAnalyzerTests
         Assert.True(diag.Message.Contains("PII", StringComparison.Ordinal), form);
     }
 
+    /// <summary>A field pattern gives a name the tags of the field it reads, as a member access does.</summary>
+    [Theory]
+    [InlineData("held", "{ Card.Number: x }", true)]
+    [InlineData("held", "{ Card: { Number: x } }", true)]
+    [InlineData("held", "Holder { Card.Number: x }", true)]
+    [InlineData("held", "{ Card.Level: x }", false)]
+    [InlineData("card", "{ Number: x }", true)]
+    [InlineData("card", "Card { Number: x }", true)]
+    public void MatchBinding_AFieldPattern_CarriesTheTagsOfItsField(string subject, string pattern, bool tagged)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Card { @PII Number: Integer, Level: Integer }
+            shape Holder { Card: Card, Level: Integer }
+            shape Publick { Value: Integer }
+
+            pure Launder(held: Holder, card: Card): Publick {
+              return match {{subject}} { {{pattern}} => Publick { Value: x } }
+            }
+            """);
+        Assert.Equal(tagged ? ["PII"] : [], diags.Where(d => d.Code == DiagnosticCodes.TagPropagationViolation)
+            .Select(d => d.Message.Contains("PII", StringComparison.Ordinal) ? "PII" : d.Message));
+    }
+
+    /// <summary>A pattern over a record that the function builds keeps the tags of the values the record takes.</summary>
+    [Theory]
+    [InlineData("{ Value: n }")]
+    [InlineData("Box { Value: n }")]
+    public void MatchBinding_AFieldPattern_KeepsTheTagsOfTheValuesOfANewRecord(string pattern)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape Box { Value: Integer }
+
+            pure Copy(x: Integer): Integer {
+              let box = Box { Value: x }
+              return match box { {{pattern}} => n }
+            }
+
+            pure Replay(number: @PII Integer): @Public Integer {
+              return Copy(number)
+            }
+            """);
+        Assert.Equal(14, Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation).Location.Line);
+    }
+
     /// <summary>The error path: a PascalCase name in a payload is a case, not
     /// a binder (D16), so it carries no taint into the arm.</summary>
     [Fact]
@@ -2563,6 +2616,29 @@ public class TaintAnalyzerTests
             """);
         // An untagged captured value produces no false positive.
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    /// <summary>A parameter reads the element that it takes, not an outer value with its name.</summary>
+    [Theory]
+    [InlineData("card => card.Number")]
+    [InlineData("card => { return card.Number }")]
+    public void Lambda_ParameterWithTheNameOfAPublicValue_CarriesTheTagOfTheField(string lambda)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape Card { @PII Number: Integer }
+            shape Line { Number: Integer }
+
+            pure Numbers(cards: List<Card>): @Public List<Integer> {
+              let card = Line { Number: 1 }
+              return cards.map({{lambda}}).add(card.Number)
+            }
+            """);
+        Assert.Equal(11, Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation).Location.Line);
     }
 
     [Fact]

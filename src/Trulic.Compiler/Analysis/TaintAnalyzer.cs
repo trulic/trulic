@@ -117,6 +117,7 @@ public static partial class TaintAnalyzer
     {
         private readonly BoundModule _hir;
         private readonly IReadOnlyCollection<string>? _protectedTags;
+        private readonly TraitProtection? _protectedTraits;
         private readonly SymbolTable? _symbols;
         private readonly string _moduleName;
         private readonly IReadOnlyDictionary<string, SymbolTable>? _allTables;
@@ -137,13 +138,18 @@ public static partial class TaintAnalyzer
 
         public SymbolTable? Symbols => _symbols;
 
+        /// <summary>Whether this follows the values that a page hides, instead of the tags that propagate.</summary>
+        public bool HidesValues => _protectedTags is not null;
+
         public TaintContext(
             BoundModule hir,
             SymbolTable? symbols,
             IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
-            IReadOnlyCollection<string>? protectedTags = null)
+            IReadOnlyCollection<string>? protectedTags = null,
+            TraitProtection? protectedTraits = null)
         {
             _protectedTags = protectedTags;
+            _protectedTraits = protectedTraits;
             _hir = hir;
             _symbols = symbols;
             _moduleName = hir.Name;
@@ -168,6 +174,7 @@ public static partial class TaintAnalyzer
             _symbols = symbols;
             _moduleName = moduleName;
             _protectedTags = sessionRoot._protectedTags;
+            _protectedTraits = sessionRoot._protectedTraits;
             _allTables = sessionRoot._allTables;
             _moduleContexts = sessionRoot._moduleContexts;
             OutputTagsCache = sessionRoot.OutputTagsCache;
@@ -274,7 +281,7 @@ public static partial class TaintAnalyzer
         /// <summary>The fields of <paramref name="record"/> with the tags this analysis reads. A tag of the record
         /// protects the value of each field and does not propagate from it.</summary>
         public ImmutableArray<BoundField> FieldsOf(BoundRecordDecl record) =>
-            _protectedTags is null ? record.Fields : record.ProtectedFields();
+            _protectedTraits is null ? record.Fields : _protectedTraits.FieldsOf(_hir, record);
 
         public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
         {
@@ -324,12 +331,20 @@ public static partial class TaintAnalyzer
         }
 
         private Dictionary<string, HashSet<string>> PropagatingFieldTags(
-            DeclarationSyntax? declaration, string? declaringModule) =>
-            PropagatingFieldTags(
-                declaration is RecordDeclarationSyntax record
-                    ? CollectFieldTags(record.Fields, _protectedTags is null ? [] : record.Tags)
-                    : new Dictionary<string, HashSet<string>>(),
-                declaringModule);
+            DeclarationSyntax? declaration, string? declaringModule)
+        {
+            var defining = declaringModule is null ? this : ContextForModule(declaringModule);
+            return PropagatingFieldTags(declaration switch
+            {
+                RecordDeclarationSyntax record when _protectedTags is null => CollectFieldTags(record.Fields),
+                RecordDeclarationSyntax { Name: { } name } when defining._hir.Declaration<BoundRecordDecl>(name) is { } declared =>
+                    CollectFieldTags(defining.FieldsOf(declared)),
+                TraitDeclarationSyntax { Name: { } name } when _protectedTraits is not null
+                    && defining._hir.Declaration<BoundTraitDecl>(name) is { } trait =>
+                    _protectedTraits.FieldsOf(defining._moduleName, trait).Distinct().ToDictionary(field => field, _ => new HashSet<string>(_protectedTags!)),
+                _ => new Dictionary<string, HashSet<string>>(),
+            }, declaringModule);
+        }
 
         private Dictionary<string, HashSet<string>> PropagatingFieldTags(
             Dictionary<string, HashSet<string>> rawFieldTags, string? declaringModule)
@@ -398,13 +413,13 @@ public static partial class TaintAnalyzer
         }
 
         private static Dictionary<string, HashSet<string>> CollectFieldTags(
-            IReadOnlyList<FieldDeclarationSyntax> fields, IReadOnlyList<TagApplicationSyntax> recordTags)
+            IReadOnlyList<FieldDeclarationSyntax> fields)
         {
             var fieldTags = new Dictionary<string, HashSet<string>>();
             foreach (var field in fields)
             {
-                if (field.Name is { } name && field.Tags.Count + recordTags.Count > 0)
-                    fieldTags[name] = new HashSet<string>(field.Tags.Concat(recordTags).Select(t => t.Name).OfType<string>());
+                if (field.Name is { } name && field.Tags.Count > 0)
+                    fieldTags[name] = new HashSet<string>(field.Tags.Select(t => t.Name).OfType<string>());
             }
             return fieldTags;
         }
@@ -577,10 +592,7 @@ public static partial class TaintAnalyzer
         {
             case BoundLet let:
                 WalkExpression(let.Value, func, ctx, locals, declaredReturnTags, diagnostics);
-                locals.Bind(let.Name,
-                    InferExpressionTags(let.Value, func, ctx, locals),
-                    InferDirectTags(let.Value, func, ctx, locals),
-                    LetType(let, func, ctx, locals));
+                BindLet(let, func, ctx, locals);
                 break;
 
             case BoundReturn ret:
@@ -894,6 +906,17 @@ public static partial class TaintAnalyzer
                 BindVariantPattern(variant, subjectTags, subjectType, ctx, scope);
                 break;
 
+            case BoundRecordPattern { Scalar: null } record
+                when (record.Head is { } head ? head.Type : record.Slot ?? subjectType) is { } read:
+                var owner = read.Identity is BoundTypeIdentity.Case ? read : ctx.Analysis.ResolveBaseType(read)?.Base ?? read;
+                var fieldTags = ctx.GetFieldTags(owner);
+                foreach (var field in record.Fields)
+                {
+                    var tags = fieldTags?.TryGetValue(field.Path[0], out var own) == true ? new HashSet<string>(subjectTags.Concat(own)) : subjectTags;
+                    BindArmPattern(field.Pattern, tags, tags, ctx.Analysis.MemberTypeOf(owner, field.Path[0]), ctx, scope);
+                }
+                break;
+
             case BoundRecordPattern record:
                 BindVariantPattern(record, subjectTags, subjectType, ctx, scope);
                 break;
@@ -926,13 +949,6 @@ public static partial class TaintAnalyzer
         var domain = errors ?? (owner is not null ? ctx.VariantDomainOf(owner) : null);
         var fields = variant is not null ? domain?.PayloadOf(variant) : null;
         var declaringModule = domain?.DeclaringModule;
-        if (errors is null
-            && pattern is BoundRecordPattern { Head.Type: { } read }
-            && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: RecordDeclarationSyntax recordDecl } record)
-        {
-            fields = [.. recordDecl.Fields.Select(VariantField.Of)];
-            declaringModule = record.Module.Name;
-        }
 
         IEnumerable<(VariantField? Field, BoundPattern Pattern)> positions = pattern switch
         {
@@ -996,14 +1012,20 @@ public static partial class TaintAnalyzer
         HashSet<string>? declaredReturnTags,
         List<Diagnostic> diagnostics)
     {
+        // A `return` in a block body gives the lambda's value, not the function's.
+        WalkExpression(lambda.Body, func, ctx, LambdaScope(lambda, parameterTags, locals), lambda.HasBlockBody ? null : declaredReturnTags, diagnostics);
+    }
+
+    /// <summary>The scope of the body of <paramref name="lambda"/>. A parameter hides an outer name that it shares.</summary>
+    private static LocalScope LambdaScope(BoundLambda lambda, HashSet<string> parameterTags, LocalScope locals)
+    {
         var scope = new LocalScope(locals);
         // One set serves both maps — LocalScope never mutates stored sets.
         var tags = new HashSet<string>(parameterTags);
         // A single `_` can be read, so it carries the tags as any parameter does.
         foreach (var parameter in lambda.ParameterNames)
             scope.Bind(parameter, tags, tags, null);
-        // A `return` in a block body gives the lambda's value, not the function's.
-        WalkExpression(lambda.Body, func, ctx, scope, lambda.HasBlockBody ? null : declaredReturnTags, diagnostics);
+        return scope;
     }
 
     private static void CheckReturnPath(
@@ -1176,7 +1198,7 @@ public static partial class TaintAnalyzer
                 break;
 
             case BoundPath { Head: BoundPatternBinderSymbol, Parts: [var binding, var name, ..] }
-                when locals.RejectionField(binding, name) is { } pathTags:
+                when locals.FieldTags(binding, name) is { } pathTags:
                 tags.UnionWith(pathTags);
                 break;
 
@@ -1192,9 +1214,9 @@ public static partial class TaintAnalyzer
                 }
                 break;
 
-            case BoundMemberAccess { Object: BoundBinderReference binder } member
-                when locals.RejectionField(binder.Name, member.Member) is { } rejectionTags:
-                tags.UnionWith(rejectionTags);
+            case BoundMemberAccess { Object: BoundBinderReference or BoundLocalReference } member
+                when locals.FieldTags(((BoundReference)member.Object).Name, member.Member) is { } heldTags:
+                tags.UnionWith(heldTags);
                 break;
 
             case BoundMemberAccess { Object: BoundParameterReference parameter } member
@@ -1267,11 +1289,11 @@ public static partial class TaintAnalyzer
 
             case BoundLambda { HasBlockBody: true } blockLambda:
                 CollectReturnPathTags((BoundBlock)HirBinder.Unwrap(blockLambda.Body), isReturnPosition: true,
-                    func, ctx, new LocalScope(locals), tags);
+                    func, ctx, LambdaScope(blockLambda, [], locals), tags);
                 break;
 
             case BoundLambda lambda:
-                tags.UnionWith(InferExpressionTags(lambda.Body, func, ctx, locals));
+                tags.UnionWith(InferExpressionTags(lambda.Body, func, ctx, LambdaScope(lambda, [], locals)));
                 break;
 
             case BoundWith with:
@@ -1351,6 +1373,12 @@ public static partial class TaintAnalyzer
                 }
                 return directTags;
 
+            // A page shows what a public field of a built record takes, so a read of the record can give it.
+            case BoundRecord { Type: { } built } record when ctx.HidesValues:
+                var protectedFields = ctx.GetFieldTags(built);
+                return [.. record.Fields.Where(field => protectedFields?.ContainsKey(field.Path[0]) != true)
+                    .SelectMany(field => InferExpressionTags(field.Value, func, ctx, locals))];
+
             // A fresh construct's taint is entirely structural.
             case BoundRecord or BoundMap:
                 return new HashSet<string>();
@@ -1358,6 +1386,26 @@ public static partial class TaintAnalyzer
             default:
                 return InferExpressionTags(expr, func, ctx, locals);
         }
+    }
+
+    /// <summary>Binds the name of <paramref name="let"/> to its value. A page keeps the fields of a built record apart, so
+    /// a read of a public field shows a value that another field does not protect.</summary>
+    private static void BindLet(BoundLet let, BoundFunctionDecl? func, TaintContext ctx, LocalScope locals)
+    {
+        Dictionary<string, HashSet<string>>? fields = null;
+        // An annotation can name a trait, whose field can read another field of the record.
+        if (ctx.HidesValues && let.Annotation is null && HirBinder.Unwrap(let.Value) is BoundRecord { Type: { } built } record)
+        {
+            var protectedFields = ctx.GetFieldTags(built);
+            fields = record.Fields.GroupBy(field => field.Path[0], StringComparer.Ordinal).ToDictionary(field => field.Key,
+                field => new HashSet<string>(field.SelectMany(part => InferExpressionTags(part.Value, func, ctx, locals))
+                    .Concat(protectedFields?.TryGetValue(field.Key, out var own) == true ? own : [])), StringComparer.Ordinal);
+        }
+        locals.Bind(let.Name,
+            InferExpressionTags(let.Value, func, ctx, locals),
+            InferDirectTags(let.Value, func, ctx, locals),
+            LetType(let, func, ctx, locals),
+            fields);
     }
 
     /// <summary>The function <paramref name="call"/> applies, with the arguments it passes in the function's parameter
@@ -1523,9 +1571,10 @@ public static partial class TaintAnalyzer
                     (owner.Lent?.BoundParameters ?? owner.Command?.Parameters ?? [])
                         .Any(parameter => parameter.Tags.Any(tag => protectedTags.Contains(tag.Name))))))
                 return;
+            var traits = new TraitProtection(modules, protectedTags);
             foreach (var module in modules)
             {
-                var context = _modules[module.Name] = new TaintContext(module, null, null, protectedTags);
+                var context = _modules[module.Name] = new TaintContext(module, null, null, protectedTags, traits);
                 foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
                     _contexts[function] = context;
             }
@@ -1655,7 +1704,7 @@ public static partial class TaintAnalyzer
                 return ([], true);
 
             var domain = context.VariantDomainOf(union);
-            var fields = record?.ProtectedFields() ?? [];
+            var fields = record is null ? [] : context.FieldsOf(record);
             var current = new HashSet<string>();
             var state = ProtectedPayload(carried);
             if (carried?.Whole == true)
@@ -1872,10 +1921,7 @@ public static partial class TaintAnalyzer
             switch (stmt)
             {
                 case BoundLet let:
-                    locals.Bind(let.Name,
-                        InferExpressionTags(let.Value, func, ctx, locals),
-                        InferDirectTags(let.Value, func, ctx, locals),
-                        LetType(let, func, ctx, locals));
+                    BindLet(let, func, ctx, locals);
                     break;
 
                 case BoundReturn ret:
@@ -1963,7 +2009,7 @@ public static partial class TaintAnalyzer
         private readonly Dictionary<string, HashSet<string>> _tags;
         private readonly Dictionary<string, HashSet<string>> _directTags;
         private readonly Dictionary<string, BoundType> _types;
-        private Dictionary<string, Dictionary<string, HashSet<string>>>? _rejections;
+        private Dictionary<string, Dictionary<string, HashSet<string>>>? _fields;
         public (string Binding, Dictionary<string, HashSet<string>> Fields)? FactPayload { get; set; }
 
         public LocalScope()
@@ -1979,20 +2025,21 @@ public static partial class TaintAnalyzer
             _directTags = new Dictionary<string, HashSet<string>>(parent._directTags);
             _types = new Dictionary<string, BoundType>(parent._types);
             FactPayload = parent.FactPayload;
-            if (parent._rejections is not null)
-                _rejections = new(parent._rejections);
+            if (parent._fields is not null)
+                _fields = new(parent._fields);
         }
 
-        public HashSet<string>? RejectionField(string name, string field) =>
-            _rejections?.TryGetValue(name, out var fields) == true && fields.TryGetValue(field, out var tags) ? tags : null;
+        /// <summary>The tags of one field of the value that <paramref name="name"/> holds, when the binding knows them.</summary>
+        public HashSet<string>? FieldTags(string name, string field) =>
+            _fields?.TryGetValue(name, out var fields) == true && fields.TryGetValue(field, out var tags) ? tags : null;
 
         public void Bind(string name, HashSet<string> tags, HashSet<string> directTags, BoundType? declaredType,
-            Dictionary<string, HashSet<string>>? rejection = null)
+            Dictionary<string, HashSet<string>>? fields = null)
         {
-            if (rejection is null)
-                _rejections?.Remove(name);
+            if (fields is null)
+                _fields?.Remove(name);
             else
-                (_rejections ??= new())[name] = rejection;
+                (_fields ??= new())[name] = fields;
             _tags[name] = tags;
             _directTags[name] = directTags;
             if (declaredType is not null)

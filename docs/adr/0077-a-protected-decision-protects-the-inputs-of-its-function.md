@@ -13,6 +13,7 @@ Protect the evidence of a function whose decision reads a protected value, inclu
 Extend the protection to callers.
 Keep failure counts and locations, but withhold revealing inputs in diagnostics, reports, the guide and suggested edits.
 A reproducible sample can identify the input by its position, so withhold that position too.
+The text of the decision states what the protected value is compared with, so a hint, a mutation edit and the guide of a failed build hide it where the guide of a build that passes does.
 Check cached suggestions against the current disclosure rules.
 
 This can hide useful inputs for unrelated outcomes of the same function.
