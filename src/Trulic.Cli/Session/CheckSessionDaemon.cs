@@ -12,28 +12,40 @@ namespace Trulic.Cli.Session;
 
 /// <summary>
 /// Background verification session daemon shared across separate CLI <c>trulic check</c> calls (#2116).
-/// Holds warm CLR/compiler/evaluator JIT, per-canonical-root isolated <see cref="CheckSessionEngine"/> state,
-/// and serves concurrent clients over a local same-user Unix domain socket or Windows named pipe.
+/// Holds an exclusive lifetime lock per endpoint, warm CLR/compiler/evaluator JIT, and per-canonical-root
+/// isolated <see cref="CheckSessionEngine"/> state over a local same-user Unix socket or Windows named pipe.
 /// </summary>
 internal sealed class CheckSessionDaemon : IAsyncDisposable
 {
     private const int DefaultIdleTimeoutSeconds = 600;
+    private const int DefaultTrimIdleSeconds = 15;
+    private static readonly TimeSpan CancelGracePeriod = TimeSpan.FromSeconds(2);
+
     private readonly SessionEndpoint _endpoint;
     private readonly CheckSessionEngine _engine;
     private readonly int _idleTimeoutSeconds;
+    private readonly int _trimIdleSeconds;
     private readonly long _startedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private readonly CancellationTokenSource _shutdownCts = new();
     private readonly List<Task> _activeClientTasks = [];
     private readonly object _clientsLock = new();
+    private readonly object _endpointLock = new();
     private int _trimmedSinceLastActivity;
 
+    private FileStream? _daemonLock;
     private Socket? _unixListener;
+    private bool _ownsUnixSocket;
 
-    internal CheckSessionDaemon(SessionEndpoint endpoint, CheckSessionEngine? engine = null, int? idleTimeoutSeconds = null)
+    internal CheckSessionDaemon(
+        SessionEndpoint endpoint,
+        CheckSessionEngine? engine = null,
+        int? idleTimeoutSeconds = null,
+        int? trimIdleSeconds = null)
     {
         _endpoint = endpoint;
         _engine = engine ?? new CheckSessionEngine();
-        _idleTimeoutSeconds = ResolveIdleTimeoutSeconds(idleTimeoutSeconds);
+        _idleTimeoutSeconds = ResolvePositiveSeconds(idleTimeoutSeconds, SessionEndpoint.IdleSecondsEnvVar, DefaultIdleTimeoutSeconds);
+        _trimIdleSeconds = ResolvePositiveSeconds(trimIdleSeconds, SessionEndpoint.TrimSecondsEnvVar, DefaultTrimIdleSeconds);
         if (_idleTimeoutSeconds < 300)
             _engine.ProjectIdleTimeout = TimeSpan.FromSeconds(Math.Max(1, _idleTimeoutSeconds / 2));
     }
@@ -42,6 +54,12 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
     {
         if (args.Length < 1 || !string.Equals(args[0], SessionEndpoint.DaemonModeArg, StringComparison.Ordinal))
             return null;
+
+        // Parent closes redirected stdio pipes immediately on spawn; point Console at null streams so
+        // extern host implementations writing to Console never fail with broken pipe IOException.
+        Console.SetIn(TextReader.Null);
+        Console.SetOut(TextWriter.Null);
+        Console.SetError(TextWriter.Null);
 
         var endpoint = SessionEndpoint.ResolveCurrent();
         if (args.Length >= 2 && !string.Equals(args[1], endpoint.SessionId, StringComparison.Ordinal))
@@ -61,15 +79,21 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
 
     internal async Task RunAsync(CancellationToken externalCancellation = default)
     {
+        if (!SessionEndpoint.TryEnsureAndVerifyPrivateDirectory(_endpoint.DirectoryPath))
+            return;
+
+        // Acquire exclusive lifetime ownership before touching or binding the endpoint so concurrent cold starts
+        // never spawn duplicate daemons and a shutting-down daemon never deletes its successor's socket.
+        if (!TryAcquireDaemonLock())
+            return;
+
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token, externalCancellation);
         var ct = linked.Token;
 
-        SessionEndpoint.EnsurePrivateDirectory(_endpoint.DirectoryPath);
-        WriteMetaFile();
-
+        var pollSeconds = Math.Max(1, Math.Min(15, Math.Min(_trimIdleSeconds, Math.Max(1, _idleTimeoutSeconds / 2))));
         using var idleTimer = new Timer(_ => CheckIdleTimeout(), null,
-            dueTime: TimeSpan.FromSeconds(Math.Min(15, Math.Max(1, _idleTimeoutSeconds / 2))),
-            period: TimeSpan.FromSeconds(Math.Min(15, Math.Max(1, _idleTimeoutSeconds / 2))));
+            dueTime: TimeSpan.FromSeconds(pollSeconds),
+            period: TimeSpan.FromSeconds(pollSeconds));
 
         try
         {
@@ -80,8 +104,10 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
         }
         finally
         {
+            // Unlink our socket and release the daemon lifetime lock BEFORE draining in-flight clients,
+            // so a replacement daemon can start immediately and this dying daemon can never delete its socket.
+            ReleaseEndpointAndLock();
             await DrainClientsAsync().ConfigureAwait(false);
-            CleanupEndpointFiles();
         }
     }
 
@@ -91,31 +117,87 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
         catch (ObjectDisposedException) { }
     }
 
+    private bool TryAcquireDaemonLock()
+    {
+        lock (_endpointLock)
+        {
+            try
+            {
+                _daemonLock = new FileStream(_endpoint.DaemonLockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
+
+    private void ReleaseEndpointAndLock()
+    {
+        lock (_endpointLock)
+        {
+            try { _unixListener?.Dispose(); }
+            catch (ObjectDisposedException) { }
+            _unixListener = null;
+
+            if (_ownsUnixSocket)
+            {
+                _ownsUnixSocket = false;
+                try
+                {
+                    if (File.Exists(_endpoint.EndpointAddress))
+                        File.Delete(_endpoint.EndpointAddress);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            try { _daemonLock?.Dispose(); }
+            catch (IOException) { }
+            _daemonLock = null;
+        }
+    }
+
     private async Task RunUnixLoopAsync(CancellationToken ct)
     {
-        if (File.Exists(_endpoint.EndpointAddress))
+        Socket listener;
+        lock (_endpointLock)
         {
-            try { File.Delete(_endpoint.EndpointAddress); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
+            if (_daemonLock is null)
+                return;
 
-        _unixListener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        _unixListener.Bind(new UnixDomainSocketEndPoint(_endpoint.EndpointAddress));
+            // Safe to remove stale socket because we exclusively hold _daemonLock.
+            if (File.Exists(_endpoint.EndpointAddress))
+            {
+                try { File.Delete(_endpoint.EndpointAddress); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+
+            listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            listener.Bind(new UnixDomainSocketEndPoint(_endpoint.EndpointAddress));
+            _ownsUnixSocket = true;
 #pragma warning disable CA1416 // Unix socket loop runs only on macOS/Linux.
-        try
-        {
-            File.SetUnixFileMode(_endpoint.EndpointAddress, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+            try
+            {
+                File.SetUnixFileMode(_endpoint.EndpointAddress, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
 #pragma warning restore CA1416
-        _unixListener.Listen(backlog: 64);
+            listener.Listen(backlog: 64);
+            _unixListener = listener;
+        }
 
         using var stopReg = ct.Register(() =>
         {
-            try { _unixListener.Dispose(); }
-            catch (ObjectDisposedException) { }
+            lock (_endpointLock)
+            {
+                try { _unixListener?.Dispose(); }
+                catch (ObjectDisposedException) { }
+            }
         });
 
         while (!ct.IsCancellationRequested)
@@ -123,7 +205,7 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
             Socket client;
             try
             {
-                client = await _unixListener.AcceptAsync(ct).ConfigureAwait(false);
+                client = await listener.AcceptAsync(ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
             {
@@ -183,7 +265,7 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
 
         try
         {
-            await Task.WhenAll(snapshot).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Task.WhenAll(snapshot).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
@@ -202,15 +284,8 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
 
                 switch (frame.Value.Kind)
                 {
-                    case SessionMessageKind.PingRequest:
-                        await SessionProtocol.WriteFrameAsync(
-                            stream, SessionMessageKind.PongResponse,
-                            w => SessionProtocol.WritePongResponse(w, new SessionPongResponse(Environment.ProcessId, TrulicVersion.Current)),
-                            daemonCt).ConfigureAwait(false);
-                        break;
-
                     case SessionMessageKind.StatusRequest:
-                        await HandleStatusAsync(stream, daemonCt).ConfigureAwait(false);
+                        await HandleStatusAsync(stream, frame.Value.Payload, daemonCt).ConfigureAwait(false);
                         break;
 
                     case SessionMessageKind.StopRequest:
@@ -245,13 +320,13 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
         using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(daemonCt);
         using var completedCts = new CancellationTokenSource();
 
-        // Watch for client disconnect or CancelRequest while the check executes so Ctrl+C / SIGKILL cancels work promptly.
+        // Watch for client disconnect while the check executes so Ctrl+C / SIGKILL cancels work promptly.
         var disconnectWatcher = Task.Run(async () =>
         {
             try
             {
                 var next = await SessionProtocol.ReadFrameAsync(stream, completedCts.Token).ConfigureAwait(false);
-                if (next is null || next.Value.Kind == SessionMessageKind.CancelRequest)
+                if (next is null)
                     await requestCts.CancelAsync().ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (completedCts.IsCancellationRequested)
@@ -264,11 +339,40 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
             }
         }, CancellationToken.None);
 
-        SessionCheckResponse response;
+        var workTask = Task.Run(() => ExecuteCheckRequest(request, requestCts.Token), CancellationToken.None);
+
+        SessionCheckResponse? response = null;
+        string? unexpectedError = null;
         try
         {
-            response = await Task.Run(() => ExecuteCheckRequest(request, requestCts.Token), CancellationToken.None)
-                .ConfigureAwait(false);
+            var completed = await Task.WhenAny(workTask, Task.Delay(Timeout.Infinite, requestCts.Token)).ConfigureAwait(false);
+            if (completed == workTask)
+            {
+                response = await workTask.ConfigureAwait(false);
+            }
+            else
+            {
+                // Client disconnected or daemon stopping. Give cooperative cancellation a short grace period;
+                // if an extern loop ignores cancellation, terminate the daemon cleanly so CPU does not spin forever.
+                try
+                {
+                    await workTask.WaitAsync(CancelGracePeriod, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    ReleaseEndpointAndLock();
+                    Environment.Exit(0);
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+#pragma warning disable CA1031 // Report unexpected check exceptions to the client instead of dropping the socket and triggering a duplicate in-process run.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            unexpectedError = ex.Message;
         }
         finally
         {
@@ -277,7 +381,17 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
             catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { }
         }
 
-        if (!requestCts.IsCancellationRequested)
+        if (requestCts.IsCancellationRequested)
+            return;
+
+        if (unexpectedError is not null)
+        {
+            await SessionProtocol.WriteFrameAsync(
+                stream, SessionMessageKind.ErrorResponse,
+                w => w.Write(unexpectedError),
+                daemonCt).ConfigureAwait(false);
+        }
+        else if (response is not null)
         {
             await SessionProtocol.WriteFrameAsync(
                 stream, SessionMessageKind.CheckResponse,
@@ -289,8 +403,19 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
     private SessionCheckResponse ExecuteCheckRequest(SessionCheckRequest request, CancellationToken cancellationToken)
     {
         Volatile.Write(ref _trimmedSinceLastActivity, 0);
-        if (!TryParseCheckSettings(request.Args, out var settings, out var parseError))
-            return new SessionCheckResponse(1, $"Error: {parseError}" + Environment.NewLine, "");
+        var settings = new CheckCommand.Settings
+        {
+            Targets = request.Args.Targets,
+            Callers = request.Args.Callers,
+            Example = request.Args.Example,
+            Line = request.Args.Line,
+            ErrorsOnly = request.Args.ErrorsOnly,
+            All = request.Args.All,
+            Fresh = request.Args.Fresh,
+            Explain = request.Args.Explain,
+            Verbose = request.Args.Verbose,
+            NoSession = false,
+        };
 
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
         var console = CreatePerRequestConsole(writer, request);
@@ -303,11 +428,19 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
             sessionEngine: _engine,
             sessionDescription: $"warm (pid {Environment.ProcessId})");
 
-        return new SessionCheckResponse(exitCode, writer.ToString(), "");
+        return new SessionCheckResponse(exitCode, writer.ToString());
     }
 
-    private async Task HandleStatusAsync(Stream stream, CancellationToken daemonCt)
+    private async Task HandleStatusAsync(Stream stream, byte[] payload, CancellationToken daemonCt)
     {
+        string workingDirectory;
+        using (var reader = SessionProtocol.OpenBody(payload))
+            workingDirectory = reader.ReadString();
+
+        var currentRootDir = !string.IsNullOrWhiteSpace(workingDirectory)
+            ? ProjectFolders.Canonical(TrulicRoot.Find(workingDirectory)?.Directory ?? workingDirectory)
+            : null;
+
         var proc = Process.GetCurrentProcess();
         proc.Refresh();
         var projects = _engine.ListProjects()
@@ -316,7 +449,8 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
                 new DateTimeOffset(p.LastAccessUtc, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 p.CachedEntryCount,
                 p.CachedFileCount,
-                p.ActiveRequests))
+                p.ActiveRequests,
+                IsCurrent: currentRootDir is not null && ProjectFolders.IsAtOrBelow(currentRootDir, p.RootDirectory)))
             .ToList();
 
         var response = new SessionStatusResponse(
@@ -383,20 +517,30 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
 
     private void CheckIdleTimeout()
     {
-        var now = DateTime.UtcNow;
-        var evicted = _engine.EvictIdleProjects(now);
-        var idleDuration = now - _engine.LastActivityUtc;
-
-        if (_engine.ActiveRequests == 0 && (evicted > 0 || (idleDuration >= TimeSpan.FromSeconds(15) && Interlocked.Exchange(ref _trimmedSinceLastActivity, 1) == 0)))
+        try
         {
-            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(2, GCCollectionMode.Aggressive, blocking: false, compacting: true);
+            var now = DateTime.UtcNow;
+            var evicted = _engine.EvictIdleProjects(now);
+            var idleDuration = now - _engine.LastActivityUtc;
+
+            if (_engine.ActiveRequests == 0
+                && (evicted > 0 || (idleDuration >= TimeSpan.FromSeconds(_trimIdleSeconds) && Interlocked.Exchange(ref _trimmedSinceLastActivity, 1) == 0)))
+            {
+                // Aggressive GC requires blocking: true on .NET 11; safe because ActiveRequests == 0.
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            }
+
+            if (_engine.ActiveRequests == 0
+                && idleDuration >= TimeSpan.FromSeconds(_idleTimeoutSeconds))
+            {
+                RequestShutdown();
+            }
         }
-
-        if (_engine.ActiveRequests == 0
-            && idleDuration >= TimeSpan.FromSeconds(_idleTimeoutSeconds))
+#pragma warning disable CA1031 // Never allow an unhandled exception on a ThreadPool timer callback to terminate the daemon.
+        catch (Exception)
+#pragma warning restore CA1031
         {
-            RequestShutdown();
         }
     }
 
@@ -420,143 +564,23 @@ internal sealed class CheckSessionDaemon : IAsyncDisposable
         return console;
     }
 
-    internal static bool TryParseCheckSettings(string[] args, out CheckCommand.Settings settings, out string? error)
-    {
-        var targets = new List<string>();
-        var callers = false;
-        string? example = null;
-        string? line = null;
-        var errorsOnly = false;
-        var all = false;
-        var fresh = false;
-        var explain = false;
-        var verbose = false;
-        var noSession = false;
-        var endOfOptions = false;
-
-        for (var i = 0; i < args.Length; i++)
-        {
-            var arg = args[i];
-            if (endOfOptions)
-            {
-                targets.Add(arg);
-                continue;
-            }
-            if (arg == "--")
-            {
-                endOfOptions = true;
-                continue;
-            }
-            switch (arg)
-            {
-                case "--callers": callers = true; break;
-                case "--errors-only": errorsOnly = true; break;
-                case "--all": all = true; break;
-                case "--fresh": fresh = true; break;
-                case "--explain": explain = true; break;
-                case "-v" or "--verbose": verbose = true; break;
-                case "--no-session": noSession = true; break;
-                case "--example":
-                    if (i + 1 >= args.Length)
-                    {
-                        settings = new CheckCommand.Settings();
-                        error = "Option '--example' requires a value.";
-                        return false;
-                    }
-                    example = args[++i];
-                    break;
-                case "--line":
-                    if (i + 1 >= args.Length)
-                    {
-                        settings = new CheckCommand.Settings();
-                        error = "Option '--line' requires a value.";
-                        return false;
-                    }
-                    line = args[++i];
-                    break;
-                default:
-                    if (arg.StartsWith("--example=", StringComparison.Ordinal))
-                        example = arg["--example=".Length..];
-                    else if (arg.StartsWith("--line=", StringComparison.Ordinal))
-                        line = arg["--line=".Length..];
-                    else if (arg.StartsWith('-'))
-                    {
-                        settings = new CheckCommand.Settings();
-                        error = $"Unknown option '{arg}'.";
-                        return false;
-                    }
-                    else
-                        targets.Add(arg);
-                    break;
-            }
-        }
-
-        settings = new CheckCommand.Settings
-        {
-            Targets = [.. targets],
-            Callers = callers,
-            Example = example,
-            Line = line,
-            ErrorsOnly = errorsOnly,
-            All = all,
-            Fresh = fresh,
-            Explain = explain,
-            Verbose = verbose,
-            NoSession = noSession,
-        };
-        error = null;
-        return true;
-    }
-
-    private static int ResolveIdleTimeoutSeconds(int? explicitSeconds)
+    private static int ResolvePositiveSeconds(int? explicitSeconds, string envVar, int defaultSeconds)
     {
         if (explicitSeconds is { } v and > 0)
             return v;
-        if (Environment.GetEnvironmentVariable(SessionEndpoint.IdleSecondsEnvVar) is { Length: > 0 } raw
+        if (Environment.GetEnvironmentVariable(envVar) is { Length: > 0 } raw
             && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
             && parsed > 0)
         {
             return parsed;
         }
-        return DefaultIdleTimeoutSeconds;
-    }
-
-    private void WriteMetaFile()
-    {
-        try
-        {
-            var content = $"pid={Environment.ProcessId}\nstarted={_startedAtUnixMs}\nversion={TrulicVersion.Current}\n";
-            File.WriteAllText(_endpoint.MetaFilePath, content);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
-
-    private void CleanupEndpointFiles()
-    {
-        try
-        {
-            if (_endpoint.IsUnixSocket && File.Exists(_endpoint.EndpointAddress))
-                File.Delete(_endpoint.EndpointAddress);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-        try
-        {
-            if (File.Exists(_endpoint.MetaFilePath))
-                File.Delete(_endpoint.MetaFilePath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+        return defaultSeconds;
     }
 
     public ValueTask DisposeAsync()
     {
         RequestShutdown();
-        _unixListener?.Dispose();
+        ReleaseEndpointAndLock();
         _shutdownCts.Dispose();
         return ValueTask.CompletedTask;
     }

@@ -4,6 +4,108 @@ using System.Text;
 
 namespace Trulic.Cli.Session;
 
+internal sealed record ParsedCheckArgs(
+    string[] Targets,
+    bool Callers,
+    string? Example,
+    string? Line,
+    bool ErrorsOnly,
+    bool All,
+    bool Fresh,
+    bool Explain,
+    bool Verbose);
+
+/// <summary>
+/// Single zero-dependency parser for <c>trulic check</c> options shared between the pre-Spectre thin client
+/// and the background verification session daemon. Declines help, <c>--no-session</c>, <c>--</c>, unknown options,
+/// and option-shaped option values so Spectre.Console.Cli handles those cases identically.
+/// </summary>
+internal static class CheckArgsParser
+{
+    public static bool TryParseForSession(string[] checkArgs, out ParsedCheckArgs? parsed)
+    {
+        var targets = new List<string>();
+        var callers = false;
+        string? example = null;
+        string? line = null;
+        var errorsOnly = false;
+        var all = false;
+        var fresh = false;
+        var explain = false;
+        var verbose = false;
+
+        for (var i = 0; i < checkArgs.Length; i++)
+        {
+            var arg = checkArgs[i];
+            if (arg is "--" or "-h" or "--help" or "-?" or "--no-session")
+            {
+                parsed = null;
+                return false;
+            }
+
+            switch (arg)
+            {
+                case "--callers": callers = true; break;
+                case "--errors-only": errorsOnly = true; break;
+                case "--all": all = true; break;
+                case "--fresh": fresh = true; break;
+                case "--explain": explain = true; break;
+                case "-v" or "--verbose": verbose = true; break;
+                case "--example":
+                    if (i + 1 >= checkArgs.Length || checkArgs[i + 1].StartsWith('-'))
+                    {
+                        parsed = null;
+                        return false;
+                    }
+                    example = checkArgs[++i];
+                    break;
+                case "--line":
+                    if (i + 1 >= checkArgs.Length || checkArgs[i + 1].StartsWith('-'))
+                    {
+                        parsed = null;
+                        return false;
+                    }
+                    line = checkArgs[++i];
+                    break;
+                default:
+                    if (arg.StartsWith("--example=", StringComparison.Ordinal))
+                    {
+                        var val = arg["--example=".Length..];
+                        if (val.StartsWith('-'))
+                        {
+                            parsed = null;
+                            return false;
+                        }
+                        example = val;
+                    }
+                    else if (arg.StartsWith("--line=", StringComparison.Ordinal))
+                    {
+                        var val = arg["--line=".Length..];
+                        if (val.StartsWith('-'))
+                        {
+                            parsed = null;
+                            return false;
+                        }
+                        line = val;
+                    }
+                    else if (arg.StartsWith('-'))
+                    {
+                        parsed = null;
+                        return false;
+                    }
+                    else
+                    {
+                        targets.Add(arg);
+                    }
+                    break;
+            }
+        }
+
+        parsed = new ParsedCheckArgs([.. targets], callers, example, line, errorsOnly, all, fresh, explain, verbose);
+        return true;
+    }
+}
+
 /// <summary>
 /// Computes the local same-user IPC endpoint for the CLI verification session without loading
 /// Spectre.Console, Trulic.Compiler, or Trulic.Verification assemblies in the thin client path.
@@ -12,13 +114,15 @@ internal sealed record SessionEndpoint(
     string SessionId,
     string DirectoryPath,
     string EndpointAddress,
-    string LockFilePath,
-    string MetaFilePath,
+    string SpawnLockFilePath,
+    string DaemonLockFilePath,
     bool IsUnixSocket)
 {
     internal const string NoSessionEnvVar = "TRULIC_NO_SESSION";
     internal const string SessionIdEnvVar = "TRULIC_SESSION_ID";
+    internal const string SessionDirEnvVar = "TRULIC_SESSION_DIR";
     internal const string IdleSecondsEnvVar = "TRULIC_SESSION_IDLE_SECONDS";
+    internal const string TrimSecondsEnvVar = "TRULIC_SESSION_TRIM_SECONDS";
     internal const string DaemonModeArg = "--check-session-daemon";
 
     public static bool IsSessionDisabledByEnvironment()
@@ -30,6 +134,9 @@ internal sealed record SessionEndpoint(
                 || raw.Equals("yes", StringComparison.OrdinalIgnoreCase));
     }
 
+    public static bool IsGitHubActionsEnvironment() =>
+        string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase);
+
     public static SessionEndpoint ResolveCurrent()
     {
         var sessionId = ComputeSessionId();
@@ -40,15 +147,16 @@ internal sealed record SessionEndpoint(
                 sessionId,
                 dir,
                 $"trulic-session-{sessionId}",
-                Path.Combine(dir, $"s-{sessionId}.lock"),
-                Path.Combine(dir, $"s-{sessionId}.meta"),
+                Path.Combine(dir, $"s-{sessionId}.spawn.lock"),
+                Path.Combine(dir, $"s-{sessionId}.daemon.lock"),
                 IsUnixSocket: false);
         }
 
-        // macOS sun_path is capped at 104 bytes; keep socket paths short.
+        // macOS sun_path is capped at 104 bytes; keep socket paths short unless the caller explicitly set TRULIC_SESSION_DIR.
         var shortId = sessionId[..12];
         var socketPath = Path.Combine(dir, $"s-{shortId}.sock");
-        if (Encoding.UTF8.GetByteCount(socketPath) > 96)
+        if (Environment.GetEnvironmentVariable(SessionDirEnvVar) is not { Length: > 0 }
+            && Encoding.UTF8.GetByteCount(socketPath) > 96)
         {
             dir = Path.Combine("/tmp", $"trulic-s-{SanitizeUser()}");
             socketPath = Path.Combine(dir, $"s-{shortId}.sock");
@@ -58,40 +166,85 @@ internal sealed record SessionEndpoint(
             sessionId,
             dir,
             socketPath,
-            Path.Combine(dir, $"s-{shortId}.lock"),
-            Path.Combine(dir, $"s-{shortId}.meta"),
+            Path.Combine(dir, $"s-{shortId}.spawn.lock"),
+            Path.Combine(dir, $"s-{shortId}.daemon.lock"),
             IsUnixSocket: true);
     }
 
-    public static void EnsurePrivateDirectory(string directoryPath)
+    /// <summary>
+    /// Ensures <paramref name="directoryPath"/> exists as a real (non-symlink), current-user-owned, mode-0700
+    /// directory on Unix (or exists on Windows). Returns <c>false</c> if ownership or mode cannot be enforced,
+    /// forcing callers to fall back to direct in-process execution.
+    /// </summary>
+    public static bool TryEnsureAndVerifyPrivateDirectory(string directoryPath)
     {
-        if (OperatingSystem.IsWindows())
+        try
         {
-            Directory.CreateDirectory(directoryPath);
-            return;
-        }
+            if (OperatingSystem.IsWindows())
+            {
+                Directory.CreateDirectory(directoryPath);
+                return true;
+            }
 
 #pragma warning disable CA1416 // Guarded by !OperatingSystem.IsWindows() above; Unix file modes apply on macOS/Linux.
-        const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        if (!Directory.Exists(directoryPath))
-        {
+            const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
+            // Reject a regular file or dangling symlink at directoryPath before touching it.
+            if (File.Exists(directoryPath))
+                return false;
+
+            var dirInfo = new DirectoryInfo(directoryPath);
+            if (dirInfo.Exists)
+            {
+                if (dirInfo.LinkTarget is not null)
+                    return false;
+                // On Unix, chmod (SetUnixFileMode) succeeds only when the current effective UID owns the directory.
+                File.SetUnixFileMode(directoryPath, OwnerOnly);
+                return File.GetUnixFileMode(directoryPath) == OwnerOnly;
+            }
+
             Directory.CreateDirectory(directoryPath, OwnerOnly);
+            dirInfo.Refresh();
+            if (dirInfo.LinkTarget is not null)
+                return false;
+            return File.GetUnixFileMode(directoryPath) == OwnerOnly;
+#pragma warning restore CA1416
         }
-        else
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Matches <c>MutationOutcomeCache.GlobalizationIdentity()</c> using only BCL probes so invariant mode,
+    /// ICU, and NLS sessions stay strictly separated without loading compiler or verification assemblies.</summary>
+    internal static string ProbeGlobalizationIdentity()
+    {
+        static string Probe(Func<string> read)
         {
             try
             {
-                File.SetUnixFileMode(directoryPath, OwnerOnly);
+                return read();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is CultureNotFoundException or PlatformNotSupportedException)
             {
+                return "!" + e.GetType().Name;
             }
         }
-#pragma warning restore CA1416
+
+        return string.Join(
+            '\0',
+            Probe(() => CultureInfo.GetCultureInfo("tr-TR").TextInfo.ToLower("I")),
+            Probe(() => CultureInfo.GetCultureInfo("lt-LT").TextInfo.ToLower("I\u0300")),
+            Probe(() => CultureInfo.GetCultureInfo("en").CompareInfo.Version is { } v ? $"{v.FullVersion}/{v.SortId}" : ""),
+            Probe(() => CultureInfo.InvariantCulture.CompareInfo.Version is { } v ? $"{v.FullVersion}/{v.SortId}" : ""));
     }
 
     private static string ResolveSessionDirectory()
     {
+        if (Environment.GetEnvironmentVariable(SessionDirEnvVar) is { Length: > 0 } explicitDir)
+            return explicitDir;
+
         if (OperatingSystem.IsWindows())
             return Path.Combine(Path.GetTempPath(), "trulic-session");
 
@@ -160,9 +313,7 @@ internal sealed record SessionEndpoint(
         {
         }
 
-        // Match runtime globalization mode so invariant vs ICU sessions stay separated.
-        var invariant = AppContext.TryGetSwitch("System.Globalization.Invariant", out var isInvariant) && isInvariant;
-        sb.Append("glob=").Append(invariant ? "inv" : CultureInfo.CurrentCulture.Name).Append('\0');
+        sb.Append("glob=").Append(ProbeGlobalizationIdentity()).Append('\0');
         sb.Append("user=").Append(Environment.UserName).Append('\0');
 
         if (Environment.GetEnvironmentVariable(SessionIdEnvVar) is { Length: > 0 } customId)

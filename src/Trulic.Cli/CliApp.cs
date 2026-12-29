@@ -103,7 +103,8 @@ public static class CliApp
         {
             session.SetDescription("Inspect or stop the background verification session reused across trulic check calls");
             AddUnder<SessionStatusCommand>(session, ["session"], "status")
-                .WithDescription("Show whether the background verification session is running, its memory use and loaded projects");
+                .WithDescription("Show whether the background verification session is running, its memory use and loaded projects")
+                .WithExample("session", "status");
             AddUnder<SessionStopCommand>(session, ["session"], "stop")
                 .WithDescription("Stop the background verification session for the current project, or all projects with --all")
                 .WithExample("session", "stop")

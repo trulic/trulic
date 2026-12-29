@@ -48,15 +48,15 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         public bool Fresh { get; init; }
 
         [CommandOption("--explain")]
-        [Description("Show full selection details, dependency paths, invalidation reasons and unselected rules")]
+        [Description("Show full selection details, dependency paths, per-example reuse/invalidation reasons and unselected rules")]
         public bool Explain { get; init; }
 
         [CommandOption("-v|--verbose")]
-        [Description("Show every passing and reused example along with selection details")]
+        [Description("Show every passing and reused example along with selection and invalidation details")]
         public bool Verbose { get; init; }
 
         [CommandOption("--no-session")]
-        [Description("Run directly in this process without starting or using the background verification session")]
+        [Description("Run directly in this process without the background verification session (or set TRULIC_NO_SESSION=1; manage with 'trulic session status|stop')")]
         public bool NoSession { get; init; }
     }
 
@@ -163,7 +163,8 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             LineFilter: lineFilter,
             ErrorsOnly: settings.ErrorsOnly,
             SelectAll: settings.All,
-            ForceFresh: settings.Fresh);
+            ForceFresh: settings.Fresh,
+            CollectExplanations: settings.Explain || settings.Verbose);
 
         var result = sessionEngine is not null
             ? sessionEngine.RunProjectOnDisk(system, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw)
@@ -245,7 +246,8 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 ErrorsOnly: settings.ErrorsOnly,
                 SelectAll: settings.All,
                 ForceFresh: settings.Fresh,
-                AdditionalCallerRoots: callerRoots);
+                AdditionalCallerRoots: callerRoots,
+                CollectExplanations: settings.Explain || settings.Verbose);
 
             var result = sessionEngine is not null
                 ? sessionEngine.RunProjectOnDisk(member, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw)

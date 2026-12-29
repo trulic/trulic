@@ -6,7 +6,7 @@ namespace Trulic.Cli.Session;
 
 /// <summary>
 /// Zero-dependency thin client for the persistent CLI verification session. Runs in <c>Program.cs</c>
-/// before Spectre.Console or compiler assemblies load so warm <c>trulic check</c> calls finish in ~20-35ms.
+/// before Spectre.Console or compiler assemblies load so warm <c>trulic check</c> calls finish in ~35-50ms.
 /// </summary>
 internal static class CheckSessionClient
 {
@@ -16,65 +16,29 @@ internal static class CheckSessionClient
 
     /// <summary>Attempts to dispatch <c>trulic check ...</c> to the warm session daemon without loading Spectre.
     /// Returns <c>null</c> to fall back to in-process CLI execution when the session is disabled, bypassed,
-    /// given help/unknown flags, or unavailable.</summary>
+    /// running under GitHub Actions, given help/unknown flags, or unavailable.</summary>
     public static async Task<int?> TryFastRunCheckAsync(string[] args, CancellationToken cancellationToken)
     {
         if (args.Length == 0 || !string.Equals(args[0], "check", StringComparison.Ordinal))
             return null;
-        if (SessionEndpoint.IsSessionDisabledByEnvironment())
+        if (SessionEndpoint.IsSessionDisabledByEnvironment() || SessionEndpoint.IsGitHubActionsEnvironment())
             return null;
 
-        var checkArgs = args[1..];
-        if (!CanFastDispatchCheckArgs(checkArgs))
+        if (!CheckArgsParser.TryParseForSession(args[1..], out var parsed) || parsed is null)
             return null;
 
         var endpoint = SessionEndpoint.ResolveCurrent();
-        var request = BuildCheckRequest(Directory.GetCurrentDirectory(), checkArgs);
+        if (!SessionEndpoint.TryEnsureAndVerifyPrivateDirectory(endpoint.DirectoryPath))
+            return null;
 
+        var request = BuildCheckRequest(Directory.GetCurrentDirectory(), parsed);
         var response = await TrySendCheckAsync(endpoint, request, autoStart: true, cancellationToken).ConfigureAwait(false);
         if (response is null)
             return null;
 
         if (response.StdOut.Length > 0)
             Console.Out.Write(response.StdOut);
-        if (response.StdErr.Length > 0)
-            Console.Error.Write(response.StdErr);
         return response.ExitCode;
-    }
-
-    internal static bool CanFastDispatchCheckArgs(string[] checkArgs)
-    {
-        var endOfOptions = false;
-        for (var i = 0; i < checkArgs.Length; i++)
-        {
-            var arg = checkArgs[i];
-            if (endOfOptions)
-                continue;
-            if (arg == "--")
-            {
-                endOfOptions = true;
-                continue;
-            }
-            if (arg is "-h" or "--help" or "-?" or "--no-session")
-                return false;
-            if (arg is "--callers" or "--errors-only" or "--all" or "--fresh" or "--explain" or "-v" or "--verbose")
-                continue;
-            if (arg is "--example" or "--line")
-            {
-                if (i + 1 >= checkArgs.Length)
-                    return false; // Let Spectre report the missing value cleanly.
-                i++;
-                continue;
-            }
-            if (arg.StartsWith("--example=", StringComparison.Ordinal)
-                || arg.StartsWith("--line=", StringComparison.Ordinal))
-            {
-                continue;
-            }
-            if (arg.StartsWith('-'))
-                return false; // Unknown option: let Spectre report standard CLI usage errors.
-        }
-        return true;
     }
 
     internal static async Task<SessionCheckResponse?> TrySendCheckAsync(
@@ -116,11 +80,18 @@ internal static class CheckSessionClient
                 return SessionProtocol.ReadCheckResponse(reader);
             }
 
+            if (frame.Value.Kind == SessionMessageKind.ErrorResponse)
+            {
+                using var reader = SessionProtocol.OpenBody(frame.Value.Payload);
+                var message = reader.ReadString();
+                return new SessionCheckResponse(1, $"Check failed: {message}" + Environment.NewLine);
+            }
+
             return null;
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
-            return new SessionCheckResponse(CancelledExitCode, "Check cancelled." + Environment.NewLine, "");
+            return new SessionCheckResponse(CancelledExitCode, "Check cancelled." + Environment.NewLine);
         }
         catch (Exception ex) when (ex is IOException or SocketException or UnauthorizedAccessException or InvalidDataException or ObjectDisposedException)
         {
@@ -136,6 +107,9 @@ internal static class CheckSessionClient
     public static async Task<SessionStatusResponse?> TryQueryStatusAsync(
         SessionEndpoint endpoint, string workingDirectory, CancellationToken cancellationToken)
     {
+        if (!SessionEndpoint.TryEnsureAndVerifyPrivateDirectory(endpoint.DirectoryPath))
+            return null;
+
         Stream? stream = null;
         try
         {
@@ -168,6 +142,9 @@ internal static class CheckSessionClient
     public static async Task<SessionStopResponse?> TryStopAsync(
         SessionEndpoint endpoint, string workingDirectory, bool stopAll, CancellationToken cancellationToken)
     {
+        if (!SessionEndpoint.TryEnsureAndVerifyPrivateDirectory(endpoint.DirectoryPath))
+            return null;
+
         Stream? stream = null;
         try
         {
@@ -200,7 +177,7 @@ internal static class CheckSessionClient
         }
     }
 
-    private static SessionCheckRequest BuildCheckRequest(string workingDirectory, string[] checkArgs)
+    private static SessionCheckRequest BuildCheckRequest(string workingDirectory, ParsedCheckArgs parsed)
     {
         var redirected = Console.IsOutputRedirected;
         var width = 80;
@@ -224,7 +201,7 @@ internal static class CheckSessionClient
         var term = Environment.GetEnvironmentVariable("TERM");
         var supportsAnsi = !redirected && !noColor && !string.Equals(term, "dumb", StringComparison.OrdinalIgnoreCase);
         var unicode = !OperatingSystem.IsWindows() || Console.OutputEncoding.CodePage == 65001;
-        return new SessionCheckRequest(workingDirectory, checkArgs, width, redirected, supportsAnsi, noColor, unicode);
+        return new SessionCheckRequest(workingDirectory, parsed, width, supportsAnsi, noColor, unicode);
     }
 
     private static async Task<Stream?> ConnectOrStartAsync(
@@ -234,38 +211,17 @@ internal static class CheckSessionClient
         if (direct is not null || !autoStart)
             return direct;
 
-        if (!TryStartDaemon(endpoint, cancellationToken))
-            return null;
-
-        var deadline = Stopwatch.StartNew();
-        var delayMs = 15;
-        while (deadline.Elapsed < StartupWaitTimeout)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var stream = await TryConnectAsync(endpoint, ConnectTimeout, cancellationToken).ConfigureAwait(false);
-            if (stream is not null)
-                return stream;
-
-            await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
-            if (delayMs < 50)
-                delayMs += 10;
-        }
-
-        return null;
+        return await StartDaemonAndConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
     }
 
-    private static bool TryStartDaemon(SessionEndpoint endpoint, CancellationToken cancellationToken)
+    private static async Task<Stream?> StartDaemonAndConnectAsync(
+        SessionEndpoint endpoint, CancellationToken cancellationToken)
     {
-        try
-        {
-            SessionEndpoint.EnsurePrivateDirectory(endpoint.DirectoryPath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        if (!SessionEndpoint.TryEnsureAndVerifyPrivateDirectory(endpoint.DirectoryPath))
+            return null;
 
-        // Acquire an exclusive lock briefly so concurrent cold CLI calls spawn at most one daemon.
+        // Hold the spawn lock until the single spawned daemon is connectable or exits so concurrent cold CLI calls
+        // never race to spawn duplicate daemons and never wait 5s after an early daemon startup failure.
         FileStream? lockStream = null;
         var sw = Stopwatch.StartNew();
         while (lockStream is null && sw.Elapsed < StartupWaitTimeout)
@@ -273,45 +229,62 @@ internal static class CheckSessionClient
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                lockStream = new FileStream(endpoint.LockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                lockStream = new FileStream(endpoint.SpawnLockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
             catch (IOException)
             {
-                // Another client is spawning the daemon right now; check if it is already listening.
-                if (CanQuickConnect(endpoint))
-                    return true;
-                Thread.Sleep(20);
+                var existing = await TryConnectAsync(endpoint, ConnectTimeout, cancellationToken).ConfigureAwait(false);
+                if (existing is not null)
+                    return existing;
+                await Task.Delay(20, cancellationToken).ConfigureAwait(false);
             }
             catch (UnauthorizedAccessException)
             {
-                return false;
+                return null;
             }
         }
 
         if (lockStream is null)
-            return CanQuickConnect(endpoint);
+            return await TryConnectAsync(endpoint, ConnectTimeout, cancellationToken).ConfigureAwait(false);
 
         using (lockStream)
         {
-            if (CanQuickConnect(endpoint))
-                return true;
+            var alreadyListening = await TryConnectAsync(endpoint, ConnectTimeout, cancellationToken).ConfigureAwait(false);
+            if (alreadyListening is not null)
+                return alreadyListening;
 
-            // Remove any stale Unix socket left behind by an earlier crash (SIGKILL).
-            if (endpoint.IsUnixSocket && File.Exists(endpoint.EndpointAddress))
+            using var daemonProc = SpawnDetachedDaemon(endpoint);
+            if (daemonProc is null)
+                return null;
+
+            var delayMs = 15;
+            while (sw.Elapsed < StartupWaitTimeout)
             {
-                try { File.Delete(endpoint.EndpointAddress); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                cancellationToken.ThrowIfCancellationRequested();
+                var connected = await TryConnectAsync(endpoint, ConnectTimeout, cancellationToken).ConfigureAwait(false);
+                if (connected is not null)
+                    return connected;
+
+                if (daemonProc.HasExited)
+                {
+                    // Another daemon may have won the lifetime lock and become connectable just before this child exited.
+                    return await TryConnectAsync(endpoint, ConnectTimeout, cancellationToken).ConfigureAwait(false);
+                }
+
+                await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+                if (delayMs < 50)
+                    delayMs += 10;
             }
 
-            return SpawnDetachedDaemon(endpoint);
+            return null;
         }
     }
 
-    private static bool SpawnDetachedDaemon(SessionEndpoint endpoint)
+    private static Process? SpawnDetachedDaemon(SessionEndpoint endpoint)
     {
         var procPath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(procPath))
-            return false;
+            return null;
 
         var psi = new ProcessStartInfo
         {
@@ -329,49 +302,36 @@ internal static class CheckSessionClient
         {
             var entryDll = typeof(CheckSessionClient).Assembly.Location;
             if (string.IsNullOrEmpty(entryDll))
-                return false;
+                return null;
             psi.ArgumentList.Add(entryDll);
         }
 
         psi.ArgumentList.Add(SessionEndpoint.DaemonModeArg);
         psi.ArgumentList.Add(endpoint.SessionId);
 
-        // Keep the background check daemon lean on idle RAM by using Workstation GC and returning freed segments
-        // unless the user explicitly configured DOTNET GC variables.
+        // Keep the background check daemon lean on idle RAM and isolate it from spawner CI environment variables.
         if (Environment.GetEnvironmentVariable("DOTNET_gcServer") is null)
             psi.Environment["DOTNET_gcServer"] = "0";
         if (Environment.GetEnvironmentVariable("DOTNET_GCConserveMemory") is null)
             psi.Environment["DOTNET_GCConserveMemory"] = "5";
+        psi.Environment.Remove("GITHUB_ACTIONS");
+        psi.Environment.Remove("GITHUB_WORKSPACE");
 
         try
         {
-            using var proc = Process.Start(psi);
+            var proc = Process.Start(psi);
             if (proc is null)
-                return false;
+                return null;
 
             // Close all redirected streams immediately so callers capturing this CLI's stdout/stderr never hang.
             try { proc.StandardInput.Close(); } catch (IOException) { }
             try { proc.StandardOutput.Close(); } catch (IOException) { }
             try { proc.StandardError.Close(); } catch (IOException) { }
-            return true;
+            return proc;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return false;
-        }
-    }
-
-    private static bool CanQuickConnect(SessionEndpoint endpoint)
-    {
-        try
-        {
-            using var cts = new CancellationTokenSource(100);
-            using var stream = TryConnectAsync(endpoint, TimeSpan.FromMilliseconds(100), cts.Token).GetAwaiter().GetResult();
-            return stream is not null;
-        }
-        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or UnauthorizedAccessException)
-        {
-            return false;
+            return null;
         }
     }
 

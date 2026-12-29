@@ -10,6 +10,7 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification;
 
@@ -36,7 +37,7 @@ internal sealed record SessionProjectStatus(
 /// Long-lived in-memory verification session shared across separate CLI <c>trulic check</c> calls (#2116).
 /// Isolates every project or worktree strictly by its canonical root directory, always reads disk files
 /// (never unsaved editor buffers), caches content-addressed parsed sources and verified snapshots in memory,
-/// and prevents stale in-flight requests from overwriting newer verdicts.
+/// and prevents stale, evicted, or superseded in-flight requests from overwriting newer verdicts.
 /// </summary>
 internal sealed class CheckSessionEngine
 {
@@ -64,10 +65,9 @@ internal sealed class CheckSessionEngine
         ArgumentNullException.ThrowIfNull(request);
 
         var canonicalRoot = ProjectFolders.Canonical(system.Directory);
-        var session = _projects.GetOrAdd(canonicalRoot, static dir => new ProjectSession(dir));
+        var session = AcquireActiveSession(canonicalRoot);
 
         Interlocked.Increment(ref _activeRequests);
-        session.EnterRequest();
         Touch();
         try
         {
@@ -104,18 +104,24 @@ internal sealed class CheckSessionEngine
     public IReadOnlyList<SessionProjectStatus> ListProjects() =>
         _projects.Values
             .Select(s => s.SnapshotStatus())
+            .Where(s => s is not null)
+            .Select(s => s!)
             .OrderBy(s => s.RootDirectory, StringComparer.Ordinal)
             .ToList();
 
-    /// <summary>Evicts the session for <paramref name="rootDirectory"/> and any workspace member projects beneath it.</summary>
+    /// <summary>Atomically retires and removes the session for <paramref name="rootDirectory"/> and any workspace
+    /// member projects beneath it so in-flight requests on retired sessions can no longer commit.</summary>
     public int EvictScope(string rootDirectory)
     {
         ArgumentNullException.ThrowIfNull(rootDirectory);
         var canonical = ProjectFolders.Canonical(rootDirectory);
         var removed = 0;
-        foreach (var key in _projects.Keys.ToList())
+        foreach (var (key, session) in _projects)
         {
-            if (ProjectFolders.IsAtOrBelow(canonical, key) && _projects.TryRemove(key, out _))
+            if (!ProjectFolders.IsAtOrBelow(canonical, key))
+                continue;
+            session.MarkEvicted();
+            if (_projects.TryRemove(new KeyValuePair<string, ProjectSession>(key, session)))
                 removed++;
         }
         return removed;
@@ -127,13 +133,35 @@ internal sealed class CheckSessionEngine
         var evicted = 0;
         foreach (var (key, session) in _projects)
         {
-            if (session.IsIdleSince(cutoff) && _projects.TryRemove(key, out _))
+            if (session.TryEvictIfIdleSince(cutoff)
+                && _projects.TryRemove(new KeyValuePair<string, ProjectSession>(key, session)))
+            {
                 evicted++;
+            }
         }
         return evicted;
     }
 
-    public void ClearAll() => _projects.Clear();
+    public void ClearAll()
+    {
+        foreach (var (key, session) in _projects)
+        {
+            session.MarkEvicted();
+            _projects.TryRemove(new KeyValuePair<string, ProjectSession>(key, session));
+        }
+    }
+
+    private ProjectSession AcquireActiveSession(string canonicalRoot)
+    {
+        while (true)
+        {
+            var session = _projects.GetOrAdd(canonicalRoot, static dir => new ProjectSession(dir));
+            if (session.TryEnterRequest())
+                return session;
+            // Session was concurrently evicted; remove stale entry if still mapped and retry.
+            _projects.TryRemove(new KeyValuePair<string, ProjectSession>(canonicalRoot, session));
+        }
+    }
 
     private void Touch() => Volatile.Write(ref _lastActivityUtcTicks, DateTime.UtcNow.Ticks);
 
@@ -145,44 +173,71 @@ internal sealed class CheckSessionEngine
         private long _nextGeneration;
         private long _committedGeneration;
         private int _activeRequests;
+        private bool _evicted;
         private long _lastAccessUtcTicks = DateTime.UtcNow.Ticks;
         private CheckSnapshot? _lastSnapshot;
         private ulong? _lastSnapshotBytesHash;
 
         public long NextGeneration() => Interlocked.Increment(ref _nextGeneration);
 
-        public void EnterRequest()
+        public bool TryEnterRequest()
         {
-            Interlocked.Increment(ref _activeRequests);
-            Volatile.Write(ref _lastAccessUtcTicks, DateTime.UtcNow.Ticks);
+            lock (_commitLock)
+            {
+                if (_evicted)
+                    return false;
+                _activeRequests++;
+                Volatile.Write(ref _lastAccessUtcTicks, DateTime.UtcNow.Ticks);
+                return true;
+            }
         }
 
         public void ExitRequest()
         {
-            Volatile.Write(ref _lastAccessUtcTicks, DateTime.UtcNow.Ticks);
-            Interlocked.Decrement(ref _activeRequests);
-        }
-
-        public bool IsIdleSince(DateTime cutoffUtc) =>
-            Volatile.Read(ref _activeRequests) == 0
-            && new DateTime(Volatile.Read(ref _lastAccessUtcTicks), DateTimeKind.Utc) <= cutoffUtc;
-
-        public SessionProjectStatus SnapshotStatus()
-        {
-            int entryCount;
-            long committedGen;
             lock (_commitLock)
             {
-                entryCount = _lastSnapshot?.Entries.Count ?? 0;
-                committedGen = _committedGeneration;
+                Volatile.Write(ref _lastAccessUtcTicks, DateTime.UtcNow.Ticks);
+                _activeRequests--;
             }
-            return new SessionProjectStatus(
-                canonicalRoot,
-                new DateTime(Volatile.Read(ref _lastAccessUtcTicks), DateTimeKind.Utc),
-                entryCount,
-                _parsedCache.Count,
-                Volatile.Read(ref _activeRequests),
-                committedGen);
+        }
+
+        public void MarkEvicted()
+        {
+            lock (_commitLock)
+            {
+                _evicted = true;
+            }
+        }
+
+        public bool TryEvictIfIdleSince(DateTime cutoffUtc)
+        {
+            lock (_commitLock)
+            {
+                if (_evicted)
+                    return false;
+                if (_activeRequests != 0)
+                    return false;
+                if (new DateTime(Volatile.Read(ref _lastAccessUtcTicks), DateTimeKind.Utc) > cutoffUtc)
+                    return false;
+                _evicted = true;
+                return true;
+            }
+        }
+
+        public SessionProjectStatus? SnapshotStatus()
+        {
+            lock (_commitLock)
+            {
+                if (_evicted)
+                    return null;
+                return new SessionProjectStatus(
+                    canonicalRoot,
+                    new DateTime(Volatile.Read(ref _lastAccessUtcTicks), DateTimeKind.Utc),
+                    _lastSnapshot?.Entries.Count ?? 0,
+                    _parsedCache.Count,
+                    _activeRequests,
+                    _committedGeneration);
+            }
         }
 
         public ParsedSource GetOrParse(string path, string canonicalPath, string contentHash, byte[] bytes)
@@ -207,13 +262,20 @@ internal sealed class CheckSessionEngine
 
         public SnapshotLoadResult LoadSnapshot(string rootDir)
         {
+            long genBeforeRead;
+            lock (_commitLock)
+                genBeforeRead = _committedGeneration;
+
             var path = CheckSnapshotStore.SnapshotPath(rootDir);
             if (!File.Exists(path))
             {
                 lock (_commitLock)
                 {
-                    _lastSnapshot = null;
-                    _lastSnapshotBytesHash = null;
+                    if (!_evicted && _committedGeneration == genBeforeRead)
+                    {
+                        _lastSnapshot = null;
+                        _lastSnapshotBytesHash = null;
+                    }
                 }
                 return SnapshotLoadResult.Missing;
             }
@@ -228,7 +290,7 @@ internal sealed class CheckSessionEngine
                 bytesHash = XxHash64.HashToUInt64(bytes);
                 lock (_commitLock)
                 {
-                    if (_lastSnapshot is not null && _lastSnapshotBytesHash == bytesHash)
+                    if (!_evicted && _lastSnapshot is not null && _lastSnapshotBytesHash == bytesHash)
                         return SnapshotLoadResult.Loaded(_lastSnapshot);
                 }
             }
@@ -240,15 +302,19 @@ internal sealed class CheckSessionEngine
             var loaded = CheckSnapshotStore.DeserializeBytes(bytes);
             lock (_commitLock)
             {
-                if (loaded.Status == SnapshotLoadStatus.Ok && loaded.Snapshot is not null)
+                // Never downgrade _lastSnapshot if a newer commit landed while we were deserializing disk bytes.
+                if (!_evicted && _committedGeneration == genBeforeRead)
                 {
-                    _lastSnapshot = loaded.Snapshot;
-                    _lastSnapshotBytesHash = bytesHash;
-                }
-                else
-                {
-                    _lastSnapshot = null;
-                    _lastSnapshotBytesHash = null;
+                    if (loaded.Status == SnapshotLoadStatus.Ok && loaded.Snapshot is not null)
+                    {
+                        _lastSnapshot = loaded.Snapshot;
+                        _lastSnapshotBytesHash = bytesHash;
+                    }
+                    else
+                    {
+                        _lastSnapshot = null;
+                        _lastSnapshotBytesHash = null;
+                    }
                 }
             }
             return loaded;
@@ -258,25 +324,90 @@ internal sealed class CheckSessionEngine
         {
             lock (_commitLock)
             {
-                if (requestGeneration < _committedGeneration)
-                {
-                    // A newer request already committed. Drop stale results if inputs moved; only merge
-                    // non-conflicting entries when both requests observed the exact same disk inputs.
-                    if (_lastSnapshot is null || !HasIdenticalInputs(_lastSnapshot, candidate))
-                        return;
+                if (_evicted)
+                    return;
 
-                    var merged = MergeConcurrentEntries(_lastSnapshot, candidate, isFullOrAffectedSweep);
+                // Refresh external snapshot changes (e.g. trulic compile seeding or --no-session) so an older
+                // in-flight session check never clobbers a newer snapshot written outside this daemon.
+                var externalChanged = RefreshExternalDiskSnapshotLocked(rootDir);
+
+                var hadConcurrency = externalChanged
+                    || Volatile.Read(ref _nextGeneration) > requestGeneration
+                    || requestGeneration < _committedGeneration;
+
+                if (hadConcurrency && candidate.FileHashes.Count > 0 && !DiskStillMatchesFileHashes(candidate.FileHashes))
+                {
+                    // Disk has already moved past the bytes this request verified; drop the stale commit.
+                    return;
+                }
+
+                if (_lastSnapshot is not null && HasIdenticalInputs(_lastSnapshot, candidate))
+                {
+                    // Concurrent checks on identical disk inputs merge in BOTH completion orders so disjoint
+                    // narrow checks (e.g. check RuleA + check RuleB) never discard each other's fresh entries.
+                    var incomingWins = requestGeneration >= _committedGeneration;
+                    var merged = MergeConcurrentEntries(_lastSnapshot, candidate, incomingWins, isFullOrAffectedSweep);
                     var mergedHash = CheckSnapshotStore.SaveWithHash(rootDir, merged);
+                    if (incomingWins)
+                        _committedGeneration = requestGeneration;
                     _lastSnapshot = merged;
                     _lastSnapshotBytesHash = mergedHash;
                     return;
                 }
+
+                if (requestGeneration < _committedGeneration || externalChanged)
+                    return;
 
                 var savedHash = CheckSnapshotStore.SaveWithHash(rootDir, candidate);
                 _committedGeneration = requestGeneration;
                 _lastSnapshot = candidate;
                 _lastSnapshotBytesHash = savedHash;
             }
+        }
+
+        private bool RefreshExternalDiskSnapshotLocked(string rootDir)
+        {
+            var path = CheckSnapshotStore.SnapshotPath(rootDir);
+            if (!File.Exists(path))
+                return false;
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                var diskHash = XxHash64.HashToUInt64(bytes);
+                if (_lastSnapshotBytesHash == diskHash)
+                    return false;
+                var loaded = CheckSnapshotStore.DeserializeBytes(bytes);
+                if (loaded.Status == SnapshotLoadStatus.Ok && loaded.Snapshot is not null)
+                {
+                    _lastSnapshot = loaded.Snapshot;
+                    _lastSnapshotBytesHash = diskHash;
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+            return false;
+        }
+
+        private static bool DiskStillMatchesFileHashes(Dictionary<string, string> expectedHashes)
+        {
+            foreach (var (canonicalPath, expectedHash) in expectedHashes)
+            {
+                try
+                {
+                    if (!File.Exists(canonicalPath))
+                        return false;
+                    var actualHash = HostSourceStamps.HashBytes(File.ReadAllBytes(canonicalPath));
+                    if (!string.Equals(actualHash, expectedHash, StringComparison.Ordinal))
+                        return false;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static bool HasIdenticalInputs(CheckSnapshot a, CheckSnapshot b)
@@ -307,33 +438,40 @@ internal sealed class CheckSessionEngine
             return true;
         }
 
-        private static CheckSnapshot MergeConcurrentEntries(CheckSnapshot current, CheckSnapshot incoming, bool incomingIsFull)
+        private static CheckSnapshot MergeConcurrentEntries(
+            CheckSnapshot current, CheckSnapshot incoming, bool incomingWins, bool incomingIsFull)
         {
             var mergedEntries = new Dictionary<string, CachedCheckEntry>(current.Entries, StringComparer.Ordinal);
             foreach (var (k, v) in incoming.Entries)
-                mergedEntries.TryAdd(k, v);
+            {
+                if (incomingWins)
+                    mergedEntries[k] = v;
+                else
+                    mergedEntries.TryAdd(k, v);
+            }
+            var primary = incomingWins && incomingIsFull ? incoming : current;
             return new CheckSnapshot
             {
-                Version = current.Version,
+                Version = primary.Version,
                 Complete = current.Complete || (incomingIsFull && incoming.Complete),
                 HasOwnDiagnostics = current.HasOwnDiagnostics || incoming.HasOwnDiagnostics,
                 HasFlowParticipations = current.HasFlowParticipations || incoming.HasFlowParticipations,
                 FlowModules = current.FlowModules.Count >= incoming.FlowModules.Count ? current.FlowModules : incoming.FlowModules,
-                ToolchainKey = current.ToolchainKey,
-                Globalization = current.Globalization,
-                ConfigFingerprint = current.ConfigFingerprint,
-                LibraryCsFingerprint = current.LibraryCsFingerprint,
-                ImplStamps = current.ImplStamps,
-                FileHashes = current.FileHashes,
-                FileToModule = current.FileToModule,
-                ModuleLinks = current.ModuleLinks,
-                CitedFiles = current.CitedFiles,
-                OwnModuleDeclarations = current.OwnModuleDeclarations,
-                AllModuleDeclarations = current.AllModuleDeclarations,
-                ReferenceEdges = current.ReferenceEdges,
-                OwnHashes = current.OwnHashes,
-                TargetHashes = current.TargetHashes,
-                ExampleHashes = current.ExampleHashes,
+                ToolchainKey = primary.ToolchainKey,
+                Globalization = primary.Globalization,
+                ConfigFingerprint = primary.ConfigFingerprint,
+                LibraryCsFingerprint = primary.LibraryCsFingerprint,
+                ImplStamps = primary.ImplStamps,
+                FileHashes = primary.FileHashes,
+                FileToModule = primary.FileToModule,
+                ModuleLinks = primary.ModuleLinks,
+                CitedFiles = primary.CitedFiles,
+                OwnModuleDeclarations = primary.OwnModuleDeclarations,
+                AllModuleDeclarations = primary.AllModuleDeclarations,
+                ReferenceEdges = primary.ReferenceEdges,
+                OwnHashes = primary.OwnHashes,
+                TargetHashes = primary.TargetHashes,
+                ExampleHashes = primary.ExampleHashes,
                 Entries = mergedEntries,
             };
         }

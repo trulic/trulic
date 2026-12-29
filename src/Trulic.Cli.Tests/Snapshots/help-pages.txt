@@ -47,9 +47,9 @@ OPTIONS:
         --errors-only       Check parse and semantic errors only, omitting example execution
         --all               Select all own examples instead of narrowing to affected edits
         --fresh             Run selected examples fresh without reusing cached results
-        --explain           Show full selection details, dependency paths, invalidation reasons and unselected rules
-    -v, --verbose           Show every passing and reused example along with selection details
-        --no-session        Run directly in this process without starting or using the background verification session
+        --explain           Show full selection details, dependency paths, per-example reuse/invalidation reasons and unselected rules
+    -v, --verbose           Show every passing and reused example along with selection and invalidation details
+        --no-session        Run directly in this process without the background verification session (or set TRULIC_NO_SESSION=1; manage with 'trulic session status|stop')
 
 === trulic compare --help (exit 0) ===
 DESCRIPTION:
@@ -313,6 +313,7 @@ USAGE:
     trulic session [OPTIONS] <COMMAND>
 
 EXAMPLES:
+    trulic session status
     trulic session stop
     trulic session stop --all
 
@@ -329,6 +330,9 @@ Show whether the background verification session is running, its memory use and 
 
 USAGE:
     trulic session status [OPTIONS]
+
+EXAMPLES:
+    trulic session status
 
 OPTIONS:
     -h, --help    Prints help information

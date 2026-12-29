@@ -238,14 +238,14 @@ pure ClassifyEntryInvalidation(
   if (!hasPriorEntry) {
     return CheckInvalidationKind.MissingResult
   }
-  if (!hasPriorTargetHash) {
-    return CheckInvalidationKind.Unknown
-  }
-  if (targetHashChanged) {
+  if (hasPriorTargetHash && targetHashChanged) {
     return CheckInvalidationKind.ChangedLogicHash
   }
   if (rowOwnHashChanged || blockRenamed) {
     return CheckInvalidationKind.EditedExample
+  }
+  if (!hasPriorTargetHash) {
+    return CheckInvalidationKind.Unknown
   }
   if (rowHashChanged) {
     return CheckInvalidationKind.ChangedLogicHash
@@ -258,7 +258,9 @@ pure ClassifyEntryInvalidation(
   verify "per-entry invalidation reasons" {
     (hasPriorEntry: false, hasPriorTargetHash: true, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false) == CheckInvalidationKind.MissingResult
     (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false) == CheckInvalidationKind.Unknown
-    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, rowOwnHashChanged: true, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false) == CheckInvalidationKind.Unknown
+    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false) == CheckInvalidationKind.Unknown
+    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: true, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false) == CheckInvalidationKind.Unknown
+    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, rowOwnHashChanged: true, blockRenamed: false, rowHashChanged: false, priorDetailMissing: false) == CheckInvalidationKind.EditedExample
     (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: true, rowOwnHashChanged: false, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false) == CheckInvalidationKind.ChangedLogicHash
     (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: true, rowOwnHashChanged: true, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false) == CheckInvalidationKind.ChangedLogicHash
     (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, rowOwnHashChanged: true, blockRenamed: false, rowHashChanged: true, priorDetailMissing: false) == CheckInvalidationKind.EditedExample

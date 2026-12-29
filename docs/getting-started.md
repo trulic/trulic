@@ -254,7 +254,7 @@ dotnet tool install --global Trulic.Cli --add-source trulic/artifacts/packages -
 
 `trulic` is then on your PATH. To run it without installing, replace `trulic <command>` below with `dotnet run --project trulic/src/Trulic.Cli -c Release -- <command>`.
 
-Every command acts on one **system**: the folder of the first `trulic.json` at or above the folder you run it in (the search stops at a folder that holds `.git`), and every `.trulic` file under that folder. Files inside `bin/`, `obj/`, `.git/` and `node_modules/` are not sources, and neither are the files an `exclude` glob in `trulic.json` matches (see [Where `trulic.json` fits](#where-trulicjson-fits)). With no `trulic.json`, a command exits 1 and asks you to run `trulic init`. No command takes a path to narrow the system. `trulic guide` and `trulic explain` need no `trulic.json`.
+Every command acts on one **system**: the folder of the first `trulic.json` at or above the folder you run it in (the search stops at a folder that holds `.git`), and every `.trulic` file under that folder. Files inside `bin/`, `obj/`, `.git/` and `node_modules/` are not sources, and neither are the files an `exclude` glob in `trulic.json` matches (see [Where `trulic.json` fits](#where-trulicjson-fits)). With no `trulic.json`, a command exits 1 and asks you to run `trulic init`. No command takes a path to narrow the system. `trulic guide`, `trulic explain`, and `trulic session` need no `trulic.json`.
 
 ```bash
 # Quick feedback during an edit: check source errors and run only the examples

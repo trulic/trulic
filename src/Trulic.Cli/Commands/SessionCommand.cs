@@ -19,6 +19,9 @@ public sealed class SessionStatusCommand : AsyncCommand<SessionStatusCommand.Set
         var status = await CheckSessionClient.TryQueryStatusAsync(
             endpoint, CommandInput.StartDirectory, cancellationToken).ConfigureAwait(false);
 
+        if (SessionEndpoint.IsSessionDisabledByEnvironment())
+            AnsiConsole.MarkupLine("[yellow]Note:[/] TRULIC_NO_SESSION is set in this environment; 'trulic check' runs directly in-process.");
+
         if (status is null)
         {
             AnsiConsole.MarkupLine("Verification session: [dim]not running[/].");
@@ -42,8 +45,9 @@ public sealed class SessionStatusCommand : AsyncCommand<SessionStatusCommand.Set
             AnsiConsole.WriteLine($"  Loaded projects ({status.Projects.Count}):");
             foreach (var p in status.Projects)
             {
+                var currentTag = p.IsCurrent ? " (current)" : "";
                 AnsiConsole.WriteLine(
-                    $"    {p.RootDirectory} ({p.CachedEntryCount} cached example(s), {p.CachedFileCount} parsed file(s))");
+                    $"    {p.RootDirectory}{currentTag} ({p.CachedEntryCount} cached example(s), {p.CachedFileCount} parsed file(s))");
             }
         }
         return 0;

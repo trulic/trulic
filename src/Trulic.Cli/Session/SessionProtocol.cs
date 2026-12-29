@@ -8,35 +8,31 @@ internal enum SessionMessageKind : byte
     CheckRequest = 1,
     StatusRequest = 2,
     StopRequest = 3,
-    PingRequest = 4,
-    CancelRequest = 5,
     CheckResponse = 10,
     StatusResponse = 11,
     StopResponse = 12,
-    PongResponse = 13,
     ErrorResponse = 14,
 }
 
 internal sealed record SessionCheckRequest(
     string WorkingDirectory,
-    string[] Args,
+    ParsedCheckArgs Args,
     int ConsoleWidth,
-    bool IsOutputRedirected,
     bool SupportsAnsi,
     bool NoColor,
     bool Unicode);
 
 internal sealed record SessionCheckResponse(
     int ExitCode,
-    string StdOut,
-    string StdErr);
+    string StdOut);
 
 internal sealed record SessionProjectInfo(
     string RootDirectory,
     long LastAccessUnixMs,
     int CachedEntryCount,
     int CachedFileCount,
-    int ActiveRequests);
+    int ActiveRequests,
+    bool IsCurrent);
 
 internal sealed record SessionStatusResponse(
     int Pid,
@@ -52,17 +48,13 @@ internal sealed record SessionStopResponse(
     bool Stopped,
     string Message);
 
-internal sealed record SessionPongResponse(
-    int Pid,
-    string ToolchainVersion);
-
 /// <summary>
 /// Lightweight binary framing for CLI verification session IPC. Keeps the thin client free of
 /// JSON reflection or external serializer overhead.
 /// </summary>
 internal static class SessionProtocol
 {
-    private const uint Magic = 0x54525301; // "TRS\x01"
+    private const uint Magic = 0x54525302; // "TRS\x02"
     private const int MaxPayloadBytes = 64 * 1024 * 1024;
 
     public static async Task WriteFrameAsync(
@@ -117,11 +109,18 @@ internal static class SessionProtocol
     public static void WriteCheckRequest(BinaryWriter w, SessionCheckRequest req)
     {
         w.Write(req.WorkingDirectory);
-        w.Write(req.Args.Length);
-        foreach (var arg in req.Args)
-            w.Write(arg);
+        w.Write(req.Args.Targets.Length);
+        foreach (var target in req.Args.Targets)
+            w.Write(target);
+        w.Write(req.Args.Callers);
+        WriteNullableString(w, req.Args.Example);
+        WriteNullableString(w, req.Args.Line);
+        w.Write(req.Args.ErrorsOnly);
+        w.Write(req.Args.All);
+        w.Write(req.Args.Fresh);
+        w.Write(req.Args.Explain);
+        w.Write(req.Args.Verbose);
         w.Write(req.ConsoleWidth);
-        w.Write(req.IsOutputRedirected);
         w.Write(req.SupportsAnsi);
         w.Write(req.NoColor);
         w.Write(req.Unicode);
@@ -132,27 +131,34 @@ internal static class SessionProtocol
         var cwd = r.ReadString();
         var count = r.ReadInt32();
         if (count < 0 || count > 4096)
-            throw new InvalidDataException($"Invalid argument count: {count}.");
-        var args = new string[count];
+            throw new InvalidDataException($"Invalid target count: {count}.");
+        var targets = new string[count];
         for (var i = 0; i < count; i++)
-            args[i] = r.ReadString();
+            targets[i] = r.ReadString();
+        var callers = r.ReadBoolean();
+        var example = ReadNullableString(r);
+        var line = ReadNullableString(r);
+        var errorsOnly = r.ReadBoolean();
+        var all = r.ReadBoolean();
+        var fresh = r.ReadBoolean();
+        var explain = r.ReadBoolean();
+        var verbose = r.ReadBoolean();
         var width = r.ReadInt32();
-        var redirected = r.ReadBoolean();
         var ansi = r.ReadBoolean();
         var noColor = r.ReadBoolean();
         var unicode = r.ReadBoolean();
-        return new SessionCheckRequest(cwd, args, width, redirected, ansi, noColor, unicode);
+        var parsed = new ParsedCheckArgs(targets, callers, example, line, errorsOnly, all, fresh, explain, verbose);
+        return new SessionCheckRequest(cwd, parsed, width, ansi, noColor, unicode);
     }
 
     public static void WriteCheckResponse(BinaryWriter w, SessionCheckResponse resp)
     {
         w.Write(resp.ExitCode);
         w.Write(resp.StdOut);
-        w.Write(resp.StdErr);
     }
 
     public static SessionCheckResponse ReadCheckResponse(BinaryReader r) =>
-        new(r.ReadInt32(), r.ReadString(), r.ReadString());
+        new(r.ReadInt32(), r.ReadString());
 
     public static void WriteStatusResponse(BinaryWriter w, SessionStatusResponse resp)
     {
@@ -171,6 +177,7 @@ internal static class SessionProtocol
             w.Write(p.CachedEntryCount);
             w.Write(p.CachedFileCount);
             w.Write(p.ActiveRequests);
+            w.Write(p.IsCurrent);
         }
     }
 
@@ -190,7 +197,7 @@ internal static class SessionProtocol
         for (var i = 0; i < count; i++)
         {
             projects.Add(new SessionProjectInfo(
-                r.ReadString(), r.ReadInt64(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+                r.ReadString(), r.ReadInt64(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()));
         }
         return new SessionStatusResponse(pid, started, ws, heap, version, active, idle, projects);
     }
@@ -204,14 +211,21 @@ internal static class SessionProtocol
     public static SessionStopResponse ReadStopResponse(BinaryReader r) =>
         new(r.ReadBoolean(), r.ReadString());
 
-    public static void WritePongResponse(BinaryWriter w, SessionPongResponse resp)
+    private static void WriteNullableString(BinaryWriter w, string? value)
     {
-        w.Write(resp.Pid);
-        w.Write(resp.ToolchainVersion);
+        if (value is null)
+        {
+            w.Write(false);
+        }
+        else
+        {
+            w.Write(true);
+            w.Write(value);
+        }
     }
 
-    public static SessionPongResponse ReadPongResponse(BinaryReader r) =>
-        new(r.ReadInt32(), r.ReadString());
+    private static string? ReadNullableString(BinaryReader r) =>
+        r.ReadBoolean() ? r.ReadString() : null;
 
     private static async Task<bool> ReadExactOrEofAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken)
     {
