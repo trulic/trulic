@@ -24,6 +24,35 @@ pure Status(changed: Boolean, unavailable: Boolean): ReviewStatus {
   }
 }
 
+union ApprovalStatus {
+  NotApproved
+  Lost
+  Unconfirmed
+  Approved
+}
+
+/// An approval covers one example. A change to the decision's answer does not count as a change here.
+pure Approval(approved: Boolean, changed: Boolean, unavailable: Boolean): ApprovalStatus {
+  if (!approved) {
+    return ApprovalStatus.NotApproved
+  }
+  if (changed) {
+    return ApprovalStatus.Lost
+  }
+  return unavailable ? ApprovalStatus.Unconfirmed : ApprovalStatus.Approved
+
+  verify "Approval of one example" {
+    (approved: false, changed: false, unavailable: false) == ApprovalStatus.NotApproved
+    (approved: false, changed: false, unavailable: true) == ApprovalStatus.NotApproved
+    (approved: false, changed: true, unavailable: false) == ApprovalStatus.NotApproved
+    (approved: false, changed: true, unavailable: true) == ApprovalStatus.NotApproved
+    (approved: true, changed: true, unavailable: false) == ApprovalStatus.Lost
+    (approved: true, changed: true, unavailable: true) == ApprovalStatus.Lost
+    (approved: true, changed: false, unavailable: true) == ApprovalStatus.Unconfirmed
+    (approved: true, changed: false, unavailable: false) == ApprovalStatus.Approved
+  }
+}
+
 /// Approval needs a unique target and all its evidence, even when CI suppresses a warning.
 pure CanReview(complete: Boolean, ambiguous: Boolean, failed: Boolean): Boolean {
   return complete && !ambiguous && !failed

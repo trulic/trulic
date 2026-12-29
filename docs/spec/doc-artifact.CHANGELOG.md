@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.78 — Approval of a linked example (#1756, #2135)
+
+A decision target that is an example, a verification block or a claim can carry an `example` with its text, scope, result, outcome and approval. `cases` gives the result of each row of a block and each step of a history. The approval gives its own status and reasons, and the approved text when Trulic can show it. `review` still compares the whole target with the last review. A decision can list `lostApprovals` for approved examples without a single match. Their text is absent when a tag can protect it now. `missingExpectation` is `true` for a settled answer when no linked example or claim states an expected result.
+
 ## 0.77 — Review of business decisions (#1840)
 
 A settled decision and each public target can carry a `review` with a status and change reasons.

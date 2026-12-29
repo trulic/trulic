@@ -16,30 +16,32 @@ namespace Trulic.Verification;
 
 internal sealed class DecisionSelection
 {
-    private readonly HashSet<(string Target, int Line, int Column)> _sites = [];
+    // One row can belong to a public decision and to a restricted one.
+    private readonly Dictionary<(string Target, int Line, int Column), (string Module, bool Restricted, bool Public)> _sites = [];
     private readonly Dictionary<string, string> _keys = [];
     private readonly List<VerificationResult> _reused = [];
     private readonly string? _directory;
-    private readonly HashSet<(string Target, int Line, int Column)> _restricted = [];
     private readonly Dictionary<(string Target, int Line, int Column), ulong> _hashes = [];
     internal int Reused { get; private set; }
+    internal DecisionExamples Examples { get; }
 
     private readonly string? _namespaces;
 
+    private sealed record Saved(string Inputs, string Observations, CallExit? Exit, string? Shown);
+
     internal DecisionSelection(AnalysisResult analysis, IReadOnlyList<ParsedModule> modules, string? root, TrulicProjectConfig? config)
     {
+        Examples = new(analysis);
         foreach (var decision in analysis.Decisions.Entries.Where(d => d.Settled))
         foreach (var target in decision.Targets.Where(t => IsSpecification(t.Owner)))
         {
-            var rows = target.Owner.Kind == SyntaxKind.VerifyBlock
-                ? target.Owner.ChildNodes(SyntaxKind.VerifyRow) : History(target.Owner);
-            foreach (var row in rows)
+            foreach (var row in DecisionExamples.Rows(target.Owner))
             {
                 var claim = row.FirstAncestor(SyntaxKind.VerifyForallBlock) ?? row;
                 var at = SyntaxView.Of(claim)?.Location ?? claim.Location;
                 var site = (target.Module + "." + target.Declaration, at.Line, at.Column);
-                _sites.Add(site);
-                if (decision.Restricted) _restricted.Add(site);
+                var known = _sites.TryGetValue(site, out var other);
+                _sites[site] = (target.Module, decision.Restricted || known && other.Restricted, !decision.Restricted || known && other.Public);
             }
         }
         if (root is null || _sites.Count == 0) return;
@@ -64,7 +66,7 @@ internal sealed class DecisionSelection
                 foreach (var row in block.Rows)
                 {
                     var site = (owner, row.Location.Line, row.Location.Column);
-                    if (!_sites.Contains(site)) continue;
+                    if (!_sites.ContainsKey(site)) continue;
                     if (!row.ContinuesHistory)
                     {
                         inFlow = row.GivenCount is not null;
@@ -95,7 +97,7 @@ internal sealed class DecisionSelection
     }
 
     internal bool Includes(string target, int line, int column) =>
-        _sites.Contains((CheckOwners.DeclarationTarget(target), line, column));
+        _sites.ContainsKey((CheckOwners.DeclarationTarget(target), line, column));
 
     internal bool Execute(VerifyEntry entry, bool focused)
     {
@@ -104,18 +106,19 @@ internal sealed class DecisionSelection
         if (_directory is null || !_hashes.TryGetValue(site, out var hash))
             return true;
         var key = Digest(new { Version = typeof(DecisionSelection).Module.ModuleVersionId, entry.TargetFunction,
-            entry.Name, entry.LogicHash, Hash = hash, Namespaces = _namespaces });
+            entry.Name, entry.LogicHash, Hash = hash, Namespaces = _namespaces, _sites[site].Public });
         _keys[VerifyRun.ClaimKey(entry.TargetFunction, entry.Name)] = key;
         if (!focused) return true;
         try
         {
             var path = Path.Combine(_directory, key + ".json");
-            if (File.Exists(path) && JsonSerializer.Deserialize<RowEvidence>(File.ReadAllBytes(path)) is
-                { Inputs.Length: 64, Observations.Length: 64, Strength: "example" } cached)
+            if (File.Exists(path) && JsonSerializer.Deserialize<Saved>(File.ReadAllBytes(path)) is
+                { Inputs.Length: 64, Observations.Length: 64 } cached)
             {
-                if (!_restricted.Contains(site)) Reused++;
+                if (!_sites[site].Restricted) Reused++;
                 _reused.Add(new(entry.Name, entry.SourceFile, entry.Line, entry.Column, VerificationState.Verified,
-                    TargetFunction: entry.TargetFunction) { ReviewObservation = (cached.Inputs, cached.Observations) });
+                    TargetFunction: entry.TargetFunction)
+                { ReviewObservation = new(cached.Inputs, cached.Observations) { Reused = (cached.Exit, cached.Shown) } });
                 return false;
             }
         }
@@ -135,8 +138,9 @@ internal sealed class DecisionSelection
                 {
                     Directory.CreateDirectory(_directory);
                     var path = Path.Combine(_directory, key + ".json");
-                    var evidence = new RowEvidence(observation.Inputs, observation.Outputs, "example");
-                    File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(evidence));
+                    var (module, _, shows) = _sites[(CheckOwners.DeclarationTarget(row.TargetFunction), row.Line, row.Column)];
+                    var (exit, shown) = shows ? Examples.Outcome(module, row) : default;
+                    File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(new Saved(observation.Inputs, observation.Outputs, exit, shown)));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }

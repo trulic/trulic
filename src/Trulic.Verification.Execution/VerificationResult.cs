@@ -17,6 +17,12 @@ public sealed record SampleMeasurement(int Attempts, int Excluded, int Lost, int
 
 internal sealed record SampleObservation(string Inputs, string Outputs);
 
+/// <summary>The digests that a decision review compares. <see cref="Reused"/> is the outcome that an earlier run recorded.</summary>
+internal sealed record ReviewObservation(string Inputs, string Outputs)
+{
+    internal (Trulic.Runtime.Internal.Verification.CallExit? Exit, string? Shown)? Reused { get; init; }
+}
+
 public sealed record Delivery(string Sender, string Event, string Recipient, string Key);
 
 public enum VerificationState
@@ -105,7 +111,7 @@ public sealed record VerificationResult(
     internal SampleMeasurement? Sample { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    internal (string Inputs, string Outputs)? ReviewObservation { get; set; }
+    internal ReviewObservation? ReviewObservation { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     internal IReadOnlyList<int>? SolverInputs { get; init; }

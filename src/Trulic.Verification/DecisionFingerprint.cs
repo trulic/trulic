@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Config;
@@ -21,7 +23,25 @@ internal sealed record DecisionFingerprint(string Definition, string Decision, s
     RowEvidence?[]? Evidence)
 {
     public int PeerCount { get; init; }
+
+    /// <summary>The title around a row, or the title or name of the target itself.</summary>
     public string? Section { get; init; }
+
+    /// <summary>The subject of an example without its name and its checks. A renamed subject keeps it.</summary>
+    public string? Subject { get; init; }
+
+    /// <summary>The parameters, in order, of a function or of each command that an example names, by command and number of parameters.
+    /// An input without a label takes its meaning from them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string[][]>? Parameters { get; init; }
+
+    /// <summary>The places that a tag protected in the project, as a digest.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Protection { get; init; }
+
+    /// <summary>The titles that had an equal example in the same declaration, with a marker or not. The review does not cover those.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Peers { get; init; }
 
     internal bool Complete =>
         Implementations is not null && References.All(reference => reference?.Contents is not null) &&
@@ -41,6 +61,8 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         });
 
     private readonly Dictionary<string, HashSet<SyntaxNode>> _exits = new(StringComparer.Ordinal);
+    private readonly Dictionary<SyntaxNode, string> _subjects = [];
+    private readonly Dictionary<SyntaxNode, string> _forms = [];
 
     private HashSet<SyntaxNode> PossibleExits(BoundModule module)
     {
@@ -127,7 +149,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         var exampleReferences = new HashSet<string>(StringComparer.Ordinal);
         if (owner.Kind == SyntaxKind.IfStatement && owner.ChildNode(SyntaxKind.ElseClause) is { } alternative)
             ignored.Add(alternative);
-        var declaredName = (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
+        var declaredName = NameOf(owner);
         foreach (var node in module.Declarations.Where(d => !d.Synthesized))
             Collect(node);
         // A transition proof assumes the host's domain, independently of the arrows it tests.
@@ -155,6 +177,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
             .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] })
             .Concat(examples.Select(e => new { Name = e.Key, Hash = e.Value }));
+        var declaration = evidence is null ? null : module.Declarations.FirstOrDefault(d => d.Name == target.Declaration);
         return new(Digest(decision.Module), Digest(decision.Marker.Name), record.Answer, record.References,
             Digest(target.Module), owner.Kind.ToString(), Digest(target.Declaration),
             Digest(new { Path = Branches(owner), Domain = domain, Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
@@ -162,9 +185,30 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         {
             PeerCount = decision.Targets.Count(t => t.Module == target.Module && t.Owner.Kind == owner.Kind &&
                 (evidence is null || t.Declaration == target.Declaration)),
-            Section = owner.Kind == SyntaxKind.VerifyRow && owner.Parent is { } parent
-                ? Digest(parent.ChildToken(TokenKind.StringLiteral)?.Value) : null,
+            Section = SectionOf(owner),
+            Subject = declaration is null ? null : SubjectOf(declaration.Syntax),
+            Parameters = ParameterNames(),
         };
+
+        Dictionary<string, string[][]>? ParameterNames()
+        {
+            var named = parts.SelectMany(p => p.DescendantTokens()).Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value).ToHashSet();
+            (string Command, string[] Names)[] callables = declaration switch
+            {
+                BoundFunctionDecl function => [("", [.. function.Parameters.Select(p => p.Name)])],
+                BoundRecordDecl { Transitions: { } block } => Commands(block),
+                BoundUnionDecl { Transitions: { } block } => Commands(block),
+                _ => [],
+            };
+            var names = callables.Where(c => c.Names.Length > 1).GroupBy(c => (c.Command, c.Names.Length), c => c.Names.Select(Digest).ToArray())
+                .ToDictionary(g => Digest(new { g.Key.Command, g.Key.Length }), g => g.ToArray());
+            return names.Count == 0 ? null : names;
+
+            // Each overload counts, because a wrong guess of the called one would keep the approval of another case.
+            (string, string[])[] Commands(BoundTransitions block) => block.Decorating
+                ? [.. block.Lent.Where(t => named.Contains(t.Name)).Select(t => (t.Name, t.Parameters.Select(p => p.Name).ToArray()))]
+                : [.. block.Entries.Where(e => named.Contains(e.Name)).Select(e => (e.Name, e.Parameters.Select(p => p.Name).ToArray()))];
+        }
 
         bool Omit(SyntaxElement element) =>
             element == declaredName ||
@@ -203,6 +247,42 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             }
             foreach (var child in HirWalk.Children(node)) Collect(child);
         }
+    }
+
+    /// <summary>The value of <see cref="DecisionFingerprint.Peers"/> for the current source.</summary>
+    internal string[]? Peers(DecisionTarget target)
+    {
+        var owner = target.Owner;
+        if (!IsSpecification(owner) ||
+            analysis.Hir.First(m => m.Name == target.Module).Declarations.FirstOrDefault(d => d.Name == target.Declaration) is not { } declaration)
+            return null;
+        var peers = declaration.Syntax.DescendantNodesAndSelf().Where(n => n.Kind == owner.Kind && FormOf(n) == FormOf(owner)).Select(n => SectionOf(n)!)
+            .Where(section => section != SectionOf(owner)).Distinct().Order(StringComparer.Ordinal).ToArray();
+        return peers.Length == 0 ? null : peers;
+    }
+
+    private string FormOf(SyntaxNode example) => _forms.TryGetValue(example, out var known) ? known
+        : _forms[example] = Digest(Specification(example).Select(part => LogicHasher.DecisionForm(part, element => element == NameOf(example))));
+
+    /// <summary>The name of a target. The title of a block or a claim is wording: it helps to find the target and does not belong to the case.</summary>
+    private static SyntaxToken? NameOf(SyntaxNode owner) =>
+        owner.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock ? owner.ChildToken(TokenKind.StringLiteral)
+            : (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
+
+    private static string? SectionOf(SyntaxNode owner) => owner.Kind switch
+    {
+        SyntaxKind.VerifyRow => Digest(owner.Parent?.ChildToken(TokenKind.StringLiteral)?.Value),
+        SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock => Digest(NameOf(owner)?.Value),
+        SyntaxKind.ExampleBlock => Digest((SyntaxView.Of(owner) as ExampleBlockSyntax)?.Name),
+        _ => null,
+    };
+
+    private string SubjectOf(SyntaxNode declaration)
+    {
+        if (_subjects.TryGetValue(declaration, out var known)) return known;
+        var name = (SyntaxView.Of(declaration) as DeclarationSyntax)?.NameToken;
+        return _subjects[declaration] = Digest(LogicHasher.DecisionForm(declaration,
+            part => part == name || part is SyntaxNode child && IsSpecification(child)));
     }
 
     private static IEnumerable<bool> Branches(SyntaxNode node)

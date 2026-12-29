@@ -14,6 +14,10 @@ internal sealed record DecisionTarget(string Module, string? Declaration, Syntax
     DecisionMarkerSyntax Marker, bool Restricted)
 {
     public DocDecisionReview? Review { get; internal set; }
+    public DocDecisionExample? Example { get; internal set; }
+
+    /// <summary>A named example supplies a value. Only a row, a block or a claim says what the rule must give.</summary>
+    public bool StatesExpectation => Owner.Kind is SyntaxKind.VerifyRow or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock;
 }
 
 internal sealed class BusinessDecision(string module, DecisionMarkerSyntax marker, DecisionDefinitionSyntax? definition)
@@ -24,6 +28,7 @@ internal sealed class BusinessDecision(string module, DecisionMarkerSyntax marke
     public DecisionDefinitionSyntax? Definition { get; } = definition;
     public string Question => Definition?.Question ?? Marker.Question!;
     public List<DecisionTarget> Targets { get; } = [];
+    public List<DocLostApproval> LostApprovals { get; } = [];
     public bool Settled => Definition?.Details.Any(f => f.Key == "decision") == true;
     public bool Restricted => Definition?.Secret == true || RestrictedDuplicate || Targets.Any(t => t.Restricted);
     internal bool RestrictedDuplicate { get; set; }
@@ -127,8 +132,8 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
             var declaration = module.Declarations.FirstOrDefault(d => !d.Synthesized &&
                 d.Syntax.Span.Start <= owner.Span.Start && d.Syntax.Span.End >= owner.Span.End);
             var restricted = owner.Kind == SyntaxKind.FieldDeclaration
-                ? HasProtectedTag(owner) || declaration is not null && HasProtectedTag(declaration.Syntax)
-                : declaration is null ? module.Declarations.Any(Hidden) : Hidden(declaration);
+                ? disclosure.HasProtectedTag(owner) || declaration is not null && disclosure.HasProtectedTag(declaration.Syntax)
+                : declaration is null ? module.Declarations.Any(d => disclosure.Restricts(module, d)) : disclosure.Restricts(module, declaration);
             var seen = new HashSet<BusinessDecision>();
             foreach (var marker in group.Markers)
             {
@@ -142,13 +147,6 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
                 }
                 decision.Targets.Add(new DecisionTarget(module.Name, declaration?.Name, owner, marker, restricted));
             }
-
-            bool Hidden(BoundDecl decl) =>
-                disclosure.ProtectsEvidence(module, decl) || disclosure.Implementations.Contains(module.Name + "." + decl.Name)
-                || decl.Syntax.DescendantNodesAndSelf().Any(HasProtectedTag);
-
-            bool HasProtectedTag(SyntaxNode node) => node.ChildNodes(SyntaxKind.TagApplication).Any(n =>
-                n.ChildToken(TokenKind.TypeIdentifier) is { } tag && disclosure.Tags.Contains(tag.Value));
         }
 
         foreach (var (entry, module, marker, message) in duplicates)

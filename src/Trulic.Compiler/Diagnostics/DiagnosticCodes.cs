@@ -586,6 +586,8 @@ public static class DiagnosticCodes
 
     public const string InvalidDecisionReview = "TRULIC4030";
 
+    public const string DecisionApprovalLost = "TRULIC4031";
+
     public const string RenameBuiltInSymbol = "TRULIC5001";
 
     public const string RenameOutsideWorkspace = "TRULIC5002";

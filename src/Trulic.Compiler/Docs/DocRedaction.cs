@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using ProtectedState = Trulic.Compiler.Analysis.TaintAnalyzer.ProtectedResults.ProtectedState;
 
@@ -457,6 +458,14 @@ internal sealed class DocRedaction
     public bool ProtectsEvidence(BoundModule module, BoundDecl declaration) =>
         Protects(declaration) || HiddenValues(module, declaration) is not null
         || !Results.IsEmpty && Decides(module, declaration);
+
+    /// <summary>Whether a business decision about <paramref name="declaration"/> is restricted.</summary>
+    public bool Restricts(BoundModule module, BoundDecl declaration) =>
+        ProtectsEvidence(module, declaration) || Implementations.Contains(module.Name + "." + declaration.Name)
+        || declaration.Syntax.DescendantNodesAndSelf().Any(HasProtectedTag);
+
+    public bool HasProtectedTag(SyntaxNode node) => node.ChildNodes(SyntaxKind.TagApplication).Any(n =>
+        n.ChildToken(TokenKind.TypeIdentifier) is { } tag && Tags.Contains(tag.Value));
 
     private readonly Dictionary<SyntaxNode, bool> _protectedInputs = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 

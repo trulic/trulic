@@ -7,16 +7,17 @@ _Project: `src/Trulic.Verification`_
 ## Scenarios
 
 - Review precedence · `Status` · verified
+- Approval of one example · `Approval` · verified
 - Review one target · `CanReview` · verified
 - The decision no longer covers the target · `PendingChange` · verified
 
-**Evidence in this build** · source `b1f1679c0827`
+**Evidence in this build** · source `12e973a4650b`
 
 - **Build:** passed
-- **Examples:** 16 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [CanReview](Trulic.Verification.DecisionPolicy.md#/declarations/function/43616e526576696577) 8, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
+- **Examples:** 24 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 8, [CanReview](Trulic.Verification.DecisionPolicy.md#/declarations/function/43616e526576696577) 8, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
 - **Claims about all inputs:** none
-- **Outcomes:** 8 of 8 with passing evidence (8 by examples: [Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
-- **Would we notice a change?** [16 changes](Trulic.Verification.DecisionPolicy.md#/evidence) · 15 detected · 1 equivalent
+- **Outcomes:** 14 of 14 with passing evidence (14 by examples: [Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 6, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
+- **Would we notice a change?** [26 changes](Trulic.Verification.DecisionPolicy.md#/evidence) · 25 detected · 1 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -63,6 +64,57 @@ A known difference still needs review when another target lacks evidence.
 - `if (unavailable) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Status` ["Review precedence", row 3](Trulic.Verification.DecisionPolicy.md#/functions/Status/verify/1/row/3)
 - `ReviewStatus.Unconfirmed -> ReviewStatus.NeedsReview` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Status` ["Review precedence", row 3](Trulic.Verification.DecisionPolicy.md#/functions/Status/verify/1/row/3)
 - `ReviewStatus.Current -> ReviewStatus.Unconfirmed` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Status` ["Review precedence", row 4](Trulic.Verification.DecisionPolicy.md#/functions/Status/verify/1/row/4)
+
+<a id="/declarations/function/417070726f76616c"></a>
+
+### `pure Approval`(approved: `Boolean`, changed: `Boolean`, unavailable: `Boolean`): [ApprovalStatus](Trulic.Verification.DecisionPolicy.md#/declarations/union/417070726f76616c537461747573)
+
+An approval covers one example. A change to the decision's answer does not count as a change here.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (!approved) {
+        return ApprovalStatus.NotApproved
+    }
+    if (changed) {
+        return ApprovalStatus.Lost
+    }
+    return unavailable ? ApprovalStatus.Unconfirmed : ApprovalStatus.Approved
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **Approval of one example** _[verified]_ — listed examples checked
+  - <a id="/functions/Approval/verify/1/row/1"></a>`(approved: false, changed: false, unavailable: false)` == ApprovalStatus.NotApproved _[verified]_ — returned a value
+  - <a id="/functions/Approval/verify/1/row/2"></a>`(approved: false, changed: false, unavailable: true)` == ApprovalStatus.NotApproved _[verified]_ — returned a value
+  - <a id="/functions/Approval/verify/1/row/3"></a>`(approved: false, changed: true, unavailable: false)` == ApprovalStatus.NotApproved _[verified]_ — returned a value
+  - <a id="/functions/Approval/verify/1/row/4"></a>`(approved: false, changed: true, unavailable: true)` == ApprovalStatus.NotApproved _[verified]_ — returned a value
+  - <a id="/functions/Approval/verify/1/row/5"></a>`(approved: true, changed: true, unavailable: false)` == ApprovalStatus.Lost _[verified]_ — returned a value
+  - <a id="/functions/Approval/verify/1/row/6"></a>`(approved: true, changed: true, unavailable: true)` == ApprovalStatus.Lost _[verified]_ — returned a value
+  - <a id="/functions/Approval/verify/1/row/7"></a>`(approved: true, changed: false, unavailable: true)` == ApprovalStatus.Unconfirmed _[verified]_ — returned a value
+  - <a id="/functions/Approval/verify/1/row/8"></a>`(approved: true, changed: false, unavailable: false)` == ApprovalStatus.Approved _[verified]_ — returned a value
+
+**Evidence:** 6 outcomes · 6 by rows · CC 4
+
+**Mutation:** 10 changes · 10 caught by examples
+
+- `(approved: Boolean, changed: Boolean) -> (changed: Boolean, approved: Boolean)` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 3](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/3), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 4](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/4), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 7](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/7), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 8](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/8)
+- `(changed: Boolean, unavailable: Boolean) -> (unavailable: Boolean, changed: Boolean)` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 5](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/5), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 7](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/7)
+- `if (!approved) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 1](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/1), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 2](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/2), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 3](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/3), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 4](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/4)
+- `!approved -> approved` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 1](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/1), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 2](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/2), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 3](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/3), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 4](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/4), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 5](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/5), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 6](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/6), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 7](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/7), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 8](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/8)
+- `ApprovalStatus.NotApproved -> ApprovalStatus.Lost` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 1](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/1), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 2](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/2), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 3](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/3), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 4](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/4)
+- `if (changed) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 5](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/5), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 6](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/6)
+- `ApprovalStatus.Lost -> ApprovalStatus.Unconfirmed` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 5](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/5), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 6](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/6)
+- `unavailable ? … -> !unavailable ? …` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 7](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/7), `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 8](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/8)
+- `ApprovalStatus.Unconfirmed -> ApprovalStatus.Approved` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 7](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/7)
+- `ApprovalStatus.Approved -> ApprovalStatus.NotApproved` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Approval` ["Approval of one example", row 8](Trulic.Verification.DecisionPolicy.md#/functions/Approval/verify/1/row/8)
 
 <a id="/declarations/function/43616e526576696577"></a>
 
@@ -134,13 +186,23 @@ A review stays on file until the reviewer acknowledges the change.
 - **`Unconfirmed`**
 - **`NeedsReview`**
 
+<a id="/declarations/union/417070726f76616c537461747573"></a>
+
+### `ApprovalStatus`
+
+- **`NotApproved`**
+- **`Lost`**
+- **`Unconfirmed`**
+- **`Approved`**
+
 ## Verification work
 
 - `Trulic.Verification.DecisionPolicy.Status` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.DecisionPolicy.Approval` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.DecisionPolicy.CanReview` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.DecisionPolicy.PendingChange` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 0.
-- Inputs from the budget 16. Evaluator calls 16, emitted calls 0, reused observations 0.
+- Exploration · questions 4, failures 0, unresolved 0.
+- Inputs from the budget 24. Evaluator calls 24, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -149,9 +211,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 8 outcomes · 8 by rows · CC 7
+**Evidence:** 14 outcomes · 14 by rows · CC 11
 
-**Mutation:** 16 changes · 15 caught by examples · 1 proved equivalent
+**Mutation:** 26 changes · 25 caught by examples · 1 proved equivalent
 
 ## Trust
 

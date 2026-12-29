@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CoreIr.Evaluation;
@@ -21,6 +22,10 @@ internal sealed record RowEvidence(string Inputs, string Observations, string St
 
 internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool Failed, string? Counterexample)
 {
+    /// <summary>The worst result of the rows, and the result of each row.</summary>
+    internal ClaimResult Result { get; private init; } = new ClaimResult.NoResult();
+    internal (ClaimResult Result, VerificationResult? Run)[] Runs { get; private init; } = [];
+
     internal bool Complete => Rows.Length != 0 && Rows.All(row => row is not null);
 
     // Only the subject's top-level calls describe the observation. Nested calls can change in an equivalent rewrite.
@@ -35,7 +40,7 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
     {
         if (context.AliasResult is { } alias)
         {
-            result.ReviewObservation = (Value(context.AliasArgument), Digest(new { alias.Rejection, Result = Value(alias.Value) }));
+            result.ReviewObservation = new(Value(context.AliasArgument), Digest(new { alias.Rejection, Result = Value(alias.Value) }));
             return;
         }
         if (result is not { Calls: { } calls, Subject: { } span } ||
@@ -47,8 +52,9 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
             Arguments = context.ArgumentsAt(i).Select(a => Value(a)),
             Capabilities = calls[i].Capabilities.Select(c => new { c.Name, Value = Value(context.CapabilityAt(i, c.Name)) }),
         });
-        var outputs = roots.Select(i => new { calls[i].Exit, Result = Value(context.ResultAt(i)), calls[i].RejectionType });
-        result.ReviewObservation = (Digest(inputs), Digest(new { Values = outputs, result.Deliveries, result.FlowTrace }));
+        // A call's rejection type names the generated assembly, which differs in each process. The value states the type.
+        var outputs = roots.Select(i => new { calls[i].Exit, Result = Value(context.ResultAt(i)) });
+        result.ReviewObservation = new(Digest(inputs), Digest(new { Values = outputs, result.Deliveries, result.FlowTrace }));
     }
 
     private sealed class ObservationTooDeepException : Exception;
@@ -149,7 +155,7 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
     }
 
     internal static DecisionEvidence? For(DecisionTarget target, bool restricted, IReadOnlyList<VerificationResult> results,
-        IReadOnlySet<string>? landingFailures, Lazy<Trulic.Compiler.Docs.DocDiagnosticRedaction> redaction, AnalysisResult analysis)
+        IReadOnlySet<string>? landingFailures, DecisionExamples examples, AnalysisResult analysis)
     {
         if (!IsSpecification(target.Owner)) return null;
         if (target.Owner.Kind == SyntaxKind.ExampleBlock)
@@ -160,12 +166,18 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
             var evaluated = results.SingleOrDefault(r => r.TargetFunction == target.Module + "." + target.Declaration &&
                 r.Line == at.Line && r.Column == at.Column && VerifyEntryNaming.IsValueJudgement(r.EntryName));
             var success = !dynamicValue || evaluated?.State == VerificationState.Verified;
-            return new([success ? new RowEvidence(Digest("example"), Digest("valid"), "example") : null],
-                false, evaluated is { State: not VerificationState.Verified }, null);
+            var fault = evaluated is { State: not VerificationState.Verified };
+            return new([success ? new RowEvidence(Digest("example"), Digest("valid"), "example") : null], false, fault, null)
+            {
+                Result = success ? new ClaimResult.Verified() : fault ? new ClaimResult.Failed() : new ClaimResult.NoResult(),
+            };
         }
-        var rows = target.Owner.Kind == SyntaxKind.VerifyBlock
-            ? target.Owner.ChildNodes(SyntaxKind.VerifyRow).ToArray() : History(target.Owner).ToArray();
+        var rows = DecisionExamples.Rows(target.Owner).ToArray();
         var evidence = new RowEvidence?[rows.Length];
+        VerificationState? worst = null;
+        var runs = new (ClaimResult Result, VerificationResult? Run)[rows.Length];
+        var missing = rows.Length == 0;
+        var landed = false;
         var sampled = false;
         var failed = false;
         string? counterexample = null;
@@ -178,7 +190,14 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
                 r.Claim == ModuleVcClaim.None && VerificationStatePolicy.IsForall(r) == (claim.Kind == SyntaxKind.VerifyForallBlock) &&
                 CheckOwners.DeclarationTarget(r.TargetFunction) == target.Module + "." + target.Declaration).ToArray();
             var landing = matches.Any(r => landingFailures?.Contains(VerifyRun.ClaimKey(r.TargetFunction, r.EntryName)) == true);
+            landed |= landing;
             failed |= landing || matches.Any(m => m.State == VerificationState.Failed);
+            var run = matches.Length == 1 ? matches[0] : null;
+            runs[index] = (landing ? new ClaimResult.Failed() : run is null ? new ClaimResult.NoResult()
+                : VerificationStatePolicy.IsForall(run) ? DocClaimStatusMap.ForallResult(run.State, run.SampledCases)
+                : DocClaimStatusMap.RowResult(run.State), run);
+            if (run is not null) worst = worst is { } other ? DocClaimStatusMap.Worse(other, run.State) : run.State;
+            missing |= run is null;
             if (landing) continue;
             if (matches.Length != 1 || matches[0].State != VerificationState.Verified) continue;
             var result = matches[0];
@@ -195,7 +214,7 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
                 {
                     failed = true;
                     counterexample = restricted ||
-                        redaction.Value.ProtectsResult(target.Module, location, detail, null, null, generated: true)
+                        examples.Hides(target.Module, location, detail, generated: true)
                         ? "The review sample found a counterexample."
                         : $"The review sample failed ({detail}).";
                     continue;
@@ -212,6 +231,12 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
             if (result.ReviewObservation is not { } observation) continue;
             evidence[index] = new(observation.Inputs, observation.Outputs, "example");
         }
-        return new(evidence, sampled, failed, counterexample);
+        return new(evidence, sampled, failed, counterexample)
+        {
+            Result = landed || worst == VerificationState.Failed ? new ClaimResult.Failed()
+                : missing || worst is not { } state ? new ClaimResult.NoResult()
+                : runs.Length == 1 ? runs[0].Result : DocClaimStatusMap.RowResult(state),
+            Runs = runs,
+        };
     }
 }

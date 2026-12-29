@@ -263,6 +263,10 @@ _Avoid_: equivalent mutant.
 **Business decision**:
 A question about the intended behavior of one or more rules or examples. It stays open until the author records an answer, a date and a reason. Settlement says what the business expects. Verification checks the implementation against the specification. See [Business decisions](docs/language-reference.md#226-business-decisions).
 
+**Approval**:
+A person's acceptance of one example, verification block or claim that belongs to a settled business decision. It lasts while the inputs, the expected result, the dependencies and the observed result stay the same. A change to the answer asks for a new review of the decision and leaves the approval alone. An approval gives no evidence about the rule and no authorization in the host. See [Approval of an example](docs/language-reference.md#approval-of-an-example).
+_Avoid_: sign-off, review (which compares a rule or an example with the answer too).
+
 **Logic Hash**:
 The semantic identity of a named top-level declaration (function, shape, entity, union, …) — a content hash over its declaration in the Typed IR (spans, comments, doc comments, business decisions, `because` and rationale text stripped), folded across its transitive call-closure. Its `verify`, `forall` and `example` blocks enter only the specified hash, which mutation evidence keys. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition rows and rows of facts — which group under their owning shape / entity / union — not just function verifies. The proof cache and LSP affected-verify targeting use this hash ([§6.7](docs/language-reference.md#67-logic-hash)). Evidence measurements also track visibility and row dependencies.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
