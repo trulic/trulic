@@ -121,6 +121,60 @@ public class DivisionGuardAnalyzerTests
     }
 
     [Fact]
+    public void ConditionalDivisor_WholeExpressionGuard_CoversChecksAndInlineGuards()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Div
+            error MathError { DivideByZero }
+
+            pure Div(gate: Boolean, left: Integer, right: Integer): Rational
+              rejects MathError
+              check (gate ? left : right) != 0 rejects MathError.DivideByZero
+            {
+              return 10 / (gate ? left : right)
+
+              verify "divides" {
+                (true, left: 2, right: 5) == 5
+                (false, left: 2, right: 5) == 2
+                (true, left: 0, right: 5) rejects MathError.DivideByZero
+              }
+            }
+
+            pure AboveFive(xs: List<Integer>, gate: Boolean): List<Boolean> {
+              return xs.map(b => (gate ? b : 1) != 0 && 10 / (gate ? b : 1) > 5)
+
+              verify "skip zero" {
+                ([0, 1, 2], true) == [false, true, false]
+                ([0, 2], false) == [true, true]
+              }
+            }
+            """);
+
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("!gate ? left : right")]
+    [InlineData("gate ? right : right")]
+    [InlineData("gate ? left : left")]
+    public void ConditionalDivisor_ChangedConditionOrBranch_NeedsItsOwnGuard(string guard)
+    {
+        var diagnostic = Assert.Single(Analyze($$"""
+            module Test.Div
+            pure Div(gate: Boolean, left: Integer, right: Integer): Rational {
+              if (({{guard}}) != 0) {
+                return 10 / (gate ? left : right)
+              }
+              return 0
+            }
+            """));
+
+        Assert.Equal((DiagnosticCodes.DivisionByZeroNotGuarded, 4, 18),
+            (diagnostic.Code, diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Contains("`gate ? left : right`", diagnostic.Message);
+    }
+
+    [Fact]
     public void RoundedDivision_Unguarded_IsError()
     {
         var diags = Analyze("""

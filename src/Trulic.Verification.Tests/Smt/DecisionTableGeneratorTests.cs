@@ -1039,7 +1039,7 @@ pure Route(e: Email): Integer {
 ");
         // `e: Email` is a referenced non-column binding (`let s = e`), so its
         // inherited check `value.contains(""@"")` is asserted. That check is
-        // unencodable (a String projection the id-hybrid can't model), so it
+        // unencodable, so it
         // PROPAGATES and every table VC Refuses honestly — rather than being
         // swallowed, which would drop the refinement and let the `""noat""` row
         // (dead under the @ constraint) read as reachable (a silent pass).
@@ -1316,42 +1316,781 @@ shape Acct {
         Assert.NotEqual(VerificationState.Verified, cov.State);
     }
 
-    // ------------------------------------------------------------------
-    // A String let-alias of a projection. The column const is the id
-    // hybrid (Int) but `encode(order.Zone)` returns the uninterpreted String
-    // sort, so the defining equality sort-mismatches. Dropping it disconnects a
-    // guard over `order.Zone` from the column → an impossible row reads reachable
-    // (silent pass). Encode-or-refuse: the table must Refuse, not silently pass.
-    // ------------------------------------------------------------------
+    [Fact]
+    public void StringFieldAlias_BothRowsHaveInputs()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Total: Integer
+            }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let total = order.Total
+              return match (zip, total) {
+                ("00000", _) => 1
+                (_, _) => 5
+              }
+
+              verify "rows" {
+                (Order { Zip: "00000", Total: 1 }) == 1
+                (Order { Zip: "10001", Total: 1 }) == 5
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal("\"00000\"", rows[0].Witness!.Fields!["zip"].PrimitiveValue);
+        Assert.NotEqual("\"00000\"", rows[1].Witness!.Fields!["zip"].PrimitiveValue);
+    }
+
+    [Theory]
+    [InlineData("order.Zip")]
+    [InlineData("zip")]
+    [InlineData("copy")]
+    public void StringFieldAlias_OneFieldCannotMatchTwoLiterals(string other)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let intermediate = zip
+              let copy = intermediate
+              return match (copy, {{other}}) {
+                ("a", "b") => 1
+                (_, _) => 5
+              }
+
+              verify "fallback" {
+                (Order { Zip: "a" }) == 5
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+        var fields = rows[1].Witness!.Fields!;
+        var second = other == "copy" ? "copy#2" : other;
+        Assert.Equal(["copy", second], fields.Keys);
+        Assert.Equal(fields["copy"], fields[second]);
+    }
 
     [Fact]
-    public void StringLetAliasProjection_DefiningEqualityUnassertable_Refuses_NotSilentPass()
+    public void StringFieldAlias_LiteralGuardOnIntermediateNameRestrictsTheColumn()
     {
-        var results = RunResults(@"
-module Test.Tables
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order { Zip: String }
 
-shape Order {
-  Zone: String
-}
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let copy = zip
+              if (zip == "a") {
+                return match (copy, copy) { ("a", _) => 1 }
+              }
+              return 0
+            }
+            """);
 
-pure Classify(order: Order): Integer {
-  let z = order.Zone
-  if (order.Zone == ""def"") {
-    return match (z, z) {
-      (""abc"", _) => 1
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        var row = Assert.Single(Reachability(results));
+        Assert.Equal(VerificationState.Verified, row.State);
+        Assert.Equal("\"a\"", row.Witness!.Fields!["copy"].PrimitiveValue);
     }
-  }
-  return 0
-}
-");
-        // Under `order.Zone == ""def""` and `z == order.Zone`, the `(""abc"")` row is
-        // impossible — but the String projection encodes to a sort the id-hybrid
-        // column can't be equated with, so the column's own defining equality can't
-        // be asserted. Rather than drop it (leaving `z` free so the dead row reads
-        // reachable — a silent pass), the table Refuses honestly (four-state).
-        var all = Coverage(results).Concat(Reachability(results)).ToList();
-        Assert.NotEmpty(all);
-        Assert.All(all, r => Assert.Equal(VerificationState.Refused, r.State));
+
+    [Fact]
+    public void ComputedStringColumn_CannotDiscardBranchRefinements()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Length }
+            type Zip: String
+              check value.Length == 5 rejects Bad.Length
+              verify "five" {
+                ("00000") == "00000"
+                ("abc") rejects Bad.Length
+              }
+
+            shape Order {
+              Postal: Zip
+              Other: String
+            }
+            pure Fee(order: Order, gate: Boolean): Integer {
+              let zip = gate ? order.Postal : order.Other
+              return match (zip, gate) {
+                ("abc", true) => 1
+                (_, _) => 5
+              }
+              verify "fallback" {
+                (Order { Postal: "00000", Other: "abc" }, true) == 5
+                (Order { Postal: "00000", Other: "abc" }, false) == 5
+              }
+            }
+            """);
+
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringFieldAlias_KeepsFieldRefinement()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Length }
+            type Zip: String
+              check value.Length == 5 rejects Bad.Length
+              verify "five characters" {
+                ("00000") == "00000"
+                ("000") rejects Bad.Length
+              }
+
+            shape Order { PostalCode: Zip }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.PostalCode
+              return match (zip, zip) {
+                ("000", _) => 1
+                (_, _) => 5
+              }
+
+              verify "fallback" {
+                (Order { PostalCode: "00000" }) == 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+        Assert.Equal(5, rows[1].Witness!.Fields!["zip"].PrimitiveValue!.Trim('"').Length);
+    }
+
+    [Theory]
+    [InlineData("zip")]
+    [InlineData("order.Zip")]
+    public void StringField_LiteralCheckClosesTheTable(string input)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            error Bad { Zip }
+            type Zip: String
+              check value == "00000" rejects Bad.Zip
+              verify "accepted code" {
+                ("00000") == "00000"
+                ("00001") rejects Bad.Zip
+              }
+
+            shape Order { Zip: Zip }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              return match ({{input}}, {{input}}) { ("00000", _) => 1 }
+
+              verify "fee" { (Order { Zip: "00000" }) == 1 }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal(VerificationState.Verified, Assert.Single(Reachability(results)).State);
+    }
+
+    [Fact]
+    public void StringFieldAlias_LengthOfAnotherFieldKeepsItsChecks()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Length }
+            type Zip: String
+              check value.Length == 5 rejects Bad.Length
+              verify "five" {
+                ("12345") == "12345"
+                ("1234") rejects Bad.Length
+              }
+
+            shape Order {
+              Postal: Zip
+              Zone: String
+            }
+
+            pure Fee(order: Order): Integer {
+              let zone = order.Zone
+              let n = order.Postal.Length
+              return match (zone, n) {
+                ("abc", 4) => 1
+                (_, _) => 5
+              }
+
+              verify "fallback" { (Order { Postal: "12345", Zone: "abc" }) == 5 }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+    }
+
+    [Fact]
+    public void ImportedRecordCheck_CannotSupplyAStringComparison()
+    {
+        var results = RunResultsMulti("""
+            module Probe.Shared
+            error Bad { Same }
+            shape Order {
+              Zip: String
+              Zone: String
+              check Zip == Zone rejects Bad.Same
+            }
+            """, """
+            module Probe.App
+            import Probe.Shared
+            shape Wrapper { Order: Order }
+
+            pure Fee(w: Wrapper): Integer {
+              let zip = w.Order.Zip
+              let zone = w.Order.Zone
+              return match (zip, zone) {
+                ("abc", "def") => 1
+                (_, _) => 5
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void EarlierArm_CannotSupplyAStringComparisonThroughAPayload()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Zone: String
+            }
+            union Wrapped {
+              One(Order: Order)
+              Empty
+            }
+            pure Fee(w: Wrapped): Integer {
+              return match w {
+                One(o) when o.Zip == o.Zone => 0
+                One(o) => match (o.Zip, o.Zone) {
+                  ("abc", "abc") => 1
+                  (_, _) => 5
+                }
+                Empty => 0
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringField_AnotherStringComparisonCannotSupplyAnInput()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Country: String
+              ShipTo: String
+            }
+
+            pure Fee(order: Order): Integer {
+              if (order.Country == order.ShipTo) {
+                return match (order.Zip, order.Zip) {
+                  ("abc", _) => 1
+                  (_, _) => 5
+                }
+              }
+              return 0
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void NumericFields_IndependentOfATextUpdate_KeepTheirWitnesses()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order {
+              Country: String
+              Amount: Integer
+              Qty: Integer
+            }
+
+            pure Fee(order: Order): Integer {
+              let updated = order with { Country: "abc" }
+              return match (updated.Amount, updated.Qty) {
+                (3, 1) => 1
+                (_, _) => 5
+              }
+            }
+            """);
+
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringFieldAlias_RespectsChecksOnTheOtherField()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Total }
+            type Total: Integer
+              check value > 0 rejects Bad.Total
+              verify "positive" {
+                (1) == 1
+                (0) rejects Bad.Total
+              }
+
+            shape Order {
+              Zip: String
+              Amount: Total
+            }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let amount = order.Amount
+              let total = amount + 0
+              return match (zip, total) {
+                ("abc", 0) => 1
+                (_, _) => 5
+              }
+
+              verify "fallback" { (Order { Zip: "abc", Amount: 1 }) == 5 }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+    }
+
+    [Theory]
+    [InlineData("zip.Length", "n")]
+    [InlineData("order.Zip.Length", "n")]
+    [InlineData("zip.Length", "zip.Length")]
+    [InlineData("order.Zip.Length", "order.Zip.Length")]
+    public void StringFieldAlias_LengthColumnAgreesWithItsText(string length, string column)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              {{(column == "n" ? $"let n = {length}" : "")}}
+              return match (zip, {{column}}) {
+                ("00000", 1) => 1
+                ("00000", 5) => 2
+                (_, _) => 5
+              }
+
+              verify "rows" {
+                (Order { Zip: "00000" }) == 2
+                (Order { Zip: "a" }) == 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified, VerificationState.Verified],
+            rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+        foreach (var row in rows.Skip(1))
+        {
+            var fields = row.Witness!.Fields!;
+            Assert.Equal(fields["zip"].PrimitiveValue!.Trim('"').Length.ToString(CultureInfo.InvariantCulture),
+                fields[column].PrimitiveValue);
+        }
+    }
+
+    [Theory]
+    [InlineData("order.Zip.Length == 5")]
+    [InlineData("zip.Length == 5")]
+    public void StringFieldAlias_LengthGuardRulesOutAShorterLiteral(string guard)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              if ({{guard}}) {
+                return match (zip, zip) {
+                  ("abc", _) => 1
+                  (_, _) => 5
+                }
+              }
+              return 0
+
+              verify "fallback" {
+                (Order { Zip: "00000" }) == 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+        Assert.Equal(5, rows[1].Witness!.Fields!["zip"].PrimitiveValue!.Trim('"').Length);
+    }
+
+    [Theory]
+    [InlineData("if (order.Zip == order.Zone)", "true")]
+    [InlineData("if (x == y)", "true")]
+    [InlineData("if (copy.Zip == copy.Zone)", "true")]
+    [InlineData("if (true)", "zip == zone")]
+    public void StringFieldAlias_CrossColumnEqualityCannotSupplyAWitness(string guard, string comparison)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Zone: String
+            }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let zone = order.Zone
+              let x = zip
+              let y = zone
+              let copy = order
+              let same = {{comparison}}
+              {{guard}} {
+                return match (zip, zone, same) {
+                  ("abc", _, true) => 1
+                  (_, _, _) => 5
+                }
+              }
+              return 0
+
+              verify "rows" {
+                (Order { Zip: "abc", Zone: "abc" }) == 1
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void DistinctRecords_RequireDistinctTextsInTheWitness()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(first: Order, second: Order): Integer {
+              let a = first.Zip
+              let b = second.Zip
+              if (first != second && a.Length == 1 && b.Length == 1) {
+                return match (a, b) {
+                  ("x", "y") => 1
+                  (_, _) => 5
+                }
+              }
+              return 0
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], rows.Select(r => r.State));
+        var fields = rows[1].Witness!.Fields!;
+        Assert.NotEqual(fields["a"], fields["b"]);
+    }
+
+    [Fact]
+    public void DerivedStringParameterComparison_CannotSupplyAWitness()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            pure Fee(a: String, b: String): Integer {
+              let same = a == b
+              return match (a, b, same) {
+                (_, _, false) => 1
+                (_, _, _) => 5
+              }
+            }
+            """);
+
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringFieldAlias_ShadowedReceiverCannotCloseTheTable()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order, next: Option<Order>): Integer {
+              let zip = order.Zip
+              let copy = zip
+              if (copy == "a") {
+                return match next {
+                  Some(order) => match (copy, order.Zip) { ("a", "a") => 1 }
+                  None => 0
+                }
+              }
+              return 7
+
+              verify "rows" {
+                (Order { Zip: "a" }, Some(Order { Zip: "a" })) == 1
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Refused, Assert.Single(Coverage(results)).State);
+        Assert.Equal(VerificationState.Refused, Assert.Single(Reachability(results), r => r.Line == 9).State);
+    }
+
+    [Theory]
+    [InlineData("order.Other.Length == 5", "order.Other", "abc")]
+    [InlineData("true", "order.Zip", "def")]
+    public void StringFieldAlias_DirectColumnKeepsItsValueAndLength(string guard, string field, string literal)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Other: String
+            }
+
+            pure Fee(order: Order): Integer {
+              let original = order
+              let zip = original.Zip
+              if ({{guard}}) {
+                return match (zip, {{field}}) {
+                  ("abc", "{{literal}}") => 1
+                  (_, _) => 5
+                }
+              }
+              return 0
+
+              verify "fallback" {
+                (Order { Zip: "abc", Other: "00000" }) == 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+    }
+
+    [Fact]
+    public void StringParameterAlias_CannotMatchTwoDifferentLiterals()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            pure Fee(p: String): Integer {
+              let z = p
+              return match (z, p) {
+                ("a", "b") => 1
+                (_, _) => 5
+              }
+
+              verify "fallback" { ("a") == 5 }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+    }
+
+    [Fact]
+    public void RelatedDateComponents_CannotWitnessFebruary31()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            pure Fee(tag: String, date: Date): Integer {
+              return match (tag, date.Month, date.Day) {
+                ("a", 2, 31) => 1
+                (_, _, _) => 5
+              }
+
+              verify "fee" {
+                ("a", Date("2020-02-29")) == 5
+                ("b", Date("2020-01-31")) == 5
+              }
+            }
+            """);
+
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Theory]
+    [InlineData("Note != \"\"")]
+    [InlineData("Note != Zip")]
+    public void UnreadRecordCheck_PreservesCoverageAndShadowing(string check)
+    {
+        var results = RunResults($$"""
+            module Probe.Zip
+            error Bad { Note, Units }
+            type Tier: Integer
+              check value >= 1 && value <= 3 rejects Bad.Units
+            shape Address {
+              Zip: String
+              Note: String
+              check {{check}} rejects Bad.Note
+            }
+            shape Order {
+              Address: Address
+              Tier: Tier
+            }
+
+            pure Fee(o: Order): Integer {
+              return match (o.Address.Zip, o.Tier) {
+                (_, 1) => 1
+                ("a", 1) => 0
+                (_, 2) => 2
+                (_, 3) => 3
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Refused, VerificationState.Failed, VerificationState.Refused,
+            VerificationState.Refused], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[1].Reason);
+    }
+
+    [Fact]
+    public void DirectGenericField_KeepsTheTypeOfTheActualArgument()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Qty }
+            type Qty: Integer
+              check value > 0 rejects Bad.Qty
+              verify "positive" {
+                (1) == 1
+                (0) rejects Bad.Qty
+              }
+
+            shape Tagged<T> {
+              Tag: String
+              Value: T
+            }
+
+            pure Fee(b: Tagged<Qty>, express: Boolean): Integer {
+              if (express) {
+                return match (b.Tag, b.Value) {
+                  ("a", _) => 1
+                  (_, >= 1) => 5
+                }
+              }
+              return 0
+
+              verify "rows" {
+                (Tagged { Tag: "a", Value: 7 }, true) == 1
+                (Tagged { Tag: "b", Value: 1 }, true) == 5
+                (Tagged { Tag: "b", Value: 1 }, false) == 0
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringColumnNamedValue_DoesNotHideANumericCheck()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            error Bad { Total }
+            type One: Integer
+              check value == 1 rejects Bad.Total
+              verify "one" {
+                (1) == 1
+                (2) rejects Bad.Total
+              }
+            shape Box {
+              X: One
+              Y: Integer
+              check X + 0 == Y rejects Bad.Total
+            }
+            shape Wrapper { Box: Box }
+
+            pure Fee(value: String, w: Wrapper): Integer {
+              return match (value, w.Box.Y) {
+                ("a", 2) => 1
+                (_, _) => 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+    }
+
+    [Theory]
+    [InlineData("zip.startsWith(\"a\")")]
+    [InlineData("other == third")]
+    public void UnsupportedGuard_RefusesBothRowsIncludingTheRequiredFallback(string guard)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order, other: String, third: String): Integer {
+              let zip = order.Zip
+              let copy = zip
+              if (zip == "a") {
+                if ({{guard}}) {
+                  return match (copy, copy) {
+                    ("a", _) => 1
+                    (_, _) => 5
+                  }
+                }
+              }
+              return 0
+            }
+            """);
+
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringFieldAlias_UnsupportedFieldGuardCannotSupplyAWitness()
+    {
+        var results = AnalysisCleanResults("""
+            module Test.Tables
+            shape Order { Zone: String }
+            pure Classify(order: Order): Integer {
+              let z = order.Zone
+              if (order.Zone == "def") {
+                return match (z, z) {
+                  ("abc", _) => 1
+                }
+              }
+              return 0
+            }
+            """);
+
+        Assert.Equal(VerificationState.Refused, Assert.Single(Coverage(results)).State);
+        Assert.Equal(VerificationState.Refused, Assert.Single(Reachability(results)).State);
     }
 
     // ------------------------------------------------------------------
@@ -1506,14 +2245,21 @@ pure Classify(o: Order): Integer {
     }
 
     [Fact]
-    public void RenderStringHybridValue_EscapesSpecialCharacters()
+    public void StringWitness_EscapesSpecialCharacters()
     {
-        using var ctx = new Trulic.Verification.Smt.Ir.Context();
-        var byId = new Dictionary<int, string> { [0] = "a\"b\\c\td" };
-        var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(0));
-        // A witness string with quotes / backslashes / control chars renders
-        // as an unambiguous, pasteable literal (escaped), not a broken raw splice.
-        Assert.Equal("\"a\\\"b\\\\c\\td\"", rendered);
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            pure Fee(zip: String): Integer {
+              return match (zip, zip) {
+                ("a\"b\\c\td", _) => 1
+                (_, _) => 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal("\"a\\\"b\\\\c\\td\"", rows[0].Witness!.Fields!["zip"].PrimitiveValue);
     }
 
     // ------------------------------------------------------------------
@@ -1875,7 +2621,7 @@ pure Route(x: T): Integer {
     }
 
     [Fact]
-    public void StringGuardBindsIdToOneValue_UncoveredRow_IsBoundedFailed_NotOpen()
+    public void StringGuardBindsOneValue_UncoveredRow_IsBoundedFailed_NotOpen()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -2059,30 +2805,6 @@ pure Route(s: Status): Integer {
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
         // No reachability rows — the single Refusal is the honest signal.
         Assert.Empty(Reachability(results));
-    }
-
-    // ------------------------------------------------------------------
-    // String-hybrid witness rendering must not crash when Z3
-    // picks a model id beyond int32 (an unlisted string is unconstrained).
-    // ------------------------------------------------------------------
-
-    [Fact]
-    public void RenderStringHybridValue_OutOfRangeInt_FallsBack_DoesNotThrow()
-    {
-        using var ctx = new Trulic.Verification.Smt.Ir.Context();
-        var byId = new Dictionary<int, string> { [0] = "a" };
-        // long.MaxValue is well beyond int.MaxValue — an `IntNum.Int` cast
-        // would throw here.
-        var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(long.MaxValue));
-        Assert.Equal("<a string other than the listed literals>", rendered);
-    }
-
-    [Fact]
-    public void RenderStringHybridValue_InRangeListedId_RendersQuotedLiteral()
-    {
-        using var ctx = new Trulic.Verification.Smt.Ir.Context();
-        var byId = new Dictionary<int, string> { [0] = "a", [1] = "b" };
-        Assert.Equal("\"b\"", DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(1)));
     }
 
     // ------------------------------------------------------------------
@@ -2853,12 +3575,6 @@ shape Bumped {
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
-    // ------------------------------------------------------------------
-    // A String column's EQUALITY/membership alias check is
-    // encoded (against the literal-id hybrid), so a singleton alias is total and
-    // a row outside it is dead; an unmodellable string refinement Refuses.
-    // ------------------------------------------------------------------
-
     [Fact]
     public void StringEqualityRefinement_SingletonAlias_IsVerified_NotRefusedOpen()
     {
@@ -2918,9 +3634,6 @@ pure Route(z: Ordered): Integer {
   }
 }
 ");
-        // Ordering on the abstract string can't be modelled by the id hybrid — so
-        // the table Refuses (honest four-state), never silently discharged while
-        // ignoring the refinement.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
@@ -3592,15 +4305,8 @@ pure Route(x: Pct): Integer {
         Assert.All(Coverage(results), c => Assert.Equal(VerificationState.Verified, c.State));
     }
 
-    // ------------------------------------------------------------------
-    // A guard comparing two DISTINCT String columns can't
-    // be soundly encoded (per-column literal-id interners are not a shared
-    // universe), so it must Refuse rather than assert id equality over unrelated
-    // ids and false-Verify a dead row.
-    // ------------------------------------------------------------------
-
     [Fact]
-    public void CrossColumnStringGuard_UnsoundIdEquality_Refuses_NotFalseVerifiedDeadRow()
+    public void CrossColumnStringGuard_RefusesRatherThanReportADeadRowAsReachable()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -3615,10 +4321,6 @@ pure Route(a: String, b: String): Integer {
   return 0
 }
 ");
-        // Under `a == b` the row (""red"",""blue"") is unreachable for every real
-        // input, but per-column id interning would make col_a == col_b satisfiable
-        // (both literals are id 0 in their own interner) → a false-Verified dead
-        // row. The guard now Refuses, so reachability is honestly Refused.
         Assert.NotEmpty(Reachability(results));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Refused, r.State));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason));
@@ -3641,23 +4343,10 @@ pure Route(a: Integer, b: Integer): Integer {
   return 0
 }
 ");
-        // Control: comparing two NUMERIC columns is sound (one shared Int domain,
-        // no per-column interner), so the String-only refusal doesn't touch it —
-        // the guard encodes and the table is not Refused (the `(_,_)` catch-all
-        // makes coverage trivially total, and both rows stay reachable under a==b).
         Assert.DoesNotContain(Reachability(results), r => r.State == VerificationState.Refused);
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
-
-    // ------------------------------------------------------------------
-    // A guard that touches a String column in a form the
-    // id-hybrid can't model (a format projection, ordering) must Refuse, like a
-    // string refinement — not encode a meaningless projection and false-Verify a
-    // dead row. Equality/inequality against a string LITERAL is modellable, and
-    // so is `.Length` against an integer literal (LengthGuard_* below); every
-    // other projection is not.
-    // ------------------------------------------------------------------
 
     [Fact]
     public void StringColumnGuard_UnmodellableProjection_Refuses_NotFalseVerifiedDeadRow()
@@ -3675,10 +4364,6 @@ pure Route(z: String): Integer {
   return 0
 }
 ");
-        // `z.startsWith(...)` on a String column is unmodellable by the literal-id
-        // hybrid, so the guard Refuses rather than encode the projection as an
-        // uninterpreted term over the id and false-Verify the (""abc"") row (which
-        // starts with ""a"", so it is unreachable under the guard) as reachable.
         Assert.NotEmpty(Reachability(results));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Refused, r.State));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason));
@@ -3700,9 +4385,6 @@ pure Route(z: String): Integer {
   return 0
 }
 ");
-        // Control: `z == ""abc""` is the ONE modellable String-column guard form —
-        // the literal interns into z's own space — so it encodes and works; the
-        // (""abc"") row is reachable under it, not Refused.
         Assert.DoesNotContain(Reachability(results), r => r.State == VerificationState.Refused);
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
@@ -4430,9 +5112,6 @@ pure Route(z: Zone): Integer {
   }
 }
 ");
-        // Zone is the singleton {"local"}; the table covers only "remote", so the
-        // in-domain "local" is uncovered — a BOUNDED hole (Failed), not an open
-        // tail, since the refinement id is a threshold.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -4443,15 +5122,15 @@ pure Route(z: Zone): Integer {
     [Fact]
     public void StringTable_NoRefinement_OpenDomain_ReportsTheGap()
     {
-        var results = RunResults(@"
-module Test.Tables
-
-pure Route(z: String): Integer {
-  return match (z, z) {
-    (""a"", _) => 1
-  }
-}
-");
+        var patterns = string.Join("\n", Enumerable.Range('a', 26).Select(c => $"(\"{(char)c}\", _) => 1"));
+        var results = RunResults($$"""
+            module Test.Tables
+            pure Route(z: String): Integer {
+              return match (z, z) {
+                {{patterns}}
+              }
+            }
+            """);
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -4611,12 +5290,6 @@ pure Holed(n: Integer): String {
     /// Every row literal satisfies the alias's length, so the table discharges
     /// on its merits rather than Refusing.
     /// </summary>
-    /// <remarks>
-    /// The id hybrid gives each literal a number, which says nothing about the
-    /// string it stands for. The length projection says exactly one thing more:
-    /// how long each INTERNED literal is. That is enough to answer this table,
-    /// and nothing else.
-    /// </remarks>
     [Fact]
     public void LengthRefinement_RowLiteralsSatisfyIt_Discharges_NotRefused()
     {

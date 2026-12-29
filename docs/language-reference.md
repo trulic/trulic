@@ -7832,8 +7832,11 @@ A decision must give a result for each input that can reach it. This rule applie
 The verifier can check named inputs of type `Boolean`, `Integer`, `Decimal`, `Rational`, aliases of those types, enums and unions with payload-free cases.
 It uses the effective cases of the union. Patterns that cover each case and its payload can also establish coverage without a fallback.
 For a `String`, it can check equality with a literal and compare `.Length` with an integer literal.
+A local name for a `String` field keeps the field's checks. After `let zip = order.Zip`, the inputs in `match (zip, order.Zip)` must have the same value.
 The length counts Unicode code points (§3.1.2). A witness outside the listed literals must also satisfy the length constraints.
-A format test, a comparison between string columns or a call such as `startsWith` can prevent a proof.
+A format test, a comparison between two strings or a call such as `startsWith` can prevent a proof.
+If a guard compares two `String` values, the verifier can refuse to give an input for a row even when the guard names other fields.
+It can still prove coverage if the rows cover all inputs without that guard.
 The right side of `&&` requires a true left side. The right side of `||` requires a false left side.
 A callback parameter type alone cannot show which elements reach a decision. In that case the verifier declines to give an input.
 A fallback establishes coverage even when the verifier cannot check the reachability of each row.
@@ -8412,6 +8415,8 @@ Numeric result comparisons widen both values to their exact common representatio
 ### 4.8.3 Divisor guards (no division by zero)
 
 A divisor must be provably nonzero. Nonzero literals, a constant declared as one (§4.9), refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds, and governs `/`, `.mod(d)` and `.rem(d)`. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
+
+A guard on a conditional divisor must match its condition and both branches. For example, `(gate ? left : right) != 0` guards `10 / (gate ? left : right)`.
 
 The analysis reads each divisor as written. In `total / parts / days`, the divisors are `parts` and `days` (§4.8.1). A compound divisor needs a fact about the whole expression: checks on `parts` and `days` do not prove `parts / days != 0`. Check the quotient after its own divisor, as `check days != 0` and then `check parts / days != 0`. Or name it with `let` and reject or return early when the name is zero. This example intentionally fails:
 
