@@ -77,6 +77,17 @@ public sealed class OpenApiParseErrorE2ETests
         {
             """
             shape Order {
+              Lines: List<Integer>
+              Nick: String
+              check Lines.Length > 0 rejects NoLines
+              check Nick.Length == 1 rejects NotOneLetter
+            }
+            """, "Order", "pascal",
+            ["""{ "Lines": [1], "Nick": "x" }"""]
+        },
+        {
+            """
+            shape Order {
               Lines: List<Line>
               Notes: List<List<Note>>
               Prices: Map<String, Decimal>

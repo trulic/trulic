@@ -55,7 +55,8 @@ public sealed class LandingProofCache
                 TargetFunction: claim.TargetFunction,
                 Claim: ModuleVcClaim.AliasLanding,
                 Reason: claim.Reason,
-                Tier: VcTier.Fast);
+                Tier: VcTier.Fast,
+                Help: claim.Help);
         }
     }
 
@@ -75,7 +76,7 @@ public sealed class LandingProofCache
                 var r = put.Result;
                 _cache.PutClaim(Store(put.Module), put.Key, new CachedClaim(
                     r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction,
-                    Reason: r.Reason));
+                    Reason: r.Reason, Help: r.Help));
             }
             foreach (var (module, keys) in _current)
                 _cache.ReconcileModule(Store(module), keys);

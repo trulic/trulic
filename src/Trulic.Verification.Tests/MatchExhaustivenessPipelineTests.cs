@@ -245,6 +245,65 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.Equal(VerificationState.Verified, matchVc.State);
     }
 
+    /// <summary>The error shows an input that no arm takes, with each value the arms and their guards read. The checks of
+    /// another value do not change the verdict, and the error shows no such value.</summary>
+    [Theory]
+    [InlineData("kg: Integer", "match kg { n when n > 20 => 12, n when n < 20 => 5 }", "(21) == 12", "kg = 20")]
+    [InlineData("kg: Integer, n: String", "match kg { n when n > 20 => 12, n when n < 20 => 5 }", "(21, \"a\") == 12", "kg = 20")]
+    [InlineData("kg: Integer, n: Boolean", "match kg { n when n > 20 => 12, _ when kg < 20 || n => 5 }", "(21, true) == 12", "kg = 20, n = false")]
+    [InlineData("region: Region", "match region { Domestic => 5, Abroad when false => 12 }", "(Region.Domestic) == 5", "region = Region.Abroad")]
+    [InlineData("region: Region, kg: Weight", "match region { Domestic => 5, Abroad when kg > 1 => 12 }",
+        "(Region.Domestic, 1) == 5", "region = Region.Abroad, kg = 1")]
+    [InlineData("payment: Payment, fast: Boolean",
+        "match payment { Free => 0, Paid(a) when a > 5 => 1, Paid(a) when a < 5 || fast => 2 }",
+        "(Payment.Free, true) == 0", "payment = Payment.Paid { Amount: 5 }, fast = false")]
+    [InlineData("order: Order, fast: Boolean", "match order { Open when fast => 0, Held(_) => 1 }", "(Order.Open, true) == 0",
+        "order = Order.Open, fast = false")]
+    [InlineData("order: Order, fast: Boolean", "match order { Open => 0, Held(_) when fast => 1 }", "(Order.Open, true) == 0",
+        "order = Order.Held, fast = false")]
+    [InlineData("parcel: Parcel, fast: Boolean", "match parcel { Item when fast => 0, Word => 1 }", "(Item { Weight: 1 }, true) == 0",
+        "parcel = Parcel.Item, fast = false")]
+    public void AnUncoveredInput_IsShownWithEachValueTheGuardsRead(string parameters, string decision, string row, string input)
+    {
+        WriteSource("gap.trulic", $$"""
+            module Test.Gap
+
+            union Region { Domestic, Abroad }
+
+            union Payment { Free, Paid(Amount: Integer) }
+
+            type Weight: Integer
+                check value > 0 rejects NotPositive
+
+            type Never: Integer
+                check value > 0 && value < 0 rejects Unreachable
+
+            union Order { Open, Held(Amount: Never) }
+
+            shape Item {
+                Weight: Integer
+                check Weight > 0 rejects Weightless
+            }
+
+            type Word: String
+                check value.contains("x") rejects Unread
+
+            union Parcel(Item, Word)
+
+            pure Fee({{parameters}}): Integer {
+                return {{decision}}
+
+                verify "a row" { {{row}} }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var claim = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal((VerificationState.Failed, $"match in `Fee` is not exhaustive: no arm matches {input}"), (claim.State, claim.Message));
+        Assert.Equal(claim.Message, Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.IncompleteDecision).Message);
+    }
+
     [Fact]
     public void ShadowingCollectionLambdaParameter_UsesTheElementTypeInProof()
     {
@@ -279,7 +338,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, matchVc.State);
         Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
         Assert.Equal(
-            "match in `Keep` has uncovered input under guards (subject: Decimal)",
+            "match in `Keep` is not exhaustive: no arm matches n = 0.1",
             matchVc.Message);
 
         var row = run.Results.Single(r => r.EntryName.Contains("fractional", StringComparison.Ordinal));

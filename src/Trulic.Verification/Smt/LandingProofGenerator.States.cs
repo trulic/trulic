@@ -108,7 +108,7 @@ internal static partial class LandingProofGenerator
                 var read = new HashSet<string>(StringComparer.Ordinal);
                 CollectEvaluatedHeads(check.Condition, read);
                 if (read.Any(name => host.Fields.ContainsKey(name) && (reading.Env.ContainsKey(name) || judged.Contains(name))))
-                    reading.Unread.Add($"the check `{Written(check.Condition)}` of the value before ({why})");
+                    reading.Unread.Add($"the check `{Written(check.Condition, _hir.Protected)}` of the value before ({why})");
             }
 
             var branches = new List<BoolExpr>();
@@ -122,7 +122,7 @@ internal static partial class LandingProofGenerator
                 var above = arrow is null ? chain.Arrows : chain.Arrows.TakeWhile(prior => !ReferenceEquals(prior, arrow));
                 foreach (var prior in above)
                     if (prior.Guard is { } guard && !TryRan(guard, ArrowEnvironment(chain, prior, env), holds: false, facts, out var why))
-                        reading.Unread.Add($"whether `{Written(guard)}` of an arrow above holds ({why})");
+                        reading.Unread.Add($"whether `{Written(guard, _hir.Protected)}` of an arrow above holds ({why})");
                 if (arrow is not null)
                     foreach (var (name, term) in ArrowEnvironment(chain, arrow, env))
                         Link(site, reading, name, term, facts);

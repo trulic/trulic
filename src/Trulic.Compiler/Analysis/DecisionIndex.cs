@@ -29,6 +29,16 @@ internal sealed class BusinessDecision(string module, DecisionMarkerSyntax marke
     internal bool RestrictedDuplicate { get; set; }
 }
 
+/// <summary>A file of the project in <paramref name="Root"/> that a decision cites.</summary>
+internal sealed record CitedFile(string Root, string Path)
+{
+    /// <summary>Whether the file is there now, inside the project also after its links resolve.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Exists =>
+        ProjectFolders.Resolve(Root, Path) is { } file && ProjectFolders.IsAtOrBelow(Root, file)
+        && File.Exists(file) && ProjectFolders.IsAtOrBelow(ProjectFolders.Canonical(Root), ProjectFolders.Canonical(file));
+}
+
 /// <summary>Decision names have project scope. Only attachments contribute targets and sensitivity.</summary>
 internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundaries.Project>? boundaries = null)
 {
@@ -37,6 +47,7 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
     private readonly Dictionary<SyntaxNode, BusinessDecision> _bindings = [];
     private readonly Dictionary<SyntaxNode, string> _destinations = [];
     private readonly List<(string? Project, string Module, string Name, bool Qualified)> _unresolved = [];
+    private readonly Dictionary<string, List<CitedFile>> _citedFiles = new(StringComparer.Ordinal);
 
     private ProjectBoundaries.Project? Project(string name) =>
         boundaries is not null && boundaries.TryGetValue(name, out var project) ? project : null;
@@ -52,6 +63,17 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
     public IReadOnlyList<BusinessDecision> Entries => _entries;
     public BusinessDecision? Resolve(SyntaxNode marker) => _bindings.TryGetValue(marker, out var item) ? item : null;
     public string? Destination(SyntaxNode field) => _destinations.TryGetValue(field, out var url) ? url : null;
+
+    /// <summary>The project files that the decisions of each module cite.</summary>
+    internal IReadOnlyDictionary<string, List<CitedFile>> CitedFiles => _citedFiles;
+
+    /// <summary>The modules whose decisions <paramref name="module"/> names. A marker needs no import.</summary>
+    internal static IEnumerable<string> LinkedModules(ParsedModule module) =>
+        !MayHaveDecisions(module) ? []
+            : module.SyntaxTree.Root.DescendantNodes()
+                .Where(node => node.Kind == SyntaxKind.DecisionMarker)
+                .Select(node => (SyntaxView.Of(node) as DecisionMarkerSyntax)?.Qualifier)
+                .OfType<string>();
 
     internal static bool MayHaveDecisions(ParsedModule module)
     {
@@ -217,9 +239,12 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
             var root = project?.Directory ?? directory;
             var relative = ProjectFolders.Normalize(value);
             if (relative is not null && relative.IndexOfAny([':', '*', '?', '[', ']']) < 0
-                && root is not null && IsProjectFile(root, relative))
+                && root is not null && new CitedFile(root, relative) is { Exists: true } cited)
             {
                 index._destinations.Add(field.Node, relative);
+                if (!index._citedFiles.TryGetValue(entry.Module, out var files))
+                    index._citedFiles.Add(entry.Module, files = []);
+                files.Add(cited);
                 return;
             }
             Report(entry.Module, field, DiagnosticCodes.InvalidDecisionReference, DiagnosticSeverity.Error,
@@ -235,8 +260,4 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
                 RestrictedDecision = restricted,
             }));
     }
-
-    private static bool IsProjectFile(string root, string relative) =>
-        ProjectFolders.Resolve(root, relative) is { } file && ProjectFolders.IsAtOrBelow(root, file)
-        && File.Exists(file) && ProjectFolders.IsAtOrBelow(ProjectFolders.Canonical(root), ProjectFolders.Canonical(file));
 }

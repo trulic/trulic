@@ -50,7 +50,11 @@ internal sealed partial class BoundModule
         _redundantAnnotations = new(() => [.. HirInferredTypes.RedundantAnnotations(this)]);
         _scopes = new(() => BoundScopes.Of(Facts, analysis));
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
+        Protected = new(this);
     }
+
+    /// <summary>The values that an error must not repeat.</summary>
+    public ProtectedValues Protected { get; }
 
     private readonly Lazy<ImmutableArray<(BoundTag Tag, bool Attribute)>> _declarationTags;
 
@@ -452,6 +456,18 @@ internal sealed partial class BoundModule
         Analysis.ForeignCheckOwner(syntax) is { } owner ? Declaring(owner) : this;
 
     public BoundModule Owning(SyntaxView syntax) => Owning(syntax.Node);
+
+    /// <summary>This module and each module that it imports, directly or through another one.</summary>
+    public IReadOnlyList<BoundModule> WithImports()
+    {
+        var modules = new List<BoundModule> { this };
+        var seen = new HashSet<string>(StringComparer.Ordinal) { Name };
+        for (var i = 0; i < modules.Count; i++)
+            foreach (var import in modules[i].Imports)
+                if (seen.Add(import.Module) && Analysis.ModuleNamed(import.Module) is { } imported)
+                    modules.Add(Declaring(imported));
+        return modules;
+    }
 
     /// <summary>The typed IR of <paramref name="module"/>, one of the modules this one was analysed with, read as
     /// <paramref name="module"/> stands.</summary>

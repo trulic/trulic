@@ -682,9 +682,8 @@ internal sealed partial class SmtEncoder : IDisposable
         foreach (var input in unionInputs)
         {
             var index = bindings.FindIndex(b => string.Equals(b.Name, input.Name, StringComparison.Ordinal));
-            var chosen = input.Recognisers
-                .FirstOrDefault(r => string.Equals(model.Eval(r.Test), "true", StringComparison.Ordinal));
-            if (index < 0 || chosen.Variant is null) continue;
+            var chosen = input.Recognisers.FirstOrDefault(option => option.HeldIn(model));
+            if (index < 0 || chosen is null) continue;
             var (text, witness) = ShowCase(_exprEncoder, model, chosen.Variant, chosen.Readings, _fieldReadMark);
             bindings[index] = (input.Name, text);
             if (witness is not null) cases[input.Name] = witness;
@@ -838,8 +837,28 @@ internal sealed partial class SmtEncoder : IDisposable
         return witness with { Fields = fields };
     }
 
-    private sealed record UnionInput(
-        string Name, IReadOnlyList<(string Variant, Expr Test, IReadOnlyList<(string? Field, Expr Value)> Readings)> Recognisers);
+    private sealed record UnionInput(string Name, IReadOnlyList<InputCase> Recognisers);
+
+    /// <summary>A case that an input can hold: the term that is true for it, and the values it carries.</summary>
+    internal sealed record InputCase(string Variant, Expr Test, IReadOnlyList<(string? Field, Expr Value)> Readings)
+    {
+        /// <summary>The terms the solver has to answer for before the case can be shown.</summary>
+        public IEnumerable<Expr> Terms => Readings.Select(reading => reading.Value).Prepend(Test);
+
+        public bool HeldIn(RemoteModel model) => string.Equals(model.Eval(Test), "true", StringComparison.Ordinal);
+    }
+
+    /// <param name="onlyRead">Whether to leave out what the encoded code does not read. Another value adds its checks to
+    /// <see cref="SmtExprEncoder.DomainAxioms"/>, whichever case the input holds.</param>
+    internal static IReadOnlyList<InputCase> CasesOf(
+        Context ctx, SmtExprEncoder encoder, Expr term, string union, IReadOnlyList<EffectiveVariant> variants, bool onlyRead = false)
+    {
+        var mark = encoder.OverflowObligations.Count;
+        var cases = variants.Select(v => new InputCase(
+            v.Name, ctx.MkApp(encoder.RecogniserFor(term, union, v.Name), term), encoder.CaseReadings(term, union, v, onlyRead))).ToList();
+        encoder.DropObligationsSince(mark);
+        return cases;
+    }
 
     private sealed record RecordInput(string Name, string Type, IReadOnlyList<SmtExprEncoder.FieldRead> Fields);
 
@@ -869,12 +888,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var union = _analysis.BaseTypeName(type);
             if (_analysis.EffectiveVariantsOf(union) is not { Count: > 0 } variants) continue;
             _exprEncoder.AssertVariantDomain(term, union, variants);
-            var mark = _exprEncoder.OverflowObligations.Count;
-            inputs.Add(new UnionInput(name, variants
-                .Select(v => (v.Name, (Expr)_ctx.MkApp(_exprEncoder.RecogniserFor(term, union, v.Name), term),
-                    _exprEncoder.CaseReadings(term, union, v)))
-                .ToList()));
-            _exprEncoder.DropObligationsSince(mark);
+            inputs.Add(new UnionInput(name, CasesOf(_ctx, _exprEncoder, term, union, variants)));
         }
         return inputs;
     }

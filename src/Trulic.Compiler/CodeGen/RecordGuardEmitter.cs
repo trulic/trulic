@@ -44,8 +44,7 @@ internal static class RecordGuardEmitter
         {
             foreach (var check in owner.Checks)
             {
-                var failure = check.Declared.Failure(
-                    name, subjectType: null, allowInference: true, rejectionIdentity is null ? null : _ => rejectionIdentity(check.Declared));
+                var failure = check.Declared.Failure(name, check.Core.Condition, rejectionIdentity?.Invoke(check.Declared));
                 var message = failure.Message is null
                     ? "null"
                     : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Message)}\"";

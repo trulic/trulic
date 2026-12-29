@@ -80,7 +80,7 @@ internal sealed record CachedCheckEntry(
 
 internal sealed class CheckSnapshot
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     [JsonRequired]
     public int Version { get; init; } = CurrentVersion;
@@ -97,6 +97,7 @@ internal sealed class CheckSnapshot
     [JsonRequired]
     public bool HasFlowParticipations { get; init; }
 
+    [JsonRequired]
     public List<string> FlowModules { get; init; } = [];
 
     [JsonRequired]
@@ -121,7 +122,10 @@ internal sealed class CheckSnapshot
     public Dictionary<string, string> FileToModule { get; init; } = new(StringComparer.Ordinal);
 
     [JsonRequired]
-    public Dictionary<string, List<string>> ModuleImports { get; init; } = new(StringComparer.Ordinal);
+    public Dictionary<string, List<string>> ModuleLinks { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, List<CitedFile>> CitedFiles { get; init; } = new(StringComparer.Ordinal);
 
     [JsonRequired]
     public Dictionary<string, List<string>> OwnModuleDeclarations { get; init; } = new(StringComparer.Ordinal);
@@ -164,9 +168,12 @@ internal static class CheckSnapshotStore
         return Path.Combine(rootDir, ".trulic", "check-cache", "snapshot.json");
     }
 
-    public static string ComputeConfigFingerprint(TrulicProjectConfig? config, ProjectBoundaries? projects = null)
+    /// <summary>What the project in <paramref name="rootDir"/> is configured to be. The folder counts, as a citation is a
+    /// path in it.</summary>
+    public static string ComputeConfigFingerprint(string rootDir, TrulicProjectConfig? config, ProjectBoundaries? projects = null)
     {
         var sb = new StringBuilder(256);
+        sb.Append("root:").Append(ProjectFolders.Canonical(rootDir)).Append('\0');
         AppendConfig(sb, config, includeReferenceDerivedMaps: projects is null);
         if (projects is not null)
         {
@@ -258,27 +265,11 @@ internal static class CheckSnapshotStore
         {
             var bytes = File.ReadAllBytes(path);
             var snapshot = JsonSerializer.Deserialize<CheckSnapshot>(bytes, JsonOptions);
-            if (snapshot is null
-                || snapshot.Entries is null
-                || snapshot.OwnHashes is null
-                || snapshot.TargetHashes is null
-                || snapshot.ImplStamps is null
-                || snapshot.ExampleHashes is null
-                || snapshot.FileHashes is null
-                || snapshot.FileToModule is null
-                || snapshot.ModuleImports is null
-                || snapshot.OwnModuleDeclarations is null
-                || snapshot.AllModuleDeclarations is null
-                || snapshot.ReferenceEdges is null)
-            {
+            if (snapshot is null)
                 return SnapshotLoadResult.Corrupt;
-            }
-            foreach (var entry in snapshot.Entries.Values)
-            {
-                if (entry is null || !Enum.IsDefined(entry.State))
-                    return SnapshotLoadResult.Corrupt;
-            }
-            if (!string.Equals(snapshot.IntegrityDigest, ComputeIntegrityDigest(snapshot), StringComparison.Ordinal))
+            // EvaluateTrust refuses a snapshot of another toolchain, whose digest this one cannot repeat.
+            if (IsOfThisToolchain(snapshot)
+                && !string.Equals(snapshot.IntegrityDigest, ComputeIntegrityDigest(snapshot), StringComparison.Ordinal))
                 return SnapshotLoadResult.Corrupt;
             return SnapshotLoadResult.Loaded(snapshot);
         }
@@ -288,45 +279,23 @@ internal static class CheckSnapshotStore
         }
     }
 
-    public static string ComputeIntegrityDigest(CheckSnapshot snapshot)
+    internal static bool IsOfThisToolchain(CheckSnapshot snapshot) =>
+        snapshot.Version == CheckSnapshot.CurrentVersion
+        && string.Equals(snapshot.ToolchainKey, TrulicVersion.ProofCacheKey, StringComparison.Ordinal);
+
+    // The digest covers every field, so a loaded snapshot is one that Save wrote.
+    private static string ComputeIntegrityDigest(CheckSnapshot snapshot)
     {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        var sb = new StringBuilder(1024);
-        sb.Append("v=").Append(snapshot.Version.ToString(CultureInfo.InvariantCulture)).Append('\0');
-        sb.Append("c=").Append(snapshot.Complete ? '1' : '0').Append('\0');
-        sb.Append("d=").Append(snapshot.HasOwnDiagnostics ? '1' : '0').Append('\0');
-        sb.Append("f=").Append(snapshot.HasFlowParticipations ? '1' : '0').Append('\0');
-        foreach (var fm in snapshot.FlowModules.OrderBy(m => m, StringComparer.Ordinal))
-            sb.Append("fm:").Append(fm).Append('\0');
-        sb.Append("g=").Append(snapshot.Globalization).Append('\0');
-        sb.Append("cfg=").Append(snapshot.ConfigFingerprint).Append('\0');
-        sb.Append("lib=").Append(snapshot.LibraryCsFingerprint).Append('\0');
-        foreach (var kv in snapshot.ImplStamps.OrderBy(k => k.Key, StringComparer.Ordinal))
-            sb.Append("i:").Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
-        foreach (var kv in snapshot.FileHashes.OrderBy(k => k.Key, StringComparer.Ordinal))
-            sb.Append("h:").Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
-        foreach (var (key, e) in snapshot.Entries.OrderBy(k => k.Key, StringComparer.Ordinal))
+        var written = snapshot.IntegrityDigest;
+        snapshot.IntegrityDigest = "";
+        try
         {
-            sb.Append("e:").Append(key)
-                .Append('|').Append(e.EntryName)
-                .Append('|').Append(e.TargetFunction)
-                .Append('|').Append(e.OwnerDecl)
-                .Append('|').Append(e.BlockName)
-                .Append('|').Append(e.SourceFile)
-                .Append('|').Append(e.Line.ToString(CultureInfo.InvariantCulture))
-                .Append('|').Append(e.Column.ToString(CultureInfo.InvariantCulture))
-                .Append('|').Append(e.RowHash.ToString(CultureInfo.InvariantCulture))
-                .Append('|').Append(e.RowOwnHash.ToString(CultureInfo.InvariantCulture))
-                .Append('|').Append((int)e.State)
-                .Append('|').Append(e.HasLandingDiagnostic ? '1' : '0')
-                .Append('|').Append(e.DisplayTitle ?? "")
-                .Append('|').Append(e.Message ?? "")
-                .Append('|').Append(e.Actual ?? "")
-                .Append('|').Append(e.Expected ?? "")
-                .Append('|').Append(e.Help ?? "")
-                .Append('\0');
+            return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions)));
         }
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+        finally
+        {
+            snapshot.IntegrityDigest = written;
+        }
     }
 
     public static void Save(string rootDir, CheckSnapshot snapshot)
@@ -372,8 +341,7 @@ internal static class CheckSnapshotStore
             return SnapshotTrustKind.Missing;
         if (loaded.Status == SnapshotLoadStatus.Corrupt || loaded.Snapshot is not { } snapshot)
             return SnapshotTrustKind.Corrupt;
-        if (snapshot.Version != CheckSnapshot.CurrentVersion
-            || !string.Equals(snapshot.ToolchainKey, TrulicVersion.ProofCacheKey, StringComparison.Ordinal))
+        if (!IsOfThisToolchain(snapshot))
             return SnapshotTrustKind.ToolchainChanged;
         if (!string.Equals(snapshot.Globalization, CurrentGlobalization, StringComparison.Ordinal))
             return SnapshotTrustKind.GlobalizationChanged;
@@ -451,7 +419,7 @@ internal static class CheckSnapshotStore
 
         var fileHashes = new Dictionary<string, string>(run.ModulePaths.Count, StringComparer.Ordinal);
         var fileToModule = new Dictionary<string, string>(run.ModulePaths.Count, StringComparer.Ordinal);
-        var moduleImports = new Dictionary<string, List<string>>(run.Modules.Count, StringComparer.Ordinal);
+        var moduleLinks = new Dictionary<string, List<string>>(run.Modules.Count, StringComparer.Ordinal);
         var ownModuleDecls = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var allModuleDecls = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
@@ -462,7 +430,7 @@ internal static class CheckSnapshotStore
                 return; // Never re-read disk after compile; abort seeding if input hash is unavailable.
             fileHashes[canonical] = hash;
             fileToModule[canonical] = run.Modules[i].Name;
-            moduleImports[run.Modules[i].Name] = ExtractImports(run.Modules[i]);
+            moduleLinks[run.Modules[i].Name] = ExtractLinks(run.Modules[i]);
         }
 
         foreach (var bound in boundModules)
@@ -506,12 +474,13 @@ internal static class CheckSnapshotStore
             FlowModules = flowModules,
             ToolchainKey = TrulicVersion.ProofCacheKey,
             Globalization = CurrentGlobalization,
-            ConfigFingerprint = ComputeConfigFingerprint(run.Config, projects),
+            ConfigFingerprint = ComputeConfigFingerprint(rootDir, run.Config, projects),
             LibraryCsFingerprint = libraryCs,
             ImplStamps = implStamps,
             FileHashes = fileHashes,
             FileToModule = fileToModule,
-            ModuleImports = moduleImports,
+            ModuleLinks = moduleLinks,
+            CitedFiles = new(run.Analysis.Decisions.CitedFiles, StringComparer.Ordinal),
             OwnModuleDeclarations = ownModuleDecls,
             AllModuleDeclarations = allModuleDecls,
             ReferenceEdges = refEdges,
@@ -535,6 +504,11 @@ internal static class CheckSnapshotStore
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
     }
+
+    /// <summary>The modules that <paramref name="module"/> must be analyzed with: its imports and the modules whose
+    /// decisions it names.</summary>
+    internal static List<string> ExtractLinks(ParsedModule module) =>
+        [.. ExtractImports(module).Union(DecisionIndex.LinkedModules(module), StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal)];
 
     internal static CachedCheckEntry BuildCachedEntry(
         CheckExampleDescriptor descriptor,

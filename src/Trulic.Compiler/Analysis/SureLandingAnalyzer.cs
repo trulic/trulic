@@ -26,8 +26,7 @@ internal static class SureLandingAnalyzer
         var judged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rebuiltJudged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rowInputs = RowInputs(hir);
-        HashSet<BoundNode>? hidden = null;
-        Func<BoundExpr, bool>? flows = null;
+        var hidden = hir.Protected;
         string? subject = null;
         foreach (var (root, aliases) in EmittedRoots(hir))
         {
@@ -85,27 +84,14 @@ internal static class SureLandingAnalyzer
             if (judge.Record(type, fields, hir) is not { Failed: { } failed })
                 return;
             judged.Add(key);
-            diagnostics.Add(RecordFailure(at, what(), failed));
+            diagnostics.Add(RecordFailure(at, what(), failed, hidden.Spell(failed.Check.Condition)));
         }
 
         string Unnamed() => subject is null ? "This value" : "This input";
 
-        string Quoted(BoundExpr value) => Hides(value) ? Unnamed() : $"`{Excerpt(value)}`";
+        string Quoted(BoundExpr value) => hidden.Holds(value) ? Unnamed() : $"`{Excerpt(value)}`";
 
-        // The text of a value shows each constant it gives a tagged parameter or field.
-        bool Hides(BoundExpr value)
-        {
-            hidden ??= HiddenValues(hir);
-            return hidden.Count > 0 && HirWalk.DescendantsAndSelf(value).Any(hidden.Contains);
-        }
-
-        bool Protects(BoundExpr value)
-        {
-            if (Hides(value))
-                return true;
-            flows ??= TaintAnalyzer.ProtectedResults.FlowInto(hir);
-            return flows(value);
-        }
+        bool Protects(BoundExpr value) => hidden.Holds(value) || hidden.FlowsInto(value);
 
         void Walk(BoundNode node, bool inComparison, bool aliases)
         {
@@ -185,12 +171,12 @@ internal static class SureLandingAnalyzer
                     continue;
                 judged.Add(leaf);
                 var spelled = Protects(leaf) ? Unnamed() : null;
-                diagnostics.Add(Failure(leaf, spelled, judgement.Constant, failed, subject));
+                diagnostics.Add(Failure(leaf, spelled, judgement.Constant, failed, hidden.Spell(failed.Check.Condition), subject));
             }
         }
     }
 
-    private static IEnumerable<(BoundNode Root, bool Aliases)> EmittedRoots(BoundModule hir)
+    internal static IEnumerable<(BoundNode Root, bool Aliases)> EmittedRoots(BoundModule hir)
     {
         foreach (var root in hir.DeclarationTagArguments(emittedOnly: true))
             yield return (root, true);
@@ -312,7 +298,7 @@ internal static class SureLandingAnalyzer
         }
     }
 
-    private static IEnumerable<BoundTransitionArrow> ArrowsAndClauses(BoundTransitionEntry entry)
+    internal static IEnumerable<BoundTransitionArrow> ArrowsAndClauses(BoundTransitionEntry entry)
     {
         foreach (var arrow in entry.Arrows)
             yield return arrow;
@@ -516,62 +502,7 @@ internal static class SureLandingAnalyzer
         return inputs;
     }
 
-    /// <summary>Each value a tag hides because of where it goes, with each part of it: what a row, a call, an example, a
-    /// seed, a record or an update gives a tagged parameter or field.</summary>
-    private static HashSet<BoundNode> HiddenValues(BoundModule hir)
-    {
-        var redacting = hir.Analysis.RedactingTags;
-        bool Tagged(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Name));
-        var hidden = new HashSet<BoundNode>(SameSyntax.Instance);
-        var results = TaintAnalyzer.ProtectedResults.Reaching(hir);
-        if (results.IsEmpty)
-            return hidden;
-        foreach (var declaration in hir.TargetDeclarations)
-        {
-            if (declaration is BoundFunctionDecl function)
-                foreach (var row in function.Verify.SelectMany(block => block.Rows))
-                    foreach (var input in row.Inputs)
-                        if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Name: var name }
-                            && Tagged(function.Parameters.FirstOrDefault(parameter => parameter.Name == name)))
-                            Hide(input.Value);
-            if (declaration is BoundRecordDecl record)
-                foreach (var value in results.GivenToProtected(hir, CoreJudge.TypeOf(record, hir), FieldValuesOf(record)))
-                    Hide(value);
-            if (declaration is BoundRecordDecl { Transitions: { } moves })
-                HideTransitionArguments(moves);
-            if (declaration is BoundUnionDecl { Transitions: { } states })
-                HideTransitionArguments(states);
-        }
-        foreach (var (root, _) in EmittedRoots(hir))
-            foreach (var node in HirWalk.DescendantsAndSelf(root))
-                foreach (var value in results.GivenToProtected(hir, node))
-                    Hide(value);
-        return hidden;
-
-        void Hide(BoundExpr value) => hidden.UnionWith(HirWalk.DescendantsAndSelf(value));
-
-        void HideTransitionArguments(BoundTransitions transitions)
-        {
-            foreach (var row in transitions.Verify.SelectMany(block => block.Rows))
-                if (row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall head)
-                    for (var i = 0; i < head.Arguments.Length; i++)
-                        if (Tagged(transitions.ParameterPassedBy(row, i)))
-                            Hide(head.Arguments[i]);
-        }
-
-        static IEnumerable<BoundFieldInit> FieldValuesOf(BoundRecordDecl record)
-        {
-            var written = record.Examples.SelectMany(example => example.Fields);
-            if (record.Transitions is not { } transitions)
-                return written;
-            return written
-                .Concat(transitions.InitRecord ?? [])
-                .Concat(transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts))
-                    .SelectMany(ArrowsAndClauses).SelectMany(arrow => arrow.Updates));
-        }
-    }
-
-    private static Diagnostic Failure(BoundExpr value, string? spelled, object? constant, CoreFailedCheck failed, string? subject)
+    private static Diagnostic Failure(BoundExpr value, string? spelled, object? constant, CoreFailedCheck failed, string condition, string? subject)
     {
         var rejection = failed.Check.SpellingFor(failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
@@ -579,7 +510,7 @@ internal static class SureLandingAnalyzer
         if (subject is not null)
             return new Diagnostic(
                 DiagnosticCodes.SureLandingFailure,
-                $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
+                $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{condition}`{named}. "
                 + $"The input fails before `{subject}` runs, so no rejection of `{subject}` can answer it.",
                 DiagnosticSeverity.Error,
                 value.Location)
@@ -588,7 +519,7 @@ internal static class SureLandingAnalyzer
             };
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
+            $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{condition}`{named}. "
             + "The value fails on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             value.Location)
@@ -597,14 +528,14 @@ internal static class SureLandingAnalyzer
         };
     }
 
-    private static Diagnostic RecordFailure(SourceLocation at, string what, CoreFailedCheck failed)
+    private static Diagnostic RecordFailure(SourceLocation at, string what, CoreFailedCheck failed, string condition)
     {
         var rejection = failed.Check.SpellingFor(failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{what} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
+            $"{what} is not a valid {failed.Owner}: it fails `{condition}`{named}. "
             + "The fields it sets fail on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             at)

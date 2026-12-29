@@ -1871,21 +1871,26 @@ internal sealed class SmtExprEncoder
     }
 
     internal IReadOnlyList<(string? Field, Expr Value)> CaseReadings(
-        Expr subject, string union, EffectiveVariant variant)
+        Expr subject, string union, EffectiveVariant variant, bool onlyRead = false)
     {
         ArgumentNullException.ThrowIfNull(variant);
         var readings = new List<(string? Field, Expr Value)>();
+        bool Skips(string field) => onlyRead
+            && !(_payloadAccessors.TryGetValue((subject.Sort.Id, union, variant.Name, field), out var accessor)
+                && IsInput(_ctx.MkApp(accessor, subject)));
         if (variant.Holds is null)
         {
-            foreach (var field in variant.PayloadFields)
+            foreach (var field in variant.PayloadFields.Where(field => !Skips(field)))
                 AddReading(readings, field, () => BindPayloadField(subject, union, variant.Name, field));
             return readings;
         }
-        if (_variants?.TypeCaseBaseType(union, variant.Name) is not { } caseBase)
+        if (_variants?.TypeCaseBaseType(union, variant.Name) is not { } caseBase || Skips(HeldValue))
             return readings;
         var held = CaseValue(subject, union, variant.Name, caseBase);
         if (_equality?.DeclaredFieldsOf(caseBase) is { Count: > 0 } fields)
         {
+            if (onlyRead)
+                return readings;
             foreach (var field in fields)
                 AddReading(readings, field, () => EncodeProjection(held, field));
             return readings;
@@ -2283,9 +2288,11 @@ internal sealed class SmtExprEncoder
                         $"the alias checks of the case `{union}.{caseName}` do not read in this module"));
     }
 
+    private const string HeldValue = "\u0000case";
+
     private FuncDecl CaseValueFor(Sort unionSort, string union, string caseName, Sort caseSort)
     {
-        var key = (unionSort.Id, union, caseName, "\u0000case");
+        var key = (unionSort.Id, union, caseName, HeldValue);
         if (_payloadAccessors.TryGetValue(key, out var existing)) return existing;
         var decl = _ctx.MkFuncDecl($"{union}_{caseName}_value", unionSort, caseSort);
         _payloadAccessors[key] = decl;

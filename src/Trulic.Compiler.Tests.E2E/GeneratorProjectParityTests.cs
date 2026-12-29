@@ -309,26 +309,86 @@ public sealed class GeneratorProjectParityTests : IDisposable
         Assert.DoesNotContain(generator.Diagnostics, d => d.Code == DiagnosticCodes.SourceOutsideWorkspaceMember);
     }
 
+    /// <summary>In a folder that a link leads to, MSBuild gives an absolute path by the link, and the compiler gives an
+    /// item of the project folder by the path the link leads to (#2015). The project builds as it does by its own path,
+    /// and its findings name the path the user opened.</summary>
+    [Theory]
+    [InlineData("", "App", "App/trulic.json", """{ "references": ["../Lib"], "exclude": ["Draft/**"] }""")]
+    [InlineData("App", "App", "App/trulic.json", """{ "exclude": ["Draft/**", "Orders.trulic"] }""")]
+    [InlineData("", "App", "trulic.json", """{ "exclude": ["App/Draft/**", "App/Orders.trulic"] }""")]
+    [InlineData("/", "App", "App/trulic.json", """{ "references": ["../Lib"], "exclude": ["Draft/**"] }""")]
+    public void AProjectOpenedThroughAFolderLink_BuildsAsByItsOwnPath(string linked, string project, string config, string settings)
+    {
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Money.trulic", Money);
+        Write(config, settings);
+        Write("App/Orders.trulic", Orders);
+        Write("App/Rates.trulic", "module App.Rates\n\npure Ten(unused: Integer): Integer\n{\n  return 10\n\n  verify \"ten\" {\n    (1) == 10\n  }\n}\n");
+        Write("App/Draft/trulic.json", "{}");
+        Write("App/Draft/Draft.trulic", "module App.Draft\n\nshape {\n");
+        var below = linked == "/" ? _root : Folder(linked);
+        var target = linked == "/" ? Path.GetPathRoot(_root)! : ProjectFolders.Canonical(below);
+        var link = _root + "-link";
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Windows needs a privilege to create a link; the Linux and macOS runs pin the rule.
+            return;
+        }
+
+        try
+        {
+            string[] references = settings.Contains("../Lib", StringComparison.Ordinal) ? ["Lib"] : [];
+            var direct = RunGenerator(project, references);
+            var through = RunGenerator(project, references, link: (target, link));
+
+            string ByLink(string text) => text.Replace(below + Path.DirectorySeparatorChar, ByTheLink((target, link), below) + Path.DirectorySeparatorChar);
+            Assert.All(direct.Diagnostics, finding => Assert.Equal(CompilerSeverity.Warning, finding.Severity));
+            Assert.Contains(direct.Diagnostics, finding => finding.File == Folder("App/Rates.trulic"));
+            Assert.Equal(direct.Diagnostics.Select(finding => finding with { File = ByLink(finding.File!) }), through.Diagnostics);
+            Assert.Contains(direct.Sources, source => source.Hint == "RatesFunctions.g.cs");
+            Assert.Equal(direct.Sources.Select(source => (source.Hint, ByLink(source.Text))), through.Sources);
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
     // ---------------------------------------------------------------------
 
     private sealed record Finding(string Code, CompilerSeverity Severity, string? File, int Line, int Column, string Message);
 
     private sealed record GeneratorRun(IReadOnlyList<Finding> Diagnostics, IReadOnlyList<(string Hint, string Text)> Sources);
 
+    private static string ByTheLink((string Target, string Opened) link, string path) =>
+        Path.Combine(link.Opened, ProjectFolders.Canonical(path)[link.Target.Length..].TrimStart(Path.DirectorySeparatorChar))
+            .TrimEnd(Path.DirectorySeparatorChar);
+
     /// <summary>The generator as MSBuild drives it in <paramref name="project"/>: every file under the test root
-    /// (but <paramref name="leaveOut"/>) as AdditionalTexts, the project folder, and its direct project references.</summary>
-    private GeneratorRun RunGenerator(string project, string[] projectReferences, string? leaveOut = null, bool defaultItems = true)
+    /// (but <paramref name="leaveOut"/>) as AdditionalTexts, the project folder, and its direct project references. With
+    /// <paramref name="link"/> the user opened the folder <c>Target</c> through the link <c>Opened</c>.</summary>
+    private GeneratorRun RunGenerator(
+        string project, string[] projectReferences, string? leaveOut = null, bool defaultItems = true, (string Target, string Opened)? link = null)
     {
+        string Opened(string path) => link is { } by ? ByTheLink(by, path) : path;
+        string Given(string path) => link is null ? path
+            : ProjectFolders.IsAtOrBelow(Folder(project), path) && path != Path.Combine(Folder(project), "trulic.json")
+                ? ProjectFolders.Canonical(path)
+                : ProjectFolders.IsAtOrBelow(link.Value.Target, ProjectFolders.Canonical(path)) ? Opened(path) : path;
         var additional = Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
             .Where(path => path.EndsWith(".trulic", StringComparison.Ordinal) || Path.GetFileName(path) == "trulic.json")
             .Where(path => leaveOut is null || !ProjectFolders.IsAtOrBelow(Folder(leaveOut), path) && !ProjectFolders.SamePath(Folder(leaveOut), path))
-            .Select(path => (AdditionalText)new InMemoryAdditionalText(path, File.ReadAllText(path)))
+            .Select(path => (AdditionalText)new InMemoryAdditionalText(Given(path), File.ReadAllText(path)))
             .ToList();
         var options = new Dictionary<string, string>
         {
-            ["build_property.ProjectDir"] = Folder(project).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+            ["build_property.ProjectDir"] = Opened(Folder(project)).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
             // MSBuild joins the folders with '|': in the editorconfig the generator reads, ';' starts a comment.
-            ["build_property.TrulicProjectReferences"] = string.Join("|", projectReferences.Select(r => Folder(r) + Path.DirectorySeparatorChar)),
+            ["build_property.TrulicProjectReferences"] = string.Join("|", projectReferences.Select(r => Opened(Folder(r)) + Path.DirectorySeparatorChar)),
             ["build_property.EnableDefaultTrulicItems"] = defaultItems ? "true" : "false",
         };
 

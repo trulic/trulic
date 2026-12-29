@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Syntax.Tree;
-using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -18,106 +19,64 @@ internal sealed record CheckFailureDescriptor(
         "EmptyList", "UnknownUnionTag", "UnknownEnumValue", "MissingTimeZone",
     };
 
-    public static CheckFailureDescriptor Of(
-        Hir.BoundCheck check,
-        string? aliasName,
-        Hir.BoundTypeRef? subjectType,
-        bool allowInference,
-        Func<SyntaxNode, string?>? rejectionIdentity = null)
+    /// <summary>How a boundary reports that <paramref name="check"/> failed. A kind without a standard name takes the code
+    /// that <paramref name="inferFrom"/>, the lowered condition, gives; null infers no code.</summary>
+    public static CheckFailureDescriptor Of(BoundCheck check, string? aliasName, CoreExpr? inferFrom, string? rejectionIdentity)
     {
-        if (check.WrittenSyntax is { } written)
-            return Of(written, aliasName, subjectType?.Head, allowInference, rejectionIdentity);
-
         var kind = TransitionGraph.ResolveVariantName(check.Rejects);
-        var code = StandardCodes.Contains(kind)
-            ? kind
-            : aliasName is not null && string.Equals(kind, "Invalid" + aliasName, StringComparison.Ordinal)
-                ? kind
-                : "Custom:" + kind;
+        var isNamed = StandardCodes.Contains(kind)
+            || aliasName is not null && string.Equals(kind, "Invalid" + aliasName, StringComparison.Ordinal);
         return new CheckFailureDescriptor(
-            code,
-            rejectionIdentity?.Invoke(check.Rejects.Syntax)
-                ?? RejectionForms.Resolve(check.Rejects)?.Spelling
-                ?? kind,
-            check.Because ?? check.Message,
+            isNamed ? kind : inferFrom is null ? "Custom:" + kind : InferCode(inferFrom) ?? "Custom:" + kind,
+            rejectionIdentity ?? RejectionForms.Resolve(check.Rejects)?.Spelling ?? kind,
+            check.Message,
             check.Label);
     }
 
-    public static CheckFailureDescriptor Of(
-        CheckClauseSyntax check,
-        string? aliasName,
-        TypeReferenceSyntax? subjectType,
-        bool allowInference,
-        Func<SyntaxNode, string?>? rejectionIdentity = null) =>
-        Of(check, aliasName, subjectType?.Name, allowInference, rejectionIdentity);
-
-    public static CheckFailureDescriptor Of(
-        CheckClauseSyntax check,
-        string? aliasName,
-        string? subjectTypeName,
-        bool allowInference,
-        Func<SyntaxNode, string?>? rejectionIdentity = null)
+    private static string? InferCode(CoreExpr condition) => condition switch
     {
-        var rejects = check.RejectsExpr;
-        var kind = TransitionGraph.ResolveVariantName(rejects);
-        var code = StandardCodes.Contains(kind)
-            ? kind
-            : aliasName is not null && string.Equals(kind, "Invalid" + aliasName, StringComparison.Ordinal)
-                ? kind
-                : allowInference && check.Condition is { } condition && InferCode(condition, subjectTypeName) is { } inferred
-                    ? inferred
-                    : "Custom:" + kind;
-        return new CheckFailureDescriptor(
-            code,
-            (rejects is not null ? rejectionIdentity?.Invoke(rejects.Node) : null)
-                ?? RejectionForms.Resolve(rejects)?.Spelling
-                ?? kind,
-            check.Because ?? FirstStringArg(rejects),
-            check.Label);
-    }
+        CoreBinary { Left: var length, Right: var limit } bound when ReadsInput(length) && LengthOwner(length) is { } owner =>
+            LengthCode(owner, bound.Operator, limit),
+        CoreBinary { Left: var limit, Right: var length } bound
+            when ReadsInput(length) && !ReadsInput(limit) && LengthOwner(length) is { } owner =>
+            LengthCode(owner, Mirrored(bound.Operator), limit),
+        _ => IsRange(condition) ? "OutOfRange" : null,
+    };
 
-    private static string? InferCode(SyntaxView condition, string? subjectTypeName)
+    private static string? LengthCode(BoundType owner, CoreBinaryOperator op, CoreExpr limit) => (op, limit) switch
     {
-        if (IsLengthCheck(condition, out var nonEmpty))
-            return nonEmpty && string.Equals(subjectTypeName, "List", StringComparison.Ordinal) ? "EmptyList" : "InvalidLength";
-        return IsRangeComparison(condition) ? "OutOfRange" : null;
-    }
+        (CoreBinaryOperator.Greater, CoreLiteral { Value: "0" }) or (CoreBinaryOperator.GreaterOrEqual, CoreLiteral { Value: "1" })
+            when owner.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } => "EmptyList",
+        (CoreBinaryOperator.Greater or CoreBinaryOperator.GreaterOrEqual or CoreBinaryOperator.Less
+            or CoreBinaryOperator.LessOrEqual or CoreBinaryOperator.Equal, _) => "InvalidLength",
+        _ => null,
+    };
 
-    private static bool IsRangeComparison(SyntaxView? node) => node switch
+    private static CoreBinaryOperator Mirrored(CoreBinaryOperator op) => op switch
     {
-        ParenthesizedExpressionSyntax paren => IsRangeComparison(paren.Expression),
-        BinaryExpressionSyntax { Operator: ">=" or "<=" or ">" or "<" } b => !ReferencesLength(b),
-        BinaryExpressionSyntax { Operator: "&&" } b => IsRangeComparison(b.Left) && IsRangeComparison(b.Right),
+        CoreBinaryOperator.Greater => CoreBinaryOperator.Less,
+        CoreBinaryOperator.GreaterOrEqual => CoreBinaryOperator.LessOrEqual,
+        CoreBinaryOperator.Less => CoreBinaryOperator.Greater,
+        CoreBinaryOperator.LessOrEqual => CoreBinaryOperator.GreaterOrEqual,
+        _ => op,
+    };
+
+    private static bool IsRange(CoreExpr condition) => condition switch
+    {
+        CoreBinary { Operator: CoreBinaryOperator.And } both => IsRange(both.Left) && IsRange(both.Right),
+        CoreBinary { Operator: CoreBinaryOperator.Greater or CoreBinaryOperator.GreaterOrEqual
+            or CoreBinaryOperator.Less or CoreBinaryOperator.LessOrEqual } => !ReadsLength(condition),
         _ => false,
     };
 
-    private static bool IsLengthCheck(SyntaxView? node, out bool nonEmpty)
-    {
-        nonEmpty = false;
-        while (node is ParenthesizedExpressionSyntax paren)
-            node = paren.Expression;
-        if (node is not BinaryExpressionSyntax { Operator: ">=" or "<=" or ">" or "<" or "==" } b
-            || b.Left is not MemberAccessExpressionSyntax { MemberName: "Length" })
-            return false;
-        nonEmpty = (b.Operator == ">" && IsZero(b.Right)) || (b.Operator == ">=" && IsOne(b.Right));
-        return true;
-    }
+    // The length of a constant is a limit, not the value that the check judges.
+    private static bool ReadsInput(CoreExpr expr) =>
+        CoreWalk.DescendantsAndSelf(expr).Any(node => node is CoreSelf or CoreIt or CoreLocalRef);
 
-    private static bool ReferencesLength(SyntaxView? node) => node switch
-    {
-        ParenthesizedExpressionSyntax paren => ReferencesLength(paren.Expression),
-        BinaryExpressionSyntax b => ReferencesLength(b.Left) || ReferencesLength(b.Right),
-        MemberAccessExpressionSyntax { MemberName: "Length" } => true,
-        _ => false,
-    };
+    private static bool ReadsLength(CoreExpr expr) =>
+        LengthOwner(expr) is not null || expr is CoreBinary binary && (ReadsLength(binary.Left) || ReadsLength(binary.Right));
 
-    private static bool IsZero(SyntaxView? node) => node is LiteralExpressionSyntax { RawValue: "0" };
-
-    private static bool IsOne(SyntaxView? node) => node is LiteralExpressionSyntax { RawValue: "1" };
-
-    private static string? FirstStringArg(SyntaxView? rejects) =>
-        rejects is CallExpressionSyntax { Arguments: { Count: > 0 } args }
-            && args[0] is LiteralExpressionSyntax { LiteralKind: LiteralKind.String } literal
-                ? literal.RawValue
-                : null;
+    /// <summary>The built-in type whose <c>Length</c> <paramref name="expr"/> reads, past any alias; null for any other
+    /// expression, such as a field named <c>Length</c>.</summary>
+    private static BoundType? LengthOwner(CoreExpr expr) => expr is CoreIntrinsicCall { Name: "Length", Owner: { } owner } ? owner : null;
 }

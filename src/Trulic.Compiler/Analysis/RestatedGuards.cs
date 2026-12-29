@@ -88,11 +88,9 @@ internal static class RestatedGuards
             new HashSet<string>(StringComparer.Ordinal), sameName));
     }
 
-    public static string? Spelled(
+    public static BoundExpr? Restated(
         BoundExpr check, IReadOnlyDictionary<string, BoundExpr> bindings, IReadOnlyCollection<string>? unbound = null) =>
-        Bind(HirBinder.Unwrap(check), bindings, new HashSet<string>(StringComparer.Ordinal), unbound) is { } bound
-            ? AstShape.Format(bound)
-            : null;
+        Bind(HirBinder.Unwrap(check), bindings, new HashSet<string>(StringComparer.Ordinal), unbound);
 
     private static bool Agrees(
         BoundExpr bound, BoundExpr guard, HashSet<BoundNode> written, HashSet<string> lambdas,

@@ -131,7 +131,7 @@ internal static class InvariantPreservationGenerator
             var proved = new Lazy<LandingProofGenerator.ArrowAnswer>(
                 () => LandingProofGenerator.ProveArrow(
                     new LandingProofGenerator.ArrowObligation(
-                        record, arrow, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
+                        record, arrow, hir.Protected, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
                         errorUnion?.FreeName, errorUnion?.Value),
                     owed, hir, proveOnly),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);

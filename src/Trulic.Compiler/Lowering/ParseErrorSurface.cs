@@ -123,11 +123,11 @@ internal sealed class ParseErrorSurface
         return ((isPattern ? text.Append('$') : text).ToString(), isPattern);
     }
 
-    private ImmutableHashSet<string> FieldsRead(BoundModule module, string record, int check)
+    private CoreModule CoreOf(BoundModule module)
     {
         if (!_core.TryGetValue(module, out var core))
             _core[module] = core = CoreLowerer.Lower(module);
-        return core.DeclarationsOf<CoreRecordDecl>().First(declaration => declaration.Name == record).Checks[check].FieldsRead;
+        return core;
     }
 
     private List<Error> OfRoot(BoundModule module, BoundDecl declaration)
@@ -219,16 +219,18 @@ internal sealed class ParseErrorSurface
             List<Error> errors = [.. declaration switch
             {
                 BoundTypeAliasDecl alias => Value(At(alias.Base), path, redact: false, source)
-                    .Concat(alias.Checks.Select(check => new Error(path, check.Failure(alias.Name, alias.Base, allowInference: true).Code)))
+                    .Concat(alias.Checks.Zip(surface.CoreOf(module).DeclarationsOf<CoreTypeAlias>().First(core => core.Name == alias.Name).Checks,
+                        (check, core) => new Error(path, check.Failure(alias.Name, core.Condition).Code)))
                     // A key can hold the JSON `null`. Any other place answers for null itself.
                     .Concat(source is Source.KeyJson ? [new(path, MissingRequired)] : []),
                 BoundEnumDecl => source is Source.KeyText ? [new(path, "UnknownEnumValue")] : [new(path, "UnknownEnumValue"), new(path, InvalidFormat)],
                 BoundRecordDecl { Transitions: { } moves } when moves is not { WholeRecord: false, InitRecord: null, InitState: not null, TargetField: not null } =>
                     [new(path, "CreationNotAllowed")],
                 BoundRecordDecl record => Fields(record.ProtectedFields(), path)
-                    .Concat(record.Checks.Select((check, i) => surface.FieldsRead(module, record.Name, i) is { Count: 1 } reads
-                        ? new Error(path.Add(Wire(reads.First())), check.Failure(null, record.Fields.First(field => field.Name == reads.First()).Type, allowInference: true).Code)
-                        : new Error(path, check.Failure(null, null, allowInference: false).Code)))
+                    .Concat(record.Checks.Zip(surface.CoreOf(module).DeclarationsOf<CoreRecordDecl>().First(core => core.Name == record.Name).Checks,
+                        (check, core) => core.FieldsRead is { Count: 1 } reads
+                            ? new Error(path.Add(Wire(reads.First())), check.Failure(null, core.Condition).Code)
+                            : new Error(path, check.Failure(null, null).Code)))
                     .Concat(record.Transitions is { TargetField: { } state } ? [new(path.Add(Wire(state)), "InvalidInitialState")] : [])
                     .Prepend(new(path, InvalidFormat)),
                 BoundErrorDecl error => Cases(error.AsUnion(module.EffectiveVariantsOf(error))),

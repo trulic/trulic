@@ -2671,6 +2671,12 @@ that the value passes every check of the alias, the build fails with
   `xs.filter(x => x >= 0)` holds beyond its element type. ``
   Rational arithmetic remains exact; explicit bounded conversions owe their own representability checks.
 
+A value that a redacting tag protects stays out of the message, the
+counterexample and the help: `This value may not be a valid WireId`. A tag on
+the parameter or the field that takes the value protects it, and so does a tag
+on the result of the function that returns it. A check or a remedy that would
+repeat the value shows `[redacted]` in its place.
+
 The help line gives the remedies in the order the language prefers them: take
 the value as an alias-typed parameter, so the caller lands it; guard the
 landing with the check; handle the rejection with `match Alias(value)`; or
@@ -2709,8 +2715,8 @@ every run, before the function or the transition runs, so it is
 `TRULIC2173` at that input even when the row expects a rejection: the build
 reports a constant input, and the run reports a computed one. Only a row of
 the alias's own `verify` block shows the values the alias rejects. The
-diagnostic leaves out a value given to a parameter or a field whose tag
-redacts, and quotes no record that holds one.
+diagnostic leaves out a value that a redacting tag protects, as `TRULIC3020`
+does, and quotes no record that holds one.
 
 A shape's or an entity's checks are judged the same way wherever a record is
 built from values the build reads: a record literal, a `with` (over the fields

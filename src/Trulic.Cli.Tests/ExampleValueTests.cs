@@ -10,7 +10,7 @@ namespace Trulic.Cli.Tests;
 /// </summary>
 public sealed class ExampleValueTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-example-value-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-example-value_" + Guid.NewGuid().ToString("N"));
 
     private const string Common = """
         module Shop.Lines
@@ -233,7 +233,7 @@ public sealed class ExampleValueTests : IDisposable
         + "The value fails on every path, so a declared rejection does not make it valid.", "Build aborted due to compilation errors.")]
     [InlineData(true, "-7234567", "This value is not a valid Positive: it fails `value > 0` (Positive.NotPositive). "
         + "The value fails on every path, so a declared rejection does not make it valid.", "Build aborted due to compilation errors.")]
-    [InlineData(true, "Less(1)", "`Less(1)` may not be a valid Positive: [redacted]", "Build failed.")]
+    [InlineData(true, "Less(1)", "This value may not be a valid Positive: [redacted]", "Build failed.")]
     public void AProtectedValue_StaysOutOfEverySurface(bool seed, string value, string message, string verdict)
     {
         Write(seed ? Seed : Example, "Positive", value, tag: "@Secret ");
@@ -302,6 +302,32 @@ public sealed class ExampleValueTests : IDisposable
                 let bare = Coded { Code: -709 }
                 return Open(-710)
             }
+
+            pure Late(): Card {
+                let step: Pin = -711
+                return Card { Code: step, Sum: 1, Tries: 1 }
+            }
+
+            pure Issue(): @Secret Pin {
+                return -712
+            }
+
+            pure Over(n: Integer, limit: @Secret Integer): Boolean {
+                return n > limit
+            }
+
+            type Big: Integer
+                check value > 0 && Over(value, -713) rejects Small
+
+            pure Grow(): Big {
+                return -4
+            }
+
+            pure Both(code: @Secret Pin, n: Integer): Integer {
+                return n
+
+                verify "each" forall (n) { (-714, n) == n }
+            }
             """);
 
         var (exit, output) = Compile();
@@ -324,6 +350,10 @@ public sealed class ExampleValueTests : IDisposable
                 $"(44,35): This value {Alias}",
                 $"(45,30): This value {Alias}",
                 $"(46,17): This value {Alias}",
+                $"(50,21): This value {Alias}",
+                $"(55,12): This value {Alias}",
+                "(66,12): -4 is not a valid Big: it fails `value > 0 && Over(value, [redacted])` (Big.Small). The value fails",
+                $"(72,33): This value {Alias}",
             ],
             CliCommandHarness.DiagnosticsAndVerdict(output)
                 .Where(line => line.Contains("TRULIC2173", StringComparison.Ordinal))
@@ -331,6 +361,215 @@ public sealed class ExampleValueTests : IDisposable
                 .OrderBy(line => int.Parse(line[1..line.IndexOf(',', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture)));
         Assert.DoesNotMatch("-7[01][0-9]", output);
     }
+
+    /// <summary>The landing gate quotes the source of a value that Z3 does not prove. A tag hides that source in the error,
+    /// in the claim and in the remedies, also when the claim comes from the proof cache. A bare name states no value, and an
+    /// untagged field keeps its text.</summary>
+    [Fact]
+    public void AProtectedSlot_HidesTheSourceTheGateCannotProve()
+    {
+        File.WriteAllText(Path.Combine(_root, "Cards.trulic"), """
+            module Shop.Cards
+
+            tag Secret
+
+            type Pin: Integer
+                check value > 0 rejects Bad
+
+            pure Echo(n: Integer): Integer {
+                return n
+
+                verify "echo" { (1) == 1 }
+            }
+
+            pure Size(s: String): Integer {
+                return s.contains("x") ? 1 : 0
+
+                verify "size" {
+                    ("x") == 1
+                    ("a") == 0
+                }
+            }
+
+            shape Card {
+                @Secret Code: Pin
+                @Secret Sum: Integer
+                Tries: Pin
+
+                check Sum > 0 rejects BadSum
+            }
+
+            union Key {
+                Empty
+                Coded(@Secret Code: Pin)
+            }
+
+            shape Safe {
+                @Secret Code: Pin
+                @Secret Sum: Integer
+                Main: Card
+
+                check Sum > 0 rejects BadSum
+
+                transitions {
+                    init { Code: Echo(-7000000001), Sum: 1, Main: Card { Code: 1, Sum: 1, Tries: 1 } }
+
+                    Change: _ => with { Sum: Echo(-7000000002) }
+                    Swap: _ => with { Code: Echo(-7000000003) }
+                    Nested: _ => with { Main.Sum: Echo(-7000000004) }
+                    Read: _ => with { Sum: Size("7000000005") }
+
+                    verify "swap" { Swap(Safe { Code: 1, Sum: 1, Main: Card { Code: 1, Sum: 1, Tries: 1 } }) is { Sum: 1 } }
+                }
+            }
+
+            shape Boxed<T> {
+                @Secret Sum: Integer
+                Item: Option<T>
+
+                check Sum > 0 rejects BadSum
+
+                transitions {
+                    init { Sum: Size("7000000006: a"), Item: None }
+
+                    Clear: _ => with { Item: None }
+                }
+            }
+
+            pure Open(code: @Secret Pin): Boolean {
+                return code.Value > 5
+
+                verify "open" { (9) == true }
+            }
+
+            pure Field(n: Integer): Card {
+                return Card { Code: n - 7000000007, Sum: 1, Tries: Echo(-12) }
+
+                verify "field" { (1) is { Tries: 1 } }
+            }
+
+            pure Whole(): Card {
+                return Card { Code: 1, Sum: Echo(-7000000008), Tries: 1 }
+
+                verify "whole" { () is { Tries: 1 } }
+            }
+
+            pure Payload(): Key {
+                return Key.Coded(Echo(-7000000009))
+
+                verify "payload" { () == Empty }
+            }
+
+            pure Argument(): Boolean {
+                return Open(Echo(-7000000010))
+
+                verify "argument" { () == true }
+            }
+
+            pure Unread(): Card {
+                return Card { Code: Size("7000000011"), Sum: 1, Tries: 1 }
+
+                verify "unread" { () is { Tries: 1 } }
+            }
+
+            pure Local(): Card {
+                let step: Pin = Echo(-7000000012)
+                return Card { Code: step, Sum: 1, Tries: 1 }
+
+                verify "local" { () is { Tries: 1 } }
+            }
+
+            pure Issue(): @Secret Pin {
+                return Echo(-7000000013)
+
+                verify "issue" { () == 1 }
+            }
+
+            pure Named(n: Integer): Card {
+                return Card { Code: n, Sum: 1, Tries: 1 }
+
+                verify "named" { (1) is { Tries: 1 } }
+            }
+
+            pure Step(): Card {
+                let step = Echo(-7000000014)
+                return Card { Code: step, Sum: 1, Tries: 1 }
+
+                verify "step" { () is { Tries: 1 } }
+            }
+            """);
+
+        var (exit, output) = Compile();
+        var (warmExit, warm) = Compile();
+
+        Assert.Equal((1, 1), (exit, warmExit));
+        Assert.Equal(
+            [
+                "(44,22): This value may not be a valid Pin: [redacted]",
+                "(46,29): `Change`'s `with { … }` may not be a valid Safe: [redacted]",
+                "(47,33): This value may not be a valid Pin: [redacted]",
+                "(48,29): This value, which the `with` rebuilds, may not be a valid Card: [redacted]",
+                "(49,27): cannot prove that `Read`'s `with { … }` is a valid Safe: [redacted]",
+                "(62,16): the `init { … }` seed could not be evaluated when the build ran: `Boxed` is generic, so no `Initial` "
+                    + "builds its seed, and the build cannot read it, and [redacted].",
+                "(75,25): This value may not be a valid Pin: [redacted]",
+                "(75,56): `Echo(-12)` may not be a valid Pin: [redacted]",
+                "(81,12): This value may not be a valid Card: [redacted]",
+                "(87,22): This value may not be a valid Pin: [redacted]",
+                "(93,17): This value may not be a valid Pin: [redacted]",
+                "(99,25): cannot prove that this value is a valid Pin: [redacted]",
+                "(105,21): This value may not be a valid Pin: [redacted]",
+                "(112,12): This value may not be a valid Pin: [redacted]",
+                "(118,25): `n` may not be a valid Pin: [redacted]",
+                "(125,25): `step` may not be a valid Pin: [redacted]",
+            ],
+            Landings(output));
+        Assert.Equal(WithoutTime(output), WithoutTime(warm));
+        AssertHidden("700000", output);
+    }
+
+    /// <summary>The remedies of a record name the check that Z3 found failing, also when the claim comes from the proof
+    /// cache.</summary>
+    [Fact]
+    public void ACachedLanding_KeepsItsRemedies()
+    {
+        File.WriteAllText(Path.Combine(_root, "Cards.trulic"), """
+            module Shop.Cards
+
+            shape Card {
+                Low: Integer
+                High: Integer
+
+                check Low > 0 rejects BadLow
+                check High > 0 rejects BadHigh
+            }
+
+            pure Make(n: Integer): Card {
+                return Card { Low: 1, High: n }
+
+                verify "make" { (1) is { High: 1 } }
+            }
+            """);
+
+        var (_, output) = Compile();
+        var (_, warm) = Compile();
+
+        Assert.Equal(["(12,12): `Card { Low: 1, High: n }` may not be a valid Card: Z3 found that for n = 0 it fails `High > 0` (Card.BadHigh)."], Landings(output));
+        Assert.Contains("1) guard the landing with `if (n > 0) { … }`;", output, StringComparison.Ordinal);
+        Assert.Equal(WithoutTime(output), WithoutTime(warm));
+    }
+
+    private static IEnumerable<string> Landings(string output) =>
+        CliCommandHarness.DiagnosticsAndVerdict(output)
+            .Where(line => line.Contains("TRULIC3020", StringComparison.Ordinal))
+            .Select(line => line[line.IndexOf('(', StringComparison.Ordinal)..])
+            .OrderBy(line => int.Parse(line[1..line.IndexOf(',', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>The lines of <paramref name="output"/> without the time of the run, which also sets the width of the
+    /// summary table.</summary>
+    private static IEnumerable<string> WithoutTime(string output) =>
+        output.Split('\n').Where(line => !line.Contains("│ Time", StringComparison.Ordinal))
+            .Select(line => System.Text.RegularExpressions.Regex.Replace(line, "[ ─]+", " "));
 
     /// <summary>The tag is on what the function returns, so the untagged field and the row name of the example show no
     /// sign of it.</summary>
@@ -376,6 +615,48 @@ public sealed class ExampleValueTests : IDisposable
         AssertHidden("-7234567", output);
     }
 
+    /// <summary>The tag is on a field of an item, which the update reaches through a position in the list.</summary>
+    [Fact]
+    public void AProtectedValueWrittenThroughAnIndex_StaysOutOfEverySurface()
+    {
+        File.WriteAllText(Path.Combine(_root, "Wallets.trulic"), """
+            module Shop.Wallets
+
+            tag Secret
+
+            type Pin: Integer
+                check value > 0 rejects NotPositive
+
+                verify "positive" {
+                    (1) == 1
+                    (0) rejects NotPositive
+                }
+
+            pure Less(n: Integer): Integer {
+                return n - 7234568
+
+                verify "less" { (7234569) == 1 }
+            }
+
+            shape Card { @Secret Pin: Pin }
+
+            shape Wallet { Cards: List<Card> }
+
+            pure Change(w: Wallet): Wallet {
+                if (w.Cards.Length == 0) { return w }
+                return w with { Cards[0].Pin: Less(1) }
+
+                verify "no card" { (Wallet { Cards: [] }) is { Cards: [] } }
+            }
+            """);
+
+        var (exit, output) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(["(25,35): This value may not be a valid Pin: [redacted]"], Landings(output));
+        AssertHidden("-7234567", output);
+    }
+
     /// <summary>The gate's error stands in for the run's in the full build. A focused check runs no gate, so it still has to
     /// report the seed after that build, and not reuse its row as a current result.</summary>
     [Fact]
@@ -400,8 +681,7 @@ public sealed class ExampleValueTests : IDisposable
     private void AssertHidden(string value, string output) =>
         Assert.All(
             Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
-                // The proof cache is local to the machine and in no report.
-                .Where(file => !file.EndsWith(".trulic", StringComparison.Ordinal) && !file.Contains("proof-cache", StringComparison.Ordinal))
+                .Where(file => !file.EndsWith(".trulic", StringComparison.Ordinal))
                 .Select(file => (Name: Path.GetFileName(file), Text: File.ReadAllText(file)))
                 .Append((Name: "output", Text: output)),
             surface => Assert.False(surface.Text.Contains(value, StringComparison.Ordinal), $"{surface.Name} shows it"));

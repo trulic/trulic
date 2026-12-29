@@ -154,6 +154,14 @@ internal sealed class DocTaggedFields
                 else
                     Collect(field.Value, protectedArguments, ref redacted);
                 return;
+            case BoundIndexedFieldUpdate update:
+                foreach (var segment in update.Segments)
+                    Collect(segment, protectedArguments, ref redacted);
+                if (update.Segments.Any(segment => _names.Contains(segment.Field)))
+                    AddRedacted(ref redacted, update.Value.Syntax);
+                else
+                    Collect(update.Value, protectedArguments, ref redacted);
+                return;
             case BoundRecordPatternField field:
                 if (field.Path.Any(_names.Contains))
                     AddRedacted(ref redacted, field.Pattern.Syntax);

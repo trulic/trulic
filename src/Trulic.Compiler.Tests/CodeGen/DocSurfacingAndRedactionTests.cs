@@ -621,6 +621,8 @@ public class DocSurfacingAndRedactionTests
     [InlineData("Read(u: User { Pin: 987654, N: 20 })", "Read(u: User { Pin: [redacted], N: 20 })", 20)]
     [InlineData("Read(User { Pin: 987654, N: 20 })", "Read(User { Pin: [redacted], N: 20 })", 20)]
     [InlineData("[User { Pin: 987654, N: 20 }].sum(u => u.N)", "[User { Pin: [redacted], N: 20 }].sum(u => u.N)", 20)]
+    [InlineData("[Team { Users: [User { Pin: 987654, N: 20 }] } with { Users[0].Pin: 987654 }].sum(t => t.Users.Length)",
+        "[Team { Users: [User { Pin: [redacted], N: 20 }] } with { Users[0].Pin: [redacted] }].sum(t => t.Users.Length)", 1)]
     public void CompositeRows_RedactTaggedFields_InBothDocFormats(string input, string redacted, int expected)
     {
         var expectedText = expected.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -644,6 +646,8 @@ public class DocSurfacingAndRedactionTests
 
               verify "login" { ({{input}}) == {{expectedText}} }
             }
+
+            shape Team { Users: List<User> }
             """;
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
