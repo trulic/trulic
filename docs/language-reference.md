@@ -7834,7 +7834,9 @@ It uses the effective cases of the union. Patterns that cover each case and its 
 For a `String`, it can check equality with a literal and compare `.Length` with an integer literal.
 A local name for a `String` field keeps the field's checks. After `let zip = order.Zip`, the inputs in `match (zip, order.Zip)` must have the same value.
 The length counts Unicode code points (§3.1.2). A witness outside the listed literals must also satisfy the length constraints.
-A format test, a comparison between string columns or a call such as `startsWith` can prevent a proof.
+A format test, a comparison between two strings or a call such as `startsWith` can prevent a proof.
+If a guard compares two `String` values, the verifier can refuse to give an input for a row even when the guard names other fields.
+It can still prove coverage if the rows cover all inputs without that guard.
 The right side of `&&` requires a true left side. The right side of `||` requires a false left side.
 A callback parameter type alone cannot show which elements reach a decision. In that case the verifier declines to give an input.
 A fallback establishes coverage even when the verifier cannot check the reachability of each row.

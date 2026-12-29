@@ -416,7 +416,9 @@ internal static class DecisionTableGenerator
             using var solver = SolverBounds.NewSolver(_ctx);
             foreach (var fact in domain) solver.Assert(fact);
             solver.Assert(_ctx.MkNot(prior));
-            return _completeWitness && _encoder.CheckWitness(solver, domain, WitnessTerms(columns)) == Status.SATISFIABLE;
+            if (_encoder.CheckWitness(solver, domain, WitnessTerms(columns)) != Status.SATISFIABLE) return false;
+            RequireCompleteWitness();
+            return true;
         }
 
         public void RequireCompleteWitness()
@@ -428,7 +430,6 @@ internal static class DecisionTableGenerator
         private readonly Dictionary<string, Expr> _empty = new();
 
         private readonly bool _hasStrings;
-        private HashSet<Expr>? _comparedTexts;
         private Dictionary<string, string>? _distinctTexts;
 
         public Encoding(Context ctx, BoundModule hir, BoundSite site, IReadOnlyList<Column> columns)
@@ -485,19 +486,16 @@ internal static class DecisionTableGenerator
             }
         }
 
-        private void CheckStringComparison(BoundExpr expression, Expr term)
+        private void CheckStringComparison(BoundExpr expression, Expr _)
         {
             if (expression is not BoundBinary { Operator: "==" or "!=" or SmtExprEncoder.SameInEachField } comparison)
                 return;
             // Equality of two records can require distinct texts even when the guard never names the fields.
             _distinctTexts ??= new(StringComparer.Ordinal);
-            if (_hir.TypeAt(comparison.Left) is { } type
-                && _hir.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" })
-            {
-                var equality = term.IsNot ? term.Args[0] : term;
-                if (!equality.IsEq) throw StringGuardUnmodelled();
-                (_comparedTexts ??= []).UnionWith(equality.Args);
-            }
+            var owner = _hir.Owning(comparison.Left);
+            if ((owner.TypeAt(comparison.Left) ?? comparison.Left.Type) is { } type
+                && owner.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" })
+                throw StringGuardUnmodelled();
         }
 
         public void CollectRefinements(IReadOnlyList<Column> columns, List<BoolExpr> into)
@@ -718,16 +716,18 @@ internal static class DecisionTableGenerator
             var referenced = new HashSet<string>(StringComparer.Ordinal);
             var work = new Stack<string>();
             foreach (var c in columns) work.Push(c.Label);
+            var guardHeads = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var g in guards)
+            {
+                if (g.SubjectVar is null && g.RowPatterns is null) CollectHeads(_hir.Bind(g.Node), selfAsField, guardHeads);
+                if (g.SubjectVar is { } subjectName) guardHeads.Add(subjectName);
+                foreach (var pair in g.RowPatterns ?? []) guardHeads.Add(pair.Var);
+                if (g.CompanionGuard is { } comp) CollectHeads(_hir.Bind(comp), selfAsField, guardHeads);
+            }
+            foreach (var name in guardHeads) work.Push(name);
             var heads = new HashSet<string>(StringComparer.Ordinal);
             foreach (var c in byLabel.Values)
                 if (_hasStrings && c.Field is { } field) CollectHeads(field, selfAsField, heads);
-            foreach (var g in guards)
-            {
-                if (g.SubjectVar is null && g.RowPatterns is null) CollectHeads(_hir.Bind(g.Node), selfAsField, heads);
-                if (g.SubjectVar is { } subjectName) work.Push(subjectName);
-                foreach (var pair in g.RowPatterns ?? []) work.Push(pair.Var);
-                if (g.CompanionGuard is { } comp) CollectHeads(_hir.Bind(comp), selfAsField, heads);
-            }
             foreach (var name in heads) work.Push(name);
             while (work.Count > 0)
             {
@@ -785,7 +785,20 @@ internal static class DecisionTableGenerator
                     Initializer(name, initializer);
                 }
             }
-            void Initializer(string name, BoundExpr initializer, bool independentField = false)
+            HashSet<string>? unlinkedReceivers = null;
+            void KeepStandaloneField(BoundExpr field)
+            {
+                // Two unmodelled reads from the same input can constrain each other, such as a date's month and day.
+                heads.Clear();
+                CollectHeads(field, selfAsField, heads);
+                unlinkedReceivers ??= new(StringComparer.Ordinal);
+                if (heads.Count != 1 || heads.Overlaps(guardHeads) || !unlinkedReceivers.Add(heads.Single())
+                    || referenced.Any(lets.ContainsKey)
+                    || columns.Any(c => c.Field is { } input && HirBinder.Unwrap(input) is
+                        BoundMemberAccess { Member: "Length" } or BoundPath { Parts: [.., "Length"] }))
+                    _completeWitness = false;
+            }
+            void Initializer(string name, BoundExpr initializer, bool directField = false)
             {
                 if (!bindingEnv.TryGetValue(name, out var nameConst)) return;
                 var isColumn = byLabel.ContainsKey(name);
@@ -793,9 +806,10 @@ internal static class DecisionTableGenerator
                 var depth = _encoder.PathDepth;
                 _encoder.PushPathGuard(_ctx.MkAnd(into.ToArray()));
                 try { encoded = _encoder.Encode(initializer, bindingEnv); }
-                catch (EncoderUnknownException ex) when (ex is not EncoderResourceException && (!isColumn || independentField))
+                catch (EncoderUnknownException ex) when (ex is not EncoderResourceException && (!isColumn || directField))
                 {
-                    if (!independentField) _completeWitness = false;
+                    if (directField) KeepStandaloneField(initializer);
+                    else _completeWitness = false;
                     return;
                 }
                 finally { _encoder.TrimPath(depth); }
@@ -808,7 +822,7 @@ internal static class DecisionTableGenerator
                     into.Add(definition);
                     (_definitions ??= []).Add(definition);
                 }
-                else if (independentField) return;
+                else if (directField) KeepStandaloneField(initializer);
                 else if (isColumn)
                     throw new EncoderUnknownException(
                         $"decision-table input '{name}' encodes to sort {encoded.Sort} but the column is {nameConst.Sort}");
@@ -881,18 +895,11 @@ internal static class DecisionTableGenerator
             }
             InitializersBefore(null);
             if (!_hasStrings) return;
-            // A standalone field already has its instantiated type and checks. A guard, alias or length
-            // projection can relate it to another input, so then the field binding must succeed.
-            var independent = guards.Count == 0 && !referenced.Any(lets.ContainsKey)
-                && !columns.Any(c => c.Field is { } input && HirBinder.Unwrap(input) is
-                    BoundMemberAccess { Member: "Length" } or BoundPath { Parts: [.., "Length"] });
             foreach (var c in byLabel.Values)
-                if (c.Field is { } field) Initializer(c.Label, field, independent);
-            if (_encoder.UnreadCheck is { } check)
-                throw new EncoderUnknownException($"cannot determine which inputs satisfy {check}");
-            // A guard may precede the column's declaration. Compare terms only after all definitions are known.
-            if (_comparedTexts is not null && columns.Any(c => _comparedTexts.Contains(bindingEnv[c.Label])))
-                throw StringGuardUnmodelled();
+                if (c.Field is { } field) Initializer(c.Label, field, directField: true);
+
+            // Missing constraints invalidate a witness, but a proof over the wider domain still holds.
+            if (_encoder.UnreadCheck is not null) _completeWitness = false;
         }
 
         private BoolExpr PathPattern(string name, BoundPattern pattern, Dictionary<string, Expr> env,

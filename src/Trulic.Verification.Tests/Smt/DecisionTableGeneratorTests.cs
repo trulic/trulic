@@ -1538,7 +1538,66 @@ shape Acct {
     }
 
     [Fact]
-    public void StringField_UnrelatedComparisonDoesNotRestrictTheRow()
+    public void ImportedRecordCheck_CannotSupplyAStringComparison()
+    {
+        var results = RunResultsMulti("""
+            module Probe.Shared
+            error Bad { Same }
+            shape Order {
+              Zip: String
+              Zone: String
+              check Zip == Zone rejects Bad.Same
+            }
+            """, """
+            module Probe.App
+            import Probe.Shared
+            shape Wrapper { Order: Order }
+
+            pure Fee(w: Wrapper): Integer {
+              let zip = w.Order.Zip
+              let zone = w.Order.Zone
+              return match (zip, zone) {
+                ("abc", "def") => 1
+                (_, _) => 5
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void EarlierArm_CannotSupplyAStringComparisonThroughAPayload()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Zone: String
+            }
+            union Wrapped {
+              One(Order: Order)
+              Empty
+            }
+            pure Fee(w: Wrapped): Integer {
+              return match w {
+                One(o) when o.Zip == o.Zone => 0
+                One(o) => match (o.Zip, o.Zone) {
+                  ("abc", "abc") => 1
+                  (_, _) => 5
+                }
+                Empty => 0
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringField_AnotherStringComparisonCannotSupplyAnInput()
     {
         var results = AnalysisCleanResults("""
             module Probe.Zip
@@ -1559,7 +1618,8 @@ shape Acct {
             }
             """);
 
-        Assert.Equal([VerificationState.Verified, VerificationState.Verified], Reachability(results).Select(r => r.State));
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
     }
 
     [Fact]
@@ -1857,6 +1917,64 @@ shape Acct {
     }
 
     [Fact]
+    public void RelatedDateComponents_CannotWitnessFebruary31()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            pure Fee(tag: String, date: Date): Integer {
+              return match (tag, date.Month, date.Day) {
+                ("a", 2, 31) => 1
+                (_, _, _) => 5
+              }
+
+              verify "fee" {
+                ("a", Date("2020-02-29")) == 5
+                ("b", Date("2020-01-31")) == 5
+              }
+            }
+            """);
+
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Theory]
+    [InlineData("Note != \"\"")]
+    [InlineData("Note != Zip")]
+    public void UnreadRecordCheck_PreservesCoverageAndShadowing(string check)
+    {
+        var results = RunResults($$"""
+            module Probe.Zip
+            error Bad { Note, Units }
+            type Tier: Integer
+              check value >= 1 && value <= 3 rejects Bad.Units
+            shape Address {
+              Zip: String
+              Note: String
+              check {{check}} rejects Bad.Note
+            }
+            shape Order {
+              Address: Address
+              Tier: Tier
+            }
+
+            pure Fee(o: Order): Integer {
+              return match (o.Address.Zip, o.Tier) {
+                (_, 1) => 1
+                ("a", 1) => 0
+                (_, 2) => 2
+                (_, 3) => 3
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Refused, VerificationState.Failed, VerificationState.Refused,
+            VerificationState.Refused], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[1].Reason);
+    }
+
+    [Fact]
     public void DirectGenericField_KeepsTheTypeOfTheActualArgument()
     {
         var results = AnalysisCleanResults("""
@@ -1874,15 +1992,19 @@ shape Acct {
               Value: T
             }
 
-            pure Fee(b: Tagged<Qty>): Integer {
-              return match (b.Tag, b.Value) {
-                ("a", _) => 1
-                (_, >= 1) => 5
+            pure Fee(b: Tagged<Qty>, express: Boolean): Integer {
+              if (express) {
+                return match (b.Tag, b.Value) {
+                  ("a", _) => 1
+                  (_, >= 1) => 5
+                }
               }
+              return 0
 
               verify "rows" {
-                (Tagged { Tag: "a", Value: 7 }) == 1
-                (Tagged { Tag: "b", Value: 1 }) == 5
+                (Tagged { Tag: "a", Value: 7 }, true) == 1
+                (Tagged { Tag: "b", Value: 1 }, true) == 5
+                (Tagged { Tag: "b", Value: 1 }, false) == 0
               }
             }
             """);
@@ -1923,18 +2045,20 @@ shape Acct {
         Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
     }
 
-    [Fact]
-    public void UnsupportedGuardOnIntermediateName_RefusesBothRows()
+    [Theory]
+    [InlineData("zip.startsWith(\"a\")")]
+    [InlineData("other == third")]
+    public void UnsupportedGuard_RefusesBothRowsIncludingTheRequiredFallback(string guard)
     {
-        var results = AnalysisCleanResults("""
+        var results = AnalysisCleanResults($$"""
             module Probe.Zip
             shape Order { Zip: String }
 
-            pure Fee(order: Order): Integer {
+            pure Fee(order: Order, other: String, third: String): Integer {
               let zip = order.Zip
               let copy = zip
               if (zip == "a") {
-                if (zip.startsWith("a")) {
+                if ({{guard}}) {
                   return match (copy, copy) {
                     ("a", _) => 1
                     (_, _) => 5
