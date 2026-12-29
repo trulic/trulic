@@ -307,9 +307,17 @@ internal sealed record SessionEndpoint(
             using var proc = Process.Start(psi);
             if (proc is null)
                 return null;
-            var output = proc.StandardOutput.ReadToEnd().Trim();
-            if (!proc.WaitForExit(1000) || proc.ExitCode != 0)
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(1000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
                 return null;
+            }
+            if (proc.ExitCode != 0)
+                return null;
+            var output = stdoutTask.GetAwaiter().GetResult().Trim();
+            _ = stderrTask.GetAwaiter().GetResult();
             return uint.TryParse(output, NumberStyles.None, CultureInfo.InvariantCulture, out var uid) ? uid : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
