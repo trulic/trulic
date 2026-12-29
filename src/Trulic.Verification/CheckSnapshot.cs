@@ -665,9 +665,10 @@ internal static class CheckSnapshotStore
         bool hasLandingDiagnostic = false)
     {
         var isProtected = protectedBlocks.Contains((descriptor.TargetFunction, descriptor.BlockName));
-        var patterns = isProtected && (result.Message ?? result.Actual ?? result.Expected) is not null
-            ? redaction.MatchingPatterns(result.Message, result.Actual, result.Expected) : null;
         failures.TryGetValue(result, out var failed);
+        var hidesValues = isProtected || failed?.HidesValues == true || withheld.ContainsKey(result);
+        var patterns = hidesValues && (result.Message ?? result.Actual ?? result.Expected) is not null
+            ? redaction.MatchingPatterns(result.Message, result.Actual, result.Expected) : null;
         var title = isProtected
             ? redaction.ProtectsImplementation(result.TargetFunction)
                 ? result.TargetFunction

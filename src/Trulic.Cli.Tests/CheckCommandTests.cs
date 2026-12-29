@@ -1954,6 +1954,45 @@ public sealed class CheckCommandTests : IDisposable
     }
 
     [Fact]
+    public void FilteredCheck_ProtectsTheResultAfterATagMovesFromAnArgument()
+    {
+        var dir = CreateTempDir();
+        WriteFile(dir, "trulic.json", "{}");
+        const string tags = """
+            module Demo.Tags
+            tag Secret propagates redacts
+            shape Locker {
+              @Secret
+              Pin: Integer
+            }
+            """;
+        WriteFile(dir, "Tags.trulic", tags);
+        WriteFile(dir, "Position.trulic", """
+            module Demo.Costs
+            shape Position { Pin: Integer }
+            shape Value { Code: Integer }
+            pure Square(p: Position): Value {
+              return Value { Code: p.Pin * p.Pin }
+              verify "display" {
+                (Position { Pin: 2 }) == Value { Code: 3 }
+                (Position { Pin: -5000000000 }) == Value { Code: 0 }
+              }
+            }
+            """);
+        var before = RunIn(dir, "check");
+        Assert.Equal(1, before.Exit);
+        Assert.Contains("Square \"display\" row 1 ([redacted])", before.Output, StringComparison.Ordinal);
+        Assert.Contains("overflow", before.Output, StringComparison.OrdinalIgnoreCase);
+
+        WriteFile(dir, "Tags.trulic", tags.Replace("Pin:", "Code:"));
+        var filtered = RunIn(dir, "check", "--line", "8", "--explain");
+        Assert.Equal(1, filtered.Exit);
+        Assert.Contains("Demo.Costs.Square (8,5)", filtered.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("display", filtered.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("overflow", filtered.Output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void RuleSummary_ReportsTheChangedDependencyAcrossNewAndPartiallyCheckedRows()
     {
         var dir = CreateTempDir();

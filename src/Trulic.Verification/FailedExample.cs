@@ -12,7 +12,7 @@ using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification;
 
-internal sealed record FailedExample(string Title, VerificationResult Display)
+internal sealed record FailedExample(string Title, VerificationResult Display, bool HidesValues)
 {
     internal static string Label(IReadOnlyList<BoundModule> modules, VerificationResult row)
     {
@@ -119,7 +119,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 Message = details.Length == 0 ? null : details,
                 Help = hide ? null : row.Help,
                 Trace = bindings.Length == 0 ? null : new ExecutionTrace(bindings, []),
-            }));
+            }, HidesValues: hide));
         }
         return examples;
     }
