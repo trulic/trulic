@@ -1465,6 +1465,8 @@ internal sealed class SmtExprEncoder
         _measuredTexts.Add((text, empty));
     }
 
+    internal Func<BoundExpr, Expr, string, BoolExpr>? StringProjectionCheck { get; set; }
+
     private Expr RecordProjectionDomain(
         Expr app,
         string describedMember,
@@ -1522,7 +1524,10 @@ internal sealed class SmtExprEncoder
                 {
                     foreach (var check in checks)
                     {
-                        if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
+                        var condition = baseTypeName == "String" && StringProjectionCheck is { } encodeString
+                            ? encodeString(check.Condition, app, describedMember)
+                            : Encode(check.Condition, valueEnv);
+                        if (condition is not BoolExpr axiom)
                         {
                             throw new EncoderUnknownException(
                                 $"`check` on the type of `{describedMember}` did not encode as Boolean");
@@ -2565,6 +2570,8 @@ internal sealed class SmtExprEncoder
     }
 
     internal Expr Project(Expr obj, string memberName) => EncodeProjection(obj, memberName);
+
+    internal bool UsesStringLength => _projections.Keys.Any(k => k is { DeclaringType: "String", Member: "Length" });
 
     internal int InputFieldReadCount => _inputFieldReads.Count;
 
