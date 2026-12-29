@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -226,9 +227,12 @@ internal sealed record SessionEndpoint(
                 // Require existing directories to already be strictly 0700 (never silently chmod an unrelated folder).
                 if (File.GetUnixFileMode(path) != OwnerOnly)
                     return false;
-                // Under root (euid == 0), chmod succeeds even on another user's directory; fall back in-process.
-                if (GetEffectiveUnixUid() == 0)
-                    return false;
+                var euid = GetEffectiveUnixUid();
+                if (euid == 0)
+                {
+                    // Under root, chmod succeeds even on another user's directory; verify the real owner UID is 0.
+                    return TryReadUnixDirectoryOwnerUid(path) == 0;
+                }
                 // For non-root users, chmod with the identical mode succeeds only when the effective UID owns path.
                 File.SetUnixFileMode(path, OwnerOnly);
                 return File.GetUnixFileMode(path) == OwnerOnly;
@@ -275,6 +279,43 @@ internal sealed record SessionEndpoint(
     {
         try { return NativeUnix.GetEuid(); }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 0; }
+    }
+
+    private static uint? TryReadUnixDirectoryOwnerUid(string directoryPath)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "stat",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            if (OperatingSystem.IsMacOS())
+            {
+                psi.ArgumentList.Add("-f");
+                psi.ArgumentList.Add("%u");
+            }
+            else
+            {
+                psi.ArgumentList.Add("-c");
+                psi.ArgumentList.Add("%u");
+            }
+            psi.ArgumentList.Add(directoryPath);
+            using var proc = Process.Start(psi);
+            if (proc is null)
+                return null;
+            var output = proc.StandardOutput.ReadToEnd().Trim();
+            if (!proc.WaitForExit(1000) || proc.ExitCode != 0)
+                return null;
+            return uint.TryParse(output, NumberStyles.None, CultureInfo.InvariantCulture, out var uid) ? uid : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static class NativeUnix

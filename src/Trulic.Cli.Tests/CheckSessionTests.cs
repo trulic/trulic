@@ -671,7 +671,13 @@ public sealed class CheckSessionTests : IDisposable
                 release.Wait(TimeSpan.FromSeconds(10));
             },
         };
-        await using var daemon1 = new CheckSessionDaemon(endpoint, engine1, idleTimeoutSeconds: 60, trimIdleSeconds: 60);
+        await using var daemon1 = new CheckSessionDaemon(
+            endpoint,
+            engine1,
+            idleTimeoutSeconds: 60,
+            trimIdleSeconds: 60,
+            cancelGracePeriod: TimeSpan.FromSeconds(30),
+            onNonCooperativeCancelTimeout: static () => { });
         var daemon1Task = Task.Run(() => daemon1.RunAsync());
 
         // Wait deterministically for Daemon 1 to start listening.
@@ -698,11 +704,20 @@ public sealed class CheckSessionTests : IDisposable
         while (sw.Elapsed < TimeSpan.FromSeconds(5))
         {
             daemon2Task = Task.Run(() => daemon2.RunAsync());
-            if (await WaitForDaemonReadyAsync(endpoint, fastDir, TimeSpan.FromMilliseconds(500)))
+            var readySw = Stopwatch.StartNew();
+            while (readySw.Elapsed < TimeSpan.FromMilliseconds(500) && !daemon2Task.IsCompleted)
             {
-                started2 = true;
-                break;
+                var st = await CheckSessionClient.TryQueryStatusAsync(endpoint, fastDir, CancellationToken.None);
+                // Daemon 1 has ActiveRequests == 1; only Daemon 2 answers with ActiveRequests == 0 while still running.
+                if (st is not null && st.ActiveRequests == 0 && !daemon2Task.IsCompleted)
+                {
+                    started2 = true;
+                    break;
+                }
+                await Task.Delay(25);
             }
+            if (started2)
+                break;
             await daemon2Task.WaitAsync(TimeSpan.FromSeconds(2));
         }
         Assert.True(started2, "Replacement daemon could not acquire endpoint while Daemon 1 was draining.");
@@ -931,6 +946,63 @@ public sealed class CheckSessionTests : IDisposable
     }
 
     [Fact]
+    public void FullSweepAfterNarrowCheck_DoesNotResurrectDeletedOrRenamedExamples()
+    {
+        var dir = Path.Combine(_root, "no-ghost-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+        var file = Path.Combine(dir, "Rules.trulic");
+        File.WriteAllText(file, """
+            module Demo.Ghost
+
+            pure Good(x: Integer): Integer {
+              return x
+              verify "old block" {
+                (1) == 1
+              }
+            }
+
+            pure Bad(x: Integer): Integer {
+              return x
+              verify "bad block" {
+                (2) == 3
+              }
+            }
+            """);
+
+        var sessionId = NewSessionId("no-ghost");
+
+        // 1. Cold full check: Good passes, Bad fails (exit 1).
+        var seed = RunCliProcess(dir, sessionId, args: ["check"]);
+        Assert.Equal(1, seed.ExitCode);
+
+        // 2. Delete Bad entirely and rename Good's verify block while editing its row.
+        File.WriteAllText(file, """
+            module Demo.Ghost
+
+            pure Good(x: Integer): Integer {
+              return x
+              verify "new block" {
+                (10) == 10
+              }
+            }
+            """);
+
+        // 3. Run narrow check Good, then full check --all, then unchanged check.
+        Assert.Equal(0, RunCliProcess(dir, sessionId, args: ["check", "Demo.Ghost.Good"]).ExitCode);
+        Assert.Equal(0, RunCliProcess(dir, sessionId, args: ["check", "--all"]).ExitCode);
+
+        var afterFull = RunCliProcess(dir, sessionId, args: ["check"]);
+        Assert.True(afterFull.ExitCode == 0, afterFull.StdOut + afterFull.StdErr);
+        Assert.Contains("Reused: 1 current", afterFull.StdOut, StringComparison.Ordinal);
+        Assert.DoesNotContain("bad block", afterFull.StdOut, StringComparison.Ordinal);
+
+        // 4. Searching for the old renamed block name must NOT return a ghost pass.
+        var oldBlock = RunCliProcess(dir, sessionId, args: ["check", "--example", "old block"]);
+        Assert.Equal(1, oldBlock.ExitCode);
+    }
+
+    [Fact]
     public void CallersExplain_AttributesInvalidationToEditedDeclaration_NotUnchangedCallerRoot()
     {
         var dir = CreateShippingProject("callers-explain");
@@ -1116,6 +1188,21 @@ public sealed class CheckSessionTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(projectDir, "sdir", "sdir")));
 
         RunCliProcessWithEnv(projectDir, sessionId, env, timeoutMs: 10_000, "session", "stop", "--all");
+
+        // Relative XDG_RUNTIME_DIR on Unix must also resolve consistently between client and daemon.
+        if (!OperatingSystem.IsWindows())
+        {
+            var xdgDir = Path.Combine(projectDir, "xdg");
+            Directory.CreateDirectory(xdgDir);
+            var xdgEnv = new Dictionary<string, string> { ["XDG_RUNTIME_DIR"] = "xdg" };
+            var xdgSid = NewSessionId("rel-xdg");
+            var xdgRes = RunCliProcessWithEnv(projectDir, xdgSid, xdgEnv, timeoutMs: 30_000, "check", "--explain");
+            Assert.True(xdgRes.ExitCode == 0, xdgRes.StdOut + xdgRes.StdErr);
+            Assert.Contains("Session: warm (pid ", xdgRes.StdOut, StringComparison.Ordinal);
+            var xdgStatus = RunCliProcessWithEnv(projectDir, xdgSid, xdgEnv, timeoutMs: 10_000, "session", "status");
+            Assert.Contains("running (pid ", xdgStatus.StdOut, StringComparison.Ordinal);
+            RunCliProcessWithEnv(projectDir, xdgSid, xdgEnv, timeoutMs: 10_000, "session", "stop", "--all");
+        }
     }
 
     [Fact]
@@ -1150,19 +1237,21 @@ public sealed class CheckSessionTests : IDisposable
         var svEnv = new Dictionary<string, string> { ["LANG"] = "sv_SE.UTF-8", ["LC_ALL"] = "sv_SE.UTF-8" };
         var svDirectEnv = new Dictionary<string, string>(svEnv) { [SessionEndpoint.NoSessionEnvVar] = "1" };
 
-        // Start warm session in en_US.UTF-8 (passes).
+        // Start warm session in en_US.UTF-8 (passes: "1.5" == "1.5").
         var enWarm = RunCliProcessWithEnv(dir, sessionId, enEnv, timeoutMs: 30_000, "check", "--explain");
         Assert.True(enWarm.ExitCode == 0, enWarm.StdOut + enWarm.StdErr);
         var enPid = ExtractPid(enWarm.StdOut);
 
-        // Edit .impl.cs so fresh execution runs under sv_SE.UTF-8; warm check MUST match direct --no-session.
-        File.WriteAllText(implPath, File.ReadAllText(implPath).Replace("0.5m", "0.50m", StringComparison.Ordinal));
+        // Run fresh under sv_SE.UTF-8 with the same TRULIC_SESSION_ID (keeps 0.5m so en_US passes and sv_SE formats "1,5" and fails).
         var svDirect = RunCliProcessWithEnv(dir, sessionId, svDirectEnv, timeoutMs: 30_000, "check", "--fresh");
         var svWarm = RunCliProcessWithEnv(dir, sessionId, svEnv, timeoutMs: 30_000, "check", "--fresh", "--explain");
         Assert.Equal(svDirect.ExitCode, svWarm.ExitCode);
         if (svDirect.ExitCode != 0)
         {
-            // When sv_SE.UTF-8 is installed on the host, it uses a separate daemon PID from en_US.UTF-8.
+            // Confirm en_US still passes while sv_SE fails on a separate daemon PID.
+            var enRecheck = RunCliProcessWithEnv(dir, sessionId, enEnv, timeoutMs: 30_000, "check", "--fresh", "--explain");
+            Assert.Equal(0, enRecheck.ExitCode);
+            Assert.Equal(enPid, ExtractPid(enRecheck.StdOut));
             Assert.NotEqual(enPid, ExtractPid(svWarm.StdOut));
         }
 

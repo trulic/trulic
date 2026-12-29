@@ -309,13 +309,12 @@ internal static class CheckSessionClient
         psi.ArgumentList.Add(SessionEndpoint.DaemonModeArg);
         psi.ArgumentList.Add(endpoint.SessionId);
 
-        // Keep the background check daemon lean on idle RAM and isolate it from spawner CI environment variables.
+        // Keep the background check daemon lean on idle RAM and ensure it binds the exact resolved endpoint directory.
         if (Environment.GetEnvironmentVariable("DOTNET_gcServer") is null)
             psi.Environment["DOTNET_gcServer"] = "0";
         if (Environment.GetEnvironmentVariable("DOTNET_GCConserveMemory") is null)
             psi.Environment["DOTNET_GCConserveMemory"] = "5";
-        if (Environment.GetEnvironmentVariable(SessionEndpoint.SessionDirEnvVar) is { Length: > 0 })
-            psi.Environment[SessionEndpoint.SessionDirEnvVar] = endpoint.DirectoryPath;
+        psi.Environment[SessionEndpoint.SessionDirEnvVar] = endpoint.DirectoryPath;
         psi.Environment.Remove("GITHUB_ACTIONS");
         psi.Environment.Remove("GITHUB_WORKSPACE");
 

@@ -185,6 +185,7 @@ internal sealed class CheckSessionEngine
         private long _lastAccessUtcTicks = DateTime.UtcNow.Ticks;
         private CheckSnapshot? _lastSnapshot;
         private ulong? _lastSnapshotBytesHash;
+        private bool _lastWasFullOrAffected;
         private IReadOnlyDictionary<string, string>? _lastActualFileHashes;
         private HashSet<string> _lastFreshKeysForInputs = new(StringComparer.Ordinal);
 
@@ -285,6 +286,7 @@ internal sealed class CheckSessionEngine
                     {
                         _lastSnapshot = null;
                         _lastSnapshotBytesHash = null;
+                        _lastWasFullOrAffected = false;
                         _lastActualFileHashes = null;
                         _lastFreshKeysForInputs = new HashSet<string>(StringComparer.Ordinal);
                     }
@@ -321,6 +323,7 @@ internal sealed class CheckSessionEngine
                     {
                         _lastSnapshot = loaded.Snapshot;
                         _lastSnapshotBytesHash = bytesHash;
+                        _lastWasFullOrAffected = loaded.Snapshot.Complete && loaded.Snapshot.FileHashes.Count > 0;
                         _lastActualFileHashes = loaded.Snapshot.FileHashes.Count > 0 ? loaded.Snapshot.FileHashes : null;
                         _lastFreshKeysForInputs = loaded.Snapshot.FileHashes.Count > 0
                             ? new HashSet<string>(loaded.Snapshot.Entries.Keys, StringComparer.Ordinal)
@@ -330,6 +333,7 @@ internal sealed class CheckSessionEngine
                     {
                         _lastSnapshot = null;
                         _lastSnapshotBytesHash = null;
+                        _lastWasFullOrAffected = false;
                         _lastActualFileHashes = null;
                         _lastFreshKeysForInputs = new HashSet<string>(StringComparer.Ordinal);
                     }
@@ -367,19 +371,33 @@ internal sealed class CheckSessionEngine
                 {
                     // Concurrent checks on identical disk inputs merge in BOTH completion orders — including narrow
                     // checks after an edit whose persisted FileHashes are intentionally cleared to guard against reverts.
+                    // When either side is a full/affected sweep, its entry population is authoritative so deleted or
+                    // renamed examples from an earlier narrow snapshot can never be resurrected.
                     var incomingWins = requestGeneration >= _committedGeneration;
                     var merged = MergeConcurrentEntries(
-                        _lastSnapshot, _lastFreshKeysForInputs, candidate, commit.FreshEntryKeys,
-                        incomingWins, commit.IsFullOrAffectedSweep);
+                        _lastSnapshot, _lastWasFullOrAffected, _lastFreshKeysForInputs,
+                        candidate, commit.IsFullOrAffectedSweep, commit.FreshEntryKeys,
+                        incomingWins);
                     var mergedHash = CheckSnapshotStore.SaveWithHash(rootDir, merged);
                     if (incomingWins)
                         _committedGeneration = requestGeneration;
                     _lastSnapshot = merged;
                     _lastSnapshotBytesHash = mergedHash;
+                    _lastWasFullOrAffected = _lastWasFullOrAffected || commit.IsFullOrAffectedSweep;
                     if (commit.IsFullOrAffectedSweep)
-                        _lastFreshKeysForInputs.UnionWith(candidate.Entries.Keys);
+                    {
+                        _lastFreshKeysForInputs = new HashSet<string>(merged.Entries.Keys, StringComparer.Ordinal);
+                    }
+                    else if (_lastWasFullOrAffected)
+                    {
+                        foreach (var k in commit.FreshEntryKeys)
+                            if (merged.Entries.ContainsKey(k))
+                                _lastFreshKeysForInputs.Add(k);
+                    }
                     else
+                    {
                         _lastFreshKeysForInputs.UnionWith(commit.FreshEntryKeys);
+                    }
                     return;
                 }
 
@@ -390,6 +408,7 @@ internal sealed class CheckSessionEngine
                 _committedGeneration = requestGeneration;
                 _lastSnapshot = candidate;
                 _lastSnapshotBytesHash = savedHash;
+                _lastWasFullOrAffected = commit.IsFullOrAffectedSweep;
                 _lastActualFileHashes = commit.ActualFileHashes.Count > 0 ? commit.ActualFileHashes : null;
                 _lastFreshKeysForInputs = commit.IsFullOrAffectedSweep
                     ? new HashSet<string>(candidate.Entries.Keys, StringComparer.Ordinal)
@@ -413,6 +432,7 @@ internal sealed class CheckSessionEngine
                 {
                     _lastSnapshot = loaded.Snapshot;
                     _lastSnapshotBytesHash = diskHash;
+                    _lastWasFullOrAffected = loaded.Snapshot.Complete && loaded.Snapshot.FileHashes.Count > 0;
                     _lastActualFileHashes = loaded.Snapshot.FileHashes.Count > 0 ? loaded.Snapshot.FileHashes : null;
                     _lastFreshKeysForInputs = loaded.Snapshot.FileHashes.Count > 0
                         ? new HashSet<string>(loaded.Snapshot.Entries.Keys, StringComparer.Ordinal)
@@ -480,52 +500,80 @@ internal sealed class CheckSessionEngine
 
         private static CheckSnapshot MergeConcurrentEntries(
             CheckSnapshot current,
+            bool currentIsFull,
             HashSet<string> currentFreshKeys,
             CheckSnapshot incoming,
+            bool incomingIsFull,
             IReadOnlySet<string> incomingFreshKeys,
-            bool incomingWins,
-            bool incomingIsFull)
+            bool incomingWins)
         {
-            var mergedEntries = new Dictionary<string, CachedCheckEntry>(current.Entries, StringComparer.Ordinal);
-            var keysToMerge = incomingIsFull ? (IEnumerable<string>)incoming.Entries.Keys : incomingFreshKeys;
-            foreach (var k in keysToMerge)
+            // When either side is a full/affected sweep, its live entry inventory and metadata are authoritative:
+            // never resurrect deleted/renamed entries or carry over stale Complete/HasOwnDiagnostics/FlowModules flags.
+            if (incomingIsFull)
+            {
+                var mergedEntries = new Dictionary<string, CachedCheckEntry>(incoming.Entries, StringComparer.Ordinal);
+                if (!incomingWins)
+                {
+                    foreach (var k in currentFreshKeys)
+                    {
+                        if (mergedEntries.ContainsKey(k) && current.Entries.TryGetValue(k, out var currentVal))
+                            mergedEntries[k] = currentVal;
+                    }
+                }
+                return CloneWithEntries(incoming, mergedEntries);
+            }
+
+            if (currentIsFull)
+            {
+                var mergedEntries = new Dictionary<string, CachedCheckEntry>(current.Entries, StringComparer.Ordinal);
+                if (incomingWins)
+                {
+                    foreach (var k in incomingFreshKeys)
+                    {
+                        if (mergedEntries.ContainsKey(k) && incoming.Entries.TryGetValue(k, out var incomingVal))
+                            mergedEntries[k] = incomingVal;
+                    }
+                }
+                return CloneWithEntries(current, mergedEntries);
+            }
+
+            // Both sides are narrow checks on the same edited inputs: merge disjoint fresh entries in both completion orders
+            // while preserving current's FileHashes (empty after an edit to keep the revert safeguard intact).
+            var narrowMerged = new Dictionary<string, CachedCheckEntry>(current.Entries, StringComparer.Ordinal);
+            foreach (var k in incomingFreshKeys)
             {
                 if (!incoming.Entries.TryGetValue(k, out var v))
                     continue;
-                // Always take disjoint fresh entries from either completion order; break ties on the same key by generation.
                 if (incomingWins || !currentFreshKeys.Contains(k))
-                    mergedEntries[k] = v;
+                    narrowMerged[k] = v;
             }
-            var primary = incomingIsFull ? incoming : current;
-            var mergedFileHashes = incomingIsFull && incoming.FileHashes.Count > 0
-                ? incoming.FileHashes
-                : current.FileHashes.Count > 0
-                    ? current.FileHashes
-                    : new Dictionary<string, string>(StringComparer.Ordinal);
-            return new CheckSnapshot
-            {
-                Version = primary.Version,
-                Complete = current.Complete || (incomingIsFull && incoming.Complete),
-                HasOwnDiagnostics = current.HasOwnDiagnostics || incoming.HasOwnDiagnostics,
-                HasFlowParticipations = current.HasFlowParticipations || incoming.HasFlowParticipations,
-                FlowModules = current.FlowModules.Count >= incoming.FlowModules.Count ? current.FlowModules : incoming.FlowModules,
-                ToolchainKey = primary.ToolchainKey,
-                Globalization = primary.Globalization,
-                ConfigFingerprint = primary.ConfigFingerprint,
-                LibraryCsFingerprint = primary.LibraryCsFingerprint,
-                ImplStamps = primary.ImplStamps,
-                FileHashes = mergedFileHashes,
-                FileToModule = primary.FileToModule,
-                ModuleLinks = primary.ModuleLinks,
-                CitedFiles = primary.CitedFiles,
-                OwnModuleDeclarations = primary.OwnModuleDeclarations,
-                AllModuleDeclarations = primary.AllModuleDeclarations,
-                ReferenceEdges = primary.ReferenceEdges,
-                OwnHashes = primary.OwnHashes,
-                TargetHashes = primary.TargetHashes,
-                ExampleHashes = primary.ExampleHashes,
-                Entries = mergedEntries,
-            };
+            return CloneWithEntries(current, narrowMerged);
         }
+
+        private static CheckSnapshot CloneWithEntries(CheckSnapshot source, Dictionary<string, CachedCheckEntry> entries) =>
+            new()
+            {
+                Version = source.Version,
+                Complete = source.Complete,
+                HasOwnDiagnostics = source.HasOwnDiagnostics,
+                HasFlowParticipations = source.HasFlowParticipations,
+                FlowModules = source.FlowModules,
+                ToolchainKey = source.ToolchainKey,
+                Globalization = source.Globalization,
+                ConfigFingerprint = source.ConfigFingerprint,
+                LibraryCsFingerprint = source.LibraryCsFingerprint,
+                ImplStamps = source.ImplStamps,
+                FileHashes = source.FileHashes,
+                FileToModule = source.FileToModule,
+                ModuleLinks = source.ModuleLinks,
+                CitedFiles = source.CitedFiles,
+                OwnModuleDeclarations = source.OwnModuleDeclarations,
+                AllModuleDeclarations = source.AllModuleDeclarations,
+                ReferenceEdges = source.ReferenceEdges,
+                OwnHashes = source.OwnHashes,
+                TargetHashes = source.TargetHashes,
+                ExampleHashes = source.ExampleHashes,
+                Entries = entries,
+            };
     }
 }
