@@ -1104,7 +1104,7 @@ public sealed class SemanticAnalyzer
                         return;
                     }
                     var findings = IfRejectPreconditionAnalyzer.CollectFile(
-                        hir[i], writtenAnalyses, errors[module.Name].ToList());
+                        hir[i], writtenAnalyses, errors[module.Name].ToList(), hiddenSource);
                     precondDiags[t] = findings.Select(finding => finding.Diagnostic).ToList();
                     preconditionRewrites[i] = findings.Select(finding => finding.Rewrite).OfType<PreconditionRewrite>().ToList();
                 });
@@ -1124,7 +1124,7 @@ public sealed class SemanticAnalyzer
                     }
 
                     var findings = IfRejectPreconditionAnalyzer.CollectFile(
-                        hir[i], writtenAnalyses, errors[module.Name].ToList());
+                        hir[i], writtenAnalyses, errors[module.Name].ToList(), hiddenSource);
                     AddModuleDiagnostics(module.Name, findings.Select(finding => finding.Diagnostic));
                     preconditionRewrites[i] = findings.Select(finding => finding.Rewrite).OfType<PreconditionRewrite>().ToList();
                 }

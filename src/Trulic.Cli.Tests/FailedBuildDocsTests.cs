@@ -1496,4 +1496,82 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.True(fixExit == 0, fixOutput);
         Assert.Equal(Source("=="), File.ReadAllText(Path.Combine(root, "Echo.trulic")));
     }
+
+    /// <summary>The hint that writes an <c>if</c>-reject again as a <c>check</c> hides what the guide hides of the rule, and
+    /// <c>compile fix</c> keeps the source.</summary>
+    [Theory]
+    [InlineData("@Secret ")]
+    [InlineData("")]
+    public void GuardHint_HidesWhatTheGuideHides_AndTheFixKeepsTheSource(string tag)
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Guards.trulic"), $$"""
+            module Probe.Guards
+
+            tag Secret
+
+            error Refusal { Wrong, Held({{tag}}Code: Integer, Count: Integer) }
+
+            pure Guard(pin: {{tag}}Integer, n: Integer): Integer rejects Refusal {
+                if (pin == 7770001) { reject Refusal.Wrong }
+                let limit = 7770002
+                if (pin == limit) { reject Refusal.Wrong }
+                if (pin > 7770003 && n > 1) { reject Refusal.Wrong }
+                if (n > 2) { reject Refusal.Held { Code: 7770005, Count: 3 } }
+                return n
+
+                verify "guard" {
+                    (1, 1) == 1
+                    (7770001, 1) rejects Refusal.Wrong
+                    (7770002, 1) rejects Refusal.Wrong
+                    (7770004, 2) rejects Refusal.Wrong
+                    (1, 3) rejects Refusal.Held { Code: 7770005, Count: 3 }
+                }
+            }
+
+            """);
+
+        var (_, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--no-explore");
+        string[] checks = tag.Length > 0
+            ? ["[redacted] rejects Refusal.Wrong", "[redacted] rejects Refusal.Wrong", "[redacted] rejects Refusal.Wrong",
+                "n <= 2 rejects Refusal.Held { Code: [redacted], Count: 3 }"]
+            : ["pin != 7770001 rejects Refusal.Wrong", "pin != 7770002 rejects Refusal.Wrong",
+                "!(pin > 7770003 && n > 1) rejects Refusal.Wrong", "n <= 2 rejects Refusal.Held { Code: 7770005, Count: 3 }"];
+        Assert.Equal(checks, Regex.Matches(output, "as a precondition: `check (.*?)`").Select(match => match.Groups[1].Value));
+        Assert.Equal(tag.Length == 0, output.Contains("777000", StringComparison.Ordinal));
+
+        var (fixExit, fixOutput) = CliCommandHarness.RunIn<CompileFixCommand>(root, "fix");
+        Assert.True(fixExit == 0, fixOutput);
+        Assert.Contains("check pin != 7770001 rejects Refusal.Wrong", File.ReadAllText(Path.Combine(root, "Guards.trulic")), StringComparison.Ordinal);
+    }
+
+    /// <summary>An error that quotes a calculation shows it in the guide of the failed build only where the guide shows the
+    /// rule. An error in the same place that quotes no number keeps its text.</summary>
+    [Theory]
+    [InlineData("@Secret ")]
+    [InlineData("")]
+    public void FailedBuild_HidesAQuotedCalculationThatTheGuideHides(string tag)
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Share.trulic"), $$"""
+            module Probe.Share
+
+            tag Secret
+
+            pure Share(pin: {{tag}}Integer, n: Integer): Rational {
+                return n > 1 ? 100 / (pin - 7770001) : Missing(pin)
+            }
+            """);
+
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        using var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
+        var messages = docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray().ToDictionary(
+            d => d.GetProperty("code").GetString()!, d => d.GetProperty("message").GetString()!);
+        Assert.Equal(tag.Length > 0 ? "[redacted]"
+            : "divisor `pin - 7770001` is not guaranteed to be non-zero, so this division can throw at runtime", messages["TRULIC2053"]);
+        Assert.Contains(messages, message => message.Value.Contains("Missing", StringComparison.Ordinal));
+        foreach (var file in new[] { "README.md", "docs.json", "index.html" })
+            Assert.Equal(tag.Length == 0, ReadGenerated(root, file).Contains("7770001", StringComparison.Ordinal));
+    }
 }

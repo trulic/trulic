@@ -42,7 +42,7 @@ internal sealed class DocRedaction
     }
 
     public string Disclose(BoundModule module, BoundExpr value) =>
-        Fields.Disclosed(value, call => DocRowDisclosure.ProtectedArguments(call, module, Tags)) ?? Placeholder;
+        Fields.Disclosed(module, value, call => DocRowDisclosure.ProtectedArguments(call, module, Tags)) ?? Placeholder;
 
     /// <summary><paramref name="row"/> as a page shows it. <paramref name="function"/> is the function the row
     /// calls, or null for a row of a type alias or a <c>transitions</c> block.</summary>
@@ -77,7 +77,7 @@ internal sealed class DocRedaction
 
         void ProtectWrite(BoundFieldInit field)
         {
-            if (field.Path.Length > 0 && Fields.Contains(field.Path[^1]))
+            if (Fields.ProtectsWrite(module, field))
                 Fields.HideValue(field.Value);
         }
 
@@ -391,7 +391,7 @@ internal sealed class DocRedaction
     private bool ReadsHidden(BoundModule module, BoundNode expression, HashSet<string> parameters) =>
         HirWalk.DescendantsAndSelf(expression).Any(node =>
             DocRowDisclosure.ReadsHiddenAt(node, parameters, Results, module, Fields)
-            || node is BoundFieldReference field && Fields.Contains(field.Name));
+            || node is BoundFieldReference field && Fields.Protects(module, field));
 
     /// <summary>Whether <paramref name="code"/> holds or reads a protected value.</summary>
     public bool ProtectsCode(BoundModule module, BoundNode code) =>
@@ -399,7 +399,7 @@ internal sealed class DocRedaction
 
     public HashSet<SyntaxNode>? HiddenExpressions(BoundModule module, BoundNode root)
     {
-        var hidden = Fields.CollectRedacted(root, call => DocRowDisclosure.ProtectedArguments(call, module, Tags));
+        var hidden = Fields.CollectRedacted(module, root, call => DocRowDisclosure.ProtectedArguments(call, module, Tags));
         if (hidden is not null) HideCalculations(module, hidden);
         return hidden;
     }
@@ -430,6 +430,19 @@ internal sealed class DocRedaction
         foreach (var check in HirWalk.DescendantsAndSelf(declaration).OfType<BoundCheck>())
             if (HidesCondition(module, declaration as BoundFunctionDecl, check))
                 (hidden ??= []).Add(check.Condition.Syntax);
+        return hidden;
+    }
+
+    /// <summary>The parts of the rule of <paramref name="declaration"/> that a page hides (<see cref="RuleDisclosure"/>),
+    /// with its <see cref="HiddenValues"/>. Without <paramref name="results"/>, a tag of the return alone hides nothing.</summary>
+    public HashSet<SyntaxNode>? HiddenInRule(BoundModule module, BoundDecl declaration, bool results = true)
+    {
+        var hidden = HiddenValues(module, declaration);
+        if (Results.IsEmpty || declaration is not BoundFunctionDecl { Body: not null } function
+            || new RuleDisclosure(this, module, function).HideParts(results) is not { } parts)
+            return hidden;
+        if (hidden is null) return parts;
+        hidden.UnionWith(parts);
         return hidden;
     }
 

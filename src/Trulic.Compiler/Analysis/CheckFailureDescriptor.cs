@@ -19,9 +19,17 @@ internal sealed record CheckFailureDescriptor(
         "EmptyList", "UnknownUnionTag", "UnknownEnumValue", "MissingTimeZone",
     };
 
-    /// <summary>How a boundary reports that <paramref name="check"/> failed. A kind without a standard name takes the code
-    /// that <paramref name="inferFrom"/>, the lowered condition, gives; null infers no code.</summary>
-    public static CheckFailureDescriptor Of(BoundCheck check, string? aliasName, CoreExpr? inferFrom, string? rejectionIdentity)
+    /// <summary>How each host reports that <paramref name="check"/> of the alias <paramref name="name"/> failed. The kind
+    /// <c>Invalid&lt;Name&gt;</c> is a standard name there.</summary>
+    public static CheckFailureDescriptor OfAlias(BoundCheck check, CoreCheck core, string name, string? rejectionIdentity) =>
+        Of(check, name, core.Condition, rejectionIdentity);
+
+    /// <summary>How each host reports that <paramref name="check"/> of a shape or an entity failed. The form of a check
+    /// of several fields judges no single value, so it names no code.</summary>
+    public static CheckFailureDescriptor OfRecord(BoundCheck check, CoreCheck core, string? rejectionIdentity) =>
+        Of(check, aliasName: null, core.FieldsRead.Count == 1 ? core.Condition : null, rejectionIdentity);
+
+    private static CheckFailureDescriptor Of(BoundCheck check, string? aliasName, CoreExpr? inferFrom, string? rejectionIdentity)
     {
         var kind = TransitionGraph.ResolveVariantName(check.Rejects);
         var isNamed = StandardCodes.Contains(kind)

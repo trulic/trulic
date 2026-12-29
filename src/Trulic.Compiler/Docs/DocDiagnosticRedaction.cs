@@ -13,9 +13,13 @@ public sealed class DocDiagnosticRedaction
     private readonly HashSet<string> _implementations = new(StringComparer.Ordinal);
     private readonly HashSet<string> _implementationModules = new(StringComparer.Ordinal);
     private readonly HashSet<(string Module, SourceLocation At)> _protectedRejections = [];
+    private readonly DocRedaction? _redaction;
     private readonly DocTaggedFields? _taggedFields;
     private readonly Dictionary<string, List<ProtectedDecl>> _protectedByModule = new(StringComparer.Ordinal);
     private readonly HashSet<(string Module, SourceLocation At)> _protectedRows = [];
+    private readonly Lazy<ILookup<string, HiddenPart>>? _hiddenParts;
+
+    private sealed record HiddenPart(SourceLocation Start, SourceLocation End, HashSet<string> Literals);
 
     private sealed record ProtectedDecl(string Name, SourceLocation Start, SourceLocation? End, bool GeneratedOnly);
 
@@ -27,9 +31,14 @@ public sealed class DocDiagnosticRedaction
     private DocDiagnosticRedaction(IReadOnlyList<BoundModule> bound)
     {
         if (bound.Count == 0) return;
-        var redaction = new DocRedaction(bound);
+        var redaction = _redaction = new DocRedaction(bound);
         _implementations = redaction.Implementations;
         _taggedFields = redaction.Fields;
+        _hiddenParts = new(() => bound.SelectMany(module => module.Declarations
+            .SelectMany(declaration => redaction.HiddenInRule(module, declaration) ?? [])
+            .Select(node => (module.Name, Part: new HiddenPart(
+                node.Tree.GetLocation(node.Span.Start), node.Tree.GetLocation(node.Span.End), Literals(node)))))
+            .ToLookup(part => part.Name, part => part.Part, StringComparer.Ordinal));
         foreach (var module in bound)
         {
             if (redaction.HasProtectedImplementation(module))
@@ -64,6 +73,9 @@ public sealed class DocDiagnosticRedaction
                 _protectedByModule[module.Name] = list;
         }
     }
+
+    /// <inheritdoc cref="DocRedaction.HiddenInRule"/>
+    internal HashSet<SyntaxNode>? HiddenInRule(BoundModule module, BoundDecl declaration) => _redaction?.HiddenInRule(module, declaration);
 
     internal bool ProtectsImplementation(string target) => _implementations.Contains(target);
 
@@ -132,6 +144,9 @@ public sealed class DocDiagnosticRedaction
 
         if (moduleName is null ? _implementationModules.Count > 0 : _implementationModules.Contains(moduleName))
             return true;
+        if (moduleName is not null && _hiddenParts?.Value[moduleName].Any(part =>
+                Contains(part.Start, part.End, diagnostic.Location) && part.Literals.Overlaps(QuotedLiterals(text))) == true)
+            return true;
         if (!CarriesValueText(diagnostic.Code))
             return false;
 
@@ -152,6 +167,17 @@ public sealed class DocDiagnosticRedaction
         }
         return false;
     }
+
+    private static HashSet<string> Literals(SyntaxNode node) =>
+        [.. node.DescendantTokens().Where(token => IsLiteral(token.Kind)).Select(token => token.Value)];
+
+    /// <summary>The literals of the source that <paramref name="text"/> quotes between backticks.</summary>
+    private static IEnumerable<string> QuotedLiterals(string text) =>
+        text.Split('`').Where((_, at) => at % 2 == 1).SelectMany(quote => Lexer.Tokenize(quote).Tokens)
+            .Where(token => IsLiteral(token.Kind)).Select(token => token.Value);
+
+    private static bool IsLiteral(TokenKind kind) =>
+        kind is TokenKind.StringLiteral or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral;
 
     private static bool CarriesValueText(string code) =>
         code is DiagnosticCodes.UntakenOutcome

@@ -505,7 +505,7 @@ public static partial class DocSystemBuilder
         return cleaned.Length == 0 ? null : cleaned;
     }
 
-    private static DocTagUse TagUse(ModuleScope scope, BoundTag tag) => new(tag.Name, scope.Context.Redaction.Fields.Spelled(tag, scope.ProtectedArguments));
+    private static DocTagUse TagUse(ModuleScope scope, BoundTag tag) => new(tag.Name, scope.Context.Redaction.Fields.Spelled(scope.Hir, tag, scope.ProtectedArguments));
 
     private static List<DocTagUse> TagUses(ModuleScope scope, IReadOnlyList<BoundTag> tags) =>
         [.. tags.Select(tag => TagUse(scope, tag))];
@@ -540,9 +540,9 @@ public static partial class DocSystemBuilder
         var symbol = new BoundDeclarationSymbol(scope.Name, constant.Name);
         var hidden = scope.Context.Redaction.HidesDefinition(scope.Hir, constant);
         var fields = scope.Context.Redaction.Fields;
-        var definition = hidden ? null : fields.Disclosed(constant.Value, scope.ProtectedArguments);
+        var definition = hidden ? null : fields.Disclosed(scope.Hir, constant.Value, scope.ProtectedArguments);
         // A value computed from a hidden part of the definition would disclose it.
-        DocValue? value = hidden || definition is null || fields.Redacts(constant.Value, scope.ProtectedArguments)
+        DocValue? value = hidden || definition is null || fields.Redacts(scope.Hir, constant.Value, scope.ProtectedArguments)
             ? new DocValue.Redacted()
             : scope.Hir.TryConstantValue(symbol, out var established) && ConstantText(established) is { } text
                 ? new DocValue.Shown(text, constant.Type.Spelling)
@@ -890,7 +890,7 @@ public static partial class DocSystemBuilder
             return field is not null && DocRedaction.ShouldRedact(field.Tags, redacting)
                 ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
                 : new DocExampleAssignment(path,
-                    scope.Context.Redaction.Fields.Disclosed(assignment.Value, scope.ProtectedArguments) is { } shown
+                    scope.Context.Redaction.Fields.Disclosed(scope.Hir, assignment.Value, scope.ProtectedArguments) is { } shown
                         ? new DocValue.Shown(shown, scope.TypeOf(assignment.Value))
                         : new DocValue.Redacted(),
                     scope.InferredOf(assignment.Value));

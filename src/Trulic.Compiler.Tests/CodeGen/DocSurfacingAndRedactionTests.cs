@@ -781,6 +781,116 @@ public class DocSurfacingAndRedactionTests
         Assert.Equal(expectedRows.ToJsonString(), JsonSerializer.Serialize(rows));
     }
 
+    /// <summary>A tag protects the field it is on. A field or a case of another type reads the same whether or not it shares
+    /// the name, and a protected value that lands in it stays hidden.</summary>
+    [Fact]
+    public void ANameSharedWithAProtectedField_HidesNothingMore()
+    {
+        const string source = """
+            module Test.Names
+            tag Secret propagates redacts
+
+            shape Card { @Secret Number: Integer }
+            union Grant { Open(@Secret Code: Integer), Shut(Code: Integer) }
+
+            shape Line {
+              NUMBER: Integer
+              check NUMBER > 100 rejects Small
+              example Usual { NUMBER: 101 }
+            }
+            shape Box<T> { NUMBER: T, Inner: Card }
+            shape Order { Main: Line, Lines: List<Line>, Card: Card }
+            union Door { OPEN(Code: Integer), Locked }
+            union Mode { Idle, Busy }
+
+            trait Numbered { @Secret Serial: Integer }
+            shape Part : Numbered {
+              Serial: Integer
+              implement Numbered { Serial = Serial }
+            }
+
+            pure Built(n: Integer): Line {
+              return Line { NUMBER: 102 }
+              verify "rows" { (1) == Line { NUMBER: 102 } }
+            }
+            pure Copied(order: Order): Order {
+              return order with { Main.NUMBER: 103, Lines[0].NUMBER: 104, Card.Number: 666001 }
+              verify "rows" {
+                (Order { Main: Line { NUMBER: 105 }, Lines: [Line { NUMBER: 106 }], Card: Card { Number: 666002 } }) is { Main.NUMBER: 103, Card.Number: 666001 }
+                (Order { Main: Line { NUMBER: 105 }, Lines: [Line { NUMBER: 106 }], Card: Card { Number: 666002 } }) is { Main.NUMBER: > 102, Card.Number: > 666000 }
+              }
+            }
+            pure Matched(line: Line): Integer {
+              return match line {
+                { NUMBER: 107 } => 1
+                _ => 0
+              }
+              verify "rows" {
+                (Line { NUMBER: 107 }) == 1
+                (Line { NUMBER: 108 }) == 0
+              }
+            }
+            pure Boxed(box: Box<Integer>): Integer {
+              return match box {
+                { NUMBER: 109, Inner: { Number: 666003 } } => 1
+                _ => 0
+              }
+              verify "rows" { (Box<Integer> { NUMBER: 110, Inner: Card { Number: 666004 } }) == 0 }
+            }
+            pure Opened(door: Door): Door {
+              return match door {
+                OPEN(111) => Door.OPEN(112)
+                _ => Door.Locked
+              }
+              verify "rows" { (Door.OPEN(111)) == Door.OPEN(112) }
+            }
+            pure Granted(n: Integer): Grant {
+              return n > 113 ? Grant.Open(666005) : Grant.Shut(114)
+              verify "rows" { (1) == Grant.Shut(114) }
+            }
+            pure Taken(card: Card): Line {
+              return Line { NUMBER: card.Number }
+              verify "rows" { (Card { Number: 666006 }) == Line { NUMBER: 666006 } }
+            }
+            pure Parts(n: Integer): Part {
+              return Part { Serial: 666007 }
+              verify "rows" { (1) == Part { Serial: 666007 } }
+            }
+
+            shape Flow {
+              State: Mode
+              NUMBER: Integer
+              Card: Card
+              transitions on State {
+                init { State: Idle, NUMBER: 115, Card: Card { Number: 666008 } }
+                Go {
+                  Idle => Busy when self.NUMBER > 116 with { NUMBER: 117, Card.Number: 666009 }
+                  Idle => Idle
+                }
+                Take(pin: @Secret Integer) {
+                  Busy => Idle with { NUMBER: pin }
+                }
+                verify "rows" {
+                  Go(Flow { State: Mode.Idle, NUMBER: 118, Card: Card { Number: 666010 } }) == Flow { State: Mode.Busy, NUMBER: 117, Card: Card { Number: 666009 } }
+                  Take(Flow { State: Mode.Busy, NUMBER: 119, Card: Card { Number: 666011 } }, 666012) is { NUMBER: 666012 }
+                }
+              }
+            }
+            """;
+        var shared = source.Replace("NUMBER", "Number", StringComparison.Ordinal).Replace("OPEN", "Open", StringComparison.Ordinal);
+        var apart = source.Replace("NUMBER", "Amount", StringComparison.Ordinal).Replace("OPEN", "Wide", StringComparison.Ordinal);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(shared)]).Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
+
+        var markdown = EmitMarkdown(shared);
+        Assert.Equal(
+            EmitMarkdown(apart).Replace("Amount", "Number", StringComparison.Ordinal).Replace("Wide", "Open", StringComparison.Ordinal),
+            markdown);
+        Assert.DoesNotContain("666", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("666", EmitJson(shared), StringComparison.Ordinal);
+        for (var number = 101; number <= 119; number++)
+            Assert.True(markdown.Contains(number.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{number} is hidden:\n{markdown}");
+    }
+
     [Fact]
     public void RedactingFieldCensus_CoversEveryFieldBearingSyntaxKind()
     {

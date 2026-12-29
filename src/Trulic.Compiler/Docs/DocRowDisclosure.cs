@@ -99,7 +99,7 @@ internal static class DocRowDisclosure
         TaintAnalyzer.HiddenPayloadFields? events, TaintAnalyzer.HiddenPayloadFields? rejections,
         bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
     {
-        var tagged = fields.CollectRedacted(row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
+        var tagged = fields.CollectRedacted(hir, row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
         var shown = AddShownRedactions(row, tagged, redacted, result);
         return (tagged, shown, AddPayloadRedactions(row.Expectation, events, rejections, hir.Analysis, shown));
     }
@@ -351,7 +351,7 @@ internal static class DocRowDisclosure
         node switch
         {
             BoundFieldReference field => names.Contains(field.Name)
-                || (field.WrittenWithSelf && (names.Contains("self") || fields.Contains(field.Name))),
+                || (field.WrittenWithSelf && (names.Contains("self") || fields.Protects(module, field))),
             BoundConstReference { Symbol: BoundDeclarationSymbol constant } => results.Contains(constant),
             BoundReference reference => names.Contains(reference.Name),
             BoundPath path => path.Parts.Length > 0

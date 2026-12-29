@@ -11557,6 +11557,10 @@ non-configurable policy:
   field reads `[redacted]` without quotes. A row keeps its operator and hides
   the expected result if the return declares a protected tag or the result
   depends on a protected value. Only declared tags appear in `returnTags`.
+  A tag protects the field it is on, in each shape, entity or case that
+  declares the field. A shape also protects a field with the name of a tagged
+  field of its trait. A field with that name in another type stays visible. If
+  the guide cannot tell which type holds a field, it hides the value.
   A rejection keeps its own field tags. A transition hides protected command
   arguments and writes to protected fields in `init` and `with`. A rejection
   or a transition result also hides each field that receives a protected
@@ -11588,14 +11592,17 @@ non-configurable policy:
   The same rule applies to checks,
   caller quotes, search and failed builds. The help of `TRULIC2067`,
   `TRULIC2222` and `TRULIC6006` and the messages of `TRULIC2188`, `TRULIC2215`,
-  `TRULIC2216`, `TRULIC2220` and `TRULIC2221` write a row or a
-  definition again. They show `[redacted]` for each value that the guide hides
+  `TRULIC2216`, `TRULIC2220`, `TRULIC2221`, `TRULIC6001`, `TRULIC6002` and
+  `TRULIC6003` write a row or a definition again. They show `[redacted]` for each value that the guide hides
   there, in the build output, the reports, the guide and the editor. Their fixes
   keep the source. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value
   reads a protected one ([§4.9](#49-module-constants)).
-  The guide hides a mutation edit that quotes a protected value or could
-  disclose a protected result. A row that a survivor suggests shows each value
+  In a rule, the guide hides each condition, calculation and result that reads a
+  protected value, and each pattern of a protected `match` subject. The number in
+  `card.Pin == 4711` states as much as the field, so the whole condition shows
+  `[redacted]`. A `TRULIC3005` hint and a mutation edit hide the same parts. The
+  guide also hides an edit that could disclose a protected result. A row that a survivor suggests shows each value
   as the same row written in a verify block of its function shows it. The
   rejection that the variant raises hides the payload fields that a rejection
   of the function hides. Operators, modes and precisions stay visible.

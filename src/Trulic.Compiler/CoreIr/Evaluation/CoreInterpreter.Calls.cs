@@ -330,7 +330,7 @@ internal sealed partial class CoreInterpreter
             throw Refuse(at, $"the alias {key} lowers {core.Checks.Length} of {typed.Checks.Length} checks");
         var scope = RejectionScope.For(module.Syntax, _program.Syntax.Where(other => !ReferenceEquals(other, module.Syntax)).ToList());
         var failures = typed.Checks
-            .Select((check, i) => check.Failure(typed.Name, core.Checks[i].Condition, check.IdentityIn(module.Name, typed.Name, scope)))
+            .Select((check, i) => check.AliasFailure(core.Checks[i], typed.Name, check.IdentityIn(module.Name, typed.Name, scope)))
             .ToList();
         var stringBase = typed.Base.Type is { } baseType
             && Resolve(baseType, module.Analysis)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" } };
@@ -666,7 +666,7 @@ internal sealed partial class CoreInterpreter
                 : null,
             InlineVariants = BoundChecks.InlineVariants(checks),
             Failures = checks
-                .Select((check, i) => check.Failure(core.Name, core.Checks[i].Condition, check.IdentityIn(module.Name, core.Name, scope)))
+                .Select((check, i) => check.RecordFailure(core.Checks[i], check.IdentityIn(module.Name, core.Name, scope)))
                 .ToList(),
         };
         foreach (var implementation in typed.Implementations)

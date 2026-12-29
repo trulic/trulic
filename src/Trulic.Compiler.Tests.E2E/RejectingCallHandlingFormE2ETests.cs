@@ -833,7 +833,7 @@ public class RejectingCallHandlingFormE2ETests
         var verify = rows.Count == 0
             ? ""
             : "\n\n  verify \"answers for each input\" {\n"
-              + string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n")) + "  }";
+              + string.Concat(rows.Select(r => FormattableString.Invariant($"    ({r.First}) == {r.Second}\n"))) + "  }";
         string Blocks(string text, string indent) => string.Join("\n" + indent, text.Split('\n').Select(arm =>
         {
             var split = arm.IndexOf(" => ", StringComparison.Ordinal);
@@ -860,7 +860,7 @@ public class RejectingCallHandlingFormE2ETests
                 }
                 """,
             "fact" => FactHost("Integer", "G: Integer", "0", $"{call}(evt.G)", arms,
-                rows.Select(r => $"[Ev.Tick {{ G: {r.First} }}] is {{ Last: {r.Second} }}")),
+                rows.Select(r => FormattableString.Invariant($"[Ev.Tick {{ G: {r.First} }}] is {{ Last: {r.Second} }}"))),
             _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
         };
         return $$"""
