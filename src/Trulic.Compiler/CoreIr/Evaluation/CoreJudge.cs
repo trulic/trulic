@@ -104,21 +104,25 @@ internal sealed class CoreJudge
     /// <paramref name="fields"/>, bound in <paramref name="module"/>, fail; null when a check reads a field that is
     /// no constant, or the build cannot decide otherwise.</summary>
     public CoreRecordJudgement? Record(BoundType type, IReadOnlyList<BoundFieldInit> fields, BoundModule module)
+        => RecordWithConstants(type, fields, module).Judgement;
+
+    /// <summary>A check that reads an unknown field leaves the other fields' constants intact.</summary>
+    public (CoreRecordJudgement? Judgement, IReadOnlyDictionary<string, object?> Constants) RecordWithConstants(
+        BoundType type, IReadOnlyList<BoundFieldInit> fields, BoundModule module)
     {
         lock (_gate)
         {
-            return Decide(() =>
+            var known = new Dictionary<string, object?>(StringComparer.Ordinal);
+            var decided = Decide(() =>
             {
-                // Each field is a constant on its own: one that is not, or that fails its own type, is unknown, and a
-                // check that reads it gives no answer.
-                var known = new Dictionary<string, object?>(StringComparer.Ordinal);
                 foreach (var field in fields)
                     if (field.Path.Length == 1 && Decide(() => ConstantOf(field.Value, module, landed: true), out var constant) && constant.Known)
                         known[field.Path[0]] = constant.Value;
                 var at = fields.Count > 0 ? Placeholder(fields[0]) : Placeholder(module);
                 var programModule = _program.Module(module.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
                 return new CoreRecordJudgement(_interpreter.FirstFailedRecordCheck(type, known, programModule, at), known.Count == fields.Count);
-            }, out var result) ? result : null;
+            }, out var result);
+            return (decided ? result : null, known);
         }
     }
 

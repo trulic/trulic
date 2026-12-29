@@ -75,6 +75,10 @@ entity Order {
 | `never A => B` | The build fails when an arrow goes from `A` to `B` |
 | `never ever A => B` | The build fails when any chain of arrows does |
 
+For a generic record such as `Slot<T>`, the host has no `Initial` property.
+In `init { … }`, use constants or expressions that Trulic can prove safe.
+Even a field that no `check` reads can cause `TRULIC3020` if it can overflow.
+
 ## Test a history
 
 - `NotAllowed` is the built-in refusal of a command in a state that does not list it.

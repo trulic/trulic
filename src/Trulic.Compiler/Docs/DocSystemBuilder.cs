@@ -713,7 +713,9 @@ public static partial class DocSystemBuilder
         {
             mode = "seed";
             initState = graph?.InitState;
-            creationInputs.Add($"`{record.Name}Transitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)");
+            creationInputs.Add(trans.GeneratesInitial(record.TypeParameters)
+                ? $"`{record.Name}Transitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+                : "A generic record has no `Initial` property. Direct `Parse` and JSON creation return `CreationNotAllowed`.");
         }
         else
         {

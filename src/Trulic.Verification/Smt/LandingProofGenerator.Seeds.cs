@@ -25,14 +25,15 @@ internal static partial class LandingProofGenerator
                 {
                     TypeParameters.Length: > 0,
                     Transitions.InitRecord: { Length: > 0 } seed,
-                } record
-                || record.Checked is null
-                || CoreJudge.For(hir.Analysis).Record(CoreJudge.TypeOf(record, hir), seed, hir) is not null)
+                } record)
+                continue;
+            var (judgement, constants) = CoreJudge.For(hir.Analysis).RecordWithConstants(CoreJudge.TypeOf(record, hir), seed, hir);
+            if (judgement is { Whole: true })
                 continue;
             var at = seed[0].Location;
             var target = $"{hir.Name}.{record.Name}";
             var proved = new Lazy<string?>(
-                () => ProveSeed(record, seed, hir),
+                () => ProveSeed(record, seed, hir, constants, judgement is null ? record.Checks : []),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
             yield return new ModuleVcSubject(
                 EntryName: $"vc.seed.{target}",
@@ -52,20 +53,26 @@ internal static partial class LandingProofGenerator
                         unproven = "the mandatory landing proof could not complete: " + exception.Message;
                         reason = VerificationFailureReason.OperationalResourceFailure;
                     }
+                    catch (EncoderRefusalException exception)
+                    {
+                        reason = exception.Reason;
+                        unproven = reason == VerificationFailureReason.DefectFreedomUnproven
+                            ? "Z3 cannot rule out overflow, division by zero or an inexact conversion"
+                            : exception.Message;
+                    }
                     if (unproven is not null && reason != VerificationFailureReason.OperationalResourceFailure
                         && hir.Protected.DecidesAt(at))
-                        unproven = "Z3 does not prove that its checks accept it";
+                        unproven = "Z3 does not prove that the seed is valid";
                     if (unproven is not null)
                         ctx.Diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.UnprovenLanding,
-                            $"the `init {{ … }}` seed could not be evaluated when the build ran: {UnreadSeed(record.Name)}, "
-                            + $"and {unproven}.",
+                            $"`{record.Name}` is generic and has no `Initial` for its `init {{ … }}` seed. {unproven}.",
                             DiagnosticSeverity.Error, at)
                         {
                             Help = reason == VerificationFailureReason.OperationalResourceFailure
                                 ? "the landing still requires proof; samples cannot replace an aborted encoding"
                                 : $"seed the {record.Name} with constants, which the build judges, "
-                                    + "or with values Z3 proves its checks accept.",
+                                    + "or use values that Z3 proves safe.",
                         });
                     return new VerificationResult(
                         EntryName: subject.EntryName,
@@ -82,12 +89,9 @@ internal static partial class LandingProofGenerator
         }
     }
 
-    internal static string UnreadSeed(string owner) =>
-        $"`{owner}` is generic, so no `Initial` builds its seed, and the build cannot read it";
-
     private static string? ProveSeed(
         BoundRecordDecl record, ImmutableArray<BoundFieldInit> seed,
-        BoundModule hir)
+        BoundModule hir, IReadOnlyDictionary<string, object?> constants, ImmutableArray<BoundCheck> checks)
     {
         if (SyntaxView.Of(record.Syntax) is not DeclarationSyntax recordDecl)
             return "Z3 reads no code of the seed";
@@ -102,9 +106,9 @@ internal static partial class LandingProofGenerator
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var sites = RootSites.Collect(root, hir);
-            return new RootProof(ctx, root, sites, hir).ProveSeed(record, seed);
+            return new RootProof(ctx, root, sites, hir).ProveSeed(record, seed, constants, checks);
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or EncoderResourceException))
+        catch (Exception ex) when (ex is not (OperationCanceledException or EncoderRefusalException))
         {
             return $"Z3 does not read the seed (the gate failed to encode it: {ex.Message})";
         }
@@ -112,28 +116,32 @@ internal static partial class LandingProofGenerator
 
     private sealed partial class RootProof
     {
-        public string? ProveSeed(BoundRecordDecl record, ImmutableArray<BoundFieldInit> seed)
+        public string? ProveSeed(
+            BoundRecordDecl record, ImmutableArray<BoundFieldInit> seed,
+            IReadOnlyDictionary<string, object?> constants, ImmutableArray<BoundCheck> checks)
         {
             var definitionMark = _encoder.OverflowObligations.Count;
             var facts = new List<BoolExpr>(_baseFacts);
             var fields = new Dictionary<string, Expr>(StringComparer.Ordinal);
-            var unread = new Dictionary<string, string>(StringComparer.Ordinal);
+            var read = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var check in checks)
+                CollectEvaluatedHeads(check.Condition, read);
+            read.IntersectWith(record.Fields.Select(f => f.Name));
             _encoder.PathFactRecorded = facts.Add;
             try
             {
                 foreach (var assignment in seed)
                 {
                     if (assignment.Path.Length != 1)
-                    {
-                        unread.TryAdd(assignment.Path[0], $"the nested field `{string.Join(".", assignment.Path)}`");
+                        return $"Z3 does not read the nested field `{string.Join(".", assignment.Path)}`";
+                    var name = assignment.Path[0];
+                    if (constants.ContainsKey(name) && !read.Contains(name))
                         continue;
-                    }
-                    var type = record.Fields.FirstOrDefault(f => f.Name == assignment.Path[0])?.Type;
-                    if (TryEncode(assignment.Value, new Dictionary<string, Expr>(StringComparer.Ordinal),
+                    var type = record.Fields.FirstOrDefault(f => f.Name == name)?.Type;
+                    if (!TryEncode(assignment.Value, new Dictionary<string, Expr>(StringComparer.Ordinal),
                             type is null ? null : BaseTypeName(type), out var term, out var failure))
-                        fields[assignment.Path[0]] = term!;
-                    else
-                        unread[assignment.Path[0]] = failure!;
+                        return $"Z3 does not read {failure}";
+                    fields[name] = term!;
                 }
             }
             finally
@@ -141,17 +149,13 @@ internal static partial class LandingProofGenerator
                 _encoder.PathFactRecorded = null;
             }
 
-            var fieldNames = record.Fields.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
-            foreach (var check in record.Checks)
-            {
-                var read = new HashSet<string>(StringComparer.Ordinal);
-                CollectEvaluatedHeads(check.Condition, read);
-                read.IntersectWith(fieldNames);
-                if (read.FirstOrDefault(unread.ContainsKey) is { } lost)
-                    return $"Z3 does not read {unread[lost]}";
-                if (read.FirstOrDefault(field => !fields.ContainsKey(field)) is { } unset)
-                    return $"Z3 does not read the field `{unset}`";
+            _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark);
+            if (read.FirstOrDefault(field => !fields.ContainsKey(field)) is { } unset)
+                return $"Z3 does not read the field `{unset}`";
 
+            foreach (var check in checks)
+            {
+                definitionMark = _encoder.OverflowObligations.Count;
                 BoolExpr holds;
                 var depth = _encoder.PathDepth;
                 try
@@ -164,8 +168,7 @@ internal static partial class LandingProofGenerator
                     return $"Z3 does not read {Unreadable(check.Condition, ex.Message, _hir.Protected)}";
                 }
 
-                try { _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark); }
-                catch (EncoderUnknownException exception) when (exception is not EncoderResourceException) { return "Z3 does not establish operation definedness: " + exception.Message; }
+                _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark);
 
                 using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
                 foreach (var fact in facts.Concat(StandingAxioms()))

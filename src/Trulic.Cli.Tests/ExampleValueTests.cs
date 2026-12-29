@@ -128,6 +128,40 @@ public sealed class ExampleValueTests : IDisposable
             CliCommandHarness.DiagnosticsAndVerdict(output));
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    public void AGenericSeedWithoutChecks_MustNotOverflow(int input, int expectedExit)
+    {
+        File.WriteAllText(Path.Combine(_root, "Lines.trulic"), Common + $$"""
+            shape Slot<T> {
+                Held: Option<T>
+                Count: Integer
+
+                transitions {
+                    init { Held: None, Count: Huge({{input}}) }
+
+                    Reset: _ => with { Count: 1 }
+
+                    verify "reset" { Reset(Slot<Integer> { Held: None, Count: 3 }) is { Count: 1 } }
+                }
+            }
+            """);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(expectedExit, exit);
+        var page = File.ReadAllLines(Path.Combine(_root, "docs/generated/Shop.Lines.md"));
+        Assert.Equal(["- **Create:** A generic record has no `Initial` property. Direct `Parse` and JSON creation return `CreationNotAllowed`."],
+            page.Where(line => line.StartsWith("- **Create:**", StringComparison.Ordinal)));
+        Assert.Equal(expectedExit == 0 ? ["Build passed."] : new[]
+        {
+            "  ERR TRULIC3020 Lines.trulic(43,16): `Slot` is generic and has no `Initial` for its `init { … }` seed. "
+                + "Z3 cannot rule out overflow, division by zero or an inexact conversion.",
+            "Build failed.",
+        }, CliCommandHarness.DiagnosticsAndVerdict(output));
+    }
+
     /// <summary>The gate names the field of the seed, so the run does not report the same mistake again.</summary>
     [Fact]
     public void ASeedTheGateRejects_IsOneError()
@@ -510,8 +544,7 @@ public sealed class ExampleValueTests : IDisposable
                 "(47,33): This value may not be a valid Pin: [redacted]",
                 "(48,29): This value, which the `with` rebuilds, may not be a valid Card: [redacted]",
                 "(49,27): cannot prove that `Read`'s `with { … }` is a valid Safe: [redacted]",
-                "(62,16): the `init { … }` seed could not be evaluated when the build ran: `Boxed` is generic, so no `Initial` "
-                    + "builds its seed, and the build cannot read it, and [redacted].",
+                "(62,16): `Boxed` is generic and has no `Initial` for its `init { … }` seed. [redacted].",
                 "(75,25): This value may not be a valid Pin: [redacted]",
                 "(75,56): `Echo(-12)` may not be a valid Pin: [redacted]",
                 "(81,12): This value may not be a valid Card: [redacted]",

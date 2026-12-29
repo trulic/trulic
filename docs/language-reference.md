@@ -2812,10 +2812,10 @@ the build does not read, or calls a function, leaves the record to the gate.
 A row's expectation is not judged, because the emitted row guards it. The `where`
 and the rows of a `forall` claim are judged like a body.
 
-**An example or a seed the build cannot compute is read when it runs.** The
+**How the build checks examples and record seeds.** The
 build computes an `example` or an `init { … }` seed made of constants. One it
 cannot compute, most often because it calls a function (`Balance: Neg(5)`), is
-read in the build's row run instead: the host builds it, and every check on the
+normally read in the build's row run: the host builds it, and every check on the
 way runs. That holds for a record without checks too, because the call can feed
 an alias with a check (`Count: Zero()` where `Count: Positive`), an item of a
 list, a payload, a nested record or the parameter of another call. One that
@@ -2826,11 +2826,14 @@ row reads it. One that throws anything else, such as an overflow, is
 `TRULIC3020` there, since nothing shows it is valid. A value in a seed is a
 landing too, so where the gate shows which one fails, its `TRULIC3020` at the
 field is the one error.
-A generic owner's seed has no `Initial` to read, since its type
-arguments are the host's to name. Its fields cannot involve the type
-parameters, so the gate models the seed as it does any landing and proves
-each check over the values the seed sets: `init { Total: Start(2) }` holds
-where Z3 proves `Start(2) >= 0`. A seed Z3 cannot prove is `TRULIC3020`.
+
+A generic record has no `Initial` to run because the host supplies the type
+arguments. For each seed field the build cannot compute, Z3 must prove that
+the expression can run without a fault such as overflow. This applies even
+when no `check` reads the field. Z3 must also prove each record check that
+the build cannot decide. If Z3 cannot read a required expression or prove
+it safe, the build reports `TRULIC3020` at the seed.
+
 `trulic compile` reads these; `dotnet build` stays analysis-only, so it
 judges only the examples and seeds built from constants.
 
@@ -4509,7 +4512,7 @@ A C# test can run `Apply` beside the host that uses it and compare the two after
 
 The type itself gains `Command` (`DeletionStatus.Command`, `Order.Command`), a nested record union with one record per transition, creation ones included, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands. A union whose block generates it may not have a variant named `Command`, and a shape or entity may not have a field named `Command`: both are `TRULIC2058`. A union that a shape decorates generates no `Command`, `Apply` or `Replay` and keeps its entries internal; the shape's block generates them (see **One graph, decorated by a shape**).
 
-A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. For the same reason a group of facts on a generic owner is `TRULIC2006` at the group: a row of facts names no type argument, so there would be no fold to run. An `init { … }` there without facts stays legal. Neither does a block that declares two transitions under one name, which compile as host overloads. Two commands with the same name must differ in input types (`TRULIC2003`). Count the state first except for a creation command. Parameter names do not distinguish overloads. A rejection emits nothing. A transition named after a member its block emits beside its entries is `TRULIC2104`: `Can` followed by another transition's name, the `{Name}Transitions` class the entries sit in, `IsTerminal` unless the block is a whole record, `Initial` where it seeds a record, `Apply` where it generates commands or has facts, `Replay` where it has facts or replays its commands from a seed or a creation transition, and `Command` where it generates commands. So a generic block, or one whose transitions overload a name and that has no facts, may name a transition `Command`, `Apply` or `Replay`. A declaration named `Command` beside a block that generates it is `TRULIC2169` (§2.3).
+A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Initial`, `Command`, `Apply` or `Replay`. For the same reason a group of facts on a generic owner is `TRULIC2006` at the group: a row of facts names no type argument, so there would be no fold to run. An `init { … }` there without facts stays legal. Neither does a block that declares two transitions under one name, which compile as host overloads. Two commands with the same name must differ in input types (`TRULIC2003`). Count the state first except for a creation command. Parameter names do not distinguish overloads. A rejection emits nothing. A transition named after a member its block emits beside its entries is `TRULIC2104`: `Can` followed by another transition's name, the `{Name}Transitions` class the entries sit in, `IsTerminal` unless the block is a whole record, `Initial` where it seeds a record, `Apply` where it generates commands or has facts, `Replay` where it has facts or replays its commands from a seed or a creation transition, and `Command` where it generates commands. So a generic block, or one whose transitions overload a name and that has no facts, may name a transition `Command`, `Apply` or `Replay`. A declaration named `Command` beside a block that generates it is `TRULIC2169` (§2.3).
 
 A payload-free union whose states a graph governs, its own or a shape's, is a status column: it also generates `Name`, the state's name as a column stores it, and `Parse(string)`, which reads a stored name back and fails on a name that is not a state. A variant named `Name` or `Parse` in such a union is `TRULIC2058`, and such a union named `Name` or `Parse` is `TRULIC2169` (§2.3). A union with type cases (§3.5.3) is no status column, since a type case holds a value; its block generates the rest of this API, each state read through the value the union holds.
 
