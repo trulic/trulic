@@ -65,17 +65,34 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
 
     internal static string ScenarioValue(object? value) => Value(value, scenario: true);
 
+    internal static string ReplayIdentity(object? value) => Value(value, scenario: true, replay: true);
+
     // Generated records hide protected fields in display text. Digest their stored values before the assembly unloads.
-    private static string Value(object? value, int depth = 0, bool scenario = false)
+    private static string Value(object? value, int depth = 0, bool scenario = false, bool replay = false)
     {
         if (value is null) return Digest("absent");
         var type = value.GetType();
         if (depth >= 64) throw new ObservationTooDeepException();
-        string Nested(object? item) => Value(item, depth + 1, scenario);
+        string Nested(object? item) => Value(item, depth + 1, scenario, replay);
+        IEnumerable<KeyValuePair<string, string>> Fields(IReadOnlyList<string> names, object?[] fields) =>
+            names.Select((name, i) => new KeyValuePair<string, string>(name, Nested(fields[i]))).OrderBy(f => f.Key, StringComparer.Ordinal);
         // An authored 20.010 answers a question about 20.01. Approval still records the original representation.
         if (scenario && value is decimal amount) return Digest(Rational.FromDecimal(amount).ToString());
         switch (value)
         {
+            // Replay compares named fields across declarations. Approval fingerprints keep the original layout.
+            case EvaluatedRecord record when replay:
+                return Digest(new { record.Declaration, Fields = Fields(record.FieldNames, record.Values) });
+            case EvaluatedCase variant when replay:
+                return Digest(new { variant.Owner, variant.CaseName, Fields = Fields(variant.FieldNames, variant.Values) });
+            case EvaluatedTypeUnion { CaseType: null } union when replay:
+                return Nested(union.Value);
+            case EvaluatedRejectionUnion rejection when replay:
+                return Nested(rejection.Kind);
+            case EvaluatedEnum member when replay:
+                return Digest(new { member.Declaration, member.Member });
+            case EvaluatedAlias alias when replay:
+                return Nested(alias.Value);
             case EvaluatedRecord record:
                 return Digest(new { record.Declaration, record.FieldNames, Fields = record.Values.Select(Nested) });
             case EvaluatedCase variant:

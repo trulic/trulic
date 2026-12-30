@@ -103,6 +103,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0102. Check extra inputs on every build](0102-default-exploration.md)
 - [0103. Generate each input from its type and its checks](0103-exploration-values.md)
 - [0128. Compare two rules on the same named inputs](0128-compare-two-rules.md)
+- [0131. Separate revision replay from evidence and approval](0131-replay-across-revisions.md)
 
 ## The .NET boundary and test tools
 

@@ -50,7 +50,7 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
             string.Join(", ", candidates.Select(c => c.Target.Selector).Order(StringComparer.Ordinal)) + ".");
     }
 
-    public static SourceMap Read(TrulicRoot root, bool inspect, CancellationToken token)
+    public static SourceMap Read(TrulicRoot root, bool inspect, CancellationToken token, List<VerifyRun>? replayRuns = null)
     {
         if (root.HasErrors) throw new InvalidDataException(CommandInput.ErrorCause(root));
         var members = new List<DocMemberBuild>();
@@ -60,7 +60,8 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
         var projects = root.IsWorkspace ? CompileCommand.InReferenceOrder(root.Members) : [root];
         foreach (var project in projects)
         {
-            var run = Analyze(root, project, token);
+            var run = Analyze(root, project, token, replay: replayRuns is not null);
+            replayRuns?.Add(run);
             var config = run.Config ?? project.Config;
             if (inspect)
                 foreach (var bound in run.Analysis!.Hir)
@@ -86,7 +87,7 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
         return new(docs, [.. declarations.OrderBy(d => d.Target.Name, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)], index, stamps);
     }
 
-    internal static VerifyRun Analyze(TrulicRoot root, TrulicRoot project, CancellationToken token)
+    internal static VerifyRun Analyze(TrulicRoot root, TrulicRoot project, CancellationToken token, bool replay = false)
     {
         if (project.HasErrors) throw new InvalidDataException(CommandInput.ErrorCause(project));
         var boundaries = ProjectBoundaries.For(project);
@@ -121,7 +122,9 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
         var run = VerifyRunner.RunParsed(sources, project.Directory, config, project.Directory, null, token,
             execute: false, projects: boundaries, claimedSubdirectories: project.ClaimedSubdirectories, reviewFiles: project.ReviewFiles);
         if (TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, run.Config ?? config)
-            .FirstOrDefault(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)?.Diagnostic is { } error)
+            .FirstOrDefault(d => d.Diagnostic.Severity == DiagnosticSeverity.Error &&
+                !(replay && d.Diagnostic.Code is DiagnosticCodes.DecisionNeedsReview or DiagnosticCodes.DecisionUnconfirmed
+                    or DiagnosticCodes.InvalidDecisionReview or DiagnosticCodes.DecisionApprovalLost))?.Diagnostic is { } error)
             throw new InvalidDataException($"Source analysis failed ({error.Code}). Run 'trulic check --errors-only'.");
         if (run.Analysis is null || sources.Any(s => s.Module is null))
             throw new InvalidDataException("Source analysis failed. Run 'trulic check --errors-only'.");

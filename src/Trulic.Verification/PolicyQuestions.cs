@@ -105,9 +105,9 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
         return questions;
     }
 
-    private sealed record Site(BoundBinary Comparison, int Index, bool Left, string? Field);
+    internal sealed record Site(BoundBinary Comparison, int Index, bool Left, string? Field);
 
-    private static IEnumerable<Site> Sites(BoundBinary comparison, ImmutableArray<BoundParameter> parameters)
+    internal static IEnumerable<Site> Sites(BoundBinary comparison, ImmutableArray<BoundParameter> parameters)
     {
         foreach (var left in new[] { true, false })
         {
@@ -330,13 +330,13 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
         }
     }
 
-    private static object? Scalar(object? value)
+    internal static object? Scalar(object? value)
     {
         while (value is EvaluatedAlias alias) value = alias.Value;
         return value;
     }
 
-    private static string Show(Rational value, string kind)
+    internal static string Show(Rational value, string kind)
     {
         if (kind == "Integer") return value.ToString();
         try { return value.ToDecimalExact().ToString("0.00##########################", CultureInfo.InvariantCulture); }

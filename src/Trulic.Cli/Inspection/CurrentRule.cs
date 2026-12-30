@@ -23,6 +23,10 @@ internal sealed class CurrentRule
     internal string[] Required { get; } = [];
     internal int? ProtectedClaims { get; }
 
+    internal bool Matches(Target target, DocDecisionTarget link) =>
+        Locations.Contains(link.Location) || target.Owner is null && link.Location.Module == target.Module &&
+        (target.Kind == "module" || link.Declaration == target.Key && link.OnValue == (target.Kind is "function" or "const"));
+
     internal CurrentRule(Declaration item, DocModule module, List<Declaration> all)
     {
         var target = item.Target;

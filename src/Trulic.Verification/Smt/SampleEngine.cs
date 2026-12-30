@@ -881,40 +881,41 @@ internal static class SampleValues
     }
 
     // The sampler names a type case by its spelling in the union and holds its value as the only payload.
-    private static BoundType? TypeCaseOf(BoundType union, string name, CoreProgramModule module) =>
+    internal static BoundType? TypeCaseOf(BoundType union, string name, CoreProgramModule module) =>
         module.Analysis.DeclarationOf(union) is { TypeCaseNames: { Count: > 0 } names } && names.Contains(name)
             ? module.Analysis.CaseTypeOf(union, name, module.Analysis.VariantInjectionScope()) : null;
 
     /// <summary>The sampler value of the evaluator value <paramref name="value"/>, as the sampler shows and compares
     /// it.</summary>
-    public static object? FromEvaluator(object? value, CoreProgram? program = null) => value switch
+    public static object? FromEvaluator(object? value, CoreProgram? program = null,
+        Func<EvaluatedCase, IEnumerable<object?>>? payload = null) => value switch
     {
         null => null,
         long integer => new BigInteger(integer),
         int integer => new BigInteger(integer),
-        EvaluatedAlias alias => FromEvaluator(alias.Value, program),
+        EvaluatedAlias alias => FromEvaluator(alias.Value, program, payload),
         // An inline case of the union names itself; every type case is named by the case that holds it, since two
         // type cases can hold equal values (two aliases of one base, or a member of another union).
         EvaluatedTypeUnion { Value: EvaluatedCase @case } union when string.Equals(@case.Owner, union.Declaration, StringComparison.Ordinal) =>
-            FromEvaluator(@case, program),
+            FromEvaluator(@case, program, payload),
         EvaluatedTypeUnion union => new ConjectureSampler.VariantValue(
-            SimpleName(union.Declaration), union.CaseTag, [FromEvaluator(union.Value, program)!]),
-        EvaluatedRejectionUnion union => FromEvaluator(union.Kind, program),
+            SimpleName(union.Declaration), union.CaseTag, [FromEvaluator(union.Value, program, payload)!]),
+        EvaluatedRejectionUnion union => FromEvaluator(union.Kind, program, payload),
         EvaluatedRecord record => new ConjectureSampler.RecordValue(
             record.HostTypeName,
-            record.FieldNames.Select((name, i) => (name, Value: FromEvaluator(record.Values[i], program)!))
+            record.FieldNames.Select((name, i) => (name, Value: FromEvaluator(record.Values[i], program, payload)!))
                 .ToDictionary(pair => pair.name, pair => pair.Value, StringComparer.Ordinal),
             program is null ? null : EqualityFieldsOf(record, program)) { Declaration = record.Declaration },
         EvaluatedEnum member => new ConjectureSampler.VariantValue(SimpleName(member.Declaration), member.Member),
         EvaluatedCase @case => new ConjectureSampler.VariantValue(
             SimpleName(@case.Owner), @case.CaseName,
-            @case.Values.Length == 0 ? null : [.. @case.Values.Select(each => FromEvaluator(each, program)!)]),
+            @case.Values.Length == 0 ? null : [.. (payload?.Invoke(@case) ?? @case.Values).Select(each => FromEvaluator(each, program, payload)!)]),
         EvaluatedInlineRejection inline => new ConjectureSampler.VariantValue(SimpleName(inline.Owner), inline.Variant),
         string => value,
-        Option<object?> { IsSome: true } option => Option.Some(FromEvaluator(option.Value, program)),
+        Option<object?> { IsSome: true } option => Option.Some(FromEvaluator(option.Value, program, payload)),
         TrulicMap<object, object?> map => new ConjectureSampler.MapValue(
-            [.. map.Select(entry => KeyValuePair.Create(FromEvaluator(entry.Key, program)!, FromEvaluator(entry.Value, program)))]),
-        IEnumerable items => items.Cast<object?>().Select(item => FromEvaluator(item, program)!).ToList(),
+            [.. map.Select(entry => KeyValuePair.Create(FromEvaluator(entry.Key, program, payload)!, FromEvaluator(entry.Value, program, payload)))]),
+        IEnumerable items => items.Cast<object?>().Select(item => FromEvaluator(item, program, payload)!).ToList(),
         _ => value,
     };
 

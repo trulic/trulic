@@ -169,6 +169,8 @@ internal sealed partial class DocsEvidence
 
     public Owner? TypeOwner(string name) => TypeKinds.Select(kind => Owners.GetValueOrDefault((kind, name))).FirstOrDefault(owner => owner is not null);
 
+    internal static DocsEvidence Read(string file, JsonElement validated) => new Reader(file, validated).Read();
+
     public static DocsEvidence Read(string file)
     {
         JsonDocument document;

@@ -25,7 +25,7 @@ public static class CliApp
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        if (args is ["compare", not ("rules" or SpectreDefaultCommand), ..])
+        if (args is ["compare", not ("rules" or "revisions" or SpectreDefaultCommand), ..])
             return args.Any(HelpOptions.Contains) ? ["compare", "--help"] : ["compare", SpectreDefaultCommand, .. args.Skip(1)];
 
         var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
@@ -118,10 +118,15 @@ public static class CliApp
 
         config.AddBranch("compare", compare =>
         {
-            compare.SetDescription("Compare evidence in two docs.json files (<OLD> <NEW>) or decisions from two rules");
+            compare.SetDescription("Compare evidence in two docs.json files (<OLD> <NEW>), two rules or two source revisions");
             registrations?.Add(new CommandRegistration(["compare"], typeof(CompareCommand)));
             compare.SetDefaultCommand<CompareCommand>();
             compare.AddExample("compare", "accepted/docs.json", "docs/generated/docs.json");
+            AddUnder<CompareRevisionsCommand>(compare, ["compare"], "revisions")
+                .WithDescription("Replay one pure function or transition in two project directories. "
+                    + "Exit 1 for a confirmed difference, 2 for incomplete replay, 0 for agreement on tested inputs. "
+                    + "Evidence and approvals do not affect the exit code.")
+                .WithExample("compare", "revisions", "./baseline", "./candidate", "Commerce.Orders.Order.Pay");
             AddUnder<CompareRulesCommand>(compare, ["compare"], "rules")
                 .WithDescription("Find an input where two pure functions in one project give different answers. "
                     + "Match parameter names and types in any order. Use the same return type. "

@@ -251,6 +251,27 @@ What should the rule do for this input?
 Ask the owner for the expected answer before you change a `verify` row.
 The [comparison](../../language-reference.md#6106-compare-two-rules) can also find a difference when neither rule has an example at the boundary.
 
+## Compare two revisions
+
+Does a payment of 20.01 settle an order for 20.00?
+Put a copy of [Orders](../../../examples/Orders.trulic) in each of two projects.
+In the candidate, replace `amount == Total` with `amount >= Total`.
+
+```sh
+trulic compare revisions ./baseline ./candidate Commerce.Orders.Order.Pay
+```
+
+The command tries 20.01 on the same draft in both projects.
+The baseline rejects the payment with `InvalidPayment`. The candidate returns the order with status `Paid`.
+The command exits with 1. Neither project needs an example for 20.01.
+
+To include evidence, enable `json` in `docs.formats` and run `trulic compile` in each project first.
+If the candidate drops an example, the comparison still tries the baseline input.
+A lost example can leave every replay in agreement. Use the [evidence command](#compare-the-evidence-of-two-builds) to fail a build on that loss.
+
+Add `--json` to get the same observations for a tool.
+Check the [replay limits and exit codes](../../language-reference.md#6107-compare-two-revisions) before you use the result in CI.
+
 ## Compare the evidence of two builds
 
 A build can pass with less evidence than before. In this rule for a shipping fee, the threshold moved to an imported function:
