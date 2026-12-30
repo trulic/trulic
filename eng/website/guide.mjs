@@ -3,7 +3,7 @@ import { marked, Renderer } from "marked";
 import { posix } from "node:path";
 import GithubSlugger from "github-slugger";
 import { read, escape } from "./docs.mjs";
-import { checkGuideModule, checkOfflineGuide, checkedDownload, localBuild, offlineGuide, version } from "./verify.mjs";
+import { checkGuideModule, checkOfflineGuide, checkedDownload, localBuild, version } from "./verify.mjs";
 
 function topicList(overview) {
   const entries = Array.from(overview.matchAll(/^- `trulic guide (\w+)`: (.+)$/gm), ([, slug, question]) =>
@@ -12,16 +12,16 @@ function topicList(overview) {
   return new Map(entries);
 }
 
-const offline = topicList(offlineGuide);
+const languageTopics = topicList(read("docs/guide/language/README.md"));
 export const topics = [
   ["", "How does a shipping threshold work?"],
-  ...topicList(read("docs/guide/language/README.md")),
+  ...languageTopics,
 ].map(([slug, description]) => {
   const file = "docs/guide/language/" + (slug || "README") + ".md";
   checkOfflineGuide(slug, file);
   const label = slug ? read(file).match(/^# (.+?): /)[1] : "Your first rule";
   const command = slug ? "trulic guide " + slug : "trulic guide";
-  return { slug, label, file, description, command, onlineOnly: !!slug && !offline.has(slug),
+  return { slug, label, file, description, command,
     directory: "guide/" + (slug || "first-rule") + "/" };
 });
 
@@ -151,7 +151,7 @@ async function lesson(topic, downloads, base) {
     const code = Renderer.prototype.codespan.call(renderer, token);
     const link = topics.find(t => token.text === t.command);
     if (!link) return code;
-    return `<a href="${base}${link.directory}index.html">${link.onlineOnly ? escape(link.label) : code}</a>`;
+    return `<a href="${base}${link.directory}index.html">${code}</a>`;
   };
   renderer.table = table;
   return { heading: escape(heading), content: marked.parser(tokens, { renderer }) };
@@ -164,14 +164,14 @@ export async function guidePages(downloads, renderTemplate, source) {
   ].map(([label, items]) => `<section>
     <h2>${label}</h2>
     <div class="topic-list">${items.map(t => `<a href="../${t.directory}index.html">
-      <strong>${escape(t.label)}${t.onlineOnly ? " · Web only" : ""}</strong><span>${escape(t.description)}</span><svg aria-hidden="true"><use href="#arrow"/></svg>
+      <strong>${escape(t.label)}</strong><span>${escape(t.description)}</span><svg aria-hidden="true"><use href="#arrow"/></svg>
     </a>`).join("")}</div>
   </section>`).join("\n");
   const pages = [{
     directory: "guide/",
     title: "Guides · Trulic",
     description: "Learn Trulic with working examples of decisions, state changes, verification and calls from C#.",
-    render: metadata => renderTemplate("topics.template.html", metadata, { groups, offlineCount: offline.size }),
+    render: metadata => renderTemplate("topics.template.html", metadata, { groups, offlineCount: languageTopics.size }),
   }];
   for (const article of articles) pages.push(await articlePage(article, downloads, renderTemplate, source));
   for (const [index, topic] of topics.entries()) {
@@ -180,7 +180,7 @@ export async function guidePages(downloads, renderTemplate, source) {
     const next = topics[index + 1];
     const fields = {
       heading, content, topic: topic.label,
-      availability: topic.onlineOnly ? "Web only for Trulic v" + escape(version) : `Offline version of this topic · <code>${topic.command}</code>`,
+      availability: `Offline version of this topic · <code>${topic.command}</code>`,
       topics: topics.map(t => `<a href="${base}${t.directory}index.html"${t === topic ? ' aria-current="page"' : ""}>${t.label}</a>`).join("\n"),
       continue: next
         ? `<a href="${base}${next.directory}index.html"><strong>Next · ${next.label} →</strong><span>${next.description}</span></a>`
