@@ -18,7 +18,18 @@ internal sealed partial class EngineBatch
 
     internal void TrackOutcomes(IReadOnlySet<MissedOutcome> missed)
     {
-        if (missed.Count > 0) _historyGaps = IndexGaps(missed);
+        if (missed.Count == 0) return;
+        EnsureHistoryEvaluator();
+        _historyGaps = IndexGaps(missed);
+    }
+
+    private CoreEvaluator EnsureHistoryEvaluator()
+    {
+        if (_evaluator is not null) return _evaluator;
+        // An unrelated module can change which unions the evaluator treats as events.
+        if (_sharedProgram is not null && _sharedProgram.Syntax.SequenceEqual(_modules, ReferenceEqualityComparer.Instance))
+            return EnsureEvaluator();
+        return _evaluator = CoreEvaluator.Build(_modules, _paths, _config, _budget);
     }
 
     internal sealed record Move(string Name, string Target, int Index, bool Fact, bool Creation, BoundType[] Types);
@@ -167,7 +178,7 @@ internal sealed partial class EngineBatch
     internal Route BeginRoute(string owner, bool compare)
     {
         if (_modules.Any(m => m.IsExtern)) throw new CoreEvaluationRefusal("scope contains host code");
-        var evaluator = EnsureEvaluator();
+        var evaluator = EnsureHistoryEvaluator();
         evaluator.BeginRun(_token);
         var machine = evaluator.History.MachineOf(evaluator.Program.Module(_hir.Name)!, owner, null);
         ExecutionStage? stage = null;

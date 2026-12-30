@@ -834,6 +834,26 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void AReplacementBaselineMustPassPreflightAfterExploration()
+    {
+        Write("Parcel.trulic", StrengthenedSource);
+        Write("mutation-baseline.json", EmptyBaseline);
+        var run = VerifyRunner.Run(_dir);
+        Assert.False(run.HasFailures);
+        var explored = MutationGateRunner.Snapshot.Read(_dir);
+        Write("mutation-baseline.json", "{");
+
+        var result = MutationGateRunner.Run(_dir, TrulicProjectConfig.Empty, run,
+            updateBaseline: false, hasErrorDiagnostics: false, hasFailingStates: false, preloadedBaseline: explored);
+
+        Assert.Equal(MutationGateStatus.FailedPreflight, result.Status);
+        Assert.Equal(1, result.Errors);
+        Assert.Null(result.Evidence);
+        Assert.Equal($"{BaselinePath} is not a readable mutation baseline. `trulic compile --update-baseline` rewrites it.",
+            result.PreflightError);
+    }
+
+    [Fact]
     public void ARunWithoutModules_FailsTheMutationGate()
     {
         Write("Weak.trulic", WeakSource);

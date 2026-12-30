@@ -62,14 +62,16 @@ internal static class MutationGateRunner
 {
     public const string BaselineFileName = MutationRatchet.FileName;
 
-    internal sealed record Snapshot(bool Exists, MutationRatchet.Stored? Stored, MutationRatchet.ReadProblem? Problem)
+    internal sealed record Snapshot(string? Text, MutationRatchet.Stored? Stored, MutationRatchet.ReadProblem? Problem)
     {
-        internal static Snapshot Read(string rootDirectory)
+        internal static Snapshot Read(string rootDirectory, Snapshot? previous = null)
         {
             var path = Path.Combine(rootDirectory, BaselineFileName);
-            if (!File.Exists(path)) return new(false, null, null);
-            var (stored, problem) = MutationRatchet.Read(File.ReadAllText(path));
-            return new(true, stored, problem);
+            if (!File.Exists(path)) return new(null, null, null);
+            var text = File.ReadAllText(path);
+            if (previous?.Text == text) return previous;
+            var (stored, problem) = MutationRatchet.Read(text);
+            return new(text, stored, problem);
         }
     }
 
@@ -118,7 +120,8 @@ internal static class MutationGateRunner
 
         IReadOnlyDictionary<string, MutationRatchet.Entry> stored = new Dictionary<string, MutationRatchet.Entry>();
         var storedCatalog = MutationRatchet.CatalogVersion;
-        var (baselineExists, read, problem) = preloadedBaseline ?? Snapshot.Read(rootDirectory);
+        var (text, read, problem) = Snapshot.Read(rootDirectory, preloadedBaseline);
+        var baselineExists = text is not null;
         if (baselineExists)
         {
             if (read is not null)

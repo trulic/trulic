@@ -49,30 +49,14 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    internal sealed class HistoryClaimChecker
+    internal sealed class HistoryClaimChecker(BoundModule module, TransitionClaimFunctions.Claim claim, CancellationToken token)
     {
-        private readonly TransitionClaimFunctions.Claim _claim;
-        private readonly EvaluatedForall? _evaluated;
-        private readonly Dictionary<string, string>[]? _slotsByRow;
-
-        internal HistoryClaimChecker(BoundModule module, TransitionClaimFunctions.Claim claim, CancellationToken token)
-        {
-            _claim = claim;
-            if (claim.Function is { } function && claim.Block is { } block)
-            {
-                _evaluated = EvaluatedForall.Of(block, function, module, cancellationToken: token);
-                _slotsByRow = new Dictionary<string, string>[block.Rows.Length];
-                for (var r = 0; r < block.Rows.Length; r++)
-                    _slotsByRow[r] = ParameterSlots(block, block.Rows[r], includeNamed: true);
-            }
-        }
+        private readonly Dictionary<string, string>?[] _slotsByRow = new Dictionary<string, string>?[claim.Source.Rows.Length];
 
         internal CaseVerdict? Check(int row, object? state, IReadOnlyList<object> arguments)
         {
-            if (_evaluated is null || _slotsByRow is null
-                || _claim.Function is not { } function || _claim.Block is not { } block)
-                return null;
-            var slots = _slotsByRow[row];
+            if (claim.Function is not { } function || claim.Block is not { } block) return null;
+            var slots = _slotsByRow[row] ??= ParameterSlots(block, block.Rows[row], includeNamed: true);
             var values = new Dictionary<string, object>(StringComparer.Ordinal);
             var offset = state is null ? 0 : 1;
             var fixedInputs = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -91,7 +75,9 @@ public sealed partial class ConjectureSampler
                 fixedInputs.Add(function.Parameters[i].Name, value);
             }
             if (values.Count != block.Bindings.Length) return null;
-            return _evaluated.Judge(values, row, new(stateBinder, state, fixedInputs));
+            // The evaluator retains computed constants, which would change the next trial's budget.
+            return EvaluatedForall.Of(block, function, module, cancellationToken: token)
+                .Judge(values, row, new(stateBinder, state, fixedInputs));
         }
     }
 

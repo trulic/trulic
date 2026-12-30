@@ -118,7 +118,7 @@ internal static partial class ProjectExploration
                 : EngineModules.BindForPropertyClaims(machine.Module.Syntax, run.Modules))
             : null;
         private IReadOnlyList<TransitionClaimFunctions.Claim>? _checks;
-        private readonly Dictionary<TransitionClaimFunctions.Claim, HistoryClaimChecker> _claimCheckers = [];
+        private readonly Dictionary<TransitionClaimFunctions.Claim, HistoryClaimChecker> _claimCheckers = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<(SourceLocation Claim, int Row), int> _assertions = [];
         private int _depth;
         private int _rejected;
