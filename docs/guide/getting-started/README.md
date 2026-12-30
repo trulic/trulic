@@ -599,7 +599,9 @@ A module imports only from its own project and the projects its project referenc
 
 ## Project instructions for coding agents
 
-An agent can use the installed language guide without a skill. Run these commands in the folder with the tool manifest.
+Use project instructions if you want an agent to follow the CLI that the project pins.
+The block points to `dotnet trulic guide` and `dotnet trulic --help`. These commands use the installed version.
+Run these commands in the folder with the tool manifest.
 
 ```bash
 dotnet tool restore
@@ -614,7 +616,8 @@ The block tells the agent to check decisions and independent examples before an 
 If two policies disagree, the agent should ask which result you expect before it changes the rule.
 The instructions distinguish a [focused check](#focused-checks) from the full build.
 
-Repeat setup to check the block without a duplicate. To preview removal, add `--remove` to the same command.
+After a CLI upgrade, run `dotnet trulic instructions` again with the same file. If it reports no change, keep the block.
+To preview removal, add `--remove` to the same command.
 Removal keeps the file and all text outside the block. A file change invalidates the preview.
 If the markers or contents differ, resolve the conflict by hand. Keep local notes outside the markers.
 Neither `trulic init` nor a tool restore adds instructions.
@@ -633,7 +636,9 @@ curl -fLO "https://github.com/trulic/trulic/releases/download/v$version/trulic-s
 unzip "trulic-skill-v$version.zip" -d .claude/skills
 ```
 
-The archive holds one folder, `trulic/`, with its `SKILL.md`. After you upgrade the CLI, delete that folder and unpack the archive of the new release.
+The archive contains `trulic/SKILL.md`. Its `metadata.trulic-version` and documentation links identify the release.
+The CLI does not update this file. After a CLI upgrade, repeat the download for the new version.
+Review local edits before you replace `SKILL.md`. Keep project policy outside the skill.
 
 ## Curated Examples
 
