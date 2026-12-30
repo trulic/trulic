@@ -50,6 +50,7 @@
     "markdown-it": "^14.3.2",
     "typescript": "^5.5.0",
     "vitest": "^5.0.0",
+    "vscode-jsonrpc": "^8.2.0",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2"
   },
@@ -139,7 +140,7 @@
         "trulic.lspPath": {
           "type": "string",
           "default": "trulic",
-          "description": "Path to the trulic CLI executable used for the language server."
+          "description": "Path to the Trulic CLI for the language server and decision review. On Windows, you can select the trulic.cmd launcher that .NET installs."
         },
         "trulic.dev.autoRestart": {
           "type": "boolean",

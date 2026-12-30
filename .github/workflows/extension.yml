@@ -24,6 +24,8 @@ jobs:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
     defaults:
       run:
         working-directory: vscode-extension
@@ -65,3 +67,23 @@ jobs:
       - name: Bundle (smoke)
         if: steps.changes.outputs.run == 'true'
         run: npm run compile
+
+  windows-cli:
+    needs: extension
+    if: needs.extension.outputs.run == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/pack-cli-rids
+        with:
+          version: 0.0.0-ci.0
+      - name: Start the language server and review a decision with the installed CLI
+        working-directory: vscode-extension
+        run: |
+          Rename-Item "$env:RUNNER_TEMP/cli" "Trulic CLI"
+          $env:TRULIC_TEST_CLI = "$env:RUNNER_TEMP/Trulic CLI/trulic.cmd"
+          npm ci --no-audit --no-fund
+          npm test -- test/markdownActivation.test.ts -t "installed CLI"
