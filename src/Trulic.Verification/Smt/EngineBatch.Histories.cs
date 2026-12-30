@@ -18,13 +18,12 @@ internal sealed partial class EngineBatch
 
     internal void TrackOutcomes(IReadOnlySet<MissedOutcome> missed)
     {
-        if (missed.Count == 0) return;
-        EnsureHistoryEvaluator();
-        _historyGaps = IndexGaps(missed);
+        if (missed.Count > 0) _historyGaps = IndexGaps(missed);
     }
 
     private CoreEvaluator EnsureHistoryEvaluator()
     {
+        // Gap indices belong to the evaluator that produced them.
         if (_evaluator is not null) return _evaluator;
         // An unrelated module can change which unions the evaluator treats as events.
         if (_sharedProgram is not null && _sharedProgram.Syntax.SequenceEqual(_modules, ReferenceEqualityComparer.Instance))
