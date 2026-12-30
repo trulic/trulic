@@ -1,5 +1,6 @@
 # Integrate Trulic with a .NET application
 
+- [Call a shipping rule from C#](#call-a-shipping-rule-from-c)
 - [15.1 Preconditions for Cross-Aggregate Facts](#151-preconditions-for-cross-aggregate-facts)
 - [15.2 Time-Based Rules and Scheduled Triggers](#152-time-based-rules-and-scheduled-triggers)
 - [15.3 Accumulating Boundary Validation](#153-accumulating-boundary-validation)
@@ -8,6 +9,99 @@
 - [15.6 Release a domain library as a package](#156-release-a-domain-library-as-a-package)
 - [15.7 Use examples in C# tests](#157-use-examples-in-c-tests)
 - [15.8 Check a host against its rules](#158-check-a-host-against-its-rules)
+
+## Call a shipping rule from C#
+
+A basket of 50.00 ships free. A basket of 49.99 costs 4.90 to ship.
+The application supplies the time when it checks whether the parcel is late.
+
+In a [domain library](../getting-started/README.md#standalone-domain-library-recommended), replace the starter module with this file.
+Run `dotnet trulic compile` in the library folder.
+
+```trulic emit
+module Shop.Shipping
+
+rationale {
+    Baskets of 50.00 or more ship free, because the margin on a basket of
+    that size covers the carrier fee. Smaller baskets pay a flat 4.90.
+    An empty basket is not an order.
+}
+
+type Money: Rational
+    check value >= 0.0 rejects ShippingError.NegativeAmount
+    verify "money is never negative" {
+        (-0.01) rejects ShippingError.NegativeAmount
+        (0.00) == 0.00
+    }
+
+error ShippingError {
+    NegativeAmount
+    EmptyBasket
+}
+
+const FreeShippingFrom: Money = 50.00
+
+/// The shipping fee for a basket.
+pure ShippingFee(subtotal: Money, items: Integer): Money
+    rejects ShippingError.EmptyBasket
+    check items > 0 rejects ShippingError.EmptyBasket
+        because "An empty basket is not an order"
+{
+    return subtotal >= FreeShippingFrom ? 0.00 : 4.90
+
+    verify "the threshold, pinned on both sides" {
+        (49.99, 1) == 4.90
+        (50.00, 1) == 0.00
+        (50.00, 0) rejects ShippingError.EmptyBasket
+    }
+    verify "the fee never exceeds the flat rate" forall (subtotal, items) where items > 0 {
+        (subtotal, items) <= 4.90
+    }
+}
+
+/// Whether a parcel missed its promised delivery at the supplied instant.
+contextual IsLate(promisedBy: Instant): Boolean
+    using [Moment]
+{
+    return Moment > promisedBy
+
+    verify "judged against the supplied clock" {
+        ("2026-03-01T12:00:00Z", Moment: "2026-03-01T12:00:01Z") == true
+        ("2026-03-01T12:00:00Z", Moment: "2026-03-01T12:00:00Z") == false
+    }
+}
+```
+
+The row at 50.00 catches a change from `>=` to `>`. The empty basket tests the refusal at that same threshold.
+The claim limits the fee to 4.90 for baskets with at least one item.
+
+Reference the domain library from a .NET console application. Use this code in `Program.cs`.
+The application parses the subtotal and decides how to present a rejection.
+It supplies a fixed instant one second after the deadline so you can repeat the example.
+
+```csharp
+using Shop.Shipping;
+using Trulic.Runtime;
+
+ParseResult<Money> subtotal = Money.Parse(49.99m);
+if (!subtotal.IsSuccess)
+{
+    Console.WriteLine(string.Join("; ", subtotal.Errors));
+    return;
+}
+
+// A function with `rejects` returns Result<T, E>. The host decides what each rejection means.
+Result<Money, ShippingError> fee = subtotal.Value.ShippingFee(1);
+Console.WriteLine(fee.Match(
+    ok: f => FormattableString.Invariant($"fee {f.Value.ToDecimalExact()}"),
+    error: e => e is ShippingError.Variants.EmptyBasket ? "empty basket" : $"rejected: {e}"));
+
+// A capability is a parameter. The host supplies the instant.
+var promised = DateTimeOffset.Parse("2026-03-01T12:00:00Z");
+Console.WriteLine(ShippingFunctions.IsLate(promised, promised.AddSeconds(1)));
+```
+
+Run `dotnet run` in the application folder. The program prints `fee 4.9` and then `True`.
 
 ## 15. Boundary Patterns
 

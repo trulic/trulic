@@ -123,6 +123,18 @@ public class GuideHostTests
             """, printed, ignoreLineEndingDifferences: true);
     }
 
+    [Fact]
+    public void IntegrationGuide_CallsTheShippingRule()
+    {
+        var guide = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", "integration", "README.md"))
+            .ReplaceLineEndings("\n");
+        var module = Module(guide, "Shop.Shipping");
+        var program = ReadmeExampleTests.FencedBlock(guide, "csharp", guide.IndexOf(module, StringComparison.Ordinal));
+        var printed = ReadmeExampleTests.RunHostProgram(ReadmeExampleTests.Emitted(module), program);
+
+        Assert.Equal("fee 4.9\nTrue\n", printed, ignoreLineEndingDifferences: true);
+    }
+
     private static string Topic(string name) =>
         File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", "language", name + ".md")).ReplaceLineEndings("\n");
 
