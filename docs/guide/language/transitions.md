@@ -79,6 +79,60 @@ For a generic record such as `Slot<T>`, the host has no `Initial` property.
 In `init { … }`, use constants or expressions that Trulic can prove safe.
 Even a field that no `check` reads can cause `TRULIC3020` if it can overflow.
 
+## Share a lifecycle
+
+Put the arrows on the union. Each shape or entity with a `transitions on Status`
+block gets the commands. Only the item needs the price to check a refund.
+
+```trulic emit
+module Shop.Returns
+
+union ReturnStatus {
+    Approved
+    Refunded
+
+    transitions {
+        init Approved
+        Refund: Approved => Refunded
+
+        verify "refund" { Refund(Approved) == Refunded }
+    }
+}
+
+error ReturnError {
+    WrongAmount
+}
+
+shape ReturnedItem {
+    Status: ReturnStatus
+    Price: Integer
+
+    transitions on Status {
+        Refund(amount: Integer)
+            check amount == Price rejects ReturnError.WrongAmount
+
+        verify "full price" {
+            Refund(ReturnedItem { Status: ReturnStatus.Approved, Price: 8 }, 8) is {
+                Status: ReturnStatus.Refunded
+            }
+            Refund(ReturnedItem {
+                Status: ReturnStatus.Approved
+                Price: 8
+            }, 7) rejects ReturnError.WrongAmount
+        }
+    }
+}
+
+shape ReturnSlip {
+    Status: ReturnStatus
+    transitions on Status { }
+}
+```
+
+`Refund(item, 7)` fails if the price is 8. The empty block gives the slip
+`Refund(slip)` without the amount check. Each call changes only its own record.
+Omit the block if the slip only stores the status.
+
 ## Test a history
 
 - `NotAllowed` is the built-in refusal of a command in a state that does not list it.

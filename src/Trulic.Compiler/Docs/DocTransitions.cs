@@ -60,6 +60,10 @@ public sealed record DocTransitionGraph(
     public const string Entry = Analysis.TransitionGraph.Entry;
 
     [DocOptional]
+    [Description("The fully qualified names of the documented shapes and entities that extend this union's graph, in ordinal order.")]
+    public IReadOnlyList<string> DecoratedBy { get; init; } = [];
+
+    [DocOptional]
     [Description("Documentation from a `///` comment on the `transitions` block.")]
     public string? Docs { get; init; }
 

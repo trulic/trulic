@@ -169,6 +169,44 @@ public sealed class DocsTransitionCoverageTests
         Assert.True(CellOf(module.GetProperty("shapes")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SharedGraphCitesTheUnionAndTheRecordWhoseCommandRan(bool protectedName)
+    {
+        var source = Assert.Single(GuideCommandTests.Blocks(GuideCommandTests.Guide("transitions").Output),
+            block => block.StartsWith("module Shop.Returns\n", StringComparison.Ordinal));
+        if (protectedName)
+            source += """
+
+                tag Restricted redacts
+
+                @Restricted
+                pure ReturnedItem(n: Integer): Integer {
+                    return n
+                    verify "identity" { (1) == 1 }
+                }
+                """;
+        var (_, module, _) = Compile(source, "Shop.Returns");
+        var shapes = module.GetProperty("shapes").EnumerateArray().ToDictionary(s => s.GetProperty("name").GetString()!);
+
+        static void AssertRows(JsonElement shape, params (string Target, string Verdict)[] expected)
+        {
+            var edge = Assert.Single(shape.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray());
+            var examples = edge.GetProperty("examples").EnumerateArray().ToList();
+            Assert.Equal(expected, examples.Select(e => (
+                e.GetProperty("reference").GetProperty("target").GetString()!, e.GetProperty("kind").GetString()!)));
+            var arrow = Assert.Single(CellOf(shape, "Approved", "Refund").GetProperty("arrows").EnumerateArray());
+            Assert.Equal(examples.Select(e => JsonSerializer.Serialize(e.GetProperty("reference"))),
+                arrow.GetProperty("references").EnumerateArray().Select(r => JsonSerializer.Serialize(r)));
+        }
+
+        var unionRow = ("Shop.Returns.ReturnStatus", "verified");
+        AssertRows(shapes["ReturnSlip"], unionRow);
+        AssertRows(shapes["ReturnedItem"], protectedName ? [unionRow] :
+            [unionRow, ("Shop.Returns.ReturnedItem", "verified"), ("Shop.Returns.ReturnedItem", "verifiedRejection")]);
+    }
+
     [Fact]
     public void AnExplicitCommandNameCannotTakeAnOverloadsEvidence()
     {

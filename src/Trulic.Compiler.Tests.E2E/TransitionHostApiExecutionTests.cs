@@ -649,6 +649,12 @@ public class TransitionHostApiExecutionTests
             }
           }
         }
+
+        entity Receipt {
+          Id: Uuid
+          Stage: OrderStatus
+          transitions on Stage { }
+        }
         """;
 
     [Fact]
@@ -674,12 +680,21 @@ public class TransitionHostApiExecutionTests
     }
 
     [Fact]
-    public void TheDecoratingShape_HoldsTheProducers_WithTheUnionsParametersFirst()
+    public void ShapeAndEntityShareTheUnionCheckAndKeepSeparateCommands()
     {
         var assembly = Compile(Decorated);
         var machine = new Machine(assembly, "Probe.Decorated", "Order");
         var status = new Machine(assembly, "Probe.Decorated", "OrderStatus");
         var order = machine.RestoreRecord(("Status", status.State("Draft")), ("Total", 5L), ("PaidAmount", 0L));
+
+        var receipts = new Machine(assembly, "Probe.Decorated", "Receipt");
+        var id = Guid.NewGuid();
+        var receipt = receipts.RestoreRecord(("Id", id), ("Stage", status.State("Draft")));
+        var refused = receipts.Call("Pay", receipt, 0L);
+        Assert.Equal("BadStamp", Property(Property(refused, "Error"), "RejectedError").GetType().Name);
+        var settled = Property(receipts.Call("Apply", receipt, receipts.Command("Pay", 1L)), "Value");
+        Assert.Equal(status.State("Paid"), Property(settled, "Stage"));
+        Assert.Equal(id, Property(settled, "Id"));
 
         // `at` is the union's, `amount` the shape's: both checks count.
         Assert.True((bool)machine.Call("CanPay", order, 1L, 5L));
@@ -750,9 +765,25 @@ public class TransitionHostApiExecutionTests
                 }
               }
             }
+
+            error InvoiceError { MissingReference }
+
+            shape Invoice {
+              Status: OrderStatus
+
+              transitions on Status {
+                Pay(reference: Integer)
+                  check reference > 0 rejects InvoiceError.MissingReference
+
+                verify "reference" {
+                  Pay(Invoice { Status: OrderStatus.Draft }, 1) is { Status: OrderStatus.Paid }
+                  Pay(Invoice { Status: OrderStatus.Draft }, 0) rejects InvoiceError.MissingReference
+                }
+              }
+            }
             """;
         var rows = RunRows(source);
-        Assert.Equal(["lifecycle", "pay"], rows.Select(row => row.Block).Distinct().Order());
+        Assert.Equal(["lifecycle", "lifecycle", "pay", "pay", "reference", "reference"], rows.Select(row => row.Block).Order());
         Assert.All(rows, row => Assert.True(row.Passed, row.Block));
     }
 

@@ -276,6 +276,15 @@ public static partial class DocSystemBuilder
             ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
             ParseErrors = config.Docs.Renders(DocsConfig.OpenApi) ? new ParseErrorSurface(Hir, config) : null;
             Code = new DeclarationCode(Hir, Redaction);
+            Decorators = (from module in Hir
+                          where documented?.Contains(module.Name) != false
+                          from record in module.Declarations.OfType<BoundRecordDecl>()
+                          where record.Transitions is { Decorating: true }
+                          let governed = GovernedUnion(record, module)
+                          where governed.HasValue
+                          select (Union: (governed.Value.Declaration.ModuleName, governed.Value.Union.Name),
+                              Record: module.Name + "." + record.Name))
+                .ToLookup(pair => pair.Union, pair => pair.Record);
         }
 
         /// <summary>The typed IR of each module of the build, in its order, which every page, trust entry and
@@ -307,6 +316,7 @@ public static partial class DocSystemBuilder
         public ParseErrorSurface? ParseErrors { get; }
 
         public DeclarationCode Code { get; }
+        public ILookup<(string Module, string Union), string> Decorators { get; }
 
         /// <summary>The typed IR of the module that declares <paramref name="declaration"/>, bound over this build's
         /// modules when the build holds no such module.</summary>

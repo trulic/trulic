@@ -99,10 +99,9 @@ public static class TransitionDecoration
         return null;
     }
 
-    private static Dictionary<string, List<SyntaxGovernor>> SyntaxGovernors(List<SyntaxModuleInfo> modules)
+    private static IEnumerable<SyntaxGovernor> SyntaxDecorations(List<SyntaxModuleInfo> modules)
     {
         var (syntaxLookup, bySyntax) = BuildSyntaxLookups(modules);
-        var byUnion = new Dictionary<string, List<SyntaxGovernor>>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
             foreach (var declaration in module.Syntax.Declarations)
@@ -116,31 +115,19 @@ public static class TransitionDecoration
                 var field = record.Fields.FirstOrDefault(f => string.Equals(f.Name, targetField, StringComparison.Ordinal));
                 if (field?.Type?.Name is not { Length: > 0 } typeName
                     || SyntaxUnionNamed(module, typeName, syntaxLookup, bySyntax) is not { } governed
-                    || governed.Union.Name is not { } unionName)
+                    || governed.Union.Transitions is null)
                 {
                     continue;
                 }
-                var key = governed.Module.Name + "." + unionName;
-                if (!byUnion.TryGetValue(key, out var list))
-                    byUnion[key] = list = [];
-                list.Add(new SyntaxGovernor(module, record, hostName, governed.Module, governed.Union));
+                yield return new SyntaxGovernor(module, record, hostName, governed.Module, governed.Union);
             }
         }
-        return byUnion;
-    }
-
-    private static IEnumerable<(UnionDeclarationSyntax Union, List<SyntaxGovernor> Governors)> SyntaxDecorations(
-        List<SyntaxModuleInfo> modules)
-    {
-        foreach (var governors in SyntaxGovernors(modules).Values)
-            if (governors[0].Union.Transitions is not null)
-                yield return (governors[0].Union, governors);
     }
 
     private static IEnumerable<ModuleDiagnostic> UndecoratedClauses(List<SyntaxModuleInfo> modules)
     {
         var decorated = new HashSet<RecordDeclarationSyntax>(
-            SyntaxDecorations(modules).SelectMany(d => d.Governors).Select(g => g.Host));
+            SyntaxDecorations(modules).Select(g => g.Host));
         foreach (var module in modules)
             foreach (var declaration in module.Syntax.Declarations)
             {
@@ -170,11 +157,10 @@ public static class TransitionDecoration
     // Keep the block so later passes can report its other errors.
     private static IEnumerable<ModuleDiagnostic> InheritedCapabilityParameters(List<SyntaxModuleInfo> modules)
     {
-        foreach (var (union, governors) in SyntaxDecorations(modules))
+        foreach (var governor in SyntaxDecorations(modules))
         {
-            var graph = union.Transitions!;
-            var unionName = union.Name ?? "";
-            var governor = governors[0];
+            var graph = governor.Union.Transitions!;
+            var unionName = governor.Union.Name ?? "";
             var block = governor.Host.Transitions!;
             var capabilities = graph.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
                 .ToLookup(CSharpSpelling.CapabilityReference, StringComparer.Ordinal);
@@ -229,16 +215,13 @@ public static class TransitionDecoration
         List<SyntaxModuleInfo> modules, UnionAnalyses analyses)
     {
         var (syntaxLookup, bySyntax) = BuildSyntaxLookups(modules);
-        foreach (var (union, governors) in SyntaxDecorations(modules))
-            for (var index = 0; index < governors.Count; index++)
-                foreach (var diagnostic in Refusals(union, governors, index, syntaxLookup, bySyntax, analyses))
-                    yield return (governors[index], diagnostic);
+        foreach (var governor in SyntaxDecorations(modules))
+            foreach (var diagnostic in Refusals(governor, syntaxLookup, bySyntax, analyses))
+                yield return (governor, diagnostic);
     }
 
     private static IEnumerable<Diagnostic> Refusals(
-        UnionDeclarationSyntax union,
-        List<SyntaxGovernor> governors,
-        int index,
+        SyntaxGovernor governor,
         Dictionary<string, ModuleSyntax> syntaxLookup,
         Dictionary<ModuleSyntax, SyntaxModuleInfo> bySyntax,
         UnionAnalyses analyses)
@@ -246,20 +229,10 @@ public static class TransitionDecoration
         static Diagnostic Error(string code, string message, SourceLocation location, string? help = null) =>
             new(code, message, DiagnosticSeverity.Error, location) { Help = help };
 
-        var graph = union.Transitions!;
-        var unionName = union.Name ?? "";
-        var governor = governors[index];
+        var graph = governor.Union.Transitions!;
+        var unionName = governor.Union.Name ?? "";
         var block = governor.Host.Transitions!;
         var owner = $"{KindOf(governor.Host)} '{governor.HostName}'";
-        if (index > 0)
-        {
-            yield return Error(DiagnosticCodes.DuplicateDeclaration,
-                $"union '{unionName}' is already decorated by {KindOf(governors[0].Host)} '{governors[0].HostName}'; "
-                    + $"the `transitions on {block.TargetField}` block of {owner} adds clauses to the same graph a second time",
-                block.Location,
-                "keep one shape's or entity's block over the union, and move these clauses there");
-            yield break;
-        }
         var transitions = graph.Entries
             .Where(e => e.Name is not null)
             .GroupBy(e => e.Name!, StringComparer.Ordinal)
@@ -422,7 +395,7 @@ public static class TransitionDecoration
     private static IEnumerable<ModuleDiagnostic> UngovernedGraphFields(List<SyntaxModuleInfo> modules)
     {
         var (syntaxLookup, bySyntax) = BuildSyntaxLookups(modules);
-        var decorated = new HashSet<string>(SyntaxGovernors(modules).Keys, StringComparer.Ordinal);
+        var decorated = new HashSet<UnionDeclarationSyntax>(SyntaxDecorations(modules).Select(g => g.Union));
         foreach (var module in modules)
             foreach (var declaration in module.Syntax.Declarations)
             {
@@ -437,7 +410,7 @@ public static class TransitionDecoration
                         || SyntaxUnionNamed(module, typeName, syntaxLookup, bySyntax) is not { } held
                         || held.Union.Transitions is null
                         || held.Union.Name is not { } unionName
-                        || decorated.Contains(held.Module.Name + "." + unionName))
+                        || decorated.Contains(held.Union))
                     {
                         continue;
                     }

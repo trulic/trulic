@@ -11,6 +11,47 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class DocumentationMarkdownEmitterTests
 {
+    [Fact]
+    public void SharedGraphListsOnlyTheRecordsThatExtendThisUnion()
+    {
+        var modules = ParseModules("""
+            module Shop
+            union Status {
+              Open
+              Closed
+              transitions {
+                Close: Open => Closed
+                verify "close" { Close(Open) == Closed }
+              }
+            }
+            shape Ticket {
+              State: Status
+              transitions on State { }
+            }
+            shape Copy { State: Status }
+            """, """
+            module Desk
+            import Shop { Status }
+            entity CaseFile {
+              Id: Uuid
+              State: Status
+              transitions on State { }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        var system = DocSystemBuilder.Build(modules, analysis).System;
+        var shop = system.Modules.Single(m => m.Name == "Shop");
+        var graph = Assert.Single(shop.Unions).TransitionGraph!;
+        Assert.Equal(["Desk.CaseFile", "Shop.Ticket"], graph.DecoratedBy);
+        var markdown = DocumentationMarkdownEmitter.Emit(system, shop);
+        Assert.Equal(["**Records that use these transitions** — `Desk.CaseFile`, `Shop.Ticket`"],
+            markdown.Split('\n').Where(line => line.StartsWith("**Records that use these transitions**", StringComparison.Ordinal)));
+
+        var local = DocSystemBuilder.Build(modules, analysis, documented: new HashSet<string> { "Shop" }).System;
+        Assert.Equal(["Shop.Ticket"], Assert.Single(Assert.Single(local.Modules).Unions).TransitionGraph!.DecoratedBy);
+    }
+
     private static string EmitMarkdown(string source)
     {
         var module = TrulicParser.Parse(source);

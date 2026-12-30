@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.81",
+      "const": "0.82",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -5438,6 +5438,13 @@
             "$ref": "#/$defs/transitionRequirement"
           },
           "description": "Each arrow that fulfils a reference."
+        },
+        "decoratedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The fully qualified names of the documented shapes and entities that extend this union's graph, in ordinal order."
         },
         "docs": {
           "type": "string",

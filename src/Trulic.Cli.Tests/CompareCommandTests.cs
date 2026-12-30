@@ -317,6 +317,50 @@ public sealed partial class CompareCommandTests : IDisposable
         Assert.Equal(1, exit);
     }
 
+    [Theory]
+    [InlineData("", "0 are")]
+    [InlineData("verify \"home\" { Shut(Home { Door: Status.Open }, 1) is { Door: Status.Closed } }", "1 is")]
+    public void SharedGraphStillReportsALostMutationWhenAnotherRecordUsesIt(string row, string added)
+    {
+        const string source = """
+            module Doors
+            union Status {
+              Open
+              Closed
+              transitions {
+                Shut(n: Integer) {
+                  Open => Closed when n > 0
+                  Open => unchanged
+                }
+                verify "close" {
+                  Shut(Open, 1) == Closed
+                  Shut(Open, 0) == Open
+                }
+              }
+            }
+            shape Office {
+              Door: Status
+              transitions on Door { }
+            }
+            """;
+        Compile("old", 0, ("Door.trulic", source));
+        Compile("new", 0, ("Door.trulic", source + $"\nshape Home {{\n Door: Status\n transitions on Door {{ {row} }}\n}}"));
+
+        // The unresolved count stays at one, but the mutation that lost its verdict changes.
+        Unresolved("old", "Open => Closed when n > 0 -> Open => Open when n > 0");
+        Unresolved("new", "> -> >=");
+        Assert.Equal((1, $"""
+            Lost evidence (1)
+              Doors.Status.Shut
+                The mutation > -> >= was caught, and is now unresolved.
+            1 lost, 0 changed, 0 unmatched. 2 claims kept their evidence, and {added} new.
+            """.ReplaceLineEndings("\n")), Findings());
+
+        void Unresolved(string build, string edit) => Edit(build, docs =>
+            docs["modules"]![0]!["outcomeOwners"]!.AsArray().Single(owner => (string?)owner!["target"] == "Doors.Status.Shut")!
+                ["evidence"]!["variants"]!.AsArray().Single(variant => (string?)variant!["edit"] == edit)!["verdict"] = "Indistinguishable");
+    }
+
     [Fact]
     public void AMutationThatIsNoLongerDecided_IsReported()
     {
