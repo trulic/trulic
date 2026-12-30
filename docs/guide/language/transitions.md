@@ -79,60 +79,6 @@ For a generic record such as `Slot<T>`, the host has no `Initial` property.
 In `init { … }`, use constants or expressions that Trulic can prove safe.
 Even a field that no `check` reads can cause `TRULIC3020` if it can overflow.
 
-## Share a lifecycle
-
-Put the arrows on the union. Each shape or entity with a `transitions on Status`
-block gets the commands. Only the item needs the price to check a refund.
-
-```trulic emit
-module Shop.Returns
-
-union ReturnStatus {
-    Approved
-    Refunded
-
-    transitions {
-        init Approved
-        Refund: Approved => Refunded
-
-        verify "refund" { Refund(Approved) == Refunded }
-    }
-}
-
-error ReturnError {
-    WrongAmount
-}
-
-shape ReturnedItem {
-    Status: ReturnStatus
-    Price: Integer
-
-    transitions on Status {
-        Refund(amount: Integer)
-            check amount == Price rejects ReturnError.WrongAmount
-
-        verify "full price" {
-            Refund(ReturnedItem { Status: ReturnStatus.Approved, Price: 8 }, 8) is {
-                Status: ReturnStatus.Refunded
-            }
-            Refund(ReturnedItem {
-                Status: ReturnStatus.Approved
-                Price: 8
-            }, 7) rejects ReturnError.WrongAmount
-        }
-    }
-}
-
-shape ReturnSlip {
-    Status: ReturnStatus
-    transitions on Status { }
-}
-```
-
-`Refund(item, 7)` fails if the price is 8. The empty block gives the slip
-`Refund(slip)` without the amount check. Each call changes only its own record.
-Omit the block if the slip only stores the status.
-
 ## Test a history
 
 - `NotAllowed` is the built-in refusal of a command in a state that does not list it.
@@ -141,6 +87,9 @@ Omit the block if the slip only stores the status.
   before it.
 - Check an entity with `is { … }`. `==` compares only its identity. See
   `trulic guide traps`.
+
+See `trulic guide machines` to choose an arrow with `when`, reject with
+`otherwise rejects` and add record checks to a union’s lifecycle.
 
 ## Facts
 
@@ -180,13 +129,97 @@ like this one, supply a complete record in `init { … }`.
 
 A group such as `PaymentEvent by OrderId` selects an entity by its identity
 in a transaction. If all groups use `by`, the entity can use `init Draft`.
-The transaction supplies the existing records.
+The transaction supplies the existing records. See `trulic guide transactions`
+for a history with two orders and `trulic guide events` for replay.
 
 A line gives a name to the content of a fact, without a type:
 `Paid(at): Draft => Paid with { PaidAt: Some(at) }`.
+
+## Which command does the row call?
+
+A shop takes a cash amount or a number of points. Both commands have the
+name `Pay`. Their parameter types select the overload.
+
+```trulic emit
+module Shop.Tender
+
+union Notice {
+    Charged(Amount: Decimal)
+}
+
+error SaleError {
+    TooFewPoints
+}
+
+union Sale {
+    Pending
+    Paid
+    Redeemed
+
+    transitions {
+        Start: init => Pending
+
+        Pay(amount: Decimal): Pending => Paid
+            emits Notice.Charged(amount)
+        Pay(points: Integer): Pending => Redeemed
+            check points >= 100 rejects SaleError.TooFewPoints
+
+        verify "money and points" {
+            Start() == Pending
+            then Pay(100.00) == Paid emits [Notice.Charged(100.00)]
+            Pay(Pending, 100) == Redeemed emits []
+            Pay(Pending, 99) rejects SaleError.TooFewPoints
+        }
+        verify "enough points" forall (points: Integer) where points >= 100 {
+            Pay(Pending, points) never rejects
+            Pay(Pending, points) == Redeemed
+        }
+    }
+}
+```
+
+`100.00` is a `Decimal`. That call pays in money and emits one charge.
+`100` is an `Integer`. It redeems points and must emit no charge.
+The last row checks the first amount below the limit.
+
+If two overloads fit equally well, the build reports `TRULIC2157`.
+Two aliases of `Integer` can both accept a plain number. Give a constant
+the type of the parameter you want. For a `Points` parameter, declare
+`const TenPoints: Points = 10` and pass `TenPoints` to the command.
+
+## Create the first state
+
+`Start: init => Pending` makes `Start` a creation command on the union.
+`Start()` takes no previous state. The next step, `then Pay(100.00)`,
+uses the state it produced. A creation command can only start a history.
+
+Choose either creation arrows or a fixed `init Pending`. Combining both
+gives `TRULIC2161`. A record with `transitions on Status` starts by
+construction. Give it an initial state as in `Order` above.
+
+`Paid` and `Redeemed` are final states. Both are reachable and neither
+has an arrow to a different state. The generated `SaleTransitions.IsTerminal`
+answers this question from the graph. A self-loop can still be allowed.
+See `trulic guide verification` for a history that also reads a fact.
+
+## Make a claim about a command
+
+The claim covers the points overload in `Pending` for every integer from
+100 up. `never rejects` requires the call to succeed. The next assertion
+requires `Redeemed` on success. Without the first assertion a refusal
+could exclude an input from the second.
+
+Keep one command and one overload per claim. Use a separate claim for
+money and a concrete row for a particular history. See `trulic guide verification`
+for the scope of a claim and `trulic guide evidence` for the history.
 
 ## In C#
 
 The build generates the class `OrderTransitions`. It has a method for each command, such
 as `Pay`, and a question for each, such as `CanPay`. The application loads the order,
 calls the method and saves the result. See `trulic guide host`.
+
+For the sale, `SaleTransitions.Start().Value` gives the pending state.
+After a successful call to `SaleTransitions.Pay`, read `Value.Result` for
+the money overload and `Value` for the points overload. Only the money
+overload returns events alongside the state.

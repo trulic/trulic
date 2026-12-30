@@ -124,6 +124,64 @@ public class GuideHostTests
     }
 
     [Fact]
+    public void TheHostReceivesTheEventsAndRejectionsInTheGuide()
+    {
+        var sources = new[] {
+            Module(Topic("events"), "Shop.Receipts"),
+            Module(Topic("rejections"), "Shop.Reservations"),
+            Module(Topic("transitions"), "Shop.Tender"),
+        }.SelectMany(ReadmeExampleTests.Emitted);
+        var printed = ReadmeExampleTests.RunHostProgram(sources, """
+            using Shop.Receipts;
+            using Shop.Reservations;
+            using Shop.Tender;
+            using Trulic.Runtime;
+
+            DomainOutcome<Rational> pair = ReceiptsFunctions.PayPair(3L, 2L);
+            Console.WriteLine(pair.Result == 5L);
+            Console.WriteLine(pair.Events.SequenceEqual(new IDomainEvent[] {
+                PaymentEvent.Requested, PaymentEvent.Captured(3L),
+                PaymentEvent.Requested, PaymentEvent.Captured(2L),
+                ReceiptEvent.Total(5L, 2L)
+            }));
+
+            Result<long, ReservationsFunctions.ReserveUpToRejection> Reserve(long n, bool suspended) =>
+                ReservationsFunctions.ReserveUpTo(n, Stock.Create(2L).Value, suspended);
+            Console.WriteLine(Reserve(3, false).Value);
+            Console.WriteLine(Reserve(0, false).Error.GetType().Name);
+            Console.WriteLine(Reserve(1, true).Error.GetType().Name);
+            var pending = SaleTransitions.Start().Value;
+            Console.WriteLine(SaleTransitions.IsTerminal(pending));
+            Console.WriteLine(SaleTransitions.IsTerminal(SaleTransitions.Pay(pending, 100.00m).Value.Result));
+            Console.WriteLine(SaleTransitions.IsTerminal(SaleTransitions.Pay(pending, 100L).Value));
+            """);
+        Assert.Equal("True\nTrue\n2\nStockError\nAccountError\nFalse\nTrue\nTrue\n", printed, ignoreLineEndingDifferences: true);
+    }
+
+    [Fact]
+    public void TheHostReadsAMappedTraitAndChecksTheBaseOfAnAlias()
+    {
+        var sources = new[] {
+            Module(Topic("aliases"), "Shop.Seats"),
+            Module(Topic("reuse"), "Shop.Postage"),
+        }.SelectMany(ReadmeExampleTests.Emitted);
+        var printed = ReadmeExampleTests.RunHostProgram(sources, """
+            using Shop.Seats;
+            using Shop.Postage;
+            using Trulic.Runtime;
+
+            IWeighed item = new Parcel(300L);
+            Console.WriteLine(item.Grams);
+            Console.WriteLine(Seats.Create(0L).IsOk);
+            Console.WriteLine(TableSize.Create(Seats.Create(6L).Value).IsOk);
+            Console.WriteLine(TableSize.Create(Seats.Create(7L).Value).IsOk);
+            try { _ = (Seats)0L; }
+            catch (AliasValidationException) { Console.WriteLine("invalid seat count"); }
+            """);
+        Assert.Equal("300\nFalse\nTrue\nFalse\ninvalid seat count\n", printed, ignoreLineEndingDifferences: true);
+    }
+
+    [Fact]
     public void IntegrationGuide_CallsTheShippingRule()
     {
         var guide = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", "integration", "README.md"))

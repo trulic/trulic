@@ -9,6 +9,7 @@
 - [15.6 Release a domain library as a package](#156-release-a-domain-library-as-a-package)
 - [15.7 Use examples in C# tests](#157-use-examples-in-c-tests)
 - [15.8 Check a host against its rules](#158-check-a-host-against-its-rules)
+- [Implement a library primitive in C#](#implement-a-library-primitive-in-c)
 
 ## Call a shipping rule from C#
 
@@ -102,6 +103,24 @@ Console.WriteLine(ShippingFunctions.IsLate(promised, promised.AddSeconds(1)));
 ```
 
 Run `dotnet run` in the application folder. The program prints `fee 4.9` and then `True`.
+
+### Check the outcome at the call site
+
+In the shipping example, keep the call to `fee.Match`. A bare call to
+`ShippingFee` loses both the fee and a possible rejection (`TRULICA002`).
+An explicit discard acknowledges a result. The analyzer cannot tell whether
+the application later delivers the events.
+For a host check, await the task so that a failure reaches the test runner.
+
+Pass an offset with an instant. If an application supplies `DateTime`
+through an implicit conversion, the machine can choose the offset
+(`TRULICA001`). Keep the `DateTimeOffset` from the input or clock.
+
+Use `Create` to construct a constrained alias. A C# default can violate its
+checks (`TRULICA003`) or leave validity unknown (`TRULICA004`). For a
+comparison between unrelated aliases (`TRULICA005`), check which quantity
+each side represents. See [Aliases](../language/aliases.md) and
+[the C# guide](../language/host.md).
 
 ## 15. Boundary Patterns
 
@@ -274,9 +293,7 @@ Keep concrete examples for calendar operations that the prover cannot model.
 Write "thirty days" when the rule means thirty days. Write
 `CalendarDuration.Months(1)` when it means the same day next month — and then
 choose between the two members, because 31 January has no same-day next month
-and that is the whole reason there are two. [Language reference
-§3.1](../../language-reference.md) states the split, the two answers, and the laws
-that apply to each operation.
+and that is the whole reason there are two. The [time guide](../language/time.md) shows both answers and the effect of a clock change.
 
 For a recurring rule, pass the schedule to the function as data. The host decides when to run it.
 
@@ -571,6 +588,9 @@ A type with a `transitions` block emits with private constructors and no C# `wit
 - A governed type without `init` exposes no public creation factory; creation boundaries reject with `CreationNotAllowed`, and non-initial states reject with `InvalidInitialState`.
 - All state and field changes flow through `<Type>Transitions.<Action>(...)` (including `=> unchanged` arrows for field updates that keep the state).
 
+If a command affects other entities, [run the transaction](../language/transactions.md) before you save any change.
+For a read model, [replay stored facts](../language/events.md) to rebuild state without new events.
+
 #### Restoring persisted values with `DomainRestorer`
 
 Repositories and event-store loaders often read historical values that already sit in non-initial states (for example, `Paid` or `Shipped`). Obtain a `DomainRestorer` explicitly in your persistence layer:
@@ -822,3 +842,64 @@ Not exposed: DueAt.
 - **The check covers the cases that you list.** It runs one step at a time, so it finds no race between two requests.
 
 [The subscription sample](../../../samples/subscription-billing/Billing.Tests/HostCheckTests.cs) checks an API with PostgreSQL and finds a cancellation that is not saved. [ADR-0116](../../adr/0116-check-a-host-in-its-own-tests.md) gives the reasons.
+
+## Implement a library primitive in C#
+
+Use an `extern` module when a library supplies a deterministic operation
+that a rule needs but Trulic cannot express. If the operation already exists,
+[import the library](../language/stdlib.md). Keep database access, randomness
+and the clock in the application.
+
+### Connect the declaration and implementation
+
+The following excerpts come from [Standard.Encoding](../../../stdlib/Encoding.trulic)
+and its [C# implementation](../../../stdlib/Encoding.impl.cs). The module
+binds a file relative to its own folder.
+
+```trulic ignore
+extern module Standard.Encoding impl "Encoding.impl.cs"
+
+public extern ToHex(data: Bytes): String
+  because "TrulicBytes.ToString writes two lowercase hex digits per byte, in order, and never fails"
+  verify "RFC 4648 hex encoding" {
+    (Bytes.Empty) == ""
+    (Bytes.FromString("abc")) == "616263"
+  }
+```
+
+```csharp
+using Trulic.Runtime;
+
+namespace Standard.Encoding;
+
+public static partial class EncodingFunctions
+{
+    private static partial string ToHex__Impl(TrulicBytes data) => data.ToString();
+}
+```
+
+The final segment of the module name gives `EncodingFunctions`. The compiler
+supplies the public wrapper. Implement the private partial method with the
+suffix `__Impl`. Use `TrulicBytes` for `Bytes`. A bare `extern` limits the
+operation to the library. Use `public extern` to export it.
+
+### Decide how to report a failure
+
+- `ToHex` returns a string. Its wrapper converts an unexpected exception to
+  `ExternFault.Unexpected`. The caller must handle or declare the refusal.
+- `FromHex` declares `Result<Bytes, EncodingError>`. Its implementation can
+  reject malformed input with a specific error. Its wrapper adds `Unexpected`
+  to that error type. Use this form when a caller must distinguish expected failures.
+
+### Check the boundary
+
+Copy both full files into a starter library. Follow the [label example](../language/stdlib.md)
+to call `ToHex`. Run `trulic compile` in the library. It checks purity and runs
+the concrete examples against the implementation. A `forall` claim on an
+extern cannot inspect the C# body (`TRULIC2043`).
+
+A missing implementation file gives `TRULIC3012`. An ambient input such as
+`DateTime.UtcNow` violates the purity check (`TRULIC3011`). Pass the time
+from the application to a [contextual rule](../language/capabilities.md) instead.
+See the [extern contract](../../language-reference.md#extern-functions) for
+the allowed declarations, preconditions and implementation constraints.

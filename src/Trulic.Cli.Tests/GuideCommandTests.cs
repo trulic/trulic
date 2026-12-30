@@ -21,23 +21,48 @@ public sealed class GuideCommandTests : IDisposable
     }
 
     private static readonly string[] Names =
-        ["modules", "types", "functions", "collections", "decisions", "reuse", "transitions", "events", "capabilities", "verification", "mutation", "tags", "host", "traps"];
+    [
+        "modules", "types", "aliases", "inference", "functions", "rejections", "arithmetic",
+        "rounding", "collections", "options", "branching", "updates", "reuse", "transitions", "machines",
+        "events", "transactions", "capabilities", "time", "text", "stdlib", "verification", "failures",
+        "exploration", "decisions", "mutation", "coverage", "evidence", "documentation",
+        "tags", "governance", "host", "traps",
+    ];
 
     public static TheoryData<string> Topics => [.. Names];
 
     private const string TopicList = """
         - `trulic guide modules`: how do two files share a rule?
         - `trulic guide types`: which type fits a value?
+        - `trulic guide aliases`: when can I pass one number as another type?
+        - `trulic guide inference`: when do I need to name the type?
         - `trulic guide functions`: how does a rule compute a result or refuse?
+        - `trulic guide rejections`: how can a caller handle one refusal and pass on another?
+        - `trulic guide arithmetic`: when should I round a share?
+        - `trulic guide rounding`: how much cash changes hands at a tie?
         - `trulic guide collections`: what if a lookup finds nothing?
-        - `trulic guide decisions`: how does a rule choose between cases?
+        - `trulic guide options`: how do I tell a missing name from a request to clear it?
+        - `trulic guide branching`: how does a rule choose between cases?
+        - `trulic guide updates`: how do I change one item in a record?
         - `trulic guide reuse`: how can two types share a rule?
         - `trulic guide transitions`: which state changes are allowed?
+        - `trulic guide machines`: how does a record add checks to a lifecycle?
         - `trulic guide events`: how does a read model follow a payment?
+        - `trulic guide transactions`: how does one payment change the right order?
         - `trulic guide capabilities`: how does a rule read the clock?
+        - `trulic guide time`: when does a monthly renewal fall due?
+        - `trulic guide text`: which name comes first?
+        - `trulic guide stdlib`: how do I read a binary label?
         - `trulic guide verification`: what does a passing build establish?
-        - `trulic guide mutation`: would the checks notice a change?
+        - `trulic guide failures`: where did the answer go wrong?
+        - `trulic guide exploration`: what can fuzzing find beyond my examples?
+        - `trulic guide decisions`: how do I turn a question into an approved example?
+        - `trulic guide mutation`: would the checks notice a mutation?
+        - `trulic guide coverage`: why can a fully covered rule fail the build?
+        - `trulic guide evidence`: did the gate open or did someone just try the ticket?
+        - `trulic guide documentation`: how do I find the rule behind a requirement?
         - `trulic guide tags`: how do I keep a rule out of generated documentation?
+        - `trulic guide governance`: which values can appear on a public badge?
         - `trulic guide host`: how does C# call a rule?
         - `trulic guide traps`: which mistakes are common?
         """;

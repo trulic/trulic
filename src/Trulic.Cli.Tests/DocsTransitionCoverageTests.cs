@@ -174,7 +174,7 @@ public sealed class DocsTransitionCoverageTests
     [InlineData(true)]
     public void SharedGraphCitesTheUnionAndTheRecordWhoseCommandRan(bool protectedName)
     {
-        var source = Assert.Single(GuideCommandTests.Blocks(GuideCommandTests.Guide("transitions").Output),
+        var source = Assert.Single(GuideCommandTests.Blocks(GuideCommandTests.Guide("machines").Output),
             block => block.StartsWith("module Shop.Returns\n", StringComparison.Ordinal));
         if (protectedName)
             source += """
@@ -192,7 +192,8 @@ public sealed class DocsTransitionCoverageTests
 
         static void AssertRows(JsonElement shape, params (string Target, string Verdict)[] expected)
         {
-            var edge = Assert.Single(shape.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray());
+            var edge = Assert.Single(shape.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray(),
+                edge => edge.GetProperty("name").GetString() == "Refund");
             var examples = edge.GetProperty("examples").EnumerateArray().ToList();
             Assert.Equal(expected, examples.Select(e => (
                 e.GetProperty("reference").GetProperty("target").GetString()!, e.GetProperty("kind").GetString()!)));

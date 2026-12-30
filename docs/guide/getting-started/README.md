@@ -232,6 +232,8 @@ The VS Code extension provides language server support for `.trulic` files:
 2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
 3. Open any `.trulic` file — the language server starts automatically
 
+For a failed example, [read the trace and compare the values](../tooling/README.md#investigate-a-failed-check-in-vs-code).
+
 ## Standalone CLI
 
 Use the standalone CLI to compile `.trulic` files outside a .NET project.
@@ -283,6 +285,10 @@ trulic check Commerce.Shipping.ShippingFee
 trulic check Commerce.Shipping.FreeShippingFrom --callers
 trulic check --errors-only
 
+# Find open business questions and check the reviews
+trulic decisions list --open
+trulic decisions check
+
 # Build the system: analyze it, run every claim through the unified runtime
 # (ADR-0002), render its docs into docs/generated and check mutations
 # even when the system has no mutation baseline
@@ -328,6 +334,7 @@ trulic guide traps
 <a id="focused-checks"></a>
 
 [`trulic show`](../tooling/README.md#inspect-one-rule-before-an-edit) reads one rule without a build. Add `--review` for callers, examples and any current results.
+See [Business decisions](../language/decisions.md) to record a question and approve the example that checks the answer.
 `trulic map` lists the current declarations. [Trace calls from a .NET application](../tooling/README.md#trace-calls-from-a-net-application) to see which rules checkout can reach.
 
 **`trulic check` gives fast edit-loop feedback without replacing the build.** It checks parse and semantic errors (`--errors-only`) and runs concrete `verify` examples through the shared verification runtime, using the Core-IR evaluator for pure rules with compiled fallback when needed ([ADR-0118](../../adr/0118-focused-cli-checks.md)). With no arguments, `trulic check` diffs Logic Hashes against `.trulic/check-cache/` (seeded by both `trulic check` and `trulic compile`), runs only the affected examples, prints one dependency path per affected rule, and widens to all own examples whenever the affected set is uncertain. Pass one or more rule, type, or module names to narrow manually, `--callers` to include transitive callers, `--example` or `--line` to select a specific block or row, `--all` or `--fresh` to run without narrowing or reuse, and `--explain` to list every dependency path, unselected rule, and each reused or recomputed example with the reason it ran again (changed Logic Hash, edited example, changed settings, new toolchain, missing result, forced fresh, or unknown reason, with protected values and labels omitted). It reports fresh results, reused results, unselected rules, and omitted checks separately, and leaves source files, `docs/generated`, and `mutation-baseline.json` untouched. Run `trulic compile` for the full build.
@@ -495,6 +502,8 @@ Cross-module merge behaviour — requirements coverage, governance views — onl
 
 ### What a build writes, and what it overwrites
 
+[Follow a requirement](../language/documentation.md) from the index to its examples, or [read the evidence](../language/evidence.md) for a transition.
+
 A build writes the formats `docs.formats` in `trulic.json` names. The default, `["markdown"]`, writes one `<Full.Module.Name>.md` per module, [`GLOSSARY.md`](../../language-reference.md#225-what-the-rendered-pages-add), `REQUIREMENTS.md`, [`EVENT-FLOW.md`](../../language-reference.md#225-what-the-rendered-pages-add) and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. `"json"` adds `docs.json`, the artifact for tools, and `"html"` adds `index.html`: every page, a sidebar and a filter on one page that works offline (language reference §2.2.5). `"openapi"` adds `openapi.json`, which [describes the errors of each parser](../integration/README.md#describe-the-errors-in-openapi) for the clients of an API. A list with neither `"markdown"` nor `"html"` writes no page a reader opens, so it warns TRULIC4012, which the `diagnostics` map can raise to an error or silence. Nothing in the output carries a timestamp, so a build of unchanged sources rewrites the same bytes.
 
 ```json
@@ -587,6 +596,11 @@ The `trulic.json` that `trulic init` writes holds only the `$schema` link, so ev
 
 ### Where `trulic.json` fits
 
+Try the [project settings](../configuration.md) with one pickup rule.
+See how to [use folder names](#let-folders-supply-part-of-the-name) in module names.
+For CI, [read coverage and complexity](../tooling/README.md#read-coverage-and-complexity-in-ci)
+and [inspect the JSON artifact](../tooling/README.md#read-json-documentation-in-a-tool).
+
 Every project must meet the [minimum evidence rule](../../language-reference.md#661-contract-verification-obligations).
 If you try to lower a required check, `TRULIC4006` identifies the ignored setting.
 
@@ -599,6 +613,31 @@ If you try to lower a required check, `TRULIC4006` identifies the ignored settin
 ```
 
 A module imports only from its own project and the projects its project references (`TRULIC2195`), and only what they export: a declaration that is not `private` and not a bare `extern` (`TRULIC2196`). `trulic compile` in the project reads the referenced modules to resolve names, but reports, verifies and documents only its own, and `trulic compile fix` changes only its own files; a reference that does not analyze clean under its own settings is one `TRULIC4018`, an error no setting lowers. A folder that holds no other project is `TRULIC4015`, and a cycle is `TRULIC4016`. `dotnet build` compiles each project the same way: the source generator reads the modules of the `<ProjectReference>` projects whose folder holds a `trulic.json`, emits only the project's own modules, and reports `TRULIC4020`, an error no setting lowers, where `references` and those `<ProjectReference>` items disagree. A `<ProjectReference>` with `ReferenceOutputAssembly="false"`, such as one that loads a project as an analyzer, is not one of them. A `trulic.json` with `projects` is a workspace: it lists member folders below it, owns no module (`TRULIC4019`), and gives its settings to every member. A member may sit inside another member, and the outer member then leaves the inner member's folder alone. A member's `diagnostics` and `trackers` merge with the workspace's entry by entry, and any other key the member writes replaces the workspace's value. `trulic compile` in the workspace folder compiles every member in the order of its references, writes one set of `--report` files with paths from the workspace folder, and writes one `docs/generated/` under the workspace folder, with the formats of the workspace's `docs`, the docs of every member and the links between them. It writes no docs under the members. Each member keeps its own `mutation-baseline.json`. A module name is unique across the members and the projects they reference (`TRULIC2060`), and two members that link one tracker prefix to different URLs is `TRULIC4021`. `trulic compile fix` in the workspace folder fixes every member. `trulic init --workspace` writes a workspace whose `projects` are the folders below that hold a `trulic.json`, and `trulic init` in a folder below a workspace that does not list it says to add the folder.
+
+### Let folders supply part of the name
+
+By default, the header gives the whole module name. To organize modules
+by folder, try this in a separate project. Use the first [delivery module](../language/modules.md) as its only source file. Save it at
+`domain/billing/Delivery.trulic` and change the header to `module Delivery`.
+Add these entries to `trulic.json`.
+
+```json
+{
+  "module_names": { "mode": "folders", "root": "domain", "prefix": "Shop" },
+  "namespace_prefix": "Host"
+}
+```
+
+Run `trulic compile`. The prefix, folder below the root and declared
+name give `Shop.billing.Delivery`. Import that name in Trulic.
+The C# namespace is `Host.Shop.billing.Delivery`. A namespace prefix
+alone changes no import.
+
+Moving this file to `domain/sales` changes its identity to
+`Shop.sales.Delivery`. Update imports and qualified references.
+Keep every module under the root (`TRULIC2071`). Folder names preserve
+case and turn hyphens into underscores. Avoid siblings such as
+`mail-order` and `mail_order` (`TRULIC2073`).
 
 ## Project instructions for coding agents
 

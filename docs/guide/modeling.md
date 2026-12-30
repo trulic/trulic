@@ -61,6 +61,9 @@ rationale {
 
 ## 2. Constrained Types
 
+Follow a [group of seven through two aliases](language/aliases.md) to see
+where each check runs and which refusal the caller handles.
+
 Constrained types (aliases) wrap a primitive and enforce a domain invariant at construction. If a value of this type exists, it is guaranteed valid.
 
 ```trulic
@@ -110,6 +113,9 @@ match order.Status {
 
 ## 4. Shapes
 
+Use [type inference](language/inference.md) to decide when you can omit a record name.
+For a field that can be absent, see [Optional values](language/options.md).
+
 Shapes are immutable domain records. They group related fields and can carry attached examples, invariant checks, and state machine transitions.
 
 ```trulic ignore
@@ -137,7 +143,8 @@ shape Order {
 
 **Examples** serve double duty: they are documentation for readers and reusable test fixtures in verification blocks. Reference them as `Order.Draft` or `LineItem.Standard`.
 
-**Immutable updates** use `with` to produce a new value with specific fields changed:
+For a record without a `transitions` block, use `with` to change fields in a copy.
+If the record has a machine, [use a command](language/updates.md) even when the status stays the same.
 
 ```trulic ignore
 order with { Status: OrderStatus.Confirmed }
@@ -202,18 +209,26 @@ error OrderError {
 }
 ```
 
-Functions declare which errors they can produce with `rejects`, and use `reject` to return an error:
+Use `rejects` to declare the cases a function can return. Use `reject` to return one.
+For a case with two or more fields, name each field. This keeps `From` and `To` distinct even though both hold text.
+The [rejections guide](language/rejections.md) shows how to handle one case and pass another to the caller.
 
 ```trulic ignore
-pure Submit(order: Order): Order rejects OrderError {
+pure Submit(order: Order): Order rejects OrderError.InvalidStateTransition {
   match order.Status {
     Draft => return order with { Status: OrderStatus.Submitted }
-    _     => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
+    _     => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }
   }
 }
 ```
 
-The compiler enforces a closed rejection set — a function cannot reject with an error it did not declare. A `check … rejects` on a function follows the same rule: the `rejects` clause must carry the rejection (TRULIC3004 otherwise). A caller handles the rejection with a `match` on the call, or declares it in its own clause. A lambda cannot declare a rejection, so it handles the call in place:
+A function must declare each rejection, including those from `check … rejects` (`TRULIC3004`).
+A caller can pass a rejection on in its own `rejects` clause.
+If all refusals belong to one error type, the caller can also handle them with `match`.
+If the refusals span several error types, the caller must pass them all on.
+
+A lambda cannot declare a rejection. Here, each call to `SafeDiv` can refuse only with `MathError.DivideByZero`.
+The lambda handles that case and returns zero.
 
 ```trulic emit
 module Guide.SafeDivide
@@ -265,9 +280,9 @@ One error name resolves without an import or a declaration — don't redeclare i
 Most domain logic lives in `pure` functions. They take inputs, return outputs, and have no side effects.
 
 ```trulic ignore
-pure AddItem(order: Order, item: LineItem): Order rejects OrderError {
+pure AddItem(order: Order, item: LineItem): Order rejects OrderError.TooManyItems {
   if (order.Items.Length >= 10) {
-    reject OrderError.TooManyItems(order.Items.Length + 1, 10)
+    reject OrderError.TooManyItems { Attempted: order.Items.Length + 1, Max: 10 }
   }
 
   let lineTotal = item.UnitPrice * item.Quantity
@@ -291,7 +306,7 @@ Attach a `verify` block to a rule to check specific inputs. Include a success an
 
 ```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order
-  rejects OrderError
+  rejects OrderError.TooManyItems
 {
   // function body
 
@@ -324,6 +339,9 @@ verify "Submitted orders cannot be re-submitted" {
 ```
 
 **Verification obligations** — the [contract obligation rule](../language-reference.md#661-contract-verification-obligations) and [owner and entry-domain rule](../language-reference.md#outcome-owners-and-entry-domains) define the required evidence. [CC](../language-reference.md#662-cyclomatic-complexity-cc) is the source measure with an optional project ceiling.
+
+If the policy leaves a case open, [record the question](language/decisions.md) beside the rule.
+A passing example alone cannot settle it.
 
 ### Trace a requirement to its example
 
@@ -395,6 +413,9 @@ The README module is the smallest worked case: `AmountDue` keeps its two rows, g
 
 A `transitions` block declares a state machine on the type whose value is the state. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.
 
+For a return that needs an inspection after day 14, see [guarded arrows and checks on a record](language/machines.md).
+The status sets the deadline. The item checks the refund amount.
+
 When the host owns the status column, put the block on the union. The whole union value is the state, and no carrier shape is needed:
 
 ```trulic
@@ -437,7 +458,7 @@ shape Order {
     Confirm: Draft => Confirmed
 
     Pay(amount: Money): Confirmed => Paid
-      check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+      check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
         because "Payment must match the order total"
       with { Audit.UpdatedAt: Some(Moment) }
 
@@ -454,7 +475,7 @@ The [Orders example](../../examples/Orders.trulic) checks a failed payment, a se
 In a copy, change the expectation on `then Ship()` from `OrderStatus.Shipped` to `OrderStatus.Paid`.
 Run `trulic compile`. The build fails and still writes the [offline guide](../language-reference.md#read-a-recorded-history).
 Select **Ship** to see the failed `Status` check at step 5. The order reached Shipped. Step back to see why the first payment left it in Draft.
-Use `trulic compile --explore-rule Commerce.Orders.Order` to [try other histories](../language-reference.md#6105-explore-transition-histories).
+Use `trulic compile --explore-rule Commerce.Orders.Order` to [try other histories](language/exploration.md).
 Check the draft against the rule before you supply the expected results.
 Use `then` to act on the state that the previous step returned. Use `and` to observe it.
 After a rejection, the next step sees the state from before the failed attempt.
@@ -470,6 +491,10 @@ After a rejection, the next step sees the state from before the failed attempt.
 - `using` declares capabilities available to all transitions in the block
 
 ## 9. Decision Tables & Rounding
+
+For a choice between cases, see [Branching](language/branching.md).
+For a cash payment, compare [rounding modes and refund ties](language/rounding.md).
+Use [exact arithmetic](language/arithmetic.md) until the policy specifies a payment increment.
 
 **Decision tables** map input patterns to outputs. A `match` over two or more inputs is one, and it fits business rules with combinatorial logic. An input is a name or a field path, and each input runs once, from left to right.
 
@@ -511,11 +536,11 @@ When a function needs system data like the current time or a correlation ID, dec
 
 ```trulic ignore
 contextual RecordPayment(order: Order, amount: Money): Order
-  rejects OrderError
+  rejects OrderError.InvalidPayment
   using [Moment, CauseId]
 {
   if (amount != order.Total) {
-    reject OrderError.InvalidPayment(order.Total, amount)
+    reject OrderError.InvalidPayment { Expected: order.Total, Received: amount }
   }
 
   return order with {
@@ -531,7 +556,8 @@ contextual RecordPayment(order: Order, amount: Money): Order
 ```
 
 - `Moment` provides a frozen timestamp (not a live clock)
-- `CauseId` provides a correlation identifier
+- `CauseId` provides a correlation identifier. [Record the request and its time](language/capabilities.md).
+- `Collation` supplies the order for text keys. [Compare Swedish and ordinal order](language/text.md).
 - Capabilities are supplied by the host at the call boundary
 - Name a capability on the row with a label such as `Moment:`. Calls in the expectation inherit the [row values and defaults](../language-reference.md#612-the-it-subject-adr-0012).
 
@@ -541,7 +567,8 @@ Contextual functions remain deterministic — the same inputs always produce the
 
 A function uses `emit`. A command or fact arrow uses one `emits` clause per event.
 A verification row can check the ordered list with `emits [...]`. On a row of facts this selects live delivery.
-See [command events](../language-reference.md#73-transitions-and-events) for the host API.
+See [Events](language/events.md) for calls that pass events to their callers and [command events](../language-reference.md#73-transitions-and-events) for the host API.
+The fragment below assumes an order without a `transitions` block. For an order with a machine, attach `emits` to the command arrow.
 
 ```trulic ignore
 union OrderEvent {
@@ -550,15 +577,19 @@ union OrderEvent {
 }
 
 contextual SubmitOrder(order: Order): Order
-  rejects OrderError
+  rejects OrderError.InvalidStateTransition
   using [Moment]
 {
   match order.Status {
     Draft => {
-      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment)
+      emit OrderEvent.OrderSubmitted {
+        OrderId: order.Id
+        CustomerId: order.CustomerId
+        At: Moment
+      }
       return order with { Status: OrderStatus.Submitted }
     }
-    _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
+    _ => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }
   }
 
   verify "Submit emits OrderSubmitted" {
@@ -586,11 +617,14 @@ Change the first key to `PaymentId` and run `trulic compile`.
 The history fails because order 2 receives the event. The [Flows page](../generated/FLOWS.md) shows which instances the run selected.
 A history checks this example. Other starting states can take other routes.
 
+For a complete command row and the C# call, see [Transactions](language/transactions.md).
 Use the [generated transaction](../language-reference.md#keyed-facts-and-transactions) in a single host.
 Supply a consistent snapshot. Commit the batch of states and outgoing events atomically.
 A rejection leaves the host with no batch. The host supplies facts to groups without `by` separately.
 
 ### Read models
+
+See [Events](language/events.md) to compare a live capture with a replay of the same fact.
 
 **Read models** fold events into read-side state. A read model is a shape whose `transitions` block takes the event union's facts, in a group headed by the union's name: each event is a fact, and every arrow starts from `_`, the one state of the whole record.
 
@@ -671,7 +705,8 @@ shape Subscription : Billable {
 
 ## 13. Generic Types
 
-Shapes and unions can be parameterized with type variables.
+Shapes, entities and unions can take type parameters.
+See [Reuse](language/reuse.md) for a generic entity, an attached example and a union that keeps the item type.
 
 ```trulic
 shape Page<T> {
@@ -747,7 +782,8 @@ pure Review(amount: Integer): Boolean {
 }
 ```
 
-You can use `@Secret` in the same position. Keep the threshold out of prose and public examples.
+If you declare or import `tag Secret`, you can use `@Secret` in the same position.
+See [Tags](language/tags.md) for the effect on parameters. Keep the threshold out of prose and public examples.
 See [what the guide retains](../language-reference.md#96-generated-documentation-governance-406).
 
 Apply tags to shapes, fields, and function parameters:
@@ -774,7 +810,8 @@ shape User {
 }
 ```
 
-A verify row checks values, not tags. The guide shows where each tag flows, and a return tag such as `: @Public String` makes the compiler check that a result is clean ([reference §9.4](../language-reference.md#94-governance-verification)).
+A `verify` row checks values. A return tag such as `: @Public String` lets the compiler check which tags reach the result.
+Try [two leaks in a public badge](language/governance.md) or read the [rules for tags](../language-reference.md#94-governance-verification).
 
 ---
 

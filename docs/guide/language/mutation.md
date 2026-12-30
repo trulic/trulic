@@ -1,4 +1,4 @@
-# Rule changes: would the checks notice a change?
+# Mutation testing: would the checks notice a mutation?
 
 A parcel costs 5 up to 20 kg and 12 above it. Both examples pass.
 Which example checks the fee at exactly 20 kg?
@@ -74,5 +74,20 @@ the code that is there, so it cannot find a missing part of the rule, and it doe
 show that the behaviour is right. See `trulic guide traps` and
 `trulic guide verification`.
 
-`trulic compile --update-baseline` writes the results to `mutation-baseline.json`.
-Commit the file, and later builds measure only the rules that changed.
+## Read the evidence for one change
+
+Open `docs/generated/Shop.Parcels.md` after the passing build.
+Under **Mutation**, follow the change from `>` to `>=` to the row for 20.
+A link to a row means it passed on the original and failed on the changed
+copy. A suggested row for a survivor
+supplies no evidence until you state the expected result and run it.
+
+If the solver cannot decide whether a change matters, Trulic can try
+inputs on both versions. Agreement on those inputs can leave the
+comparison unresolved. Look under **Verification work** for the limits.
+For a rule that emits events, check the event list as well as the result.
+For a rounding rule, try `trulic guide rounding`.
+
+See `trulic guide exploration` for fuzzing and `trulic guide coverage`
+for a rule with full coverage and a missed change. To keep a measurement
+across builds, see `docs/guide/tooling/README.md`.

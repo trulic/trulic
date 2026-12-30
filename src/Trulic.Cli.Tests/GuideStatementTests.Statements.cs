@@ -4,8 +4,97 @@ public sealed partial class GuideStatementTests
 {
     private static readonly (string Topic, string Module)[] Allowed =
     [
+        ("functions", """
+            module Shop.Batch
+
+            shape Batch {
+                Results: List<Result<Integer, String>>
+            }
+
+            pure Collect(batch: Batch): «List<Result<Integer, String>>» {
+                return batch.Results
+
+                verify "empty" { (Batch { Results: [] }) == [] }
+            }
+            """),
+        ("collections", """
+            module Shop.Forms
+
+            pure Inspect(codes: List<String>): List<Boolean> {
+                return [«codes.any(code => code == "tea")», «codes.contains("tea")», «codes.Reverse.FirstOrNone» == «codes.LastOrNone»]
+
+                verify "which codes" {
+                    ([]) == [false, false, true]
+                    (["tea", "cup"]) == [true, true, true]
+                    (["cup"]) == [false, false, true]
+                }
+            }
+            """),
+        ("text", """
+            module Shop.Codes
+
+            pure InspectCode(code: String): String {
+                return «code.contains("-")» ? «code.Reverse» : code
+
+                verify "reverse a code" {
+                    ("S-12") == "21-S"
+                    ("12") == "12"
+                }
+            }
+            """),
+        ("rounding", """
+            module Shop.Receipt
+
+            pure Total(a: Decimal, b: Decimal): List<Rational> {
+                return [(a + b) rounded HalfEven by 0.05, (a rounded HalfEven by 0.05) + (b rounded HalfEven by 0.05)]
+
+                verify "one payment" {
+                    (a: 1.03, b: 1.03) == [2.05, 2.10]
+                    (a: 1.025, b: 1.00) == [2.00, 2.00]
+                    (a: 1.00, b: 1.025) == [2.00, 2.00]
+                }
+            }
+            """),
+        ("options", """
+            module OptionalDates
+
+            pure Before(a: Option<Date>, b: Option<Date>): Boolean {
+                return a < b
+
+                verify "absence sorts first in comparisons" {
+                    (a: None, b: None) == false
+                    (a: None, b: Some("2026-03-01")) == true
+                    (a: Some("2026-02-01"), b: Some("2026-03-01")) == true
+                    (a: Some("2026-03-01"), b: None) == false
+                }
+            }
+
+            pure Present(name: Option<String>): Boolean {
+                «if (name == None) { return false }»
+                return «name.Value.Length» > 0
+
+                verify "guarded read" {
+                    (None) == false
+                    (Some("")) == false
+                    (Some("A")) == true
+                }
+            }
+            """),
         ("types", """
             module Types
+
+            pure Empty(): Integer {
+                «let names: List<String> = []»
+                return «names.Length»
+
+                verify "empty" { () == 0 }
+            }
+            pure NoExpiry(): Option<Date> {
+                «let expiry: Option<Date> = None»
+                return expiry
+
+                verify "no expiry" { () == None }
+            }
 
             «type Quantity: Integer check value > 0 rejects NotPositive»
 
@@ -160,11 +249,135 @@ public sealed partial class GuideStatementTests
                 }
             }
             """),
-        ("functions", """
-            module Functions
+        ("collections", """
+            module Pages
 
-            import Shop.Invoices
-            «import Shop.Invoices { Total }»
+            entity Item { Id: Integer, Price: Integer }
+
+            pure FirstPrices(products: List<Item>): List<Integer> {
+                return «products.Distinct.map(p => p.Price)»
+
+                verify "the first price for each identity" {
+                    ([Item { Id: 2, Price: 8 }, Item { Id: 1, Price: 8 }, Item { Id: 2, Price: 5 }]) == [8, 8]
+                }
+            }
+
+            pure Extremes(prices: List<Decimal>): List<Option<Decimal>> {
+                return [«prices.min(p => p)», «prices.max(p => p)»]
+
+                verify "an empty list has neither" {
+                    ([]) == [None, None]
+                    ([2.00, 1.00, 5.00]) == [Some(1.00), Some(5.00)]
+                }
+            }
+
+            pure FreeItems(prices: List<Decimal>): Integer {
+                return «prices.count(p => p == 0.00)»
+
+                verify "free items" {
+                    ([]) == 0
+                    ([1.00, 0.00, 0.00]) == 2
+                }
+            }
+
+            pure Page(prices: Map<String, Decimal>): List<Decimal> {
+                let updated = «prices.set("cup", 3.00)»
+                return updated.Values.drop(2).take(2)
+
+                verify "in key order" {
+                    (Map<String, Decimal> { "cup": 1.00, "bag": 2.00, "box": 4.00 }) == [3.00]
+                    (Map<String, Decimal> { }) == []
+                }
+            }
+
+            pure Codes(prices: Map<String, Decimal>): String {
+                let codes = «prices.remove("cup")».Keys
+                return «codes.join(", ")»
+
+                verify "no cup" {
+                    (Map<String, Decimal> { "tea": 4.00, "cup": 1.00, "box": 2.00 }) == "box, tea"
+                    (Map<String, Decimal> { "cup": 1.00 }) == ""
+                }
+            }
+            """),
+        ("stdlib", """
+            module Header
+
+            pure First(label: Bytes): Option<Integer> {
+                return «label.get(0)»
+
+                verify "a byte or nothing" {
+                    (Bytes.Empty) == «None»
+                    (Bytes.FromString("HI")) == «Some(72)»
+                }
+            }
+            """),
+        ("transitions", """
+            module Tenders
+
+            type Coupons: Integer
+            type Points: Integer
+            «const TenPoints: Points = 10»
+            union Sale {
+                Open
+                Redeemed
+                Paid
+                transitions {
+                    init Open
+                    Pay(amount: Coupons): Open => Paid
+                    Pay(amount: Points): Open => Redeemed
+                    verify "typed arguments" {
+                        Pay(Open, TenPoints) == Redeemed
+                        Pay(Open, Coupons(10)) == Paid
+                    }
+                }
+            }
+            """),
+        ("time", """
+            module ClockChange
+
+            pure Both(local: LocalDateTime, zone: Zone): List<Instant> {
+                return [local«.atEarlier(zone)», local«.atLater(zone)»]
+
+                verify "the two occurrences" {
+                    ("2026-10-25T02:30", Zone.Of("Europe/Stockholm")) == ["2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z"]
+                }
+            }
+            pure Local(instant: Instant, zone: Zone): LocalDateTime {
+                return «instant.in(zone)»
+
+                verify "the same label" {
+                    ("2026-10-25T00:30:00Z", Zone.Of("Europe/Stockholm")) == "2026-10-25T02:30"
+                    ("2026-10-25T01:30:00Z", Zone.Of("Europe/Stockholm")) == "2026-10-25T02:30"
+                }
+            }
+            """),
+        ("text", """
+            module CaseMapping
+
+            pure CountLabel(count: Integer): String {
+                return «"Names: " + count.Text»
+
+                verify "a label" { (2) == "Names: 2" }
+            }
+
+            pure Parts(): List<String> {
+                return «"aaa".replace("aa", "b")».split("")
+
+                verify "no overlap, no empty separator" { () == ["ba"] }
+            }
+
+            pure Same(a: String, b: String): Boolean {
+                return a.equalsIgnoringCase(b)
+
+                verify "invariant case mapping" {
+                    (a: "straße", b: "STRASSE") == false
+                    (a: "straße", b: "STRAßE") == true
+                }
+            }
+            """),
+        ("arithmetic", """
+            module Arithmetic
 
             error ShareError { NoParts }
             type Amount: Rational
@@ -209,6 +422,20 @@ public sealed partial class GuideStatementTests
                     (0.12) == 0.10
                 }
             }
+            pure Remainders(values: List<Integer>): List<Integer> {
+                return values
+
+                verify "sign and precedence" {
+                    ([«(-7).mod(3)», «(-7).rem(3)», «-7.mod(3)»]) == [2, -1, -1]
+                }
+            }
+            """),
+        ("functions", """
+            module Functions
+
+            import Shop.Invoices
+            «import Shop.Invoices { Total }»
+
             pure Handles(lines: List<Line>, discount: Decimal): Rational {
                 return match «Total(lines, 0.0)» {
                     NoLines => 0
@@ -293,7 +520,7 @@ public sealed partial class GuideStatementTests
                 }
             }
             """),
-        ("decisions", """
+        ("branching", """
             module Decisions
 
             union Region { Domestic, Abroad(Zone: Integer) }
@@ -493,6 +720,7 @@ public sealed partial class GuideStatementTests
                 return «CauseId»
 
                 verify "the cause" {
+                    () == "«00000000-0000-0000-0000-000000000001»"
                     (CauseId: "22222222-2222-2222-2222-222222222222") == "22222222-2222-2222-2222-222222222222"
                 }
             }
@@ -749,6 +977,104 @@ public sealed partial class GuideStatementTests
 
     private static readonly (string Topic, string Step, string Report, string Source)[] Refused =
     [
+        ("aliases", "analysis", "ERR TRULIC2093", """
+            type Seats: Integer
+            type RoomNumber: Integer
+            pure Same(a: Seats, b: RoomNumber): Boolean { return a == b }
+            """),
+        ("functions", "analysis", "ERR TRULIC2044", """
+            private pure Copy(item: Result<Integer, String>): «Result<Integer, String>» { return item }
+            """),
+        ("functions", "analysis", "ERR TRULIC2202", """
+            union Payment { Due, Paid }
+            pure Settled(state: Payment): Boolean {
+                return match state {
+                    Due => false
+                    «padi» => true
+                }
+            }
+            """),
+        ("options", "analysis", "ERR TRULIC2186: `name.Value`", "pure Read(name: Option<String>): Boolean { return «name.Value.Length > 0» }"),
+        ("inference", "analysis", "ERR TRULIC2157: nothing here states the type", """
+            shape Parcel { Code: String }
+            pure Pack(code: String): Parcel {
+                let item = «{ Code: code }»
+                return item
+            }
+            """),
+        ("inference", "analysis", "ERR TRULIC2168: a `String` converts to 2 cases of `TrackingKey`", """
+            type OrderCode: String
+            type ParcelCode: String
+            union TrackingKey(OrderCode, ParcelCode)
+            pure KeyOf(code: String): TrackingKey { «return code» }
+            """),
+        ("branching", "analysis", "ERR TRULIC2067: Variant 'Failure.Shortage'", """
+            error Failure { Shortage(Requested: Integer, Available: Integer) }
+            pure Reserve(): Integer rejects Failure { reject Failure.Shortage(3, 2) }
+            """),
+        ("transitions", "analysis", "ERR TRULIC2161", """
+            union Sale {
+                Pending
+                transitions {
+                    init Pending
+                    Start: init => Pending
+                }
+            }
+            """),
+        ("updates", "analysis", "ERR TRULIC2092", """
+            shape Sale {
+                Status: Status
+                Total: Integer
+                transitions on Status {
+                    init Draft
+                    Pay: Draft => Paid
+                }
+            }
+            pure Update(sale: Sale): Sale { return sale with { Total: 5 } }
+            """),
+        ("reuse", "analysis", "ERR TRULIC2145: Example `Small`", """
+            entity Label<T> {
+                Id: Integer
+                Item: T
+                example Small { Id: 2, Item: 3 }
+            }
+            """),
+        ("tags", "analysis", "ERR TRULIC2047", "«@Secret»\npure Review(): Boolean { return true }"),
+        ("modules", "analysis", "ERR TRULIC2210", "private const Minimum: Decimal = BaseRate\nprivate const BaseRate: Decimal = Minimum"),
+        ("modules", "analysis", "ERR TRULIC2177", "private type Code: String\npure Read(code: Code): String { return code }"),
+        ("documentation", "analysis", "ERR TRULIC2074", """
+            type Number: Integer
+                check "positive" value > 0 rejects Low
+                check "positive" value < 10 rejects High
+            """),
+        ("documentation", "analysis", "ERR TRULIC2075", "type Number: Integer check \"1\" value > 0 rejects Low"),
+        ("machines", "analysis", "ERR TRULIC2097", """
+            union ReturnStatus {
+                Requested
+                Approved
+                transitions {
+                    init Requested
+                    Review(days: Integer) {
+                        Requested => Approved when days <= 14
+                    }
+                }
+            }
+            """),
+        ("types", "analysis", "ERR TRULIC2121", "pure Count(): Integer {\n let names = []\n return names.Length\n}"),
+        ("transitions", "analysis", "ERR TRULIC2157: the inputs fit more than one `Pay`", """
+            type Coupons: Integer
+            type Points: Integer
+            union Sale {
+                Open
+                Redeemed
+                transitions {
+                    init Open
+                    Pay(amount: Coupons): Open => Redeemed
+                    Pay(amount: Points): Open => Redeemed
+                    verify "which one" { Pay(Open, 10) == Redeemed }
+                }
+            }
+            """),
         // A check runs where a plain number enters the type.
         ("types", "proof", "ERR TRULIC3020", "pure F(a: Decimal): Money {\n return Same(a)\n verify \"x\" { (1.0) == 1.0 }\n}"),
         ("types", "proof", "ERR TRULIC3020", "pure F(a: Decimal): Box {\n return Box { Price: a }\n verify \"x\" { (1.0) is { Price: 1.0 } }\n}"),
@@ -760,23 +1086,23 @@ public sealed partial class GuideStatementTests
 
         ("functions", "analysis", "ERR TRULIC2185", "pure F(a: Integer): Integer {\n if (a > 1) {\n return 1\n }\n}"),
         ("functions", "analysis", "ERR TRULIC2027", "pure F(a: Integer): Integer { return Positive(a) }"),
-        ("functions", "analysis", "ERR TRULIC2053", "pure F(a: Integer, parts: Integer): Rational { return a / parts }"),
+        ("arithmetic", "analysis", "ERR TRULIC2053", "pure F(a: Integer, parts: Integer): Rational { return a / parts }"),
         ("functions", "analysis", "ERR TRULIC2176", "pure F(): Integer { return Hidden() }"),
         ("functions", "analysis", "ERR TRULIC2120", "pure F(xs: List<Integer>): List<Integer> { return xs.map(Positive) }"),
 
-        ("decisions", "analysis", "ERR TRULIC2077: Match on 'Status' does not cover variant 'Paid'", "pure F(s: Status): Integer { return match s {\n Draft => 1\n } }"),
-        ("decisions", "analysis", "ERR TRULIC2226", "pure F(a: Integer, b: Integer): Integer { return match (a + 1, b) {\n (1, 2) => 1\n (_, _) => 0\n } }"),
-        ("decisions", "analysis", "ERR TRULIC2050", "pure F(a: Integer): Integer rejects OrderError { return 1 + match a {\n 1 => reject OrderError.Empty\n _ => 0\n } }"),
-        ("decisions", "proof", "ERR TRULIC3027", "pure F(n: Integer): Integer {\n return match n {\n n when n > 0 => 1\n }\n verify \"x\" { (1) == 1 }\n}"),
-        ("decisions", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches n = 3", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
-        ("decisions", "proof", "ERR TRULIC3027: decision table in `F` is not exhaustive: no row matches s = Status.Paid", "pure F(s: Status, n: Integer): Integer {\n return match (s, n) {\n (Draft, _) => 1\n (Paid, > 3) => 2\n }\n verify \"x\" {\n (Status.Draft, 1) == 1\n (Status.Paid, 4) == 2\n }\n}"),
-        ("decisions", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches s = Status.Paid", "pure F(s: Status): Integer {\n return match s {\n Draft when true => 1\n }\n verify \"x\" { (Status.Draft) == 1 }\n}"),
-        ("decisions", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches n = 3", "pure F(n: Integer): Integer {\n return match n {\n k when k > 3 => 1\n k when k < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
+        ("branching", "analysis", "ERR TRULIC2077: Match on 'Status' does not cover variant 'Paid'", "pure F(s: Status): Integer { return match s {\n Draft => 1\n } }"),
+        ("branching", "analysis", "ERR TRULIC2226", "pure F(a: Integer, b: Integer): Integer { return match (a + 1, b) {\n (1, 2) => 1\n (_, _) => 0\n } }"),
+        ("branching", "analysis", "ERR TRULIC2050", "pure F(a: Integer): Integer rejects OrderError { return 1 + match a {\n 1 => reject OrderError.Empty\n _ => 0\n } }"),
+        ("branching", "proof", "ERR TRULIC3027", "pure F(n: Integer): Integer {\n return match n {\n n when n > 0 => 1\n }\n verify \"x\" { (1) == 1 }\n}"),
+        ("branching", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches n = 3", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
+        ("branching", "proof", "ERR TRULIC3027: decision table in `F` is not exhaustive: no row matches s = Status.Paid", "pure F(s: Status, n: Integer): Integer {\n return match (s, n) {\n (Draft, _) => 1\n (Paid, > 3) => 2\n }\n verify \"x\" {\n (Status.Draft, 1) == 1\n (Status.Paid, 4) == 2\n }\n}"),
+        ("branching", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches s = Status.Paid", "pure F(s: Status): Integer {\n return match s {\n Draft when true => 1\n }\n verify \"x\" { (Status.Draft) == 1 }\n}"),
+        ("branching", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches n = 3", "pure F(n: Integer): Integer {\n return match n {\n k when k > 3 => 1\n k when k < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
         // No input reaches the row. The build fails, whether the diagnostic is a warning or an error.
-        ("decisions", "proof", "FAIL vc.table.reach", "pure F(s: Status): Integer {\n return match s {\n _ => 1\n Paid => 0\n }\n verify \"x\" {\n (Status.Draft) == 1\n (Status.Paid) == 1\n }\n}"),
-        ("decisions", "proof", "FAIL vc.table.reach", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n > 5 => 2\n _ => 0\n }\n verify \"x\" {\n (4) == 1\n (3) == 0\n }\n}"),
-        ("decisions", "proof", "ERR TRULIC3022", "pure F(n: Integer): Integer {\n return match n {\n n when n >= 0 => 1\n n when n > 0 => 2\n _ => 0\n }\n verify \"x\" {\n (0) == 1\n (-1) == 0\n }\n}"),
-        ("decisions", "proof", "ERR TRULIC3022", "pure F(a: Boolean, n: Integer): Integer {\n return match (a, n) {\n (true, _) => 1\n (true, > 3) => 2\n (_, _) => 0\n }\n verify \"x\" {\n (true, 4) == 1\n (false, 4) == 0\n }\n}"),
+        ("branching", "proof", "FAIL vc.table.reach", "pure F(s: Status): Integer {\n return match s {\n _ => 1\n Paid => 0\n }\n verify \"x\" {\n (Status.Draft) == 1\n (Status.Paid) == 1\n }\n}"),
+        ("branching", "proof", "FAIL vc.table.reach", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n > 5 => 2\n _ => 0\n }\n verify \"x\" {\n (4) == 1\n (3) == 0\n }\n}"),
+        ("branching", "proof", "ERR TRULIC3022", "pure F(n: Integer): Integer {\n return match n {\n n when n >= 0 => 1\n n when n > 0 => 2\n _ => 0\n }\n verify \"x\" {\n (0) == 1\n (-1) == 0\n }\n}"),
+        ("branching", "proof", "ERR TRULIC3022", "pure F(a: Boolean, n: Integer): Integer {\n return match (a, n) {\n (true, _) => 1\n (true, > 3) => 2\n (_, _) => 0\n }\n verify \"x\" {\n (true, 4) == 1\n (false, 4) == 0\n }\n}"),
 
         ("transitions", "analysis", "ERR TRULIC2020", "union Door {\n Open\n Shut\n transitions {\n init Open\n Close: Open => Shut\n never Open => Shut\n }\n}"),
         ("transitions", "analysis", "ERR TRULIC2026", "union Door {\n Open\n Shut\n Locked\n transitions {\n init Open\n Close: Open => Shut\n Lock: Shut => Locked\n never ever Open => Locked\n }\n}"),
