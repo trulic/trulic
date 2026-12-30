@@ -86,4 +86,4 @@ jobs:
           Rename-Item "$env:RUNNER_TEMP/cli" "Trulic CLI"
           $env:TRULIC_TEST_CLI = "$env:RUNNER_TEMP/Trulic CLI/trulic.cmd"
           npm ci --no-audit --no-fund
-          npm test -- test/markdownActivation.test.ts -t "installed CLI"
+          npm test -- test/markdownActivation.test.ts

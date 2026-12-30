@@ -888,7 +888,7 @@ export async function activate(
 
   const configWatcher = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration("trulic.lspPath")) {
-      if (client) {
+      if (client || languageServerOperation) {
         restartClient().catch((err) =>
           outputChannel.appendLine(`Failed to restart LSP: ${err}`),
         );

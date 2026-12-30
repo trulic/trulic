@@ -265,6 +265,7 @@ pure Refund(days: Integer): Boolean {
         const { command, args } = mocks.serverOptions!;
         const child = spawn(command, args, { cwd });
         await once(child, "spawn");
+        const closed = once(child, "close");
         const rpc = createMessageConnection(new StreamMessageReader(child.stdout), new StreamMessageWriter(child.stdin));
         try {
           rpc.listen();
@@ -275,6 +276,7 @@ pure Refund(days: Integer): Boolean {
         } finally {
           rpc.dispose();
           child.kill();
+          await closed;
         }
       }, 30000);
 
@@ -382,6 +384,29 @@ pure Refund(days: Integer): Boolean {
     expect(mocks.clientOptions?.synchronize).toBeUndefined();
   });
 
+  it("stops the first server when trulic.lspPath changes during CLI lookup", async () => {
+    const lookup = Promise.withResolvers<string>();
+    const entered = Promise.withResolvers<void>();
+    const cli = await import("../src/cli");
+    const resolve = vi.spyOn(cli, "cliExecutable").mockImplementationOnce(() => {
+      entered.resolve();
+      return lookup.promise;
+    });
+    await activate();
+    const doc = { languageId: "trulic" };
+    mocks.documents.push(doc);
+    mocks.openDocument!(doc);
+    await entered.promise;
+    mocks.lspPath = "replacement.exe";
+    mocks.changeConfig!({ affectsConfiguration: section => section === "trulic.lspPath" });
+    lookup.resolve("original.exe");
+    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
+    resolve.mockRestore();
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+    expect(mocks.dispose).toHaveBeenCalledTimes(1);
+    expect(mocks.serverOptions?.command).toBe("replacement.exe");
+  });
+
   it("starts the LSP when trulic.lspPath changes after an initial ENOENT failure", async () => {
     mocks.documents.push({ languageId: "trulic" });
     mocks.start.mockRejectedValueOnce(new Error("spawn ENOENT"));
@@ -389,8 +414,7 @@ pure Refund(days: Integer): Boolean {
     expect(mocks.start).toHaveBeenCalledTimes(1);
 
     mocks.changeConfig!({ affectsConfiguration: (section) => section === "trulic.lspPath" });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mocks.start).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
   });
 
   it("prunes cached live decorations when a Trulic document closes", async () => {
