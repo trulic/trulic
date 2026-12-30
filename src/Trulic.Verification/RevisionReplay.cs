@@ -39,12 +39,17 @@ internal sealed record RevisionReplay(List<RevisionCase> Cases, List<SkippedCase
         void Add(RevisionRule rule, object?[] values, ReplayOrigin origin)
         {
             var ordered = rule.Order(values);
-            var key = string.Join("/", ordered.Select(DecisionEvidence.ScenarioValue));
+            var key = string.Join("/", ordered.Select(DecisionEvidence.ReplayIdentity));
             if (!inputs.TryGetValue(key, out var input)) inputs.Add(key, input = new(ordered, []));
             if (!input.Origins.Contains(origin)) input.Origins.Add(origin);
         }
-        foreach (var side in new[] { baseline, candidate })
-            side.Collect((values, origin) => Add(side, values, origin), report, token);
+        RevisionRule[] sides = [baseline, candidate];
+        foreach (var side in sides)
+            side.CollectExamples((values, origin) => Add(side, values, origin), report, token);
+
+        var examples = inputs.Values.Select(i => i.Values).ToArray();
+        foreach (var side in sides)
+            side.Search(examples, (values, origin) => Add(side, values, origin), report, token);
 
         foreach (var (values, origins) in inputs.Values)
         {
@@ -123,11 +128,13 @@ internal sealed class RevisionRule
             var redaction = DocRedaction.ForBoundModules(hir);
             if (redaction.Restricts(_module, _owner) || redaction.ProtectsGeneratedInputs(_module, _owner))
                 throw new InvalidDataException(Withheld);
-            _machine = _evaluator.History.MachineOf(_core, owner, null);
+            const string unsupported = "Choose a non-generic transition without creation, delegation, capabilities or events.";
+            try { _machine = _evaluator.History.MachineOf(_core, owner, null); }
+            catch (CoreEvaluationRefusal) { throw new InvalidDataException(unsupported); }
             var block = _machine.Block;
             var entry = block.Entries.SingleOrDefault(e => block.CommandKey(e) == key);
             if (entry is null || entry.IsCreation || entry.Emits || block.Decorating || !block.CapabilitiesInForce.IsEmpty)
-                throw new InvalidDataException("Choose a transition without creation, delegation, capabilities or events.");
+                throw new InvalidDataException(unsupported);
             _index = block.Entries.IndexOf(entry);
             _parameters = entry.Parameters;
             _blocks = block.Verify;
@@ -142,7 +149,8 @@ internal sealed class RevisionRule
     internal void CheckSignature(RevisionRule other)
     {
         // An older example or evidence title can disclose a value that the other project now protects.
-        if (_disclosure.Protection != other._disclosure.Protection) throw new InvalidDataException(Withheld);
+        if (_disclosure.Protection != other._disclosure.Protection)
+            throw new InvalidDataException("The projects protect different places. Replay cannot safely combine their evidence.");
         if (_offset != other._offset || _order.Length != other._order.Length ||
             _order.Zip(other._order).Any(pair =>
             {
@@ -180,6 +188,11 @@ internal sealed class RevisionRule
             if (value is EvaluatedAlias alias)
                 return Fits(_module.Analysis.ResolveBaseType(left)?.Base, other._module.Analysis.ResolveBaseType(right)?.Base,
                     PolicyQuestions.Scalar(alias));
+            if (value is EvaluatedTypeUnion union)
+                return union.CaseType is null
+                    ? Fits(left, right, union.Value)
+                    : Fits(SampleValues.TypeCaseOf(left, union.CaseTag, _core),
+                        SampleValues.TypeCaseOf(right, union.CaseTag, other._core), union.Value);
             if (value is EvaluatedRecord record)
                 return record.FieldNames.Select((name, index) => Fits(_module.Analysis.MemberTypeOf(left, name),
                     other._module.Analysis.MemberTypeOf(right, name), record.Values[index])).All(same => same);
@@ -249,7 +262,7 @@ internal sealed class RevisionRule
             var index = i < _offset ? -1 : _order[i - _offset];
             var type = Slot(i);
             if (SampleValues.FromEvaluator(ordered[i]) is not { } raw || Land(raw, type) is not { } landed ||
-                DecisionEvidence.ScenarioValue(landed) != DecisionEvidence.ScenarioValue(ordered[i])) return null;
+                DecisionEvidence.ReplayIdentity(landed) != DecisionEvidence.ReplayIdentity(ordered[i])) return null;
             local[index + _offset] = landed;
         }
         return local;
@@ -266,16 +279,14 @@ internal sealed class RevisionRule
             if (result.IsError) kind = "rejects";
             value = result.IsOk ? result.Value : result.Error;
         }
-        return (new(kind, ShowValue(value)), kind + DecisionEvidence.ScenarioValue(value));
+        return (new(kind, ShowValue(value)), kind + DecisionEvidence.ReplayIdentity(value));
     }
 
-    internal void Collect(Action<object?[], ReplayOrigin> add, RevisionReplay report, CancellationToken token)
+    internal void CollectExamples(Action<object?[], ReplayOrigin> add, RevisionReplay report, CancellationToken token)
     {
         var host = _module.Name + "." + _owner.Name;
         var entries = _evaluator.RowsFor((target, _) => target == host, new HashSet<string> { host },
             new HashSet<string> { _module.Name }).Where(e => e.Row is not null).ToDictionary(e => e.Row!.Origin.Location);
-        var command = _machine?.Block.Entries[_index];
-        var seeds = new List<object?[]>();
         foreach (var block in _blocks)
         for (var i = 0; i < block.Rows.Length; i++)
         {
@@ -302,10 +313,13 @@ internal sealed class RevisionRule
                 continue;
             }
             add(args, origin);
-            if (command is not null) seeds.Add(args);
         }
+    }
+
+    internal void Search(object?[][] examples, Action<object?[], ReplayOrigin> add, RevisionReplay report, CancellationToken token)
+    {
         if (_function is not null) FunctionInputs(add, report, token);
-        else TransitionInputs(command!, seeds, add, report, token);
+        else TransitionInputs(_machine!.Block.Entries[_index], examples, add, report, token);
     }
 
     private void FunctionInputs(Action<object?[], ReplayOrigin> add, RevisionReplay report, CancellationToken token)
@@ -336,15 +350,19 @@ internal sealed class RevisionRule
         }
     }
 
-    private void TransitionInputs(BoundTransitionEntry entry, List<object?[]> seeds, Action<object?[], ReplayOrigin> add,
+    private void TransitionInputs(BoundTransitionEntry entry, object?[][] examples, Action<object?[], ReplayOrigin> add,
         RevisionReplay report, CancellationToken token)
     {
-        report.Limits.Add($"{_side}: try the threshold and one step on either side of each numeric comparison reached by an example (1 or 0.01).");
+        report.Limits.Add($"{_side}: in this transition, try reached comparisons of a parameter with a literal, constant, field or parameter. Try the threshold and one step either side (1 or 0.01).");
         var sites = HirWalk.DescendantsAndSelf(entry).OfType<BoundBinary>()
             .Where(b => b.Operator is "==" or "!=" or ">" or ">=" or "<" or "<=")
             .SelectMany(b => PolicyQuestions.Sites(b, _parameters)).ToLookup(s => CoreOrigin.Of(s.Comparison));
-        foreach (var seed in seeds)
+        foreach (var example in examples)
         {
+            object?[]? seed;
+            try { seed = Admit(example, token); }
+            catch (Exception ex) when (Unavailable(ex)) { continue; }
+            if (seed is null) continue;
             var reached = new Dictionary<CoreOrigin, (object? Left, object? Right)>();
             _evaluator.History.Compared = (module, node, left, right) =>
             {
@@ -377,10 +395,23 @@ internal sealed class RevisionRule
                         };
                     }
                     catch (Exception ex) when (ex is OverflowException or InvalidOperationException) { continue; }
-                    if (!_evaluator.TryLand(type, raw, _core, _machine!.Core, out var argument)) continue;
-                    var values = (object?[])seed.Clone();
-                    values[site.Index + 1] = argument;
-                    add(values, new(_side, "boundary"));
+                    var origin = new ReplayOrigin(_side, "boundary");
+                    try
+                    {
+                        if (!_evaluator.TryLand(type, raw, _core, _machine!.Core, out var argument)) continue;
+                        var values = (object?[])seed.Clone();
+                        values[site.Index + 1] = argument;
+                        add(values, origin);
+                    }
+                    catch (Exception ex) when (Unavailable(ex))
+                    {
+                        var attempted = (object?[])seed.Clone();
+                        attempted[site.Index + 1] = raw;
+                        var input = Display(Order(attempted));
+                        if (Hidden(input)) throw new InvalidDataException(Withheld);
+                        if (!report.Skipped.Any(s => s.Input == input && s.Origins.Contains(origin)))
+                            report.Skipped.Add(new(input, [origin], "Could not check a transition boundary."));
+                    }
                 }
             }
         }

@@ -10827,14 +10827,17 @@ Select the same qualified pure function or transition in both. The command needs
 The [rules for shared inputs](#6106-compare-two-rules) also apply across revisions.
 Each complete input must pass both sets of type checks. A rule’s own checks can reject the call.
 The comparison includes the initial state of a transition and all fields of the result or rejection.
-It skips an input that it cannot safely reconstruct. It withholds protected comparisons.
+It skips an input that it cannot safely reconstruct. It withholds protected comparisons. If a tag protects different places in the two projects, the command declines the comparison.
+This limit also applies to unrelated declarations because an old example or report can name a value that the other project protects.
 
 The command tries concrete examples from both sources, including approved examples. It keeps all origins and expectations for each distinct input.
 A removed example can still supply an input from the other revision. Approval text alone cannot supply an executable input.
 
 - For each pure function, take boundaries and enumerated inputs from up to 128 exploration trials or the project budget, whichever is smaller.
-- For a transition, try the threshold of each supported numeric comparison that an example reaches. Also try one step below and above it.
-  The step is 1 for an Integer and 0.01 for a Decimal or Rational. Creation, delegation, capabilities and events are outside this comparison.
+- For a transition, use examples from either project to reach comparisons in the transition itself.
+  Try a numeric parameter against a literal, constant, field or another parameter. Skip computed operands and comparisons inside helpers.
+  Try the threshold and one step below and above it. The step is 1 for an Integer and 0.01 for a Decimal or Rational.
+  Generic owners, creation, delegation, capabilities and events are outside this comparison.
 
 A confirmed difference gives exit 1 even if other inputs could not run.
 Otherwise, invalid input, skipped cases, incomplete search or zero completed replays give exit 2.

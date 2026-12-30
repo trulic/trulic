@@ -881,7 +881,7 @@ internal static class SampleValues
     }
 
     // The sampler names a type case by its spelling in the union and holds its value as the only payload.
-    private static BoundType? TypeCaseOf(BoundType union, string name, CoreProgramModule module) =>
+    internal static BoundType? TypeCaseOf(BoundType union, string name, CoreProgramModule module) =>
         module.Analysis.DeclarationOf(union) is { TypeCaseNames: { Count: > 0 } names } && names.Contains(name)
             ? module.Analysis.CaseTypeOf(union, name, module.Analysis.VariantInjectionScope()) : null;
 

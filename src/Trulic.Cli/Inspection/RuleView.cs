@@ -90,9 +90,7 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
                 : module.DeclarationLinks.FirstOrDefault(l => l.Target.Kind == target.Kind && l.Target.Name == target.Key)?.Target.Anchor;
             string? Link(string? anchor) => anchor is null || item.Paths?.Production.Reason is not null ? null :
                 evidence.Link(module.Name + ".md", anchor) ?? evidence.Link("index.html", "m-" + module.Name + anchor);
-            var decisions = map.Docs.Decisions.Where(d => !d.Restricted && d.Targets.Any(t =>
-                source.Locations.Contains(t.Location) || (target.Owner is null && t.Location.Module == target.Module &&
-                    (target.Kind == "module" || t.Declaration == target.Key && t.OnValue == (target.Kind is "function" or "const")))));
+            var decisions = map.Docs.Decisions.Where(d => !d.Restricted && d.Targets.Any(t => source.Matches(target, t)));
             var questions = Items(page, "policyQuestions").Where(q =>
                 (string?)q["rule"]?["kind"] == (target.Owner is null ? target.Kind : source.Section switch
                 {

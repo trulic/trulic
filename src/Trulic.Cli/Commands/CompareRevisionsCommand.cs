@@ -60,7 +60,8 @@ public sealed class CompareRevisionsCommand : Command<CompareRevisionsCommand.Se
         AnsiConsole.WriteLine(report.Target);
         AnsiConsole.WriteLine($"{replay.Changed} of {replay.Completed} completed replays changed. {replay.Skipped.Count} skipped.");
         if (!replay.Complete) AnsiConsole.WriteLine("Replay incomplete.");
-        if (replay.Changed == 0) AnsiConsole.WriteLine("Impact unknown. Agreement on tested inputs does not prove equivalence.");
+        if (replay.Completed == 0) AnsiConsole.WriteLine("Impact unknown. No input ran to completion on both revisions.");
+        else if (replay.Changed == 0) AnsiConsole.WriteLine("Impact unknown. Agreement on tested inputs does not prove equivalence.");
         foreach (var item in replay.Cases.OrderByDescending(c => c.Changed))
         {
             AnsiConsole.WriteLine((item.Changed ? "Changed: " : "Agreed: ") + item.Input);

@@ -66,16 +66,86 @@ public sealed class CompareRevisionsTests : IDisposable
         return result;
     }
 
+    private static void Approve(string directory, string target)
+    {
+        string[] args = ["decisions", "review", target, "--reviewer", "River", "--json"];
+        var token = JsonNode.Parse(Run(directory, 0, args))!["confirmation"]!.GetValue<string>();
+        Run(directory, 0, [.. args, "--confirm", token]);
+    }
+
+    [Fact]
+    public void ThePaymentApprovalDoesNotApplyToShipping()
+    {
+        var orders = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "examples", "Orders.trulic")).ReplaceLineEndings("\n")
+            .Replace("rejects OrderError.InvalidPayment\n", "rejects OrderError.InvalidPayment [#Payment]\n");
+        var source = orders + """
+
+            [#Payment]: "Pay?" {
+              decision "Exact."
+              date "2026-10-12"
+              because "Contract"
+            }
+            """;
+        var old = Write("old", source);
+        Write("new", source);
+        Approve(old, "Commerce.Orders.Payment@Commerce.Orders:55:7");
+        Run(old, 0, "compile");
+        Assert.Single(Compare(Pay, 0)["baseline"]!["approvals"]!.AsArray());
+        var ship = Compare("Commerce.Orders.Order.Ship", 0)["baseline"]!;
+        Assert.Empty(ship["approvals"]!.AsArray());
+        Assert.Empty(ship["reviews"]!.AsArray());
+    }
+
+    [Fact]
+    public void ASharedDecisionKeepsTheLostApprovalWhenTheLastRefundTargetGoesAway()
+    {
+        var source = Refund.Replace("} [#Window]", "}") + """
+
+            pure Exchange(): Boolean {
+                return true [#Window]
+                verify "exchange" { () == true }
+            }
+            """;
+        var old = Write("old", source);
+        Approve(old, "Orders.Window@Orders:10:9");
+        var candidate = Write("new", source.Replace("(30) == true [#Window]", "").Replace("<= 30", "<= 29"));
+        File.Copy(Path.Combine(old, "Orders.decisions.json"), Path.Combine(candidate, "Orders.decisions.json"));
+        Run(old, 0, "compile");
+        Run(candidate, 0, "compile");
+        var after = Compare("Orders.Refund", 1)["candidate"]!;
+        var lost = Assert.Single(after["approvals"]!.AsArray())!;
+        Assert.Equal("lost", (string?)lost["status"]);
+        Assert.Equal("Refund(30) == true", (string?)lost["expectation"]);
+        Assert.Equal("Orders.Window", (string?)Assert.Single(after["reviews"]!.AsArray())!["decision"]);
+    }
+
+    [Fact]
+    public void AnUnsupportedTransitionReportsTheEvaluatorLimit()
+    {
+        const string source = """
+            module Orders
+            union State { Draft, Paid }
+            shape Order<T> {
+              Status: State
+              Value: T
+              transitions on Status {
+                init Draft
+                Pay: Draft => Paid
+              }
+            }
+            """;
+        Write("old", source);
+        Write("new", source);
+        var error = Compare("Orders.Order.Pay", 2);
+        Assert.Equal("Choose a non-generic transition without creation, delegation, capabilities or events.", (string?)error["error"]);
+    }
+
     [Fact]
     public void RemovedApprovedRowStillReplaysAndKeepsItsExpectation()
     {
         var old = Write("old", Refund);
         foreach (var target in new[] { "Orders.Window@Orders:4:5", "Orders.Window@Orders:10:9" })
-        {
-            string[] args = ["decisions", "review", target, "--reviewer", "River", "--json"];
-            var token = JsonNode.Parse(Run(old, 0, args))!["confirmation"]!.GetValue<string>();
-            Run(old, 0, [.. args, "--confirm", token]);
-        }
+            Approve(old, target);
         var candidate = Write("new", Refund.Replace("<= 30", "<= 29").Replace("(30) == true [#Window]", ""));
         File.Copy(Path.Combine(old, "Orders.decisions.json"), Path.Combine(candidate, "Orders.decisions.json"));
         Run(old, 0, "compile");
@@ -216,5 +286,192 @@ public sealed class CompareRevisionsTests : IDisposable
         var item = Assert.Single(replay["cases"]!.AsArray(), c => (string?)c!["input"] == "a = true, b = false")!;
         Assert.Equal(["(a: true, b: false) == true", "(a: true, b: false) == false"],
             item["origins"]!.AsArray().Select(c => (string?)c!["expectation"]).OfType<string>());
+    }
+
+    [Fact]
+    public void ReorderingTheOrderFieldsPreservesBothTheInputAndTheReturnedOrder()
+    {
+        var orders = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "examples", "Orders.trulic")).ReplaceLineEndings("\n");
+        Write("old", orders);
+        Write("new", orders.Replace("Total: Money\n  DueAt: Instant", "DueAt: Instant\n  Total: Money"));
+        var replay = Compare(Pay, 0)["replay"]!;
+        Assert.Equal(3, (int)replay["completed"]!);
+        Assert.Equal(0, (int)replay["changed"]!);
+    }
+
+    [Fact]
+    public void ReplayChecksTheHeldRecordInsideATypeCase()
+    {
+        const string source = """
+            module Orders
+            shape Price { Base: String }
+            union Payment(Price, Integer)
+            pure Fee(p: Payment): Boolean {
+                return match p {
+                    Price x => true
+                    Integer n => false
+                }
+                verify "fee" { (1) == false }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("Base: String", "Base: Boolean").Replace("=> true", "=> false"));
+        var replay = Compare("Orders.Fee", 2)["replay"]!;
+        Assert.NotEmpty(replay["cases"]!.AsArray());
+        Assert.All(replay["cases"]!.AsArray(), c => Assert.StartsWith("p = Orders.Payment.Integer(", (string?)c!["input"]));
+        var incompatible = replay["skipped"]!.AsArray().Where(c => c!["input"] is not null).ToList();
+        Assert.NotEmpty(incompatible);
+        Assert.All(incompatible, c => Assert.StartsWith("p = Orders.Payment.Price(", (string?)c!["input"]));
+    }
+
+    [Fact]
+    public void AnAdditionalRejectionChannelDoesNotChangeTheFirstRejection()
+    {
+        const string source = """
+            module Orders
+            error First { Bad }
+            error Second { Bad }
+            pure Fee(n: Integer): Integer rejects First
+              check n != 0 rejects First.Bad
+            {
+                return n
+                verify "fee" {
+                    (1) == 1
+                    (0) rejects First.Bad
+                }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("Integer rejects First", "Integer rejects First | Second")
+            .Replace("check n", "check n != -1 rejects Second.Bad\n  check n")
+            .Replace("(1) == 1", "(1) == 1\n        (-1) rejects Second.Bad"));
+        var replay = Compare("Orders.Fee", 1)["replay"]!;
+        var changed = Assert.Single(replay["cases"]!.AsArray(), c => (bool)c!["changed"]!)!;
+        Assert.Equal("n = -1", (string?)changed["input"]);
+        Assert.Equal("Orders.Second.Bad", (string?)changed["candidate"]!["value"]);
+    }
+
+    [Fact]
+    public void ReviewWarningsPromotedToErrorsDoNotBlockReplay()
+    {
+        foreach (var name in new[] { "old", "new" })
+            File.WriteAllText(Path.Combine(Write(name, Refund), "trulic.json"), """{"diagnostics":{"TRULIC4028":"error"}}""");
+        Assert.True((bool)Compare("Orders.Refund", 0)["replay"]!["complete"]!);
+    }
+
+    [Fact]
+    public void AnEnumMemberKeepsItsNameWhenItsNumberChanges()
+    {
+        const string source = """
+            module Orders
+            enum State { Draft, Paid }
+            pure Keep(s: State): State {
+                return s
+                verify "same" { (State.Draft) == State.Draft }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("{ Draft,", "{ Zero, Draft,"));
+        var result = Compare("Orders.Keep", 2)["replay"]!;
+        Assert.Equal(2, (int)result["completed"]!);
+        Assert.Equal(0, (int)result["changed"]!);
+        Assert.Equal("s = Orders.State.Zero", (string?)Assert.Single(result["skipped"]!.AsArray())!["input"]);
+    }
+
+    [Fact]
+    public void ARemovedExampleReachesTheNewThresholdInTheOtherRevision()
+    {
+        const string source = """
+            module Orders
+            union State { Draft, Paid }
+            error Payment { Low, High }
+            shape Order {
+              Status: State
+              transitions on Status {
+                init Draft
+                Pay(amount: Decimal): Draft => Paid
+                  check amount >= 20.00 rejects Payment.Low
+                verify "pay" {
+                  Pay(Order.Draft, 19.00) rejects Payment.Low
+                  Pay(Order.Draft, 25.00) is { Status: State.Paid }
+                }
+              }
+              example Draft { Status: State.Draft }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("Pay(Order.Draft, 25.00) is { Status: State.Paid }", "")
+            .Replace("rejects Payment.Low\n    verify", "rejects Payment.Low\n      check amount <= 500.00 rejects Payment.High\n    verify"));
+        var replay = Compare("Orders.Order.Pay", 1)["replay"]!;
+        var changed = Assert.Single(replay["cases"]!.AsArray(), c => (bool)c!["changed"]!)!;
+        Assert.EndsWith("amount = 500.01", (string?)changed["input"]);
+        Assert.Equal("Orders.Payment.High", (string?)changed["candidate"]!["value"]);
+    }
+
+    [Fact]
+    public void NoTransitionInputGivesNoVerdictOfAgreement()
+    {
+        const string source = """
+            module Orders
+            union State { Draft, Paid }
+            shape Order {
+              Status: State
+              transitions on Status {
+                init Draft
+                Pay: Draft => Paid
+              }
+            }
+            """;
+        Write("old", source);
+        Write("new", source);
+        var report = Compare("Orders.Order.Pay", 2);
+        Assert.Equal(0, (int)report["replay"]!["completed"]!);
+        var digest = (string)report["baseline"]!["source"]!;
+        Assert.Equal($"""
+            Orders.Order.Pay
+            0 of 0 completed replays changed. 0 skipped.
+            Replay incomplete.
+            Impact unknown. No input ran to completion on both revisions.
+            Search limit: Evaluator budget: 20,000 steps per call.
+            Search limit: baseline: in this transition, try reached comparisons of a parameter with a literal, constant, field or parameter. Try the threshold and one step either side (1 or 0.01).
+            Search limit: candidate: in this transition, try reached comparisons of a parameter with a literal, constant, field or parameter. Try the threshold and one step either side (1 or 0.01).
+            Baseline {digest}  transition Orders.Order.Pay()
+              Build records: absent
+            Candidate {digest}  transition Orders.Order.Pay()
+              Build records: absent
+            Project evidence comparison unavailable.
+            """.ReplaceLineEndings("\n"), Run(_root, 2, "compare", "revisions", "old", "new", "Orders.Order.Pay"));
+    }
+
+    [Fact]
+    public void ATypeCheckFaultOnOneBoundaryDoesNotDiscardOtherDifferences()
+    {
+        const string source = """
+            module Orders
+            type Amount: Integer
+              check value + 1 > 0 rejects Negative
+              verify "valid" { (-1) rejects Negative
+                (1) == 1 }
+            union State { Draft, Paid }
+            error Payment { Bad }
+            shape Order {
+              Status: State
+              transitions on Status {
+                init Draft
+                Pay(amount: Amount): Draft => Paid
+                  check amount < 9223372036854775807 rejects Payment.Bad
+                verify "pay" {
+                  Pay(Order.Draft, 1) is { Status: State.Paid }
+                  Pay(Order.Draft, 2) is { Status: State.Paid }
+                }
+              }
+              example Draft { Status: State.Draft }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("< 9223372036854775807", ">= 2").Replace("1) is { Status: State.Paid }", "1) rejects Payment.Bad"));
+        var replay = Compare("Orders.Order.Pay", 1)["replay"]!;
+        Assert.Equal(1, (int)replay["changed"]!);
+        Assert.Single(replay["skipped"]!.AsArray());
     }
 }
