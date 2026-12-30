@@ -1161,6 +1161,7 @@ internal static class SurfaceRulesAnalyzer
             var position = 0;
             foreach (var arg in call.Arguments)
             {
+                if (HirTyping.UnmatchedHistoryState(arg.Syntax, hasState)) continue;
                 if (HirBinder.Unwrap(arg) is BoundFieldInit { Path: [var label] } named)
                 {
                     var isCapability = capabilities.Contains(label, StringComparer.Ordinal);
@@ -1238,6 +1239,7 @@ internal static class SurfaceRulesAnalyzer
 
             foreach (var input in bound.Inputs)
             {
+                if (HirTyping.UnmatchedHistoryState(input.Syntax, !fn.Parameters.IsEmpty)) continue;
                 if (HirBinder.Unwrap(input.Value) is BoundFieldInit { Path: [var label] } named)
                 {
                     labelled = true;

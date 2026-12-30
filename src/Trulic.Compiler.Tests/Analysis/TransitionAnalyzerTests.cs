@@ -7,6 +7,50 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    private static string History(string step) => $$"""
+        module Test.Steps
+        union Light {
+          Off
+          On
+          transitions {
+            using [Moment]
+            Make: init => Off
+            Switch: Off => On
+            verify "steps" {
+              Make(Moment: "2026-01-01T00:00:00Z") == Off
+              {{step}}
+            }
+          }
+        }
+        contextual Now(): Instant using [Moment] {
+          return Moment
+          verify "time" { (Moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+        }
+        """;
+
+    [Theory]
+    [InlineData("then Make(Moment: \"2026-01-01T00:00:00Z\") == Off", "TRULIC2128",
+        "A creation command cannot take the state from a previous step.")]
+    [InlineData("and Now(Moment: \"2026-01-01T00:00:00Z\") == \"2026-01-01T00:00:00Z\"", "TRULIC2002",
+        "Use a pure or contextual query that takes 'Light' first after `and`. Check 'Now'.")]
+    public void CarriedStateCannotSupplyACapability(string step, string code, string message)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(History(step))]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((code, 11, 7, message), (error.Code, error.Location.Line, error.Location.Column, error.Message));
+    }
+
+    [Fact]
+    public void AStepLabelsOnlyTheWrittenCapability()
+    {
+        var source = History("""then Switch("2026-01-01T00:00:00Z") == On""");
+        var result = Assert.Single(VerifyRowLabelRewriter.Rewrite([source]));
+        Assert.Equal(1, result.Applied);
+        Assert.Equal(History("""then Switch(Moment: "2026-01-01T00:00:00Z") == On"""), result.Output);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(result.Output)]);
+        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
     [Theory]
     [InlineData("and IsDraft(1) == 12")]
     [InlineData("and IsDraft(\"text\") == true")]
