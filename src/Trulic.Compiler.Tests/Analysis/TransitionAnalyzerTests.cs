@@ -40,15 +40,21 @@ public class TransitionAnalyzerTests
         Assert.Equal((code, 11, 7, message), (error.Code, error.Location.Line, error.Location.Column, error.Message));
     }
 
-    [Fact]
-    public void AStepLabelsOnlyTheWrittenCapability()
+    [Theory]
+    [InlineData("Switch", "On", false)]
+    [InlineData("Make", "Off", true)]
+    public void AStepLabelsOnlyTheWrittenCapability(string command, string expected, bool creation)
     {
-        var source = History("""then Switch("2026-01-01T00:00:00Z") == On""");
+        var source = History($"""then {command}("2026-01-01T00:00:00Z") == {expected}""");
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(creation ? ["TRULIC2128", "TRULIC2217"] : new[] { "TRULIC2217" }, errors.Select(d => d.Code).Order());
         var result = Assert.Single(VerifyRowLabelRewriter.Rewrite([source]));
         Assert.Equal(1, result.Applied);
-        Assert.Equal(History("""then Switch(Moment: "2026-01-01T00:00:00Z") == On"""), result.Output);
+        Assert.Equal(History($"""then {command}(Moment: "2026-01-01T00:00:00Z") == {expected}"""), result.Output);
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(result.Output)]);
-        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Equal(creation ? ["TRULIC2128"] : Array.Empty<string>(),
+            analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
     }
 
     [Theory]
@@ -4954,6 +4960,16 @@ public class TransitionAnalyzerTests
             """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
         var error = Assert.Single(errors);
         Assert.Equal(("TRULIC2115", 10), (error.Code, error.Location.Line));
+    }
+
+    [Fact]
+    public void ACarriedStateCannotSelectACreationOverload()
+    {
+        var error = Assert.Single(RowErrors("""
+            Go(1, 2) == Off
+                  then Go(5, 6, Moment: "2026-01-01T00:00:00Z") == Off
+            """, "Go(n: Integer, m: Integer): init => Off", "using [Moment]"));
+        Assert.Equal(("TRULIC2115", 15), (error.Code, error.Location.Line));
     }
 
     private const string Overloaded = """
