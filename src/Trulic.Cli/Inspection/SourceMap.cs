@@ -50,7 +50,7 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
             string.Join(", ", candidates.Select(c => c.Target.Selector).Order(StringComparer.Ordinal)) + ".");
     }
 
-    public static SourceMap Read(TrulicRoot root, bool inspect, CancellationToken token)
+    public static SourceMap Read(TrulicRoot root, bool inspect, CancellationToken token, Action<VerifyRun>? analyzed = null)
     {
         if (root.HasErrors) throw new InvalidDataException(CommandInput.ErrorCause(root));
         var members = new List<DocMemberBuild>();
@@ -61,6 +61,7 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
         foreach (var project in projects)
         {
             var run = Analyze(root, project, token);
+            analyzed?.Invoke(run);
             var config = run.Config ?? project.Config;
             if (inspect)
                 foreach (var bound in run.Analysis!.Hir)

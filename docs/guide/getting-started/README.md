@@ -309,6 +309,9 @@ trulic migrate --from 0.4 --to 0.5
 # Find an input that distinguishes two rules in this project
 trulic compare rules Fees.Original Fees.Revised
 
+# Replay one rule in two project directories
+trulic compare revisions ./baseline ./candidate Commerce.Orders.Order.Pay
+
 # Report the evidence that a build lost against an accepted one
 trulic compare accepted/docs.json docs/generated/docs.json
 

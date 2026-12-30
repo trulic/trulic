@@ -21,7 +21,7 @@ COMMANDS:
     map                  List declarations and trace possible .NET calls to rules
     check                Check source errors and run only the examples affected by an edit or matching a named declaration
     migrate              Preview an upgrade offline and apply the edits you reviewed
-    compare              Compare evidence in two docs.json files (<OLD> <NEW>) or decisions from two rules
+    compare              Compare evidence in two docs.json files (<OLD> <NEW>), two rules or two source revisions
     release <PACKAGE>    Write a record that binds a package of a domain library to the evidence for its exact rules
     explain <CODE>       Print what a diagnostic code means, with an example that raises it and how to correct it
     guide                Print a short guide to the language, or one topic of it. It needs no project and no network
@@ -57,7 +57,7 @@ OPTIONS:
 
 === trulic compare --help (exit 0) ===
 DESCRIPTION:
-Compare evidence in two docs.json files (<OLD> <NEW>) or decisions from two rules
+Compare evidence in two docs.json files (<OLD> <NEW>), two rules or two source revisions
 
 USAGE:
     trulic compare [OPTIONS] [COMMAND]
@@ -73,8 +73,30 @@ OPTIONS:
     -h, --help    Prints help information
 
 COMMANDS:
-    rules <LEFT> <RIGHT>    Find an input where two pure functions in one project give different answers. Match parameter names and types in any order. Use the same return type. Exit 0 for sample
-                            agreement, 1 for a replayed difference, 2 for an invalid or incomplete comparison
+    revisions <BASELINE> <CANDIDATE> <RULE>    Replay one pure function or transition in two project directories. Exit 1 for a confirmed difference, 2 for incomplete replay, 0 for agreement on tested
+                                               inputs. Evidence and approvals do not affect the exit code
+    rules <LEFT> <RIGHT>                       Find an input where two pure functions in one project give different answers. Match parameter names and types in any order. Use the same return type.
+                                               Exit 0 for sample agreement, 1 for a replayed difference, 2 for an invalid or incomplete comparison
+
+=== trulic compare revisions --help (exit 0) ===
+DESCRIPTION:
+Replay one pure function or transition in two project directories. Exit 1 for a confirmed difference, 2 for incomplete replay, 0 for agreement on tested inputs. Evidence and approvals do not affect
+the exit code
+
+USAGE:
+    trulic compare revisions <BASELINE> <CANDIDATE> <RULE> [OPTIONS]
+
+EXAMPLES:
+    trulic compare revisions ./baseline ./candidate Commerce.Orders.Order.Pay
+
+ARGUMENTS:
+    <BASELINE>     The accepted project directory
+    <CANDIDATE>    The proposed project directory
+    <RULE>         A qualified pure function or transition in both projects
+
+OPTIONS:
+    -h, --help    Prints help information
+        --json    Print versioned JSON
 
 === trulic compare rules --help (exit 0) ===
 DESCRIPTION:

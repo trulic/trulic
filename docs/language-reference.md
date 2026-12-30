@@ -10819,6 +10819,34 @@ Even the same fault in both rules cannot establish agreement.
 
 See [ADR-0128](adr/0128-compare-two-rules.md) for the assumptions.
 
+### 6.10.7 Compare two revisions
+
+[`trulic compare revisions BASELINE CANDIDATE RULE [--json]`](guide/tooling/README.md#compare-two-revisions) reads two directories with a `trulic.json` each.
+Select the same qualified pure function or transition in both. The command needs no Git history and writes no review, approval or guide.
+
+The [rules for shared inputs](#6106-compare-two-rules) also apply across revisions.
+Each complete input must pass both sets of type checks. A rule’s own checks can reject the call.
+The comparison includes the initial state of a transition and all fields of the result or rejection.
+It skips an input that it cannot safely reconstruct. It withholds protected comparisons.
+
+The command tries concrete examples from both sources, including approved examples. It keeps all origins and expectations for each distinct input.
+A removed example can still supply an input from the other revision. Approval text alone cannot supply an executable input.
+
+- For each pure function, take boundaries and enumerated inputs from up to 128 exploration trials or the project budget, whichever is smaller.
+- For a transition, try the threshold of each supported numeric comparison that an example reaches. Also try one step below and above it.
+  The step is 1 for an Integer and 0.01 for a Decimal or Rational. Creation, delegation, capabilities and events are outside this comparison.
+
+A confirmed difference gives exit 1 even if other inputs could not run.
+Otherwise, invalid input, skipped cases, incomplete search or zero completed replays give exit 2.
+Exit 0 means the tested inputs agreed. Agreement cannot establish equivalence.
+
+JSON version 1 includes both source digests, signatures, direct Trulic callers, review and approval records, structural changes and wording changes.
+`replay.cases` holds the completed comparisons. `changed` counts the differences among them. `skipped` lists gaps and `limits` describes the search.
+An invalid request returns `version` and `error`.
+`projectEvidence` lists findings from [evidence comparison](guide/tooling/README.md#compare-the-evidence-of-two-builds).
+It is null when either build report is absent, stale or unusable.
+Only replay sets the exit code. See [ADR-0130](adr/0130-replay-across-revisions.md).
+
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
 When a `verify` row fails, the question is *why*. Trulic answers it without a debugger.

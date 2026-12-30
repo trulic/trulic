@@ -23,6 +23,10 @@ var app = new CommandApp();
 app.Configure(config =>
 {
     CliApp.Configure(config);
+    if (args is ["compare", "revisions", ..])
+        config.SetExceptionHandler((exception, _) => CompareRevisionsCommand.Error(
+            args.Contains("--json", StringComparer.Ordinal), exception is CommandParseException or CommandRuntimeException
+                ? CompareRevisionsCommand.Invalid : "The comparison could not finish."));
     if (args is ["compare", "rules", ..])
     {
         config.SetExceptionHandler((exception, _) => exception is CommandParseException or CommandRuntimeException
