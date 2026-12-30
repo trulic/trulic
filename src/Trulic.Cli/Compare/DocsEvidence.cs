@@ -136,6 +136,7 @@ internal sealed partial class DocsEvidence
         "type", "inferred", "inputTypes", "taken", "checks", "example", "firstRow", "verificationDefault", "docs", "because", "reason",
         "line", "column", "row", "anchor", "fulfills", "references", "outcome", "thenOutcome", "elseOutcome", "test", "transitionBecause",
         "uses", "inputUses", "expectedUses", "bindingUses", "whereUses",
+        "examples", "explored", "exploredRejection", "explorationFailed", "failureSteps",
     };
 
     /// <summary>The parts of a type that are not its fields, its cases or its checks.</summary>
@@ -299,7 +300,7 @@ internal sealed partial class DocsEvidence
                         _owners.Add(new Owner(name, $"{owner.Name}.{Text(example, "name")}", "example", owner.Place) { Rule = Canonical(Get(example, "assignments")) });
                     }
                     if (Get(type, "transitionGraph") is not { ValueKind: JsonValueKind.Object } graph) continue;
-                    owner.Rule = string.Concat(graph.EnumerateObject().Where(part => part.Name is not ("verifications" or "forallClaims" or "never" or "rationale"))
+                    owner.Rule = string.Concat(graph.EnumerateObject().Where(part => part.Name is not ("verifications" or "forallClaims" or "never" or "rationale" or "decoratedBy"))
                         .OrderBy(part => part.Name, StringComparer.Ordinal).Select(part => part.Name + Canonical(part.Value)));
                     owner.Block = string.Concat(BlockParts.Select(part => part + Canonical(Get(graph, part))));
                     foreach (var arrows in Items(graph, "transitions").Concat(Items(graph, "commands")).GroupBy(arrow => Text(arrow, "name")!.Split('(', '@')[0], StringComparer.Ordinal))
