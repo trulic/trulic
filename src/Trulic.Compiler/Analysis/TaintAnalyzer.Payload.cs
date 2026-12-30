@@ -112,7 +112,7 @@ public static partial class TaintAnalyzer
         {
             foreach (var parameter in function.Parameters)
                 if (parameters.TryGetTags(parameter.Name, out var tags))
-                    foreach (var error in ParameterLandingErrors(parameter.Type.Type, ctx, flow))
+                    foreach (var error in ParameterLandingErrors(parameter.Type.Type, ctx.Analysis))
                         Add(flow, error, tags);
             foreach (var check in function.Checks)
             {
@@ -224,10 +224,8 @@ public static partial class TaintAnalyzer
 
     /// <summary>The keys of each error that a type with checks on the alias path of <paramref name="type"/>, or of one
     /// of its type arguments, raises with the argument before the function runs.</summary>
-    private static List<string> ParameterLandingErrors(
-        BoundType? type, TaintContext ctx, Dictionary<string, HashSet<string>> flow)
+    private static List<string> ParameterLandingErrors(BoundType? type, ModuleAnalysis analysis)
     {
-        var analysis = ctx.Analysis;
         var errors = new List<string>();
         var pending = new Stack<BoundType>();
         var seen = new HashSet<BoundType>();
@@ -252,7 +250,6 @@ public static partial class TaintAnalyzer
                     : CheckedType.OfRecord(declaration.Declaration);
                 if (checkedType is null)
                     continue;
-                ctx.ContextForModule(declaration.Module.Name).AddCheckPayloads(checkedType, flow);
                 errors.AddRange(RejectionChannels.LandingKinds(
                         checkedType, declaration.Module.Name, RejectionChannels.ScopeOf(declaration.Module, analysis))
                     .Select(raised => PayloadUnionKey(raised.Group) is { } union ? union + "|*" : AnyPayload));

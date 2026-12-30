@@ -229,6 +229,34 @@ public sealed class CompareRulesTests : IDisposable
     }
 
     [Fact]
+    public void AProtectedRejectionOutsideTheInputDomainDoesNotHideValidAnswers()
+    {
+        Assert.Equal((1, """
+            Difference confirmed by replay.
+            Input: n = 0
+            Fees.Original returns 0
+            Fees.Revised returns 1
+            What should the rule do for this input?
+            """.ReplaceLineEndings("\n")), Compare("""
+            tag Secret propagates redacts
+            @Secret const SecretLimit: Integer = 42
+            error Limit { High(Max: Integer) }
+            type Small: Integer
+              check value <= 10 rejects Limit.High(SecretLimit)
+              verify "range" { (10) == 10
+                (11) rejects Limit.High }
+            pure Original(n: Small): Integer {
+              return n
+              verify "fee" { (1) == 1 }
+            }
+            pure Revised(n: Small): Integer {
+              return n + 1
+              verify "fee" { (1) == 2 }
+            }
+            """));
+    }
+
+    [Fact]
     public void WithholdsAProtectedRejectionThatAHandlerReturns()
     {
         Assert.Equal((2, "Comparison incomplete. The comparison would disclose protected evidence."), Compare("""
