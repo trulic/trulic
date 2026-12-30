@@ -1,8 +1,8 @@
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "sha256": {
-    "Trulic.Cli": "74c027e011f08fa66640a801bde16281012fdfd4860d924169614a79f2a567a9",
-    "Trulic.Runtime": "739f7c0df3cf8487bf1e53542ca12c20da2eab86f1bbf5808d8be88bb525e21c",
-    "Trulic.SourceGenerator": "303cf1c1b7d78874f9636ecc9f802c518d2462a488ebd63b54e6f756c13b3050"
+    "Trulic.Cli": "5b2b12b0d08186ba111886dc87c6f24a991b0c1a4d11ff4b45fae4ed0e752a1d",
+    "Trulic.Runtime": "2de8fc24dd301cbe65326a81699054074350d7d7041cea0c28434bbcfc319cf3",
+    "Trulic.SourceGenerator": "acb7a07218af42e3a3d62ce8c76108e1622fab4dcb0a3316c493e26901b788b4"
   }
 }
