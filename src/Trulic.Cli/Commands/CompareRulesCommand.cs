@@ -24,7 +24,9 @@ public sealed class CompareRulesCommand : Command<CompareRulesCommand.Settings>
     {
         try
         {
-            if (CommandInput.FindSystem(out _) is not { } root) return 2;
+            if (context.Remaining.Parsed.Count != 0 || context.Remaining.Raw.Count != 0)
+                return InvalidArguments();
+            if (CommandInput.FindSystem(out _) is not { } root) return (int)RuleComparison.Incomplete;
             if (root.HasErrors) return Incomplete(CommandInput.ErrorCause(root));
             var runs = (root.IsWorkspace ? root.Members : [root])
                 .Select(p => SourceMap.Analyze(root, p, cancellationToken)).ToArray();
@@ -43,7 +45,8 @@ public sealed class CompareRulesCommand : Command<CompareRulesCommand.Settings>
             }
             else if (result.Status == RuleComparison.SampleAgreement)
                 AnsiConsole.WriteLine($"Distinct inputs with the same answer: {result.Agreed}. This does not prove equivalence.");
-            else return Incomplete(result.Reason!);
+            else return Incomplete(result.Agreed == 0 ? result.Reason!
+                : $"{result.Reason} Distinct inputs with the same answer: {result.Agreed}.");
             return (int)result.Status;
 
             (VerifyRun, ComparedRule) Select(string name)
@@ -70,7 +73,13 @@ public sealed class CompareRulesCommand : Command<CompareRulesCommand.Settings>
     private static void Write(PolicyQuestions.Answer answer) =>
         AnsiConsole.WriteLine($"{answer.Rule} {(answer.Rejected ? "rejects" : "returns")} {answer.Value}");
 
-    private static int Incomplete(string reason)
+    internal static int InvalidArguments()
+    {
+        AnsiConsole.WriteLine("Invalid arguments. See trulic compare rules --help.");
+        return (int)RuleComparison.Incomplete;
+    }
+
+    internal static int Incomplete(string reason)
     {
         AnsiConsole.WriteLine("Comparison incomplete. " + reason);
         return (int)RuleComparison.Incomplete;

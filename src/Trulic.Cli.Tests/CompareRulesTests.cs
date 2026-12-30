@@ -11,11 +11,12 @@ public sealed class CompareRulesTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private (int Exit, string Output) Compare(string source, string right = "Fees.Revised")
+    private (int Exit, string Output) Compare(string source, string right = "Fees.Revised", bool reverse = false)
     {
         File.WriteAllText(Path.Combine(_root, "trulic.json"), "{}");
         File.WriteAllText(Path.Combine(_root, "Fees.trulic"), "module Fees\n" + source);
-        var (exit, output) = CheckCommandTests.RunIn(_root, "compare", "rules", "Fees.Original", right);
+        var (exit, output) = CheckCommandTests.RunIn(_root, "compare", "rules",
+            reverse ? right : "Fees.Original", reverse ? "Fees.Original" : right);
         return (exit, output.ReplaceLineEndings("\n").TrimEnd());
     }
 
@@ -82,14 +83,16 @@ public sealed class CompareRulesTests : IDisposable
             """, "Other.Revised"));
     }
 
-    [Fact]
-    public void PreservesBothRejectionPayloadsWhenTryingSmallerInputs()
+    [Theory]
+    [InlineData(false, "Fees.Original rejects Fees.Limit.High(111)", "Fees.Revised rejects Fees.Limit.High(100)")]
+    [InlineData(true, "Fees.Revised rejects Fees.Limit.High(100)", "Fees.Original rejects Fees.Limit.High(111)")]
+    public void PreservesBothRejectionPayloadsWhenTryingSmallerInputs(bool reverse, string left, string right)
     {
-        Assert.Equal((1, """
+        Assert.Equal((1, $"""
             Difference confirmed by replay.
             Input: n = 111
-            Fees.Original rejects Fees.Limit.High(111)
-            Fees.Revised rejects Fees.Limit.High(100)
+            {left}
+            {right}
             What should the rule do for this input?
             """.ReplaceLineEndings("\n")), Compare("""
             error Limit { High(Max: Integer) }
@@ -107,7 +110,7 @@ public sealed class CompareRulesTests : IDisposable
               verify "example" { (111) rejects Limit.High(100) }
               verify "accepted" { (0) == 0 }
             }
-            """));
+            """, reverse: reverse));
     }
 
     [Fact]
@@ -155,18 +158,124 @@ public sealed class CompareRulesTests : IDisposable
             """));
     }
 
-    [Fact]
-    public void MatchingOverflowsCannotEstablishAgreement()
+    [Theory]
+    [InlineData(false, "Fees.Revised")]
+    [InlineData(true, "Fees.Original and Fees.Revised")]
+    public void AnOverflowCannotEstablishAgreement(bool both, string faulted)
     {
-        Assert.Equal((2, "Comparison incomplete. The evaluator could not complete the sample."), Compare("""
-            pure Original(n: Integer): Integer {
-              return n + 1
-              verify "example" { (0) == 1 }
+        Assert.Equal((2, $"Comparison incomplete. {faulted} raised ArithmeticOverflow. Distinct inputs with the same answer: 1."), Compare($$"""
+            pure Original(high: Boolean): Integer {
+              let n = high ? 9223372036854775807 : 0
+              return {{(both ? "n + 1" : "high ? n : 1")}}
+              verify "example" { (false) == 1 }
             }
-            pure Revised(n: Integer): Integer {
-              return 1 + n
-              verify "example" { (0) == 1 }
+            pure Revised(high: Boolean): Integer {
+              let n = high ? 9223372036854775807 : 0
+              return n + 1
+              verify "example" { (false) == 1 }
             }
             """));
+    }
+
+    [Fact]
+    public void GivesTheDrawLimitAndCountWhenTheSampleCannotFill()
+    {
+        Assert.Equal((2, "Comparison incomplete. Fees.Original: draw limit reached. Distinct inputs with the same answer: 2."), Compare("""
+            type Country: String
+              check value == "SE" || value == "NO" rejects Outside
+              verify "countries" {
+                ("SE") == "SE"
+                ("NO") == "NO"
+                ("FR") rejects Country.Outside
+              }
+            pure Original(country: Country): Country {
+              return country
+              verify "example" { ("SE") == "SE" }
+            }
+            pure Revised(country: Country): Country {
+              return country
+              verify "example" { ("NO") == "NO" }
+            }
+            """));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ComparesConcreteRecordsBehindTheSameTrait(bool extra, bool reverse)
+    {
+        File.WriteAllText(Path.Combine(_root, "Contract.trulic"), """
+            module Contract
+            trait Billable { Total: Integer }
+            """);
+        File.WriteAllText(Path.Combine(_root, "Other.trulic"), $$"""
+            module Other
+            import Contract
+            shape Bill : Billable {
+              Total: Integer
+              {{(extra ? "Extra: Integer" : "")}}
+            }
+            pure Revised(flag: Boolean): Billable {
+              return Bill { Total: 5{{(extra ? ", Extra: 10" : "")}} }
+              verify "fee" { (false) is { Total: 5 } }
+            }
+            """);
+        const string first = "Fees.Original returns Fees.Bill { Total: 5 }";
+        var second = extra ? "Other.Revised returns Other.Bill { Total: 5, Extra: 10 }"
+            : "Other.Revised returns Other.Bill { Total: 5 }";
+        Assert.Equal((1, $"""
+            Difference confirmed by replay.
+            Input: flag = false
+            {(reverse ? second : first)}
+            {(reverse ? first : second)}
+            What should the rule do for this input?
+            """.ReplaceLineEndings("\n")), Compare("""
+            import Contract
+            shape Bill : Billable { Total: Integer }
+            pure Original(flag: Boolean): Billable {
+              return Bill { Total: 5 }
+              verify "fee" { (false) is { Total: 5 } }
+            }
+            """, "Other.Revised", reverse));
+    }
+
+    [Fact]
+    public void ShowsTheEmptyArgumentList()
+    {
+        Assert.Equal((1, """
+            Difference confirmed by replay.
+            Input: ()
+            Fees.Original returns 1
+            Fees.Revised returns 2
+            What should the rule do for this input?
+            """.ReplaceLineEndings("\n")), Compare("""
+            pure Original(): Integer {
+              return 1
+              verify "fee" { () == 1 }
+            }
+            pure Revised(): Integer {
+              return 2
+              verify "fee" { () == 2 }
+            }
+            """));
+    }
+
+    [Theory]
+    [InlineData("--bogus")]
+    [InlineData("--", "unexpected")]
+    public void RefusesExtraArguments(params string[] args)
+    {
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), "{}");
+        File.WriteAllText(Path.Combine(_root, "Fees.trulic"), """
+            module Fees
+            pure Fee(): Integer {
+              return 1
+              verify "fee" { () == 1 }
+            }
+            """);
+        var result = CheckCommandTests.RunIn(_root, ["compare", "rules", "Fees.Fee", "Fees.Fee", .. args]);
+        Assert.Equal((2, "Invalid arguments. See trulic compare rules --help." + Environment.NewLine), result);
     }
 }

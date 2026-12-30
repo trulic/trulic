@@ -24,7 +24,7 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
     internal static Difference? FromComparison(VerifyRun run, ComparedRule left, ComparedRule right, Trial pair, SearchInput best)
     {
         var examples = new DecisionExamples(run.Analysis!);
-        var input = ReplayValue.Display(best.Values);
+        var input = best.Values.Count == 0 ? "()" : ReplayValue.Display(best.Values);
         var original = ReferenceEquals(best, pair.Input) ? null : ReplayValue.Display(pair.Input.Values);
         if (Read(left, pair.Result!.Value) is not { } first || Read(right, pair.Variant!.Value) is not { } second)
             return null;

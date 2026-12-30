@@ -44,12 +44,14 @@ public sealed partial class ConjectureSampler
         var aSide = new EquivalenceSide(left.Function, left.Module, null, token);
         var bSide = new EquivalenceSide(right.Function, right.Module, null, token);
         var agreed = 0;
-        var finished = true;
+        string? gap = null;
+        string? fault = null;
         foreach (var rule in new[] { left, right })
         {
             var search = Explore(rule.Function, rule.Module, options, token);
             if (search.Withheld) return Incomplete("The comparison would disclose protected evidence.");
-            finished &= search.Stop is SearchStop.Budget or SearchStop.Exhausted;
+            if (search.Stop is not (SearchStop.Budget or SearchStop.Exhausted))
+                gap ??= $"{rule.Name}: {search.Reason ?? "no complete sample"}.";
             foreach (var trial in search.Trials)
             {
                 token.ThrowIfCancellationRequested();
@@ -59,7 +61,7 @@ public sealed partial class ConjectureSampler
                 var pair = Observe(trial.Input, rule, trial.Result);
                 if (pair is null)
                 {
-                    finished = false;
+                    gap ??= "An input could not be evaluated.";
                     continue;
                 }
                 if (!pair.Differs)
@@ -77,11 +79,11 @@ public sealed partial class ConjectureSampler
                 if (replayed.Best is not { } best) return Incomplete("The original difference did not replay.");
                 var question = PolicyQuestions.FromComparison(run, left, right, pair, best);
                 if (question is null) return Incomplete("The comparison would disclose protected evidence.");
-                return new(ExplorationPolicyFunctions.CompareRules(true, finished, true), agreed, Question: question);
+                return new(ExplorationPolicyFunctions.CompareRules(true, false, true), agreed, Question: question);
             }
         }
-        var status = ExplorationPolicyFunctions.CompareRules(false, finished, agreed > 0);
-        return new(status, agreed, status == RuleComparison.Incomplete ? "The evaluator could not complete the sample." : null);
+        var status = ExplorationPolicyFunctions.CompareRules(false, gap is null, agreed > 0);
+        return new(status, agreed, fault ?? gap ?? (agreed == 0 ? "No common input could be checked." : null));
 
         Trial? Observe(SearchInput input, ComparedRule? sampled = null, SubjectOutcome? result = null)
         {
@@ -91,8 +93,14 @@ public sealed partial class ConjectureSampler
             var a = sampled == left && result is { } firstResult ? firstResult : aSide.Observe(args);
             var b = sampled == right && result is { } secondResult ? secondResult : bSide.Observe(args);
             token.ThrowIfCancellationRequested();
-            if (a.Kind is SubjectOutcomeKind.Faulted or SubjectOutcomeKind.Unknown
-                || b.Kind is SubjectOutcomeKind.Faulted or SubjectOutcomeKind.Unknown) return null;
+            if (a.Kind == SubjectOutcomeKind.Faulted || b.Kind == SubjectOutcomeKind.Faulted)
+            {
+                fault ??= a.Kind == b.Kind && SameOutcome(a, b)
+                    ? $"{left.Name} and {right.Name} raised {a.Value}."
+                    : a.Kind == SubjectOutcomeKind.Faulted ? $"{left.Name} raised {a.Value}." : $"{right.Name} raised {b.Value}.";
+                return null;
+            }
+            if (a.Kind == SubjectOutcomeKind.Unknown || b.Kind == SubjectOutcomeKind.Unknown) return null;
             return new(input) { Result = a, Variant = b };
         }
     }

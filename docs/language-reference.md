@@ -10797,6 +10797,7 @@ The command reads the current source. It needs no previous build and makes no ch
 Parameter names and declared types must match, in any order. The return types must match.
 Each rule can have its own checks and rejections. An input must pass the checks of its types.
 The comparison reads every result field, including fields outside an entity’s identity, and the full rejection kind and payload.
+For a trait result, the concrete record type also matters. Two modules can each declare a different `Bill`.
 
 [Exploration](#6101-explore-extra-inputs) proposes examples, boundaries and other inputs from each rule with the project's seed and budget per rule.
 The command counts a common input once. It repeats a difference on both rules before it tries smaller inputs.
@@ -10807,6 +10808,9 @@ A smaller input must preserve both answers. The report gives no guarantee that t
 | 0 | Both rules agreed on the stated number of distinct inputs. This cannot prove equivalence. |
 | 1 | Both rules repeated different answers on the same input. A reviewer decides which answer the policy requires. |
 | 2 | The comparison was invalid or incomplete. Examples include incompatible inputs, protected evidence, a call to host code, events or an evaluation failure. |
+
+A run that stops at the draw limit reports how many distinct inputs agreed.
+An arithmetic fault names the rule that raised it. Even the same fault in both rules cannot establish agreement.
 
 See [ADR-0128](adr/0128-compare-two-rules.md) for the assumptions.
 

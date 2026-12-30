@@ -25,8 +25,8 @@ public static class CliApp
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        if (args is ["compare", not ("rules" or SpectreDefaultCommand), ..] && !args.Any(HelpOptions.Contains))
-            return ["compare", SpectreDefaultCommand, .. args.Skip(1)];
+        if (args is ["compare", not ("rules" or SpectreDefaultCommand), ..])
+            return args.Any(HelpOptions.Contains) ? ["compare", "--help"] : ["compare", SpectreDefaultCommand, .. args.Skip(1)];
 
         var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
             args[0], args.Count == 1 || (args[1] is not (CompileFix or CompileReplay or SpectreDefaultCommand)),
@@ -118,12 +118,14 @@ public static class CliApp
 
         config.AddBranch("compare", compare =>
         {
-            compare.SetDescription("Compare evidence in two docs.json files or decisions from two rules");
+            compare.SetDescription("Compare evidence in two docs.json files (<OLD> <NEW>) or decisions from two rules");
             registrations?.Add(new CommandRegistration(["compare"], typeof(CompareCommand)));
             compare.SetDefaultCommand<CompareCommand>();
             compare.AddExample("compare", "accepted/docs.json", "docs/generated/docs.json");
             AddUnder<CompareRulesCommand>(compare, ["compare"], "rules")
-                .WithDescription("Find an input where two pure functions in one project give different answers")
+                .WithDescription("Find an input where two pure functions in one project give different answers. "
+                    + "Match parameter names and types in any order. Use the same return type. "
+                    + "Exit 0 for sample agreement, 1 for a replayed difference, 2 for an invalid or incomplete comparison.")
                 .WithExample("compare", "rules", "Fees.Original", "Fees.Revised");
         });
 
@@ -153,6 +155,9 @@ public static class CliApp
 
 internal sealed class BranchDefaultHelpProvider(ICommandAppSettings settings) : HelpProvider(settings)
 {
+    public override IEnumerable<IRenderable> GetArguments(ICommandModel model, ICommandInfo? command) =>
+        base.GetArguments(model, command is { IsBranch: true, DefaultCommand: { } child } ? child : command);
+
     public override IEnumerable<IRenderable> GetOptions(ICommandModel model, ICommandInfo? command) =>
         base.GetOptions(model, command is { IsBranch: true, DefaultCommand: { } build } ? build : command);
 }

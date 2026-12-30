@@ -63,20 +63,27 @@ internal sealed record ReplayValue(string Kind, string? Value = null, string? Ow
 
     internal static string Answer(SubjectOutcome outcome) =>
         outcome is { Kind: SubjectOutcomeKind.Rejected, Value: VariantValue error }
-            ? error.Union + Payload(error) : Text(outcome.Value);
+            ? error.Union + Payload(error, true) : Text(outcome.Value, true);
 
-    private static string Payload(VariantValue variant) => variant.Payload is { Count: > 0 } payload
-        ? "(" + string.Join(", ", payload.Select(Text)) + ")" : "";
+    private static string Payload(VariantValue variant, bool qualified) => variant.Payload is { Count: > 0 } payload
+        ? "(" + string.Join(", ", payload.Select(item => Text(item, qualified))) + ")" : "";
 
-    internal static string Text(object value) => value switch
+    internal static string Text(object value) => Text(value, false);
+
+    private static string Text(object value, bool qualified)
     {
-        string s => ShownText.Quoted(s),
-        RecordValue record => record.TypeName + " { " + string.Join(", ", record.Fields.Select(f => f.Key + ": " + Text(f.Value))) + " }",
-        VariantValue variant => variant.Union + "." + variant.Variant + Payload(variant),
-        Option<object?> option => option.IsSome ? "Some(" + Text(option.Value!) + ")" : "None",
-        MapValue map => "Map { " + string.Join(", ", map.Entries.Select(pair => Text(pair.Key) + ": " + Text(pair.Value!))) + " }",
-        IReadOnlyList<object> items => "[" + string.Join(", ", items.Select(Text)) + "]",
-        Collation => "the default collation",
-        _ => HostScalar.Of(value)?.Literal(value) ?? Show(value),
-    };
+        string ShowItem(object item) => Text(item, qualified);
+        return value switch
+        {
+            string s => ShownText.Quoted(s),
+            RecordValue record => (qualified ? record.Declaration ?? record.TypeName : record.TypeName)
+                + " { " + string.Join(", ", record.Fields.Select(f => f.Key + ": " + ShowItem(f.Value))) + " }",
+            VariantValue variant => variant.Union + "." + variant.Variant + Payload(variant, qualified),
+            Option<object?> option => option.IsSome ? "Some(" + ShowItem(option.Value!) + ")" : "None",
+            MapValue map => "Map { " + string.Join(", ", map.Entries.Select(pair => ShowItem(pair.Key) + ": " + ShowItem(pair.Value!))) + " }",
+            IReadOnlyList<object> items => "[" + string.Join(", ", items.Select(ShowItem)) + "]",
+            Collation => "the default collation",
+            _ => HostScalar.Of(value)?.Literal(value) ?? Show(value),
+        };
+    }
 }
