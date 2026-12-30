@@ -274,8 +274,11 @@ public static class TransitionAnalyzer
                     continue;
                 }
                 if (row.ContinuesHistory && transitions.CallsCreation(row))
+                {
                     yield return new Diagnostic(DiagnosticCodes.FunctionCallArity,
                         "A creation command cannot take the state from a previous step.", DiagnosticSeverity.Error, row.Location);
+                    continue;
+                }
                 if (row.CalledTransition is not { } name
                     || row.Inputs.Length == 0
                     || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)

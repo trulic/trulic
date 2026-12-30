@@ -5,6 +5,7 @@ using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Hir;
@@ -107,12 +108,16 @@ internal sealed partial class HirTyping
         return (declared, capability, RowSlotKind.Capability);
     }
 
+    internal static bool UnmatchedHistoryState(SyntaxNode input, bool takesState) =>
+        !takesState && input.Kind == SyntaxKind.HistoryState;
+
     private static IEnumerable<(SyntaxView Input, SyntaxView Value, CallInput Binding)> FunctionInputs(
         FunctionDeclarationSyntax fn, IReadOnlyList<SyntaxView> inputs, bool allowCapabilities)
     {
         var position = 0;
         foreach (var input in inputs)
         {
+            if (allowCapabilities && UnmatchedHistoryState(input.Node, fn.Params.Count > 0)) continue;
             if (input is FieldAssignmentSyntax { Path: [var label], Value: { } value })
             {
                 var slot = IndexOf(fn.Params, label);
@@ -214,7 +219,8 @@ internal sealed partial class HirTyping
     }
 
     private IEnumerable<(SyntaxView Argument, RowSlot Slot)> TransitionRowSlots(
-        CallExpressionSyntax head, string declName, TransitionsBlockSyntax transitions, TransitionFold.Decoration? decoration, int? index)
+        CallExpressionSyntax head, string declName, TransitionsBlockSyntax transitions, TransitionFold.Decoration? decoration, int? index,
+        bool forOverload = false)
     {
         bool isCreation;
         IReadOnlyList<ParameterSyntax>? parameters = null;
@@ -236,6 +242,8 @@ internal sealed partial class HirTyping
         var position = 0;
         foreach (var argument in head.Arguments)
         {
+            // Overload resolution needs the carried state to rule out creation candidates.
+            if (!forOverload && UnmatchedHistoryState(argument.Node, !isCreation)) continue;
             if (argument is FieldAssignmentSyntax { Path: [var capability], Value: { } value })
             {
                 var capType = Capabilities.DeclaredTypeName(capability) is { } tn ? WrittenType.Of(tn) : null;

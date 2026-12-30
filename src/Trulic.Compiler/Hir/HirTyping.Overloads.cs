@@ -140,7 +140,7 @@ internal sealed partial class HirTyping
         var names = new InputNames(scope, types, constants, readable);
         var open = decoration is null ? OpenHost(host) : null;
         var inputs = new List<(SyntaxView Value, RowSlot Slot, BoundType? Declared)>();
-        foreach (var (argument, slot) in TransitionRowSlots(call, host, transitions, decoration, index))
+        foreach (var (argument, slot) in TransitionRowSlots(call, host, transitions, decoration, index, forOverload: true))
             if (argument is not FieldAssignmentSyntax)
                 inputs.Add((Unwrap(argument), slot, slot.Kind switch
                 {

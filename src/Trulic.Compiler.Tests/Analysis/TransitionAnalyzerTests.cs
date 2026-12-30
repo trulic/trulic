@@ -7,6 +7,56 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    private static string History(string step) => $$"""
+        module Test.Steps
+        union Light {
+          Off
+          On
+          transitions {
+            using [Moment]
+            Make: init => Off
+            Switch: Off => On
+            verify "steps" {
+              Make(Moment: "2026-01-01T00:00:00Z") == Off
+              {{step}}
+            }
+          }
+        }
+        contextual Now(): Instant using [Moment] {
+          return Moment
+          verify "time" { (Moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+        }
+        """;
+
+    [Theory]
+    [InlineData("then Make(Moment: \"2026-01-01T00:00:00Z\") == Off", "TRULIC2128",
+        "A creation command cannot take the state from a previous step.")]
+    [InlineData("and Now(Moment: \"2026-01-01T00:00:00Z\") == \"2026-01-01T00:00:00Z\"", "TRULIC2002",
+        "Use a pure or contextual query that takes 'Light' first after `and`. Check 'Now'.")]
+    public void CarriedStateCannotSupplyACapability(string step, string code, string message)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(History(step))]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((code, 11, 7, message), (error.Code, error.Location.Line, error.Location.Column, error.Message));
+    }
+
+    [Theory]
+    [InlineData("Switch", "On", false)]
+    [InlineData("Make", "Off", true)]
+    public void AStepLabelsOnlyTheWrittenCapability(string command, string expected, bool creation)
+    {
+        var source = History($"""then {command}("2026-01-01T00:00:00Z") == {expected}""");
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(creation ? ["TRULIC2128", "TRULIC2217"] : new[] { "TRULIC2217" }, errors.Select(d => d.Code).Order());
+        var result = Assert.Single(VerifyRowLabelRewriter.Rewrite([source]));
+        Assert.Equal(1, result.Applied);
+        Assert.Equal(History($"""then {command}(Moment: "2026-01-01T00:00:00Z") == {expected}"""), result.Output);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(result.Output)]);
+        Assert.Equal(creation ? ["TRULIC2128"] : Array.Empty<string>(),
+            analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+    }
+
     [Theory]
     [InlineData("and IsDraft(1) == 12")]
     [InlineData("and IsDraft(\"text\") == true")]
@@ -4910,6 +4960,16 @@ public class TransitionAnalyzerTests
             """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
         var error = Assert.Single(errors);
         Assert.Equal(("TRULIC2115", 10), (error.Code, error.Location.Line));
+    }
+
+    [Fact]
+    public void ACarriedStateCannotSelectACreationOverload()
+    {
+        var error = Assert.Single(RowErrors("""
+            Go(1, 2) == Off
+                  then Go(5, 6, Moment: "2026-01-01T00:00:00Z") == Off
+            """, "Go(n: Integer, m: Integer): init => Off", "using [Moment]"));
+        Assert.Equal(("TRULIC2115", 15), (error.Code, error.Location.Line));
     }
 
     private const string Overloaded = """
