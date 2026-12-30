@@ -61,12 +61,18 @@ internal sealed record ReplayValue(string Kind, string? Value = null, string? Ow
     internal static string Display(IReadOnlyDictionary<string, object> values) =>
         string.Join(", ", values.Select(p => p.Key + " = " + Text(p.Value)));
 
+    internal static string Answer(SubjectOutcome outcome) =>
+        outcome is { Kind: SubjectOutcomeKind.Rejected, Value: VariantValue error }
+            ? error.Union + Payload(error) : Text(outcome.Value);
+
+    private static string Payload(VariantValue variant) => variant.Payload is { Count: > 0 } payload
+        ? "(" + string.Join(", ", payload.Select(Text)) + ")" : "";
+
     internal static string Text(object value) => value switch
     {
         string s => ShownText.Quoted(s),
         RecordValue record => record.TypeName + " { " + string.Join(", ", record.Fields.Select(f => f.Key + ": " + Text(f.Value))) + " }",
-        VariantValue variant => variant.Union + "." + variant.Variant + (variant.Payload is { Count: > 0 } payload
-            ? "(" + string.Join(", ", payload.Select(Text)) + ")" : ""),
+        VariantValue variant => variant.Union + "." + variant.Variant + Payload(variant),
         Option<object?> option => option.IsSome ? "Some(" + Text(option.Value!) + ")" : "None",
         MapValue map => "Map { " + string.Join(", ", map.Entries.Select(pair => Text(pair.Key) + ": " + Text(pair.Value!))) + " }",
         IReadOnlyList<object> items => "[" + string.Join(", ", items.Select(Text)) + "]",

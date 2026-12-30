@@ -22,6 +22,16 @@ var app = new CommandApp();
 app.Configure(config =>
 {
     CliApp.Configure(config);
+    if (args is ["compare", "rules", ..])
+    {
+        config.SetExceptionHandler((exception, _) =>
+        {
+            AnsiConsole.WriteLine(exception is CommandParseException or CommandRuntimeException
+                ? "Invalid arguments. See trulic compare rules --help."
+                : "Comparison incomplete. The command could not finish.");
+            return 2;
+        });
+    }
     if (args is ["check", ..] or ["compile", ..] && args is not ["compile", "fix", ..]
         && args.Contains("--json", StringComparer.Ordinal))
     {

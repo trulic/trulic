@@ -6,6 +6,7 @@
 - [Upgrade from 0.4 to 0.5](#upgrade-from-04-to-05)
 - [Inspect one rule before an edit](#inspect-one-rule-before-an-edit)
 - [Trace calls from a .NET application](#trace-calls-from-a-net-application)
+- [Compare two rules](#compare-two-rules)
 - [Compare the evidence of two builds](#compare-the-evidence-of-two-builds)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 
@@ -209,6 +210,46 @@ A known path stays visible even when another call is unknown.
 Use a production domain library from the same source, settings, `impl` files and toolchain.
 A comment edit can invalidate that match. An older library without method metadata or an `in-host` build gives no confirmed path.
 The report is advisory. Run `trulic compile` to verify the rules.
+
+## Compare two rules
+
+Two proposals charge the same fee at 99 and 101 units. Which fee should apply at exactly 100?
+
+```trulic emit
+module Fees
+
+pure Original(units: Integer): Integer {
+    return units >= 100 ? 10 : 5
+
+    verify "higher fee from 100" {
+        (99) == 5
+        (100) == 10
+    }
+}
+
+pure Revised(units: Integer): Integer {
+    return units > 100 ? 10 : 5
+
+    verify "higher fee after 100" {
+        (100) == 5
+        (101) == 10
+    }
+}
+```
+
+Save the module in a project and run `trulic compare rules Fees.Original Fees.Revised`.
+The command exits with 1 and shows the case to take to the policy owner.
+
+```text
+Difference confirmed by replay.
+Input: units = 100
+Fees.Original returns 10
+Fees.Revised returns 5
+What should the rule do for this input?
+```
+
+Ask the owner for the expected answer before you change a `verify` row.
+The [comparison](../../language-reference.md#6106-compare-two-rules) can also find a difference when neither rule has an example at the boundary.
 
 ## Compare the evidence of two builds
 

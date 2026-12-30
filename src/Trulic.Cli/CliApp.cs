@@ -25,6 +25,9 @@ public static class CliApp
     {
         ArgumentNullException.ThrowIfNull(args);
 
+        if (args is ["compare", not ("rules" or SpectreDefaultCommand), ..] && !args.Any(HelpOptions.Contains))
+            return ["compare", SpectreDefaultCommand, .. args.Skip(1)];
+
         var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
             args[0], args.Count == 1 || (args[1] is not (CompileFix or CompileReplay or SpectreDefaultCommand)),
             args.Any(HelpOptions.Contains));
@@ -113,9 +116,16 @@ public static class CliApp
             .WithDescription("Preview an upgrade offline and apply the edits you reviewed")
             .WithExample("migrate", "--from", "0.4", "--to", "0.5");
 
-        AddRoot<CompareCommand>("compare")
-            .WithDescription("Report the evidence that a new build lost against an old one, from the docs.json of each")
-            .WithExample("compare", "accepted/docs.json", "docs/generated/docs.json");
+        config.AddBranch("compare", compare =>
+        {
+            compare.SetDescription("Compare evidence in two docs.json files or decisions from two rules");
+            registrations?.Add(new CommandRegistration(["compare"], typeof(CompareCommand)));
+            compare.SetDefaultCommand<CompareCommand>();
+            compare.AddExample("compare", "accepted/docs.json", "docs/generated/docs.json");
+            AddUnder<CompareRulesCommand>(compare, ["compare"], "rules")
+                .WithDescription("Find an input where two pure functions in one project give different answers")
+                .WithExample("compare", "rules", "Fees.Original", "Fees.Revised");
+        });
 
         AddRoot<ReleaseCommand>("release")
             .WithDescription("Write a record that binds a package of a domain library to the evidence for its exact rules")

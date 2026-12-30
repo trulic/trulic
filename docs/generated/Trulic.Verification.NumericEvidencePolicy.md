@@ -10,7 +10,7 @@ _Project: `src/Trulic.Verification`_
 - all absence evidence states · `RequiresUniversalDefinedness` · verified
 - encoding allocation boundary · `EncodesDecimalGrid` · verified
 
-**Evidence in this build** · source `59a5badf1512`
+**Evidence in this build** · source `49bbd2fad1da`
 
 - **Build:** passed
 - **Examples:** 18 passed ([AdmitsModel](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/41646d6974734d6f64656c) 8, [RequiresUniversalDefinedness](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/5265717569726573556e6976657273616c446566696e65646e657373) 4, [EncodesDecimalGrid](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/456e636f646573446563696d616c47726964) 6)
@@ -110,11 +110,11 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 ## Verification work
 
-- `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` arguments · routine check · reached the input budget. Distinct inputs 47 of 47, checked 47, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Example 6, Boundary 13, Draw 40. Independent draws 4. Generator 4, seed 42.
+- `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` arguments · routine check · reached the input budget. Distinct inputs 46 of 46, checked 46, excluded 0, lost 0. Evaluator calls 46. Evaluator only. Sources Example 6, Boundary 13, Draw 39. Independent draws 4. Generator 4, seed 42.
 - `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 59. Evaluator calls 59, emitted calls 0, reused observations 0.
+- Inputs from the budget 58. Evaluator calls 58, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

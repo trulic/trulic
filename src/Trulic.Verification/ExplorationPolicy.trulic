@@ -211,3 +211,27 @@ pure PreferDraft(gain: Integer, length: Integer, bestGain: Integer, bestLength: 
     (gain: 1, length: 7, bestGain: 1, bestLength: 6) == false
   }
 }
+
+/// The exit status of a comparison of two pure rules.
+enum RuleComparison {
+  SampleAgreement = 0
+  Difference = 1
+  Incomplete = 2
+}
+
+/// One replay can establish a difference. Agreement needs a completed search with at least one observation.
+pure CompareRules(confirmed: Boolean, finished: Boolean, observed: Boolean): RuleComparison {
+  if (confirmed) {
+    return RuleComparison.Difference
+  }
+  return finished && observed ? RuleComparison.SampleAgreement : RuleComparison.Incomplete
+
+  verify "a replay and the limits of a sample" {
+    (confirmed: true, finished: false, observed: false) == RuleComparison.Difference
+    (confirmed: true, finished: true, observed: true) == RuleComparison.Difference
+    (confirmed: false, finished: true, observed: true) == RuleComparison.SampleAgreement
+    (confirmed: false, finished: true, observed: false) == RuleComparison.Incomplete
+    (confirmed: false, finished: false, observed: true) == RuleComparison.Incomplete
+    (confirmed: false, finished: false, observed: false) == RuleComparison.Incomplete
+  }
+}
