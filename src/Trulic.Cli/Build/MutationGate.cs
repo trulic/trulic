@@ -57,7 +57,8 @@ internal static class MutationGate
         CancellationToken cancellationToken,
         bool verbose = false,
         string? displayRoot = null,
-        Action<MutationGateOutcome>? suggest = null)
+        Action<MutationGateOutcome>? suggest = null,
+        MutationGateRunner.Snapshot? preloadedBaseline = null)
     {
         // A workspace compile names a member's files from the workspace folder.
         string? Shown(string? file) => displayRoot is null || file is null || Path.IsPathRooted(file)
@@ -88,6 +89,7 @@ internal static class MutationGate
                 return display.Run(() => execute(progress));
             },
             onCancelled: cancelled => display?.End(cancelled),
+            preloadedBaseline,
             cancellationToken);
 
         switch (outcome.Status)

@@ -399,19 +399,20 @@ public static class VerifyRunner
 
         outcomeCoverage = Coverage.TrulicCoverage.Compute(MakeRun(results));
         var callerContext = cacheRoot is null ? null : CallerContext.ForRoot(cacheRoot);
-        callerContext?.Update(parsedModules, outcomeCoverage);
+        callerContext?.Update(parsedModules, outcomeCoverage, completePopulation: true, preboundModules: analysisResult?.Bound);
         var obligation = OutcomeObligationRule.Check(
             parsedModules, outcomeCoverage,
             suggest: rowsFailed.Count == 0,
             rows: inputs is null ? null : asked => RowSuggestion.Rows(parsedModules, asked, inputs, cancellationToken),
-            cancellationToken: cancellationToken, config: config, callerContext: callerContext);
+            config: config, callerContext: callerContext, preboundModules: analysisResult?.Bound,
+            cancellationToken: cancellationToken);
         AddAttributedDiagnostics(obligation.Select(f =>
             new VerificationDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic, f.Target)));
         untakenOutcomes = UntakenByTarget(obligation);
         suggestedRows = [.. obligation.Where(f => f.Row is not null && !referenceModules.Contains(parsedModules[f.Row.ModuleIndex].Name)).Select(f => f.Row!)];
 
         var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
-        var witnessedVariants = RejectionWitnessIndex.Build(parsedModules, results);
+        var witnessedVariants = RejectionWitnessIndex.Build(HirBinder.ReuseOrBind(parsedModules, analysisResult?.Bound), results);
         var landingCache = cache is not null ? new LandingProofCache(cache, targetHashes) : null;
         var moduleVcOutput = ModuleVcGenerator.Run(
             parsedModules, modulePaths, verifiedProofs,

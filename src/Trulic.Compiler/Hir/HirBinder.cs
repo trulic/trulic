@@ -23,20 +23,29 @@ internal sealed partial class HirBinder
     private static readonly ConditionalWeakTable<ParsedModule, List<BoundCacheEntry>> BoundCache = new();
     private sealed record BoundCacheEntry(ParsedModule[] Modules, IReadOnlyList<BoundModule> Bound);
 
-    /// <summary>Registers a pre-bound single-module IR for <paramref name="module"/> so subsequent reads of
-    /// <see cref="Bind(IReadOnlyList{ParsedModule})"/> on that exact module reuse it without re-binding.</summary>
-    internal static void CacheSingleModule(ParsedModule module, BoundModule bound)
+    // Bind(modules) exposes no diagnostics. Reuse the typing alone when this run reported any.
+    internal static void RegisterAnalyzed(IReadOnlyList<ParsedModule> modules, ModuleAnalysisSet analyses,
+        IReadOnlyList<BoundModule>? cleanBound)
     {
-        var snapshot = new[] { module };
-        var list = BoundCache.GetValue(module, static _ => []);
+        if (modules.Count == 0 || TryGetCachedBound(modules) is not null) return;
+        var snapshot = modules.ToArray();
+        Cache(snapshot, cleanBound ?? new BoundModuleList(snapshot, static () => [], analyses));
+    }
+
+    internal static void CacheSingleModule(ParsedModule module, BoundModule bound) => Cache([module], [bound]);
+
+    private static IReadOnlyList<BoundModule> Cache(ParsedModule[] snapshot, IReadOnlyList<BoundModule> bound)
+    {
+        var list = BoundCache.GetValue(snapshot[0], static _ => []);
         lock (list)
         {
-            for (var i = 0; i < list.Count; i++)
-                if (SameModuleSequence(list[i].Modules, snapshot))
-                    return;
-            list.Insert(0, new BoundCacheEntry(snapshot, new[] { bound }));
+            foreach (var entry in list)
+                if (SameModuleSequence(entry.Modules, snapshot))
+                    return entry.Bound;
+            list.Insert(0, new BoundCacheEntry(snapshot, bound));
             if (list.Count > BoundCachePerHead)
-                list.RemoveRange(BoundCachePerHead, list.Count - BoundCachePerHead);
+                list.RemoveAt(BoundCachePerHead);
+            return bound;
         }
     }
 
@@ -70,29 +79,18 @@ internal sealed partial class HirBinder
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         if (modules.Count == 0) return Array.Empty<BoundModule>();
 
-        var head = modules[0];
-        if (BoundCache.TryGetValue(head, out var existing))
-        {
-            lock (existing)
-            {
-                for (var i = 0; i < existing.Count; i++)
-                    if (SameModuleSequence(existing[i].Modules, modules))
-                        return existing[i].Bound;
-            }
-        }
-
+        if (TryGetCachedBound(modules) is { } existing) return existing;
         var snapshot = modules.ToArray();
-        var bound = new BoundModuleList(snapshot, static () => []);
-        var list = BoundCache.GetValue(head, static _ => []);
-        lock (list)
-        {
-            for (var i = 0; i < list.Count; i++)
-                if (SameModuleSequence(list[i].Modules, snapshot))
-                    return list[i].Bound;
-            list.Insert(0, new BoundCacheEntry(snapshot, bound));
-            if (list.Count > BoundCachePerHead)
-                list.RemoveRange(BoundCachePerHead, list.Count - BoundCachePerHead);
-        }
+        return Cache(snapshot, new BoundModuleList(snapshot, static () => []));
+    }
+
+    internal static IReadOnlyList<BoundModule> ReuseOrBind(
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<BoundModule>? bound)
+    {
+        if (bound is null || bound.Count != modules.Count) return Bind(modules);
+        for (var i = 0; i < modules.Count; i++)
+            if (!ReferenceEquals(bound[i].Syntax, modules[i]))
+                return Bind(modules);
         return bound;
     }
 

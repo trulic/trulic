@@ -269,7 +269,7 @@ public static partial class DocSystemBuilder
             Config = config;
             Inferred = inferred;
             ExternTaint = ExternTaintAnalyzer.Analyze(modules);
-            Redaction = new DocRedaction(Hir);
+            Redaction = DocRedaction.ForBoundModules(Hir);
             Withheld = DocListing.Withheld(Hir, Redaction, decisions);
             Run = ProtectImplementations(run, Redaction.Implementations);
             RejectionErrors = inferred.RejectionErrors(Hir);

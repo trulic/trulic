@@ -86,7 +86,7 @@ internal sealed class DecisionExamples(AnalysisResult analysis)
 
     private static string? ProtectedPlaces(AnalysisResult analysis)
     {
-        var redaction = new DocRedaction(analysis.Hir);
+        var redaction = DocRedaction.ForBoundModules(analysis.Hir);
         var places = (from module in analysis.Hir
                       from declaration in module.Declarations
                       where redaction.Restricts(module, declaration)

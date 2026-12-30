@@ -590,7 +590,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         proofs?.AddProject(run);
         (reports.Results?.Diagnostics ?? settings.Output?.Diagnostics)?.Analyzed(run, sources, projects);
 
-        var withheld = FailedExample.WithheldClaims(run.Modules, run.Results);
+        var withheld = FailedExample.WithheldClaims(run.Modules, run.Results, run.Analysis?.Bound);
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)
             .Select(m =>
             {
@@ -605,7 +605,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 return new AttributedDiagnostic(m.ModuleName, diagnostic, sourceFile, finding?.Target, finding?.Result);
             })
             .ToList();
-        var failures = FailedExample.Describe(run.Modules, run.Results, run.BranchTables);
+        var failures = FailedExample.Describe(run.Modules, run.Results, run.BranchTables, run.Analysis?.Bound);
         settings.Output?.Member(member?.MemberFolder);
         settings.Output?.Build(run, displayRoot, config, failures, withheld);
         if (verifies && !run.StoppedBeforeRunning)
@@ -682,7 +682,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             }
         }
 
-        var disclosure = new Lazy<DocDiagnosticRedaction>(() => new DocDiagnosticRedaction(run.Modules));
+        var disclosure = new Lazy<DocDiagnosticRedaction>(() =>
+            run.Analysis?.Bound is { Count: > 0 } boundForDisclosure
+                ? DocDiagnosticRedaction.ForBoundModules(boundForDisclosure)
+                : new DocDiagnosticRedaction(run.Modules));
         var domains = settings.Verbose && run.Analysis is { } analysis ? ClaimDomain.Index(analysis) : null;
         foreach (var result in run.Results)
         {
@@ -770,11 +773,13 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOn.Contains(VerificationState.Refused),
             failOnSampled);
 
+        var preloadedBaseline = explore ? MutationGateRunner.Snapshot.Read(system.Directory) : null;
         Action<MutationGateOutcome>? suggest = null;
         Action? publish = null;
         IReadOnlyList<DocSearch> searches = [];
         var explorationErrors = explore
-            ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken, out suggest, out searches, out publish)
+            ? ExplorationOutput.Run(run, system, settings, reports.Results, preloadedBaseline?.Stored, cancellationToken,
+                out suggest, out searches, out publish)
             : 0;
         if (searches.Count > 0) run = run with { Searches = searches };
         if (explorationErrors > 0 && settings.UpdateBaseline)
@@ -784,7 +789,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             ? MutationGate.Run(system, run, settings.UpdateBaseline && explorationErrors == 0,
                 hasErrorDiagnostics: errors > untaken,
                 hasFailingStates: stateExit != 0 || untaken > 0,
-                cancellationToken, settings.Verbose, member?.DisplayRoot, suggest)
+                cancellationToken, settings.Verbose, member?.DisplayRoot, suggest, preloadedBaseline)
             : new MutationGateResult(0, null);
         if (verifies && mutation.Evidence is null) MutationResults.RecordSkipped(system.Directory);
         publish?.Invoke();

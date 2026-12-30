@@ -167,7 +167,7 @@ internal sealed partial class EngineBatch
     internal Route BeginRoute(string owner, bool compare)
     {
         if (_modules.Any(m => m.IsExtern)) throw new CoreEvaluationRefusal("scope contains host code");
-        var evaluator = _evaluator ??= CoreEvaluator.Build(_modules, _paths, _config, _budget);
+        var evaluator = EnsureEvaluator();
         evaluator.BeginRun(_token);
         var machine = evaluator.History.MachineOf(evaluator.Program.Module(_hir.Name)!, owner, null);
         ExecutionStage? stage = null;

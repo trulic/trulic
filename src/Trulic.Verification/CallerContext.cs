@@ -40,7 +40,11 @@ public sealed class CallerContext
     }
 
     public void Update(IReadOnlyList<ParsedModule> modules, IReadOnlyList<FunctionCoverage> coverage,
-        bool completePopulation = true)
+        bool completePopulation = true) =>
+        Update(modules, coverage, completePopulation, preboundModules: null);
+
+    internal void Update(IReadOnlyList<ParsedModule> modules, IReadOnlyList<FunctionCoverage> coverage,
+        bool completePopulation, IReadOnlyList<BoundModule>? preboundModules)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(coverage);
@@ -48,7 +52,7 @@ public sealed class CallerContext
         var hosts = TransitionOwners.Targets(modules)
             .GroupBy(o => o.Target, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Host, StringComparer.Ordinal);
-        Update(modules, coverage, completePopulation, hashes, hosts, workspaceModuleNames: null);
+        Update(modules, coverage, completePopulation, hashes, hosts, workspaceModuleNames: null, preboundModules);
     }
 
     internal void Update(
@@ -57,10 +61,13 @@ public sealed class CallerContext
         bool completePopulation,
         IReadOnlyDictionary<string, ulong> hashes,
         IReadOnlyDictionary<string, string> hosts,
-        IReadOnlySet<string>? workspaceModuleNames)
+        IReadOnlySet<string>? workspaceModuleNames,
+        IReadOnlyList<BoundModule>? preboundModules = null)
     {
         var hidden = modules.Any(m => m.Declarations.OfType<FunctionDeclarationSyntax>().Any(f => f.Tags.Count > 0))
-            ? DocRedaction.ProtectedImplementations(HirBinder.Bind(modules)) : null;
+            ? DocRedaction.ProtectedImplementations(
+                HirBinder.ReuseOrBind(modules, preboundModules))
+            : null;
         Caller Disclose(Caller caller) => caller.Target is { } target && hidden?.Contains(target) == true ? Protected : caller;
         static Caller[] Sorted(IEnumerable<Caller> callers) =>
             callers.Distinct().OrderBy(c => c.Label, StringComparer.Ordinal).ToArray();

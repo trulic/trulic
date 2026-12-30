@@ -176,7 +176,7 @@ public sealed partial class ConjectureSampler
     }
 
     private static DocRedaction Disclosure(BoundModule hir) =>
-        DisclosureCache.GetValue(hir, static m => new DocRedaction([.. SampleProgram.ModulesFor(m).Select(mod => m.Declaring(mod))]));
+        DisclosureCache.GetValue(hir, static m => DocRedaction.ForBoundModules([.. SampleProgram.ModulesFor(m).Select(mod => m.Declaring(mod))]));
 
     /// <summary>Zero-bucket read-only dictionary view over a parameter name array and drawn tuple.</summary>
     internal sealed class ParameterTupleDictionary(string[] names, object[] tuple) : IReadOnlyDictionary<string, object>

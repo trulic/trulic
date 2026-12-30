@@ -23,11 +23,11 @@ internal sealed class DocMutationRedaction
     private readonly Dictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), bool>> _edits =
         new(StringComparer.Ordinal);
 
-    public DocMutationRedaction(IReadOnlyList<ParsedModule> modules)
+    public DocMutationRedaction(IReadOnlyList<ParsedModule> modules, IReadOnlyList<BoundModule>? prebound = null)
     {
         _modules = modules;
-        var bound = HirBinder.Bind(modules);
-        _redaction = new DocRedaction(bound);
+        var bound = HirBinder.ReuseOrBind(modules, prebound);
+        _redaction = DocRedaction.ForBoundModules(bound);
         foreach (var module in bound)
             foreach (var declaration in module.Declarations)
             {

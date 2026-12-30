@@ -19,7 +19,7 @@ internal sealed class CallSiteSecrets
     public CallSiteSecrets(IReadOnlyList<BoundModule> modules)
     {
         _modules = modules;
-        _redaction = new DocRedaction(modules);
+        _redaction = DocRedaction.ForBoundModules(modules);
         foreach (var module in modules)
             foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
                 if (Results.Contains(fn))

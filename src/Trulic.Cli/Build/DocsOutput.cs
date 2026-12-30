@@ -364,8 +364,15 @@ internal static class DocsOutput
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null;
         if (verified)
         {
-            claims = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
-            moduleBadges = DocClaimStatusMap.BuildModuleRollup(modules, run.Results);
+            IReadOnlyList<Trulic.Compiler.Hir.BoundModule>? ownBound = null;
+            if (run.Analysis?.Bound is { Count: > 0 } allBound && allBound.Count == run.Modules.Count)
+            {
+                ownBound = run.ReferenceModules.Count == 0
+                    ? allBound
+                    : [.. allBound.Where(b => !run.ReferenceModules.Contains(b.Name))];
+            }
+            claims = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims, ownBound);
+            moduleBadges = DocClaimStatusMap.BuildModuleRollup(modules, run.Results, ownBound);
             buildTrust =
             [
                 .. DocTrustEntries.FromRun(modules, run.Results),
@@ -428,7 +435,9 @@ internal static class DocsOutput
         }
         if (docErrorDiags.Count > 0)
         {
-            var redaction = new DocDiagnosticRedaction(run.Modules);
+            var redaction = run.Analysis?.Bound is { Count: > 0 } boundForRedaction
+                ? DocDiagnosticRedaction.ForBoundModules(boundForRedaction)
+                : new DocDiagnosticRedaction(run.Modules);
             var converted = docErrorDiags.Select(e => redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile));
             var baseStatus = build.System.Build is { Outcome: DocBuildOutcome.Failed } existing
                 ? existing

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -11,6 +12,11 @@ internal sealed class DocRedaction
     public const string Placeholder = "[redacted]";
 
     public bool ProtectsFlows { get; }
+
+    internal static DocRedaction ForBoundModules(IReadOnlyList<BoundModule> modules) =>
+        modules.Count > 0 && modules[0].Analysis.OwnerSet is { } owner && owner.MatchesExactModules(modules)
+            ? owner.GetOrAddDocRedaction(() => new DocRedaction(modules))
+            : new DocRedaction(modules);
 
     public DocRedaction(IReadOnlyList<BoundModule> modules)
     {
@@ -492,7 +498,7 @@ internal sealed class DocRedaction
     public bool HasProtectedTag(SyntaxNode node) => node.ChildNodes(SyntaxKind.TagApplication).Any(n =>
         n.ChildToken(TokenKind.TypeIdentifier) is { } tag && Tags.Contains(tag.Value));
 
-    private readonly Dictionary<SyntaxNode, bool> _protectedInputs = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+    private readonly ConcurrentDictionary<SyntaxNode, bool> _protectedInputs = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
     // A generated input can reveal a threshold from a callee or a type check, even for an unused comparison.
     public bool ProtectsGeneratedInputs(BoundModule module, BoundDecl declaration)
@@ -500,7 +506,9 @@ internal sealed class DocRedaction
         if (Implementations.Count == 0 && Results.IsEmpty) return false;
         if (_protectedInputs.TryGetValue(declaration.Syntax, out var known)) return known;
         var seen = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-        return _protectedInputs[declaration.Syntax] = Visit(module, declaration);
+        var result = Visit(module, declaration);
+        _protectedInputs.TryAdd(declaration.Syntax, result);
+        return result;
 
         bool Visit(BoundModule owner, BoundDecl rule)
         {
@@ -544,27 +552,41 @@ internal sealed class DocRedaction
         }
     }
 
-    private readonly Dictionary<SyntaxNode, bool> _decides = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+    private readonly ConcurrentDictionary<SyntaxNode, bool> _decides = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
     /// <summary>Whether a protected value decides an outcome of <paramref name="declaration"/>: a decision reads it,
     /// directly or through a <c>let</c>, or the declaration calls a function that a protected value decides. The
     /// result of such a call depends on the value through control flow, which the taint analysis does not follow.</summary>
-    private bool Decides(BoundModule module, BoundDecl declaration)
+    private bool Decides(BoundModule module, BoundDecl declaration) =>
+        Decides(module, declaration, visiting: null);
+
+    private bool Decides(BoundModule module, BoundDecl declaration, HashSet<SyntaxNode>? visiting)
     {
         if (_decides.TryGetValue(declaration.Syntax, out var known))
             return known;
         // TRULIC2038 rejects a call cycle; this entry ends the walk on a module that still has one.
-        _decides[declaration.Syntax] = false;
-        var parameters = declaration is BoundFunctionDecl function ? DocRowDisclosure.RedactingParameters(function, Tags) : [];
-        var nodes = HirWalk.DescendantsAndSelf(declaration).ToList();
-        var locals = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-        bool Reads(BoundNode node) => ReadsHidden(module, node, parameters)
-            || HirWalk.DescendantsAndSelf(node).Any(read => read is BoundReference { Symbol: BoundLocalSymbol local } && locals.Contains(local.Declaration.Node));
-        foreach (var local in nodes.OfType<BoundLet>())
-            if (Reads(local.Value))
-                locals.Add(local.Syntax);
-        return _decides[declaration.Syntax] = nodes.SelectMany(Decisions).Any(Reads)
-            || nodes.OfType<BoundCall>().Any(call => Callee(module, call) is var (owner, callee) && Decides(owner, callee));
+        visiting ??= new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        if (!visiting.Add(declaration.Syntax))
+            return false;
+        try
+        {
+            var parameters = declaration is BoundFunctionDecl function ? DocRowDisclosure.RedactingParameters(function, Tags) : [];
+            var nodes = HirWalk.DescendantsAndSelf(declaration).ToList();
+            var locals = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+            bool Reads(BoundNode node) => ReadsHidden(module, node, parameters)
+                || HirWalk.DescendantsAndSelf(node).Any(read => read is BoundReference { Symbol: BoundLocalSymbol local } && locals.Contains(local.Declaration.Node));
+            foreach (var local in nodes.OfType<BoundLet>())
+                if (Reads(local.Value))
+                    locals.Add(local.Syntax);
+            var result = nodes.SelectMany(Decisions).Any(Reads)
+                || nodes.OfType<BoundCall>().Any(call => Callee(module, call) is var (owner, callee) && Decides(owner, callee, visiting));
+            _decides.TryAdd(declaration.Syntax, result);
+            return result;
+        }
+        finally
+        {
+            visiting.Remove(declaration.Syntax);
+        }
     }
 
     private static (BoundModule Owner, BoundFunctionDecl Function)? Callee(BoundModule module, BoundCall call) =>

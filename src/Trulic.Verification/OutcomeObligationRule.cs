@@ -32,6 +32,17 @@ public static class OutcomeObligationRule
         Func<IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>>, IReadOnlyDictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested>>? rows = null,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
         CallerContext? callerContext = null,
+        System.Threading.CancellationToken cancellationToken = default) =>
+        Check(modules, coverage, suggest, rows, config, callerContext, preboundModules: null, cancellationToken);
+
+    internal static IReadOnlyList<Finding> Check(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<FunctionCoverage> coverage,
+        bool suggest,
+        Func<IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>>, IReadOnlyDictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested>>? rows,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        CallerContext? callerContext,
+        IReadOnlyList<BoundModule>? preboundModules,
         System.Threading.CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -47,7 +58,7 @@ public static class OutcomeObligationRule
         if (byTarget.Count == 0)
             return [];
 
-        var boundModules = HirBinder.Bind(modules);
+        var boundModules = HirBinder.ReuseOrBind(modules, preboundModules);
         DocDiagnosticRedaction? redaction = null;
         Finding Missing(int index, string target, OutcomeCoverage outcome, string description, SourceLocation at, string? help = null)
         {

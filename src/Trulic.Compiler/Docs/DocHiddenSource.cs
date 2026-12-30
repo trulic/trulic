@@ -24,7 +24,7 @@ internal sealed class DocHiddenSource(IReadOnlyList<BoundModule> system)
             var hidden = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
             if (system.FirstOrDefault(bound => ReferenceEquals(bound.Syntax, module)) is { } owner)
             {
-                _redaction ??= new DocRedaction(system);
+                _redaction ??= DocRedaction.ForBoundModules(system);
                 foreach (var declaration in owner.Declarations)
                 {
                     if (_redaction.HiddenValues(owner, declaration) is { } values)
@@ -45,7 +45,7 @@ internal sealed class DocHiddenSource(IReadOnlyList<BoundModule> system)
     public HashSet<SyntaxNode>? InRule(BoundModule module, BoundDecl declaration)
     {
         lock (_byModule)
-            return (_redaction ??= new DocRedaction(system)).HiddenInRule(module, declaration) is { Count: > 0 } hidden ? hidden : null;
+            return (_redaction ??= DocRedaction.ForBoundModules(system)).HiddenInRule(module, declaration) is { Count: > 0 } hidden ? hidden : null;
     }
 
     /// <summary>The spelling of <paramref name="node"/> with each value that a page hides replaced.</summary>

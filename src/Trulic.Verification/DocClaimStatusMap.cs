@@ -18,7 +18,14 @@ public static class DocClaimStatusMap
     public static DocClaimRun Build(
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<VerificationResult> results,
-        IReadOnlyList<SkippedClaim>? skipped = null)
+        IReadOnlyList<SkippedClaim>? skipped = null) =>
+        Build(modules, results, skipped, prebound: null);
+
+    internal static DocClaimRun Build(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<VerificationResult> results,
+        IReadOnlyList<SkippedClaim>? skipped,
+        IReadOnlyList<BoundModule>? prebound)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
@@ -36,7 +43,7 @@ public static class DocClaimStatusMap
             .GroupBy(r => DocVerificationStatus.KeyFor(r.TargetFunction, DocVerificationStatus.Forall, r.Line, r.Column), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Last().Message ?? "unsat-core assumption evidence is available", StringComparer.Ordinal);
 
-        var bound = HirBinder.Bind(modules);
+        var bound = HirBinder.ReuseOrBind(modules, prebound);
         foreach (var claim in EnumerateClaims(bound, results))
         {
             if (claim.State is not { } state) continue;
@@ -134,7 +141,12 @@ public static class DocClaimStatusMap
     };
 
     public static IReadOnlyDictionary<string, DocModuleBadge> BuildModuleRollup(
-        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results) =>
+        BuildModuleRollup(modules, results, prebound: null);
+
+    internal static IReadOnlyDictionary<string, DocModuleBadge> BuildModuleRollup(
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results,
+        IReadOnlyList<BoundModule>? prebound)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
@@ -142,7 +154,8 @@ public static class DocClaimStatusMap
         var answered = new Dictionary<string, VerificationState?>(StringComparer.Ordinal);
         var unanswered = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var claim in EnumerateClaims(HirBinder.Bind(modules), results))
+        var bound = HirBinder.ReuseOrBind(modules, prebound);
+        foreach (var claim in EnumerateClaims(bound, results))
         {
             if (!answered.ContainsKey(claim.Module))
                 answered[claim.Module] = null;

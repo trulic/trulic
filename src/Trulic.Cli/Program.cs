@@ -4,6 +4,13 @@ using Trulic.Cli;
 using Trulic.Cli.Build;
 using Trulic.Cli.Output;
 using Trulic.Cli.ProofChecking;
+using Trulic.Verification;
+
+if (args is ["-v"] or ["--version"])
+{
+    Console.WriteLine(TrulicVersion.Current);
+    return 0;
+}
 
 if (InternalProofWorker.TryRun(args) is { } workerExitCode)
     return workerExitCode;

@@ -23,7 +23,7 @@ internal static class DocEvidenceEntries
         var modules = new SortedDictionary<string, DocOwnerEvidence>(StringComparer.Ordinal);
         var coverage = (precomputedCoverage ?? TrulicCoverage.Compute(run)).ToDictionary(owner => owner.Target, StringComparer.Ordinal);
         var claims = TrulicCoverage.ClaimCredits(run);
-        var redaction = new DocMutationRedaction(run.Modules);
+        var redaction = mutations is null ? null : new DocMutationRedaction(run.Modules, run.Analysis?.Bound);
         var verified = run.Results.Where(RowOutcomes.Ran)
             .GroupBy(row => new DocEvidenceReference(row.TargetFunction, row.EntryName, DocEvidenceReferenceKind.Row))
             .Where(group => group.Count() == 1 && group.First().State == VerificationState.Verified)
@@ -31,12 +31,12 @@ internal static class DocEvidenceEntries
         var complexities = DocOutcomeOwners.Complexities(run.Analysis ?? SemanticAnalyzer.Analyze(run.Modules, run.Config));
         foreach (var module in run.OwnModules)
         {
-            var sourceOwners = DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module, run.Modules))
+            var sourceOwners = DocOutcomeOwners.Of(module, run.Analysis?.Analyses?.TryFor(module) ?? ModuleAnalysis.Build(module, run.Modules))
                 .Select(owner => owner with { Cc = DocOutcomeOwners.ComplexityOf(complexities, owner.Target) }).ToArray();
             var variants = mutations?.Values.SelectMany(entry => entry.Variants ?? [])
                 .Where(variant => run.Modules.Where(candidate => variant.Subject.StartsWith(candidate.Name + ".", StringComparison.Ordinal))
                     .OrderByDescending(candidate => candidate.Name.Length).First().Name == module.Name)
-                .Select(variant => redaction.Shown(variant, verified)).ToArray();
+                .Select(variant => redaction!.Shown(variant, verified)).ToArray();
             foreach (var sourceOwner in sourceOwners)
             {
                 var target = sourceOwner.Target;
