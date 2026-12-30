@@ -485,6 +485,7 @@ Leave the environment blank. Each job exchanges its GitHub identity for a short-
 
 1. In [NuGet.org trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing), choose the Trulic package owner.
    Allow new packages and new versions for `Trulic.*`.
+   Enable the unlist permission for the CLI runtime packages.
    Set the GitHub Actions repository variable `NUGET_USER` to the NuGet.org profile name of the person who creates the policy.
 2. In [Marketplace publisher management](https://marketplace.visualstudio.com/manage/publishers/trulic), open **Trusted Publishing** for the `trulic` publisher and add the policy.
 3. Run **Actions → Publish → Run workflow** on `main` with **check-trust** and an empty tag.
@@ -496,6 +497,14 @@ A full run requires all seven packages, the CLI runtime packages, their symbols 
 Each NuGet package and each symbol package has its own job. Use **Re-run failed jobs** to retry failed uploads without repeating successful ones.
 If a retry reports a duplicate version, check NuGet.org. The registry may have accepted the earlier upload before the connection failed.
 To start a new full run, select **publish** and supply the tag of a published release.
+
+NuGet.org lists `Trulic.Cli` and the six libraries. [ADR-0128](docs/adr/0128-cli-package-visibility.md) explains why the runtime packages stay available by exact version.
+After the NuGet uploads, **Publish** unlists the six platform packages and `Trulic.Cli.any` for that version.
+It waits for the registry to report all seven as unlisted, then installs and runs the CLI from NuGet.org.
+
+To repeat only this step, select **unlist-cli-runtimes** and supply the published tag.
+Run it once per release. Each listed version can keep a package in search results.
+If an install fails because a feed excludes unlisted packages, [relist the affected versions](https://learn.microsoft.com/en-us/nuget/api/package-publish-resource#relist-a-package) on NuGet.org.
 
 ## Analyzer Suppressions
 

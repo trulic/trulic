@@ -166,3 +166,4 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0120. Preview release migrations before any edit](0120-preview-release-migrations.md)
 - [0123. Preview project instructions before an edit](0123-project-instructions.md)
 - [0127. Inspect a rule before an edit](0127-inspect-a-rule-before-an-edit.md)
+- [0128. List one CLI package on NuGet.org](0128-cli-package-visibility.md)
