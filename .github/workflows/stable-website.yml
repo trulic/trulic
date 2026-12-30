@@ -49,7 +49,8 @@ jobs:
         run: |
           git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
           git switch --detach "refs/tags/$TAG"
-          git restore --source="$GITHUB_SHA" -- website eng/website .github/actions/verify-website
+          git restore --source="$GITHUB_SHA" -- website eng/website .github/actions/verify-website \
+            docs/guide/language docs/guide/worked-examples docs/guide/getting-started/first-rule.md
 
       - uses: actions/setup-dotnet@v4
         with:

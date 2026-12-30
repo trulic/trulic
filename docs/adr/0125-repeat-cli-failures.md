@@ -7,7 +7,7 @@ date: 2026-12-29
 
 Two rules can give their examples the same name. A tool that copies a label from a build log can run the wrong example or disclose a protected value (#2114).
 
-Offer [compact text and versioned JSON](../getting-started.md#repeat-a-failure) for the same run.
+Offer [compact text and versioned JSON](../guide/getting-started/README.md#repeat-a-failure) for the same run.
 Keep the [focused check](0118-focused-cli-checks.md), full build and [replay](0099-replay-original-input.md) distinct.
 A successful replay confirms a failure. A tool that treats every zero exit as a passing rule would miss it.
 The report of editor fixes has a different purpose. A tool needs the verdict even when the compiler offers no edit.

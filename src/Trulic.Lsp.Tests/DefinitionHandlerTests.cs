@@ -136,7 +136,7 @@ public class DefinitionHandlerTests
         workspace.OpenDocument("file:///consumer.trulic", ConsumerModule);
 
         // "Provider" in the `import Test.Provider { Currency }` path (line 3).
-        // getting-started.md promises go-to-definition jumps to module
+        // The setup guide promises go-to-definition jumps to module
         // declarations; it must not silently do nothing (#507).
         var result = DefinitionResolver.Resolve(workspace, "file:///consumer.trulic", 3, 13);
         Assert.NotNull(result);

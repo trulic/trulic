@@ -31,7 +31,7 @@ Behavior is defined via explicit preconditions and data invariants (`check`).
 ### 3. Verified Builds (Executable Specifications)
 
 Authors write examples and universal claims beside the business rules they specify.
-`trulic compile` checks the evidence and applies the [build policy](getting-started.md#ci-reports).
+`trulic compile` checks the evidence and applies the [build policy](guide/getting-started/README.md#ci-reports).
 A passing example establishes one case. A successful sample establishes the cases it reached.
 Only a [proven claim](language-reference.md#693-four-state-outcome) covers the entire domain it states.
 
@@ -72,7 +72,7 @@ Both surfaces are generated from the same Trulic source. The accumulating shape 
 
 - **Schema**: `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`.
 - **Error-code vocabulary**: `docs/parse-codes.md`.
-- **Usage**: the "Accumulating boundary validation" section of `docs/usage-guide.md`.
+- **Usage**: the "Accumulating boundary validation" section of `docs/guide/integration/README.md`.
 
 `Parse(input)` runs full validation and returns `ParseResult<T>`. `ParseInput(raw)` (or `Input.From<T>(raw)` / `JsonSerializer.Deserialize<Input<T>>(json)`) checks supplied fields and returns `Input<T>` with `Errors`, `IsValid`, and `Raw`. `input.Parse()` and `T.Parse(input)` run the full parser to obtain a domain value. The usage guide §15.1 covers the Preconditions pattern for facts that cross aggregate boundaries.
 

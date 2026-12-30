@@ -37,7 +37,7 @@ function clone(id) {
 }
 
 function highlight(row, line) {
-  const tokens = /"[^"]*"|\b(?:module|pure|verify|forall|return|type|check|rejects|transitions|on|init|never|ever|because|let|rounded|by|match|is)\b|\b[A-Z]\w*\b|\b\d+(?:\.\d+)?\b/g;
+  const tokens = /"[^"]*"|\b(?:module|pure|contextual|using|entity|union|shape|error|const|example|reject|if|then|with|where|assert|verify|forall|return|type|check|rejects|transitions|on|init|never|ever|because|let|rounded|by|match|is)\b|\b[A-Z]\w*\b|\b\d+(?:\.\d+)?\b/g;
   let start = 0;
   for (const match of line.matchAll(tokens)) {
     const token = match[0];
@@ -93,109 +93,9 @@ function addCopyButton(toolbar, code, label) {
   toolbar.append(copy);
 }
 
-const trial = document.getElementById("trial-code");
-const initialRule = trial.textContent;
-const correctedRule = document.getElementById("corrected-sample").content.textContent;
-
-for (const block of document.querySelectorAll(".source")) {
+for (const block of document.querySelectorAll("[data-copy]")) {
   const code = block.querySelector("code");
-  const toolbar = clone("source-header");
-  toolbar.querySelector(".filename").textContent = block.dataset.file;
-  if (code === trial) toolbar.querySelector(".excerpt").remove();
-  addCopyButton(toolbar, code, code === trial ? "Copy module" : "Copy excerpt");
-  block.prepend(toolbar);
-  renderCode(code, code.textContent);
+  addCopyButton(block.querySelector(".toolbar"), code, block.dataset.copy);
+  if (block.classList.contains("source")) renderCode(code, code.textContent, block.hasAttribute("data-corrected"));
 }
-for (const panel of document.querySelectorAll("[data-module]")) {
-  const links = document.createElement("div");
-  links.className = "caption resource-links";
-  const source = document.createElement("a");
-  source.textContent = "Download standalone module";
-  source.download = "";
-  source.href = "examples/" + panel.querySelector(".source").dataset.file;
-  const docs = document.createElement("a");
-  docs.textContent = "Open generated HTML";
-  docs.href = panel.querySelector(".docs a").getAttribute("href");
-  links.append(source, docs);
-  panel.querySelector(".comparison").after(links);
-}
-for (const block of document.querySelectorAll(".paths pre")) {
-  const code = block.querySelector("code");
-  const prompt = block.classList.contains("prompt");
-  const toolbar = document.createElement("div");
-  toolbar.className = "toolbar";
-  const starter = code.classList.contains("starter");
-  toolbar.textContent = prompt ? "Agent prompt" : starter ? "Sample.trulic" : "Terminal";
-  addCopyButton(toolbar, code, prompt ? "Copy prompt" : "Copy code");
-  block.before(toolbar);
-  if (starter) {
-    renderCode(code, code.textContent);
-  } else {
-    const parts = code.textContent.split(/(--[a-z-]*)/g);
-    code.replaceChildren(...parts.map(part => {
-      if (!part.startsWith("--")) return part;
-      const flag = document.createElement("span");
-      flag.className = "flag";
-      flag.textContent = part;
-      return flag;
-    }));
-  }
-}
-
-function setupTabs(list, onChange) {
-  const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
-  function activate(selected) {
-    for (const tab of tabs) {
-      const active = selected === tab;
-      tab.setAttribute("aria-selected", String(active));
-      tab.tabIndex = active ? 0 : -1;
-      const panel = document.getElementById(tab.getAttribute("aria-controls"));
-      panel.hidden = !active;
-      // Mermaid measures its labels on load. A hidden panel has no dimensions.
-      const diagram = panel.querySelector("iframe[data-diagram]");
-      if (diagram && active && !diagram.hasAttribute("src")) diagram.src = diagram.dataset.diagram;
-      if (diagram && !active) diagram.removeAttribute("src");
-      panel.tabIndex = 0;
-    }
-    onChange?.(tabs.indexOf(selected));
-  }
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => activate(tab));
-    tab.addEventListener("keydown", event => {
-      const target = {
-        ArrowLeft: tabs.at(index - 1),
-        ArrowRight: tabs[(index + 1) % tabs.length],
-        Home: tabs[0],
-        End: tabs.at(-1),
-      }[event.key];
-      if (!target) return;
-      event.preventDefault();
-      activate(target);
-      target.focus();
-    });
-  });
-  activate(tabs[0]);
-  return tabs;
-}
-
-for (const list of document.querySelectorAll(".tabs")) setupTabs(list);
-
-const back = document.querySelector(".back");
-const next = document.querySelector(".next");
-const actions = ["See example results", "See coverage", "Find the missed case", "See the 20 kg fix", "Start over"];
-const steps = setupTabs(document.querySelector(".steps"), index => {
-  renderCode(trial, index === 4 ? correctedRule : initialRule, index === 4);
-  back.disabled = index === 0;
-  next.querySelector("span").textContent = actions[index];
-});
-function advance(offset) {
-  const current = steps.findIndex(step => step.getAttribute("aria-selected") === "true");
-  const step = steps[(current + offset) % steps.length];
-  step.click();
-  step.focus({ preventScroll: true });
-  step.closest(".walk").scrollIntoView({ block: "nearest" });
-}
-back.addEventListener("click", () => advance(-1));
-next.addEventListener("click", () => advance(1));
-document.querySelector('#fix a').addEventListener("click", () => document.getElementById("html-tab").click());
 root.classList.add("js");

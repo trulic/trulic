@@ -29,4 +29,4 @@ dotnet test samples/message-consumer/Warehouse.Tests
 
 From another commit, `bash samples/test.sh` builds the Trulic packages first and runs each sample.
 
-The tests start from [named examples](../../docs/usage-guide.md#157-use-examples-in-c-tests) of the rules, such as `OrderExamples.Paid`. No payment is necessary.
+The tests start from [named examples](../../docs/guide/integration/README.md#157-use-examples-in-c-tests) of the rules, such as `OrderExamples.Paid`. No payment is necessary.

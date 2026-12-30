@@ -40,6 +40,64 @@ public sealed partial class GuideStatementTests : IDisposable
         return (exit, output.ReplaceLineEndings("\n"));
     }
 
+    [Theory]
+    [InlineData("import Shop.Delivery { ShipsFree }", "ShipsFree(total)")]
+    [InlineData("import Shop.Delivery", "ShipsFree(total)")]
+    [InlineData("import Shop.Delivery as Rates", "Rates.ShipsFree(total)")]
+    public void CheckoutUsesTheDeliveryRule(string import, string call)
+    {
+        var fee = GuideCommandTests.Blocks(GuideCommandTests.Guide("modules").Output)[1];
+        var checkout = $"module Shop.Checkout\n\n{import}\n\n" + fee.Replace("ShipsFree(total)", call, StringComparison.Ordinal);
+        var (exit, output) = Compile([Printed("modules", "Shop.Delivery"), checkout]);
+
+        Assert.True(exit == 0, output);
+    }
+
+    [Fact]
+    public void CheckoutCannotReadThePrivateThreshold()
+    {
+        var checkout = """
+            module Shop.Checkout
+
+            import Shop.Delivery
+
+            pure Read(): Decimal {
+                return Minimum()
+
+                verify "threshold" { () == 50.00 }
+            }
+            """;
+        var (exit, output) = Compile([Printed("modules", "Shop.Delivery"), checkout]);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("ERR TRULIC2176 Shop.Checkout.trulic(6,12): 'Minimum' is private to module 'Shop.Delivery'", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReceiptMustHandleRequests()
+    {
+        var source = Printed("events", "Shop.Receipts").Replace("            Requested: _ => unchanged\n", "", StringComparison.Ordinal);
+        var (exit, output) = Compile([source]);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("ERR TRULIC2029 Shop.Receipts.trulic(14,9): Shape 'Receipt' does not handle fact 'Requested'", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReviewThresholdStaysPrivateWithEmbeddedSource()
+    {
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), "{}");
+        File.WriteAllText(Path.Combine(_root, "Review.trulic"), Printed("tags", "Shop.Review"));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--docs-source", "embedded");
+
+        Assert.True(exit == 0, output);
+        var page = File.ReadAllText(Path.Combine(_root, "docs", "generated", "Shop.Review.md"));
+        Assert.Contains("Decides whether a payment needs manual review.", page, StringComparison.Ordinal);
+        Assert.Contains("**Implementation protected.**", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("5000", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("5001", page, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WhatATopicAllows_Builds()
     {

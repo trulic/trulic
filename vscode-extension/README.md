@@ -169,7 +169,7 @@ Use the **Extension + LSP Debug** compound launch configuration to debug both th
 ### Packaging
 
 Stable extensions use the Trulic version. For a preview or nightly, match the CLI to the
-[Trulic download](https://github.com/trulic/trulic/blob/main/docs/getting-started.md#previews-and-nightlies).
+[Trulic download](https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md#previews-and-nightlies).
 The extension uses a [separate numeric version](https://github.com/trulic/trulic/blob/main/CONTRIBUTING.md#releasing).
 
 A local build uses the

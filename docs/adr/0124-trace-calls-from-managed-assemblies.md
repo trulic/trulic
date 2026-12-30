@@ -9,7 +9,7 @@ A test can call a new discount while checkout still calls its predecessor ([#212
 A search of the source also finds helpers that no entry point can reach.
 The application can ship a different build from the one in the checkout.
 
-[Trace calls](../usage-guide.md#trace-calls-from-a-net-application) in the managed assemblies the author selects.
+[Trace calls](../guide/tooling/README.md#trace-calls-from-a-net-application) in the managed assemblies the author selects.
 Assume these files form the application under review. Read their instructions without execution.
 Keep the revision of the application independent of the test files and list the roots of each search.
 A library has no known consumer until the author supplies one or selects a method.

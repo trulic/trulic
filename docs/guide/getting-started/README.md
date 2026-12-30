@@ -1,9 +1,11 @@
 # Getting Started
 
-> [Back to README](../README.md)
+[Check your first shipping rule](first-rule.md) or go to the [standalone domain library](#standalone-domain-library-recommended).
 
-On `main`, this guide describes the development version. Start with the [stable installation](../README.md#try-it) or [build from source](#standalone-cli).
-For 0.4.0, use the [0.4.0 guide](https://github.com/trulic/trulic/blob/v0.4.0/docs/getting-started.md) or [plan the upgrade to 0.5](usage-guide.md#upgrade-from-04-to-05).
+[CLI](#standalone-cli) · [Editor](#ide-integration) · [CI](#ci-pattern) · [Project instructions](#project-instructions-for-coding-agents)
+
+On `main`, this guide describes the development version. Start with the [stable installation](../../../README.md#try-it) or [build from source](#standalone-cli).
+For 0.4.0, use the [0.4.0 guide](https://github.com/trulic/trulic/blob/v0.4.0/docs/getting-started.md) or [plan the upgrade to 0.5](../tooling/README.md#upgrade-from-04-to-05).
 
 ## What is Trulic?
 
@@ -11,7 +13,7 @@ For 0.4.0, use the [0.4.0 guide](https://github.com/trulic/trulic/blob/v0.4.0/do
 
 Trulic is **not** a general-purpose programming language. It implements the **domain core / kernel** of an application: what is valid, what transitions are allowed, and how business decisions are derived from inputs. The output is host-language code (e.g., C#), embedded inside a larger application that provides infrastructure, I/O, persistence, and orchestration.
 
-Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or deterministic randomness), Trulic provides `contextual` functions with explicitly declared capabilities.
+Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or a text collation), Trulic provides `contextual` functions with explicitly declared capabilities.
 
 ## Quick Example
 
@@ -69,7 +71,7 @@ pure Submit(order: Order): Order
 ```
 
 The examples pass. The separate check for whether any email can meet the constraint reports `Refused`.
-The prover cannot interpret `contains` for that check. The default build allows this [refusal](guide/verification.md).
+The prover cannot interpret `contains` for that check. The default build allows this [refusal](../language/verification.md).
 
 **Key concepts shown:**
 
@@ -79,11 +81,11 @@ The prover cannot interpret `contains` for that check. The default build allows 
 - **`pure Submit`** — a pure function with an inline `verify` block that checks one success and one rejection
 - **`with { Status: OrderStatus.Submitted }`** — immutable update syntax
 
-Each example checks the result for its own inputs. A `verify` block with `forall` asks whether a claim holds for every input in scope. A proof (`proven`) covers that scope under the stated assumptions. A sample (`sampled(N)`) covers only the inputs Trulic tried. See [Beyond `verify`: `verify … forall`](usage-guide.md#7a-beyond-verify-verify--forall) in the usage guide.
+Each example checks the result for its own inputs. A `verify` block with `forall` asks whether a claim holds for every input in scope. A proof (`proven`) covers that scope under the stated assumptions. A sample (`sampled(N)`) covers only the inputs Trulic tried. See [Beyond `verify`: `verify … forall`](../modeling.md#7a-beyond-verify-verify--forall) in the usage guide.
 
 ## Standalone Domain Library (Recommended)
 
-The recommended .NET layout puts your `.trulic` modules in a **standalone domain library** `.csproj` and references that library from every host application (API, worker, persistence adapters, test projects) via `<ProjectReference>` ([ADR-0058](adr/0058-standalone-domain-library-boundary.md)).
+The recommended .NET layout puts your `.trulic` modules in a **standalone domain library** `.csproj` and references that library from every host application (API, worker, persistence adapters, test projects) via `<ProjectReference>` ([ADR-0058](../../adr/0058-standalone-domain-library-boundary.md)).
 
 Run `trulic init` in a new library folder:
 
@@ -97,9 +99,9 @@ dotnet trulic compile
 
 `dotnet build` generates C#. `dotnet trulic compile` runs the examples with the CLI version that the project pins.
 Read `docs/generated/Orders.Domain.md` for the starter rule. To try the quick example above, replace `domain/Sample.trulic` and repeat both builds.
-[Mutation analysis](guide/mutation.md) tries a change to the rule. Would the checks notice it?
-[Exploration](language-reference.md#6101-explore-extra-inputs) tries extra inputs with the original rule. Run `trulic compile --explore` for details.
-Only a [proof](guide/verification.md) covers every input in the claim’s scope.
+[Mutation analysis](../language/mutation.md) tries a change to the rule. Would the checks notice it?
+[Exploration](../../language-reference.md#6101-explore-extra-inputs) tries extra inputs with the original rule. Run `trulic compile --explore` for details.
+Only a [proof](../language/verification.md) covers every input in the claim’s scope.
 
 Then reference `Orders.Domain.csproj` from each host application:
 
@@ -109,7 +111,7 @@ Then reference `Orders.Domain.csproj` from each host application:
 </ItemGroup>
 ```
 
-An ASP.NET Core application also adds the package `Trulic.AspNetCore`, which [binds requests to the generated types](usage-guide.md#host-integration).
+An ASP.NET Core application also adds the package `Trulic.AspNetCore`, which [binds requests to the generated types](../integration/README.md#host-integration).
 
 Because `"layout"` in `trulic.json` defaults to `"library"`, the domain library compiles only its `.trulic` modules, required SDK build infrastructure, and handwritten C# files named by an `extern module ... impl "..."` clause. Any undeclared C# file — including linked or explicitly included `<Compile>` files — fails the build with locked error `TRULIC4024`, and unrelated declarations inside a declared `impl` file fail with locked error `TRULIC4025`. Both checks run in Debug and Release builds even when host analyzers are disabled. `trulic compile` checks declared `impl` files too, and leaves `TRULIC4024` to the build when the folder has a `.csproj`. Host applications therefore share one assembly and reach the domain only through its public API, preserving governed construction and C# 15 `closed` hierarchies.
 
@@ -156,7 +158,7 @@ Compiler errors and warnings from `.trulic` files appear as standard build diagn
 
 `Trulic.Testing` makes a project a Microsoft.Testing.Platform test application (ADR-0025). It reports each `verify` row of the domain projects it references as one test in `dotnet test`, Visual Studio Test Explorer and Rider. It runs rows only: a `verify … forall` claim shows as a skipped test.
 
-These tests run the rules and not your application. To test that your C# saves what the rules decide, [check the host](usage-guide.md#158-check-a-host-against-its-rules) in your xUnit, NUnit or MSTest project.
+These tests run the rules and not your application. To test that your C# saves what the rules decide, [check the host](../integration/README.md#158-check-a-host-against-its-rules) in your xUnit, NUnit or MSTest project.
 
 The project holds no source file. The platform registers one test framework per application, so give the rows a project of their own, such as `YourDomain.Verify.csproj`, beside your xUnit or MSTest project:
 
@@ -316,10 +318,10 @@ trulic guide traps
 
 <a id="focused-checks"></a>
 
-[`trulic show`](usage-guide.md#inspect-one-rule-before-an-edit) reads one rule without a build. Add `--review` for callers, examples and any current results.
-`trulic map` lists the current declarations. [Trace calls from a .NET application](usage-guide.md#trace-calls-from-a-net-application) to see which rules checkout can reach.
+[`trulic show`](../tooling/README.md#inspect-one-rule-before-an-edit) reads one rule without a build. Add `--review` for callers, examples and any current results.
+`trulic map` lists the current declarations. [Trace calls from a .NET application](../tooling/README.md#trace-calls-from-a-net-application) to see which rules checkout can reach.
 
-**`trulic check` gives fast edit-loop feedback without replacing the build.** It checks parse and semantic errors (`--errors-only`) and runs concrete `verify` examples through the shared verification runtime, using the Core-IR evaluator for pure rules with compiled fallback when needed ([ADR-0118](adr/0118-focused-cli-checks.md)). With no arguments, `trulic check` diffs Logic Hashes against `.trulic/check-cache/` (seeded by both `trulic check` and `trulic compile`), runs only the affected examples, prints one dependency path per affected rule, and widens to all own examples whenever the affected set is uncertain. Pass one or more rule, type, or module names to narrow manually, `--callers` to include transitive callers, `--example` or `--line` to select a specific block or row, `--all` or `--fresh` to run without narrowing or reuse, and `--explain` to list every dependency path, unselected rule, and each reused or recomputed example with the reason it ran again (changed Logic Hash, edited example, changed settings, new toolchain, missing result, forced fresh, or unknown reason, with protected values and labels omitted). It reports fresh results, reused results, unselected rules, and omitted checks separately, and leaves source files, `docs/generated`, and `mutation-baseline.json` untouched. Run `trulic compile` for the full build.
+**`trulic check` gives fast edit-loop feedback without replacing the build.** It checks parse and semantic errors (`--errors-only`) and runs concrete `verify` examples through the shared verification runtime, using the Core-IR evaluator for pure rules with compiled fallback when needed ([ADR-0118](../../adr/0118-focused-cli-checks.md)). With no arguments, `trulic check` diffs Logic Hashes against `.trulic/check-cache/` (seeded by both `trulic check` and `trulic compile`), runs only the affected examples, prints one dependency path per affected rule, and widens to all own examples whenever the affected set is uncertain. Pass one or more rule, type, or module names to narrow manually, `--callers` to include transitive callers, `--example` or `--line` to select a specific block or row, `--all` or `--fresh` to run without narrowing or reuse, and `--explain` to list every dependency path, unselected rule, and each reused or recomputed example with the reason it ran again (changed Logic Hash, edited example, changed settings, new toolchain, missing result, forced fresh, or unknown reason, with protected values and labels omitted). It reports fresh results, reused results, unselected rules, and omitted checks separately, and leaves source files, `docs/generated`, and `mutation-baseline.json` untouched. Run `trulic compile` for the full build.
 
 <a id="repeat-a-failure"></a>
 
@@ -333,8 +335,8 @@ The repeat command can be `trulic check Commerce.Shipping.Fee --line 10 --fresh`
 It runs all examples of that rule on line 10, even if another rule uses the same example name.
 Finish with `trulic compile` for the full build.
 
-The [JSON report](spec/compact-diagnostics.schema.json) is one document on standard output, without progress.
-Read `result` and `exitCode` together. A [replay](language-reference.md#6102-replay-a-failure) with `reproduced` and exit 0 confirms the failure.
+The [JSON report](../../spec/compact-diagnostics.schema.json) is one document on standard output, without progress.
+Read `result` and `exitCode` together. A [replay](../../language-reference.md#6102-replay-a-failure) with `reproduced` and exit 0 confirms the failure.
 A focused pass covers only the selected examples. See `omitted` for the checks it skips or `memberOmissions` for each workspace member.
 
 - `totals` counts findings by severity and verification results by state. A diagnostic can explain a failed result. Do not add these counts.
@@ -351,13 +353,13 @@ A focused pass covers only the selected examples. See `omitted` for the checks i
 
 After a parse error, analysis error, failed claim or unmet obligation, the build tries to replace `docs/generated` as a unit. The index reports the failure, diagnostics, valid independent modules and unavailable modules. See [publication](#publication) before you share the guide.
 
-**`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`. An optional refusal gives a warning. A refusal to prove required decision coverage stops the build. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`. With `["failed"]`, an unverified claim leaves the set, but an [unverified `verify` row still fails the build](language-reference.md#612-mutation-analysis). Use `"sampled"` to fail a `forall` claim that Z3 refused and sampling held. Use `[]` for the empty set. A value outside those states is an error (`TRULIC4001`).
+**`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`. An optional refusal gives a warning. A refusal to prove required decision coverage stops the build. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`. With `["failed"]`, an unverified claim leaves the set, but an [unverified `verify` row still fails the build](../../language-reference.md#612-mutation-analysis). Use `"sampled"` to fail a `forall` claim that Z3 refused and sampling held. Use `[]` for the empty set. A value outside those states is an error (`TRULIC4001`).
 
-**The build also checks extra inputs.** [Exploration](language-reference.md#6101-explore-extra-inputs) uses the evaluator and a fixed seed.
+**The build also checks extra inputs.** [Exploration](../../language-reference.md#6101-explore-extra-inputs) uses the evaluator and a fixed seed.
 Run `trulic compile -v` to see which rules the search could check. Use `--explore-engines both` in CI to compare the evaluator with generated C#.
 Use `--no-explore` to skip this search for one build. The claims and mutation checks still run.
 
-**The verdict names the states it left out.** For example, `Build passed (1 refused excluded by the default failing set — see the rows above).` The [minimum evidence rules](language-reference.md#661-contract-verification-obligations) still apply with `[]`. A surviving mutation fails the build, even on a private helper.
+**The verdict names the states it left out.** For example, `Build passed (1 refused excluded by the default failing set — see the rows above).` The [minimum evidence rules](../../language-reference.md#661-contract-verification-obligations) still apply with `[]`. A surviving mutation fails the build, even on a private helper.
 
 **A system with no source is an error.** A `trulic.json` whose root holds no `.trulic` file, or whose `exclude` globs drop every one, is reported as `TRULIC4014` and the build exits 1: a system that a rename emptied is a defect in the pipeline, not a pass.
 
@@ -424,12 +426,12 @@ Invalid command lines write no reports.
 }
 ```
 
-The report hides each value that the generated documentation [hides](language-reference.md#redaction). If a module or its imports use a redacting tag, the report leaves out a fix that writes source of the module again, such as `Format the file`. `trulic compile fix` still makes that fix.
+The report hides each value that the generated documentation [hides](../../language-reference.md#redaction). If a module or its imports use a redacting tag, the report leaves out a fix that writes source of the module again, such as `Format the file`. `trulic compile fix` still makes that fix.
 
 Lines and columns start at 1, a column counts UTF-16 code units, and the end of an edit is not part of it. Apply one fix, then build again: two fixes can change the same text.
-A failed claim or extra input is not a diagnostic. Read it in the JUnit or TRX report. The [schema](spec/diagnostics-report.schema.json) defines every field, and its [changelog](spec/diagnostics-report.CHANGELOG.md) names each change.
+A failed claim or extra input is not a diagnostic. Read it in the JUnit or TRX report. The [schema](../../spec/diagnostics-report.schema.json) defines every field, and its [changelog](../../spec/diagnostics-report.CHANGELOG.md) names each change.
 
-**The mutation step shows its progress.** It prints its plan first, then a live display on a terminal or a line in a log when a phase passes into a new tenth; `--verbose` adds each survivor as it is found and the slowest declarations. The first Ctrl+C stops the build, prints what it measured and exits 130; the next build reuses the finished variant runs the outcome cache keeps. See [§6.12](language-reference.md#612-mutation-analysis).
+**The mutation step shows its progress.** It prints its plan first, then a live display on a terminal or a line in a log when a phase passes into a new tenth; `--verbose` adds each survivor as it is found and the slowest declarations. The first Ctrl+C stops the build, prints what it measured and exits 130; the next build reuses the finished variant runs the outcome cache keeps. See [§6.12](../../language-reference.md#612-mutation-analysis).
 
 **A declaration whose rows fail is not measured further.** When a function's own `verify` row fails, its `verify … forall` claims are skipped and render as `_[skipped: rows failed]_`, and the mutation step leaves the declaration out. A failed or unverified `verify` row fails the build even with `verify.failOn` set to `[]`. The build still checks other declarations.
 
@@ -457,7 +459,7 @@ dotnet tool install Trulic.Cli --tool-path ./tools --source "$feed" --version "$
 ```
 
 Check `commit.txt` before you use instructions from `main`. A successful run can reuse an earlier build.
-For the matching guide, open that commit on GitHub and select `docs/getting-started.md`.
+For the matching guide, open that commit on GitHub and select `docs/guide/getting-started/README.md`.
 
 <a id="local-feed"></a>
 
@@ -477,13 +479,13 @@ The nightly archive includes the documentation and agent skill. Keep a copy if y
 
 ## Solution-Wide Documentation Generation
 
-For teams running Trulic across multiple domain libraries in one solution, give each domain library its own `trulic.json` and create a workspace `trulic.json` at the solution root with `trulic init --workspace` (see [ADR-0050](adr/0050-projects-references-and-workspaces.md)). Each member keeps its own standalone library boundary (`"layout": "library"` by default) and references, while `trulic compile` at the workspace root compiles every member in reference order and renders **one merged doc set** in `docs/generated` under the workspace root.
+For teams running Trulic across multiple domain libraries in one solution, give each domain library its own `trulic.json` and create a workspace `trulic.json` at the solution root with `trulic init --workspace` (see [ADR-0050](../../adr/0050-projects-references-and-workspaces.md)). Each member keeps its own standalone library boundary (`"layout": "library"` by default) and references, while `trulic compile` at the workspace root compiles every member in reference order and renders **one merged doc set** in `docs/generated` under the workspace root.
 
 Cross-module merge behaviour — requirements coverage, governance views — only works when all modules are seen in a single build, which is why there is no option to render part of a system.
 
 ### What a build writes, and what it overwrites
 
-A build writes the formats `docs.formats` in `trulic.json` names. The default, `["markdown"]`, writes one `<Full.Module.Name>.md` per module, [`GLOSSARY.md`](language-reference.md#225-what-the-rendered-pages-add), `REQUIREMENTS.md`, [`EVENT-FLOW.md`](language-reference.md#225-what-the-rendered-pages-add) and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. `"json"` adds `docs.json`, the artifact for tools, and `"html"` adds `index.html`: every page, a sidebar and a filter on one page that works offline (language reference §2.2.5). `"openapi"` adds `openapi.json`, which [describes the errors of each parser](usage-guide.md#describe-the-errors-in-openapi) for the clients of an API. A list with neither `"markdown"` nor `"html"` writes no page a reader opens, so it warns TRULIC4012, which the `diagnostics` map can raise to an error or silence. Nothing in the output carries a timestamp, so a build of unchanged sources rewrites the same bytes.
+A build writes the formats `docs.formats` in `trulic.json` names. The default, `["markdown"]`, writes one `<Full.Module.Name>.md` per module, [`GLOSSARY.md`](../../language-reference.md#225-what-the-rendered-pages-add), `REQUIREMENTS.md`, [`EVENT-FLOW.md`](../../language-reference.md#225-what-the-rendered-pages-add) and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. `"json"` adds `docs.json`, the artifact for tools, and `"html"` adds `index.html`: every page, a sidebar and a filter on one page that works offline (language reference §2.2.5). `"openapi"` adds `openapi.json`, which [describes the errors of each parser](../integration/README.md#describe-the-errors-in-openapi) for the clients of an API. A list with neither `"markdown"` nor `"html"` writes no page a reader opens, so it warns TRULIC4012, which the `diagnostics` map can raise to an error or silence. Nothing in the output carries a timestamp, so a build of unchanged sources rewrites the same bytes.
 
 ```json
 {
@@ -501,7 +503,7 @@ trulic compile --docs-source embedded
 
 The first build omits listings and source links by default. The second includes eligible declarations.
 Use `"source": "links"` under `docs` for local links alone. A member can limit a workspace request.
-Formulas, checks and examples can reveal business rules. [Protect confidential functions](language-reference.md#96-generated-documentation-governance-406) before you share the guide.
+Formulas, checks and examples can reveal business rules. [Protect confidential functions](../../language-reference.md#96-generated-documentation-governance-406) before you share the guide.
 
 The index nests the modules by name segment: a heading for each name prefix that two or more modules share, and a chain of prefixes with one module under it collapsed into one entry. An entry gives the module name under its heading, the worst verification outcome across the claims of that module, and the first sentence of its rationale. The first sentence ends at a `.`, `?` or `!` outside a link that a space and a non-lowercase character follow, so `U.S. GAAP` ends it at `U.S.`. Write `U.S\. GAAP` to keep the sentence whole: the escaped terminator does not end a sentence, and the page renders it as `U.S. GAAP`. A module without a rationale is its link alone, and one that declares a `rationale` block and leaves it empty reads `_empty rationale_`. The index also states the numeric model once for the system. A module that makes no claim reads `_[no claims]_`. A module that makes a claim the run did not answer reads `_[no result]_`, which is a different fact from a module that claims nothing.
 
@@ -515,7 +517,7 @@ A failed verification can still replace the guide with a failure report. Inspect
 If replacement fails, the previous guide can remain. Stop publication even if the files exist.
 Keep reports, source downloads and backup folders separate. A rebuild cannot revoke copies you already distributed.
 
-For a large guide, [measure how long readers wait to open the file and find a rule](../src/Trulic.Benchmarks/OfflineGuide/README.md).
+For a large guide, [measure how long readers wait to open the file and find a rule](../../../src/Trulic.Benchmarks/OfflineGuide/README.md).
 
 ### Pin the CLI version with `dotnet-tools.json`
 
@@ -581,12 +583,12 @@ The `trulic.json` that `trulic init` writes holds only the `$schema` link, so ev
 
 ### Where `trulic.json` fits
 
-Every project must meet the [minimum evidence rule](language-reference.md#661-contract-verification-obligations).
+Every project must meet the [minimum evidence rule](../../language-reference.md#661-contract-verification-obligations).
 If you try to lower a required check, `TRULIC4006` identifies the ignored setting.
 
-`trulic.json` (per-repo configuration) marks the root of the system: every command walks up from the folder it runs in to the first one. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust advice (`"diagnostics": { "TRULIC6006": "error" }` raises a row label warning to an error), and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). Its `exclude` list names the `.trulic` files under the root that are not part of the system, such as test fixtures: `"exclude": ["samples/bad/**", "tests/fixtures/**"]`. A glob is relative to the root with `/` separators; `**` matches any number of folders, `*` any characters within one name and `?` one character. Matching is case-sensitive on every operating system, and there is no negation. A glob that matches no file is an error (`TRULIC4010`), so a stale entry cannot hide. A second `trulic.json` below the root is an error (`TRULIC4013`) unless an `exclude` glob matches it or a workspace lists both (below); an excluded folder is then a project of its own, which a command run inside it acts on, and the outer project leaves every file in it alone. The optional `trulic_lang` field records the toolchain version used to write the source. It is informational.
+`trulic.json` (per-repo configuration) marks the root of the system: every command walks up from the folder it runs in to the first one. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](../../language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust advice (`"diagnostics": { "TRULIC6006": "error" }` raises a row label warning to an error), and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). Its `exclude` list names the `.trulic` files under the root that are not part of the system, such as test fixtures: `"exclude": ["samples/bad/**", "tests/fixtures/**"]`. A glob is relative to the root with `/` separators; `**` matches any number of folders, `*` any characters within one name and `?` one character. Matching is case-sensitive on every operating system, and there is no negation. A glob that matches no file is an error (`TRULIC4010`), so a stale entry cannot hide. A second `trulic.json` below the root is an error (`TRULIC4013`) unless an `exclude` glob matches it or a workspace lists both (below); an excluded folder is then a project of its own, which a command run inside it acts on, and the outer project leaves every file in it alone. The optional `trulic_lang` field records the toolchain version used to write the source. It is informational.
 
-**Projects, references and workspaces** ([ADR-0050](adr/0050-projects-references-and-workspaces.md)). One `trulic.json` is one project: it compiles to one host unit, in .NET the assembly of the `.csproj` in its folder. A project that imports another project's modules lists that project's folder in `references`, and in .NET the `.csproj` has the matching `<ProjectReference>`:
+**Projects, references and workspaces** ([ADR-0050](../../adr/0050-projects-references-and-workspaces.md)). One `trulic.json` is one project: it compiles to one host unit, in .NET the assembly of the `.csproj` in its folder. A project that imports another project's modules lists that project's folder in `references`, and in .NET the `.csproj` has the matching `<ProjectReference>`:
 
 ```json
 { "references": ["../Billing"] }
@@ -644,8 +646,9 @@ The repository includes focused examples in the `examples/` directory:
 
 ## Next Steps
 
-- [Language guide](guide/README.md) — short topics that `trulic guide` prints offline
-- [Usage Guide](usage-guide.md) — practical walkthrough of modeling domains with Trulic
-- [Language Reference](language-reference.md) — full syntax and type system specification
-- [Design Philosophy](design-philosophy.md) — core principles and design decisions
-- [Architecture & Tooling](architecture.md) — compiler pipeline and host integration
+- [Language guide](../language/README.md) — short topics that `trulic guide` prints offline
+- [Worked examples](../worked-examples/README.md) — change a rule and check the result
+- [All guides](../README.md) — domain modeling, integration and tooling
+- [Language Reference](../../language-reference.md) — full syntax and type system specification
+- [Design Philosophy](../../design-philosophy.md) — core principles and design decisions
+- [Architecture & Tooling](../../architecture.md) — compiler pipeline and host integration

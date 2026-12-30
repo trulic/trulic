@@ -14,7 +14,7 @@ Use the [rule identity](0124-trace-calls-from-managed-assemblies.md) for each vi
 A short name can select a rule only when one target matches.
 Keep a question, a replay, an expectation and its approval separate. A replay cannot supply the author's answer.
 
-Use [a local JSON guide](../usage-guide.md#inspect-one-rule-before-an-edit) for results and review status.
+Use [a local JSON guide](../guide/tooling/README.md#inspect-one-rule-before-an-edit) for results and review status.
 Assume the author trusts the local build output. Check its revision against all the build inputs.
 An approval, a cited file or access to the source can change without a new library.
 Include these inputs in a separate digest. The library stamp still describes only the library.

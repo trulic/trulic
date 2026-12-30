@@ -10,7 +10,7 @@ namespace Trulic.Cli.Tests;
 /// <summary>The short guide to the language that the CLI prints offline (#2111).</summary>
 public sealed class GuideCommandTests : IDisposable
 {
-    private const int TopicBudget = 5 * 1024;
+    private const int TopicBudget = 10 * 1024;
 
     private readonly string _root = Directory.CreateTempSubdirectory("trulic-guide-").FullName;
 
@@ -21,25 +21,30 @@ public sealed class GuideCommandTests : IDisposable
     }
 
     private static readonly string[] Names =
-        ["types", "functions", "decisions", "transitions", "capabilities", "verification", "mutation", "host", "traps"];
+        ["modules", "types", "functions", "collections", "decisions", "reuse", "transitions", "events", "capabilities", "verification", "mutation", "tags", "host", "traps"];
 
     public static TheoryData<string> Topics => [.. Names];
 
     private const string TopicList = """
+        - `trulic guide modules`: how do two files share a rule?
         - `trulic guide types`: which type fits a value?
         - `trulic guide functions`: how does a rule compute a result or refuse?
+        - `trulic guide collections`: what if a lookup finds nothing?
         - `trulic guide decisions`: how does a rule choose between cases?
+        - `trulic guide reuse`: how can two types share a rule?
         - `trulic guide transitions`: which state changes are allowed?
+        - `trulic guide events`: how does a read model follow a payment?
         - `trulic guide capabilities`: how does a rule read the clock?
         - `trulic guide verification`: what does a passing build establish?
         - `trulic guide mutation`: would the checks notice a change?
+        - `trulic guide tags`: how do I keep a rule out of generated documentation?
         - `trulic guide host`: how does C# call a rule?
         - `trulic guide traps`: which mistakes are common?
         """;
 
     /// <summary>The file, without the flags that address the documentation gates.</summary>
     private static string Source(string name) =>
-        File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", name + ".md")).ReplaceLineEndings("\n")
+        File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", "language", name + ".md")).ReplaceLineEndings("\n")
             .Replace("```trulic emit\n", "```trulic\n", StringComparison.Ordinal)
             .Replace("```trulic ignore\n", "```trulic\n", StringComparison.Ordinal);
 

@@ -51,7 +51,7 @@ dotnet test
 ```
 
 - [`Billing.Verify`](Billing.Verify) shows each row of the rules as a test. It has no code.
-- [`Billing.Tests`](Billing.Tests) tests what the C# adds, through HTTP and a real database. The tests move the clock, so [`LifecycleTests`](Billing.Tests/LifecycleTests.cs) shows a whole year of a subscription. They start from [examples of the rules](../../docs/usage-guide.md#157-use-examples-in-c-tests), such as `SubscriptionExamples.Active`. [`HostCheckTests`](Billing.Tests/HostCheckTests.cs) runs the same steps [against the rules and the application](../../docs/usage-guide.md#158-check-a-host-against-its-rules). When a trigger in the database loses a cancellation, the check names that step.
+- [`Billing.Tests`](Billing.Tests) tests what the C# adds, through HTTP and a real database. The tests move the clock, so [`LifecycleTests`](Billing.Tests/LifecycleTests.cs) shows a whole year of a subscription. They start from [examples of the rules](../../docs/guide/integration/README.md#157-use-examples-in-c-tests), such as `SubscriptionExamples.Active`. [`HostCheckTests`](Billing.Tests/HostCheckTests.cs) runs the same steps [against the rules and the application](../../docs/guide/integration/README.md#158-check-a-host-against-its-rules). When a trigger in the database loses a cancellation, the check names that step.
 
 In a repository of its own, the same commands are the pipeline in GitHub Actions:
 
@@ -70,7 +70,7 @@ jobs:
       - run: dotnet test
 ```
 
-This repository does not commit the generated guide of the sample. To commit yours and refuse a change that forgets it, add [the drift step](../../docs/getting-started.md#ci-pattern).
+This repository does not commit the generated guide of the sample. To commit yours and refuse a change that forgets it, add [the drift step](../../docs/guide/getting-started/README.md#ci-pattern).
 
 ### Replay a failure
 
@@ -82,7 +82,7 @@ Run [the replay tests](Billing.Tests/ReplayTests.cs) with PostgreSQL up:
 dotnet test --project Billing.Tests --filter-class Billing.Tests.ReplayTests
 ```
 
-Each case starts twice with the same subscription, payment ID and clock in a fresh database. The [host check](../../docs/usage-guide.md#158-check-a-host-against-its-rules) compares the saved subscription and events with the rules. The test also checks the HTTP response, pending events and calls to the provider and broker.
+Each case starts twice with the same subscription, payment ID and clock in a fresh database. The [host check](../../docs/guide/integration/README.md#158-check-a-host-against-its-rules) compares the saved subscription and events with the rules. The test also checks the HTTP response, pending events and calls to the provider and broker.
 
 | Failure | Before recovery | After recovery |
 | --- | --- | --- |
@@ -108,4 +108,4 @@ For another application, reuse the controlled clock, a fresh database per run an
 4. Replace `SandboxPaymentProvider` and `LogPublisher`. Give their clients a short timeout, because the worker sends one event at a time. A payment provider often answers later, through a webhook. The webhook then runs `ConfirmPayment` or `RejectPayment`.
 5. Apply the migrations when you deploy. The API applies them itself in development only.
 
-The [usage guide](../../docs/usage-guide.md#15-boundary-patterns) explains the patterns one at a time.
+The [usage guide](../../docs/guide/integration/README.md#15-boundary-patterns) explains the patterns one at a time.

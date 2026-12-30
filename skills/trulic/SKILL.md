@@ -243,7 +243,7 @@ The host keeps these jobs:
 
 ## Further reading
 
-- Usage guide: https://github.com/trulic/trulic/blob/main/docs/usage-guide.md
+- Usage guide: https://github.com/trulic/trulic/blob/main/docs/guide/README.md
 - Getting started, including the host setup:
-  https://github.com/trulic/trulic/blob/main/docs/getting-started.md
+  https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md
 - Diagnostic codes: https://github.com/trulic/trulic/blob/main/docs/diagnostic-codes.md

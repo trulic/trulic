@@ -33,7 +33,7 @@
          into every IDE. VERSION holds its version and sha256. -->
     <EmbeddedResource Include="Docs\Mermaid\mermaid.min.js" LogicalName="Trulic.Cli.Docs.mermaid.min.js" />
     <EmbeddedResource Include="Docs\Mermaid\VERSION" LogicalName="Trulic.Cli.Docs.mermaid.VERSION" />
-    <EmbeddedResource Include="..\..\docs\guide\*.md" LogicalName="guide/%(Filename)" />
+    <EmbeddedResource Include="..\..\docs\guide\language\*.md" LogicalName="guide/%(Filename)" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
     <None Include="README.nuget.md" Pack="true" PackagePath="\" />
   </ItemGroup>

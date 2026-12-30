@@ -8,7 +8,7 @@ date: 2026-12-29
 An agent without a skill needs the commands of the installed release and a reason to question an expected result.
 The project may already have instructions that the team maintains ([#2117](https://github.com/trulic/trulic/issues/2117)).
 
-Make [project instructions](../getting-started.md#project-instructions-for-coding-agents) an explicit choice.
+Make [project instructions](../guide/getting-started/README.md#project-instructions-for-coding-agents) an explicit choice.
 The author chooses the file and reviews the exact block. Apply the [preview token principle](0120-preview-release-migrations.md)
 so that an edit between preview and confirmation requires a fresh decision.
 Automatic setup would change how agents work in projects that only requested a domain library.

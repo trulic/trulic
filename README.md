@@ -12,7 +12,7 @@ The guide shows formulas and examples by default. [Choose source access and prot
 See [trulic.io](https://trulic.io) for a guided example and the living documentation that Trulic generates.
 
 > [!IMPORTANT]
-> Trulic 0.x is an early preview. The generated C# ABI, the `Trulic.Runtime` ABI, the `trulic.json` schema, and `.trulic` source compatibility may change between 0.x releases without a migration path. [Preview an upgrade from 0.4 to 0.5](docs/usage-guide.md#upgrade-from-04-to-05) before you change the application.
+> Trulic 0.x is an early preview. The generated C# ABI, the `Trulic.Runtime` ABI, the `trulic.json` schema, and `.trulic` source compatibility may change between 0.x releases without a migration path. [Preview an upgrade from 0.4 to 0.5](docs/guide/tooling/README.md#upgrade-from-04-to-05) before you change the application.
 
 ## Example
 
@@ -131,7 +131,7 @@ Ask the policy owner what should happen before you write the example.
 
 The two `AmountDue` examples check individual calls. Its `forall` claim proves that a zero discount preserves the total for every valid order.
 When the proof tier refuses a claim, the sampler can try individual inputs.
-The [usage guide](docs/usage-guide.md#7a-beyond-verify-verify--forall) explains what that evidence establishes.
+The [usage guide](docs/guide/modeling.md#7a-beyond-verify-verify--forall) explains what that evidence establishes.
 
 The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/Commerce.Orders.md`](docs/generated/Commerce.Orders.md), state diagram included. The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 
@@ -293,7 +293,7 @@ For the editor, install [Trulic from the Visual Studio Marketplace](https://mark
 
 ### Try the development version
 
-The guides on `main` describe the development version. [Previews and nightlies](docs/getting-started.md#previews-and-nightlies) can lag behind it.
+The guides on `main` describe the development version. [Previews and nightlies](docs/guide/getting-started/README.md#previews-and-nightlies) can lag behind it.
 For 0.4.0, use the [matching setup guide](https://github.com/trulic/trulic/blob/v0.4.0/docs/getting-started.md).
 
 To build the toolchain from this repository instead, run these commands. The first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
@@ -306,10 +306,10 @@ dotnet run --project src/Trulic.Cli -c Release --no-build -- compile
 dotnet run --project src/Trulic.Cli -c Release --no-build -- show Commerce.Orders.Order.Pay --review
 ```
 
-The last command shows [the payment rule, its callers and its evidence](docs/usage-guide.md#inspect-one-rule-before-an-edit) in this checkout.
-The development CLI can also [trace calls from a .NET application](docs/usage-guide.md#trace-calls-from-a-net-application) and [preview instructions for a coding agent](docs/getting-started.md#project-instructions-for-coding-agents).
+The last command shows [the payment rule, its callers and its evidence](docs/guide/tooling/README.md#inspect-one-rule-before-an-edit) in this checkout.
+The development CLI can also [trace calls from a .NET application](docs/guide/tooling/README.md#trace-calls-from-a-net-application) and [preview instructions for a coding agent](docs/guide/getting-started/README.md#project-instructions-for-coding-agents).
 
-[Getting Started](docs/getting-started.md) covers the source generator setup for your own project, the CLI, and the VS Code extension.
+[Getting Started](docs/guide/getting-started/README.md) covers the source generator setup for your own project, the CLI, and the VS Code extension.
 
 ## How Trulic is built
 
@@ -360,9 +360,9 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 
 | Document | Description |
 |----------|-------------|
-| [Getting Started](docs/getting-started.md) | Setup, first example, CLI, and IDE integration |
-| [Language guide](docs/guide/README.md) | Short topics on the language, which `trulic guide` prints offline |
-| [Usage Guide](docs/usage-guide.md) | Practical walkthrough of modeling domains with Trulic |
+| [Usage guides](docs/guide/README.md) | [First rule](docs/guide/getting-started/first-rule.md), setup, worked examples, domain modeling, .NET integration and tooling |
+| [Language guide](docs/guide/language/README.md) | Short topics on the language, which `trulic guide` prints offline |
+| [Reference](docs/reference/README.md) | Syntax, diagnostics, coverage and the documentation schema |
 | [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
 | [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
 | [Decision records](docs/adr/README.md) | Why Trulic makes these design choices |
@@ -374,7 +374,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 
 ## Sample applications
 
-[Subscription billing](samples/subscription-billing/README.md) is a complete project to read or to start from. An ASP.NET Core API takes requests, EF Core saves the subscriptions in PostgreSQL, a scheduler charges each period, and an outbox sends the events. The rules for prices, trials, failed payments and cancellations are in Trulic, and the tests run against a real database. One of them [runs the same steps against the rules and the application](docs/usage-guide.md#158-check-a-host-against-its-rules), and finds a cancellation that is not saved.
+[Subscription billing](samples/subscription-billing/README.md) is a complete project to read or to start from. An ASP.NET Core API takes requests, EF Core saves the subscriptions in PostgreSQL, a scheduler charges each period, and an outbox sends the events. The rules for prices, trials, failed payments and cancellations are in Trulic, and the tests run against a real database. One of them [runs the same steps against the rules and the application](docs/guide/integration/README.md#158-check-a-host-against-its-rules), and finds a cancellation that is not saved.
 
 [Message consumer](samples/message-consumer/README.md) is a small worker that reads new and saved orders from two queues.
 

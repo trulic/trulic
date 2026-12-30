@@ -9,3 +9,7 @@ export const read = path => readFileSync(join(root, path), "utf8").replaceAll("\
 export function publishedDocs(html, source) {
   return html.replaceAll('<a href="../../', () => '<a href="' + source + '/');
 }
+
+export function escape(value) {
+  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}

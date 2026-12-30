@@ -1,35 +1,21 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  {{metadata}}
-  <link rel="icon" href="../assets/logo.svg">
-  <link rel="stylesheet" href="../style.css">
-</head>
-<body>
-  <header><div class="wrap bar">
-    <a class="brand" href="../index.html"><span class="mark"></span>Trulic</a>
-    <a href="../docs/index.html">Living documentation</a>
-  </div></header>
-  <main class="wrap split">
+<main id="content" class="wrap library">
+  <div class="intro">
+    <p class="eyebrow">Trulic {{version}}</p>
+    <h1>Worked examples</h1>
+    <p>Choose a business question. Run the module, change one rule and see which check catches the mistake.</p>
+  </div>
+  <section class="first-example card">
     <div>
-      <p class="eyebrow">Trulic {{version}}</p>
-      <h2>Example modules</h2>
-      <p>Choose one file. Replace <code>domain/Sample.trulic</code> in the <a href="../index.html#start">starter project</a> with its contents and repeat the compile command.</p>
-      <p>The first example fails on purpose. It leaves the price at 20 kg unchecked. The other examples pass. The eligibility download pairs the shipping rule with its two types from <code>Examples.Shared</code>.</p>
-      <p>These downloads contain the example source. <a class="link" href="../index.html#living">Check what your version includes in generated documentation</a> before you share a guide.</p>
-      <a class="link" href="{{tree}}/examples">Browse all examples on GitHub ↗</a>
+      <p class="eyebrow">First project</p>
+      <h2><a href="../get-started/index.html">What does a 20 kg parcel cost? →</a></h2>
+      <p>Install Trulic and check two shipping rates. The first version fails with <code>{{diagnostic}}</code> on purpose.</p>
     </div>
-    <div class="questions">
-      <p><a class="link" href="MutationUnderConstrained.trulic" download>Parcel fees before the fix</a> · {{diagnostic}}</p>
-      <p><a class="link" href="MutationStrengthened.trulic" download>Parcel fees with the boundary case</a></p>
-      <p><a class="link" href="Orders.trulic" download>Order states and valid prices</a></p>
-      <p><a class="link" href="WeightedSettlement.trulic" download>Payment allocation</a></p>
-      <p><a class="link" href="Core.trulic" download>Shipping eligibility</a></p>
-      {{fulfilmentLink}}
-      <p class="caption"><a href="../index.html#examples">Compare code and results</a> · <a href="../docs/docs.json" download>Download docs.json</a></p>
+    <div class="downloads">
+      <a class="link" href="MutationUnderConstrained.trulic" download>Download the initial rule ↓</a>
+      <a class="link" href="MutationStrengthened.trulic" download>Download the fix ↓</a>
     </div>
-  </main>
-</body>
-</html>
+  </section>
+  <div class="cases">{{examples}}</div>
+  <p class="caption">Each download contains a standalone module. Replace the contents of <code>domain/Sample.trulic</code> in your <a href="../get-started/index.html#setup">starter project</a> and run <code>trulic compile</code>.</p>
+  <p class="caption resource-links"><a href="../docs/index.html">Generated documentation</a><a href="../docs/docs.json" download>Download JSON</a><a href="../index.html#living">Before you share a guide</a><a href="{{tree}}/examples">All examples on GitHub</a>{{runLink}}</p>
+</main>

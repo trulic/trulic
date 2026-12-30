@@ -1,0 +1,48 @@
+<main id="content" class="wrap worked">
+  <div class="intro">
+    <p class="eyebrow"><a class="link" href="../index.html">Examples</a> / {{label}}</p>
+    <h1>{{question}}</h1>
+    <p>{{description}}</p>
+  </div>
+  <div class="actions centered">
+    <a class="button primary" href="../{{file}}" download>Download {{file}} ↓</a>
+    <a class="link" href="#experiment">Try a change <svg><use href="#arrow"/></svg></a>
+  </div>
+  <div class="comparison card">
+    <div class="source" data-copy="Copy excerpt">
+      <div class="toolbar"><span class="filename">{{file}}</span> <span class="excerpt">Excerpt</span></div>
+      <pre><code>{{snippet}}</code></pre>
+    </div>
+    {{preview}}
+  </div>
+  <p class="caption">Excerpts from the example and its generated documentation · Trulic {{version}} · <a href="../../index.html#living">What does the guide show?</a></p>
+  <div class="lesson">
+    <h2>Run the complete module</h2>
+    {{instructions}}
+    <details>
+      <summary>View the complete module</summary>
+      <div class="card source" data-copy="Copy complete module">
+        <div class="toolbar">{{file}}</div>
+        <pre><code>{{moduleSource}}</code></pre>
+      </div>
+    </details>
+    <h2 id="experiment">{{challenge}}</h2>
+    {{reason}}
+    <div class="card edit">
+      <pre><code><span>− {{original}}</span>
+<span>+ {{changed}}</span></code></pre>
+    </div>
+    <details class="failure">
+      <summary>See what the compiler reports</summary>
+      <p><strong>{{failedExample}}</strong></p>
+      <div class="card">
+        <div class="toolbar">Compiler output · Excerpt</div>
+        <pre><code>{{failureOutput}}</code></pre>
+      </div>
+      {{explanation}}
+    </details>
+    <div class="continue">
+      <a href="../../guide/{{topic}}/index.html"><strong>Language guide · {{topicLabel}} →</strong><span>{{topicDescription}}</span></a>
+    </div>
+  </div>
+</main>

@@ -1,0 +1,349 @@
+# Check and change rules
+
+- [Checked proof artifacts](#checked-proof-artifacts)
+- [Check extra inputs for one rule](#check-extra-inputs-for-one-rule)
+- [Explore beyond a proven claim](#explore-beyond-a-proven-claim)
+- [Upgrade from 0.4 to 0.5](#upgrade-from-04-to-05)
+- [Inspect one rule before an edit](#inspect-one-rule-before-an-edit)
+- [Trace calls from a .NET application](#trace-calls-from-a-net-application)
+- [Compare the evidence of two builds](#compare-the-evidence-of-two-builds)
+- [16. Authoring & Refactoring](#16-authoring--refactoring)
+
+## Checked proof artifacts
+
+Run `trulic compile --report proofs=proofs` for the canonical SMT query,
+its Z3 proof log and the check result. Keep the export outside `docs/generated/`.
+
+1. Open `proofs/trulic-proofs/current.json`. Match `buildId` to the ID that the
+   command prints and `sourceDigest` to the guide's revision. Without a match,
+   use no proof for this build.
+2. Check `buildStatus`. A failed build can still prove a different claim.
+   A sampled, skipped, refused, failed or unverified claim has no artifact.
+3. For each artifact, open `<buildId>/<artifact.directory>/` beside the
+   manifest. Check the three files against `artifact.sha256`. Treat all
+   unlisted files as historical or incomplete.
+
+The [manifest schema](../../spec/proof-manifest.schema.json) describes the fields.
+A request with no eligible proof fails and still lists the outcomes.
+The export bypasses the proof cache. Z3 checks its own log for the primary
+query only. [ADR-0035](../../adr/0035-opt-in-z3-proof-artifacts.md) explains the
+assumptions, the separate defect-freedom check and the limits of this evidence.
+
+## Check extra inputs for one rule
+
+By default, `trulic compile` tries up to 1,000 extra inputs per project with the evaluator.
+Run this command from the repository root to focus the search on the parcel fee and compare both engines.
+
+```sh
+trulic compile --explore-rule Examples.MutationStrengthened.ParcelFee --explore-budget 50 --explore-engines both
+```
+
+The search builds orders, texts, dates and a `Moment` from the [types of the rule](../../language-reference.md#input-values).
+When a check relates several fields of a shape, the search starts from the records in the rows of the rule. Add an `example` to the shape if no row holds one.
+
+The two engines can agree on a wrong fee. Keep an example for the exact threshold or a claim that states the expected price.
+To run the same search on every build, set `verify.explore` in the project’s `trulic.json`.
+
+```json
+{
+  "verify": {
+    "explore": { "rule": "Examples.MutationStrengthened.ParcelFee", "budget": 50, "engines": "both" }
+  }
+}
+```
+
+If the build prints a `trulic compile replay` command, run it before you edit the rule.
+Compare the original input with the smallest case the search found.
+Write the expected answer from the business rule. The observed answer can contain the defect.
+See [Replay a failure](../../language-reference.md#6102-replay-a-failure) for the possible results.
+
+A build without a failure can still leave a rule unchecked. The front page of the guide names the rules that the build checked least.
+Start with its first row and do its next step. See [Read the guide](../../language-reference.md#read-the-guide) for the order.
+
+See [Explore extra inputs](../../language-reference.md#6101-explore-extra-inputs) for the controls and verdicts.
+
+## Explore beyond a proven claim
+
+Trulic proves that [`Abs`](https://github.com/trulic/trulic/blob/76a423806fe42e780b3ff0506f0c9290182678df/examples/PropertyVerification.trulic#L66-L81) returns every non-negative integer unchanged.
+The example for `-5` also passes. What happens at the smallest integer?
+
+Copy that version of `PropertyVerification.trulic` into an empty project. Run these commands there. Expect the second build to fail.
+
+```sh
+trulic compile --no-explore
+trulic compile
+```
+
+The build reports overflows in `Double` and `Abs`. Run both replay commands. The replay for `Abs` confirms an overflow at `-9223372036854775808`.
+The positive result exceeds the largest `Integer`. The proof still holds because its `where n >= 0` filter excludes this input.
+The [current example](../../../examples/PropertyVerification.trulic) rejects that input with `IntegerError.ResultOutOfRange` before it changes the sign.
+Run the same two commands on the current example. Both builds pass.
+
+Exploration found [overflows in five rules](https://github.com/trulic/trulic/issues/2067) that passed their examples and claims.
+
+## Upgrade from 0.4 to 0.5
+
+**Keep the 0.4 results.** Build and test the application with the old packages.
+Include `"json"` in `docs.formats` and run the 0.4 CLI's `compile` command.
+For a workspace, compile at the root. After a successful build, copy `docs/generated/docs.json` to `accepted/docs.json` outside the generated folder.
+Keep the old source and settings too.
+
+**Preview with 0.5.** Leave the project on 0.4. [Install the new CLI separately](../getting-started/README.md#standalone-cli).
+Before publication, use the build from source or a [nightly](../getting-started/README.md#previews-and-nightlies) that lists `migrate` in `--help`.
+After publication, run `dotnet tool install Trulic.Cli --tool-path ./tools --version 0.5.0` from the parent of the project folder.
+Call that executable directly. In a project that still pins 0.4, `dotnet trulic` runs the old CLI.
+
+Run the preview in the Trulic project. For a workspace, repeat it in each member.
+This example assumes the CLI is in `../tools` and the C# application is in `../Host`. Omit `--host ../Host` for callers inside the project.
+
+```sh
+../tools/trulic --version
+../tools/trulic migrate --from 0.4 --to 0.5 --host ../Host
+```
+
+If the preview cannot parse or resolve the Trulic source, run `../tools/trulic check --errors-only` in the same folder.
+Correct the source and preview again. For example, replace the date `"12/31/2025"` with `"2025-12-31"`.
+
+The preview works offline and writes nothing. It lists C# locations and the related Trulic declarations, type references and calls.
+The scan covers two C# changes.
+
+| In 0.4 | In 0.5 | Action |
+|---|---|---|
+| A union with type cases such as `union Input(Request, Integer)` has a JSON converter called `InputWireForm`. | Its name is `__Trulic5InputWireForm`. | The CLI can rename a direct call such as `new global::Shop.Refunds.InputWireForm()` when both names resolve to the generated types. Review short names and other references. |
+| C# accepts `ElapsedDays days = 30L`. | [Entry into an alias requires an explicit conversion](../../adr/0109-an-alias-is-entered-by-a-cast-in-csharp.md). | Decide how to handle invalid input. Use `ElapsedDays.Create(value)` to handle rejection. A cast can throw. |
+
+A comparison can still compile and give a different result. In 0.4, `days == -1L` can put the number into `ElapsedDays` and throw.
+In 0.5, C# can compare the underlying numbers without that check. Decide whether the application must reject the input first.
+
+Review the proposed edits. If the preview offers a token, repeat the same command with `--apply` and that token to accept the edits.
+If an input changes, preview again. The CLI leaves questions open and preserves examples, baselines, package versions and layout.
+A new preview after the edit can still show questions.
+
+The scan reads UTF-8 C# files under the project and host folders. It skips hidden folders, folder links, `bin`, `obj` and `node_modules`.
+It uses the available source and the generated API. It does not evaluate MSBuild, restore dependencies or run the application.
+External types, conditional code and project-specific imports can leave calls unresolved or invisible.
+The CLI warns about unresolved names. One unresolved type can also hide calls in other files.
+The scan cannot see inactive branches or model every overload.
+Use one host at a time. Review the diff before you update the packages.
+
+Exit 0 means the preview or edit succeeded. Exit 1 indicates source errors, an unsupported release pair, an expired preview or a scan or write failure.
+
+**Update the project.** Resolve the questions. Set the CLI version in each `.config/dotnet-tools.json` and all Trulic package references to the same 0.5 version.
+For a standalone library, use the [generator and runtime references](../integration/README.md#156-release-a-domain-library-as-a-package) that a new library uses.
+Run `dotnet tool restore` beside each manifest. For a local feed, [supply it to both restores](../getting-started/README.md#local-feed).
+Check `dotnet trulic --version`, rebuild the application and run its tests. Update the CLI that CI and the editor use too.
+
+**Check the rules.** Run `dotnet trulic compile` in the project. For a workspace, use the 0.5 executable at the root.
+Check these changes even when the preview finds no edits.
+
+- [Exploration](#explore-beyond-a-proven-claim) now runs by default. The 0.4 starter passes its example for `Double(3)`, but doubling a large `Integer` can overflow.
+  Follow the replay command in the report. The 0.5 starter uses `Rational`. Choose the range and type your rule requires.
+- Use [ISO dates and times](../../language-reference.md#31-primitives) in source and at the application boundary.
+  Check stored keys and snapshots that use [`.Text`](../../language-reference.md#312-string-semantics) for nested values.
+- Split expressions that exceed the [nesting limit](../../language-reference.md#24-nesting-limit). Replace [forbidden text characters](../../language-reference.md#311-literals) in strings with escapes.
+- Review the guide before you share it. [Source listings and links](../getting-started/README.md#what-a-build-writes-and-what-it-overwrites) now require an explicit choice.
+  Formulas, checks and examples can still reveal a rule. Check [schema changes](../../spec/doc-artifact.CHANGELOG.md) if a tool reads `docs.json`.
+
+**Compare the results.** After a successful build, run `dotnet trulic compare accepted/docs.json docs/generated/docs.json` beside the updated manifest.
+For a workspace without a root manifest, use the same 0.5 executable at the root.
+Review [lost evidence, changed behavior and unmatched claims](#compare-the-evidence-of-two-builds) before you accept a new baseline.
+The 0.4 file lacks dependency information. If the comparison cannot match claims, compile the old source separately with 0.5 and compare again.
+If that build fails, keep the original evidence and review the differences by hand.
+
+## Inspect one rule before an edit
+
+In the [Orders example](../../../examples/Orders.trulic), checkout can pay a draft order.
+To see the check on the amount and the rejections, run these commands from the workspace root.
+
+```sh
+trulic show Commerce.Orders.Order.Pay
+trulic show Commerce.Orders.Order.Pay --review --json
+```
+
+Use a module name for its signatures and select a declaration for its evidence. Use a short name such as `Pay` when only one declaration matches.
+For an ambiguous name, copy one of the selectors in the error. Quote a selector with parentheses, such as `'transition:Shop.Light.Go(Integer)'`.
+
+| Option | What to look for |
+|---|---|
+| `--callers` | Direct calls in Trulic, separate from verification examples. Add the [application options](#trace-calls-from-a-net-application) to see possible .NET paths. |
+| `--examples` | Authored examples and `forall` claims, with results when available. |
+| `--obligations` | Required examples or routes and measured gaps in the evidence. |
+| `--mutation` | How many changes the examples and other checks caught. |
+| `--review` | All four views, linked decisions, open questions, reviews and approved expectations. |
+| `--json` | Version 1 of the selected view, with the exact target and revision. |
+
+The contract and authored examples come from the current source. A generated question asks the author to decide.
+Its observed result describes the current rule. Only an author can state the expected result.
+The guide can withhold protected details.
+
+`show` runs no checks and writes no files. The default build produces Markdown.
+For results and review status, add `"json"` to `docs.formats` in `trulic.json` and run `trulic compile`.
+The command checks the guide against the source, settings, implementations, toolchain, disclosure, review records and cited files.
+A change can leave all the evidence in a workspace stale. A link also needs the matching page and the exact anchor.
+
+## Trace calls from a .NET application
+
+Run `trulic map` in the domain project or workspace to list declarations and signatures from the current source.
+The command needs no build and writes no files.
+
+To see which discount checkout can call, select the managed application and the domain library from its output folder.
+For example, with a Release build of `Checkout`, `Domain` and `Shop.Tests`, run:
+
+```sh
+trulic map --app Checkout.dll --assembly Domain.dll \
+  --test Shop.Tests.dll --test-entry DiscountTests.Premium
+```
+
+- The production search starts at the executable entry point. Add a method with `--entry Shop.Checkout.Buy` for a library or a framework callback.
+- Repeat `--assembly` for each helper library. Only the files you select participate. Use one file per assembly identity.
+- The test search can also reach the production assemblies. Give each test assembly a `--test-entry`. A test runner can supply an empty `Main`, so the search starts only at the tests you name. Use a signature such as `'Shop.Checkout.Buy(System.Int64)'` to select an overload.
+- Read one shortest path per rule in each search. A check such as `CanPay` has a separate path. The count of verification examples comes from the source.
+- Use `--json` for version 1 of the report. It names each assembly and its digest, the roots, the rule revision and the exact target.
+  The application revision covers all selected production assemblies. A test file has no effect on it.
+
+A path is possible. Only an observation can tell you which branch ran.
+`noPathFound` covers direct calls in the selected code. The search includes initializers and possible callbacks from method references. For an instance entry point, it includes each constructor of the type. Another consumer can call a library.
+The search leaves framework and Trulic runtime internals outside its scope.
+It reports `unknown` when it lacks a root or cannot resolve a path through dispatch, reflection or a missing assembly.
+A known path stays visible even when another call is unknown.
+
+Use a production domain library from the same source, settings, `impl` files and toolchain.
+A comment edit can invalidate that match. An older library without method metadata or an `in-host` build gives no confirmed path.
+The report is advisory. Run `trulic compile` to verify the rules.
+
+## Compare the evidence of two builds
+
+A build can pass with less evidence than before. In this rule for a shipping fee, the threshold moved to an imported function:
+
+```diff
+ pure Fee(kg: Integer): Integer {
+-    return kg > 20 ? 12 : 5
++    return kg > Limit() ? 12 : 5
+
+     verify "price" forall (kg) { (kg) == (kg <= 20 ? 5 : 12) }
+ }
+```
+
+Add `"json"` to `docs.formats`, and keep the `docs.json` of a build that you accept. Compare a later build with it:
+
+```sh
+trulic compare accepted/docs.json docs/generated/docs.json
+```
+
+```text
+Lost evidence (1)
+
+  Shipping.Rates.Fee "price" forall (kg: Integer): (kg) == (kg <= 20 ? 5 : 12)
+    Proven before, sampled on 200 inputs now. Held on 200 sampled case(s); Z3 refused to prove it: call to `Limit` reaches a function whose body is not visible in this module.
+    The rule of Fee changed too.
+    old: accepted/Shipping.Rates.md#/functions/Fee/forall/1  line 13
+    new: docs/generated/Shipping.Rates.md#/functions/Fee/forall/1  line 15
+
+Rules that changed: Shipping.Rates.Fee
+1 lost, 0 changed, 0 unmatched. 3 claims kept their evidence, and 1 is new.
+```
+
+The report has three groups:
+
+- **Lost evidence**: a claim that is gone, covers fewer inputs or has a weaker result; an outcome without its example; a new assumption; a mutation that no claim finds now.
+- **Changed behavior**: the rule changed, and its claims expect another result for the same inputs.
+- **Unmatched claims**: claims whose inputs have no known relation, or whose new expectation says less. The command does not guess.
+
+A claim can change below its text. When a constant in the check of an alias changes, a law over that alias is about other values. The report names the constant, also when it belongs to a referenced project.
+
+The command exits with 1 for lost evidence or an unmatched claim. When you accept the change, replace the kept file.
+[ADR-0111](../../adr/0111-compare-evidence-by-the-claim.md) gives the reasons.
+
+## 16. Authoring & Refactoring
+
+The Trulic LSP (VS Code extension, or any LSP client) ships a refactoring suite built on a workspace-wide symbol graph. Every operation is all-or-nothing: when an edit cannot be applied safely it is refused with a `TRULIC5xxx` diagnostic naming the reason — never partially applied.
+
+### Find All References
+
+On a [business decision](../../language-reference.md#226-business-decisions), use **Go to Definition** on the name or number to read the record.
+Use **Find All References** on the record to see each target and citation. The Trulic References view lists them in separate groups.
+The editor omits protected decisions and citations from protected records. It refuses a rename that would need a hidden reference.
+
+References also work on types, functions, constants, fields, union variants, tags, modules, examples, and `fulfills` spec IDs. Each reference carries a usage kind (type position, value position, in pattern, in with-expression, in verify block, import, tag application). In VS Code, *Trulic: Find All References* populates the **Trulic References** view grouped by usage kind; `fulfills` IDs group every declaration that fulfills a given spec.
+
+### Rename
+
+Renaming rewrites the definition and every reference across all modules in the workspace, including imports, patterns, and with-expressions. Renaming a module also renames its `.trulic` file (when the file follows the last-segment naming convention and the client supports file operations). Applied renames append to `.trulic/renames.json` (see `docs/spec/rename-manifest.schema.json`) so external tooling can follow.
+
+**Rename** on a decision changes the definition, every target and each citation in the project, even in a module without an import.
+A module rename updates the qualifiers in these references and keeps any prefix that comes from folders.
+Fix syntax errors in the project before you rename a module. A number can replace a name only for one target with no qualified references.
+Rename and extraction refuse a name that an unresolved decision reference already uses.
+
+Rename refuses, with the offending name and location:
+
+| Refusal | Code |
+|---|---|
+| Built-in types and intrinsics | `TRULIC5001` |
+| Symbols defined outside the workspace root (stdlib, vendored libraries) | `TRULIC5002` |
+| `fulfills` spec IDs (owned by external systems) | `TRULIC5003` |
+| The new name collides with a visible declaration, or with a name that a transition binds or reads, for that transition's parameter. A name in a module would mean something else after the rename, such as a constant that a field then hides | `TRULIC5004` |
+| The new name violates Trulic naming conventions | `TRULIC5005` |
+| The symbol has more than one declaration with the same name (duplicate declarations, or same-named bindings in sibling scopes), or is a union transition's parameter that a decorating clause reads for several overloads | `TRULIC5010` |
+
+### Move
+
+Moving a top-level declaration to another module cuts its full span (doc comments, tags, nested examples and verifies) and inserts it into the target, adjusting imports everywhere: the target gains imports for the declaration's dependencies, the source gains an import if it still uses the declaration, consumers' selective imports split between old and new homes, and emptied imports are stripped. Moves refuse when the target is an extern module (`TRULIC5007`) or when the move would create an import cycle (`TRULIC5006`, naming the cycle).
+
+Comments travel by one rule. The declaration takes its doc comment, the comments on their own lines directly above it (no blank line between), and the comments after it on its last line. A comment that a blank line separates from the declaration stays where it is. A move never drops a comment: when an import it would remove holds a comment, or an import it would rewrite holds a comment inside its braces, the move refuses with `TRULIC5011`.
+
+### Review a business decision
+
+Save your changes. In a trusted local project, run **Trulic: Review Decision Target** from the Command Palette.
+Choose one target and enter your name. The preview shows the current rule, or the approved example beside the current one and its result.
+Check the answer before you approve. Press Escape to cancel.
+A sample requires **Approve Sampled Evidence**. A failed example cannot receive approval.
+
+For example, the contract includes day 14. The rule changes from `days <= 14` to `days < 14`.
+The example changes from `(14) == true` to `(14) == false`.
+Both now agree, but the decision log says **Approval lost** and still shows `(14) == true` as the approved case.
+Compare the targets with `trulic decisions show Orders.Window`. Correct the rule and example or ask the owner to change the answer.
+Review each target separately. Commit the review file beside the decision definition.
+
+Use **Trulic: Acknowledge Decision Change** to acknowledge a removal, detachment or reopening. Give a reason and confirm.
+See [Record a review](../../language-reference.md#record-a-review) for the equivalent CLI commands.
+
+### Extract
+
+- **Extract to decision record** - Put the cursor in one inline question. Accept the next number above all numbers in this module or type a name such as `RefundWindow`. The editor replaces only that question and appends the record to the module. Press Escape to cancel.
+- **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias, with each read of the parameter rewritten to `value`, and the parameter is retyped. Every other check in the module that reads the same once its parameter is written `value` is replaced the same way, and each parameter is retyped once. A check that reads its parameter where it binds `value` itself is refused (`TRULIC5009`), since the read would name that binding in the alias; such a check is never a match either. The comments in the selected clause, before it on its first line and after it on its last line go to the alias. An identical clause that holds a comment stays as written.
+- **Extract function** — on a selected expression: free variables become typed parameters and the new function's kind follows the selection's capability footprint (`contextual` carrying the capability when the selection touches one, `pure` otherwise).
+
+### Convert `if`-reject to a precondition `check`
+
+An imperative guard at the top of a function body —
+
+```trulic ignore
+pure AddItem(order: Order, item: LineItem): Order
+  rejects ItemLimitError
+{
+  if (order.Items.Length >= 10) {
+    reject ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }
+  }
+  return order with { Items: order.Items.add(item) }
+}
+```
+
+— says the same thing as a declarative `check` precondition, but hides it from the generated docs, from structured error-data inference, and from proof lowering. The analyzer flags such guards (`TRULIC6001`/`TRULIC6002`, advisory `note` severity) and suggests the rewrite:
+
+```trulic ignore
+pure AddItem(order: Order, item: LineItem): Order
+  rejects ItemLimitError
+  check order.Items.Length < 10 rejects ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }
+{
+  return order with { Items: order.Items.add(item) }
+}
+```
+
+The fix negates the guard condition (`>= 10` → `< 10`) and converts stacked guards in source order. The function must declare a `rejects` clause. A movable predicate cannot emit or propagate a rejection. The fix inlines a leading `let` only when the guard is its sole consumer and the initializer is safe to delay or repeat. Compound conditions (`a && b`, `TRULIC6003`) and `if`/`else if` reject chains (`TRULIC6004`) receive advice for manual conversion.
+Analysis withholds a conversion and its advice when the guard or its leading
+`let` bindings contain an error or a [decision marker](../../language-reference.md#226-business-decisions).
+It also withholds both when the rejection cannot move to the check. When a guard raises a leading `let` binding, the check's rejection
+channel must carry each result of the initializer.
+
+Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. Setting `TRULIC6001` or `TRULIC6002` to `none` in the `diagnostics` section of `trulic.json` hides the note. Both conversions remain available.

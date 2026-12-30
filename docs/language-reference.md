@@ -1,6 +1,6 @@
 # Language Reference
 
-> [Back to README](../README.md) | [Usage Guide](usage-guide.md) for a practical introduction
+> [Back to README](../README.md) | [Usage Guide](guide/README.md) for a practical introduction
 
 A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from **Truth + Logic**.
 
@@ -1180,7 +1180,7 @@ non-generic companion class, apart from its fields, so there a field may take
 one of these names.
 
 An example is a named fixture owned by its record for verification, the editor,
-living documentation, and [C# test projects](usage-guide.md#157-use-examples-in-c-tests). Production functions, transitions, and record checks
+living documentation, and [C# test projects](guide/integration/README.md#157-use-examples-in-c-tests). Production functions, transitions, and record checks
 cannot reference an example (`TRULIC2199`), and emitted production assemblies
 omit example values and accessors in both Debug and Release builds (#1762).
 An example may read other examples, but not itself. Each example of a cycle
@@ -1282,7 +1282,7 @@ The analyzer in the `Trulic.SourceGenerator` package reports `TRULICA002` when a
 It covers `Result<T, E>`, `DomainOutcome<T>`, `ParseResult<T>`, `Option<T>`, and the Boolean decision from a generated alias's `Validate` method.
 The warning names the call and the value, rejection, intents, parse errors, absence, or validation decision that the caller loses.
 A `Result<DomainOutcome<T>, E>` call produces one warning that describes both success with intents and rejection.
-It also covers the task of a [host check](usage-guide.md#158-check-a-host-against-its-rules). A test that does not await the task passes whatever the check finds.
+It also covers the task of a [host check](guide/integration/README.md#158-check-a-host-against-its-rules). A test that does not await the task passes whatever the check finds.
 
 The rule covers bare calls and expression bodies that supply a void delegate or method.
 Assignment, return, forwarding, handling, and explicit `_ = ...` discard acknowledge the result.
@@ -4508,7 +4508,7 @@ and, for the block as a whole:
 
 A whole-record block has no `IsTerminal`: its one state is never final.
 
-A C# test can run `Apply` beside the host that uses it and compare the two after each step ([Check a host against its rules](usage-guide.md#158-check-a-host-against-its-rules)).
+A C# test can run `Apply` beside the host that uses it and compare the two after each step ([Check a host against its rules](guide/integration/README.md#158-check-a-host-against-its-rules)).
 
 The type itself gains `Command` (`DeletionStatus.Command`, `Order.Command`), a nested record union with one record per transition, creation ones included, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands. A union whose block generates it may not have a variant named `Command`, and a shape or entity may not have a field named `Command`: both are `TRULIC2058`. A union that a shape decorates generates no `Command`, `Apply` or `Replay` and keeps its entries internal; the shape's block generates them (see **One graph, decorated by a shape**).
 
@@ -7661,7 +7661,7 @@ When rejections have several owners, `E` is the generated
 When the rule emits, the success type in either signature becomes
 `DomainOutcome<T>` (§7.4). A rejection carries no events.
 
-**For raw input**, use the [boundary parsers](usage-guide.md#153-accumulating-boundary-validation). `Parse`
+**For raw input**, use the [boundary parsers](guide/integration/README.md#153-accumulating-boundary-validation). `Parse`
 returns `ParseResult<T>` and accepts raw input or an `Input<T>`. `ParseInput`
 (and `Input.From<T>` / `JsonSerializer.Deserialize<Input<T>>`) returns
 `Input<T>`, deferring required-field and cross-field checks until `input.Parse()`
@@ -10161,7 +10161,7 @@ A `.feature` file names a business rule, its scenarios name business outcomes, a
 
 A successful `verify` row without `forall` is `verified`, rather than `proven` or `sampled(N)`. Its other states follow §6.9.3. `forall` is allowed on a function's `verify` block and on a `transitions` block's (§6.9.6). The keywords `proof` and `conjecture` are removed: writing either is a parse error whose hint names the `verify … forall` spelling.
 
-Which tier a claim belongs in, and what neither upper tier can state, is in the usage guide under [When to use which](usage-guide.md#when-to-use-which).
+Which tier a claim belongs in, and what neither upper tier can state, is in the usage guide under [When to use which](guide/modeling.md#when-to-use-which).
 
 ```trulic
 pure ApplyDiscount(item: Decimal, rate: Decimal): Rational
@@ -10390,13 +10390,13 @@ See [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md).
 
 A `forall` block can supply outcome evidence under §6.6.1. It does not replace a public function's own successful row or a rejection demonstration: only the concrete row demonstrates the specified example or rejection.
 
-The [JUnit and TRX reports](getting-started.md#ci-reports) include build checks. These checks do not count as examples or proofs.
+The [JUnit and TRX reports](guide/getting-started/README.md#ci-reports) include build checks. These checks do not count as examples or proofs.
 
 ### 6.9.5 Checked proof artifacts
 
 `trulic compile --report proofs=<DIR>` can preserve the canonical primary SMT
 query, its Z3 proof log, and a check result for each proven claim. Only the
-[manifest for this build](usage-guide.md#checked-proof-artifacts) identifies
+[manifest for this build](guide/tooling/README.md#checked-proof-artifacts) identifies
 the current proofs. This opt-in artifact covers the claim query. It does not cover the separate defect-freedom
 solve and does not strengthen the `Verified` verdict.
 A query states the rule with each literal it reads, also one that `@Secret` hides elsewhere, so keep the folder as private as the source.
@@ -10706,7 +10706,7 @@ The best input can still have a smaller reproduction. Replay leaves the source, 
 | Incomplete | 1 | The file or the project could not supply a complete check. |
 | Irreproducible | 1 | The original input no longer shows the recorded failure. |
 
-[Compact text and JSON](getting-started.md#repeat-a-failure) call a confirmed failure `reproduced`.
+[Compact text and JSON](guide/getting-started/README.md#repeat-a-failure) call a confirmed failure `reproduced`.
 See [ADR-0099](adr/0099-replay-original-input.md) for the choice of evidence.
 
 ### 6.10.3 Choose an example
