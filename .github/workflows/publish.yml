@@ -6,13 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Check both sign-ins, publish the release, or deploy just the website'
+        description: 'Check sign-ins, publish, unlist CLI runtime packages, or deploy the website'
         type: choice
         required: true
         default: check-trust
         options:
           - check-trust
           - publish
+          - unlist-cli-runtimes
           - pages-only
       tag:
         description: 'Published release tag (e.g. v0.4.0). Leave blank for check-trust.'
@@ -32,6 +33,7 @@ jobs:
       pages: ${{ steps.select.outputs.pages }}
       packages: ${{ steps.select.outputs.packages }}
       cli_pointer: ${{ steps.select.outputs.cli_pointer }}
+      cli_runtimes: ${{ steps.select.outputs.cli_runtimes }}
     steps:
       - name: Check the target and approved assets
         id: select
@@ -40,7 +42,7 @@ jobs:
           NUGET_USER: ${{ vars.NUGET_USER }}
         run: |
           case "$TARGET" in
-            publish|check-trust) : "${NUGET_USER:?Set the NUGET_USER Actions variable to the profile name of the NuGet policy creator.}" ;;
+            publish|check-trust|unlist-cli-runtimes) : "${NUGET_USER:?Set the NUGET_USER Actions variable to the profile name of the NuGet policy creator.}" ;;
             pages-only) ;;
             *) echo "::error::Unknown publishing target."; exit 1 ;;
           esac
@@ -61,21 +63,26 @@ jobs:
             echo "::error::Publish the draft with the prerelease flag set only for preview tags."
             exit 1
           fi
-          if [[ "$TARGET" == publish ]]; then
+          if [[ "$TARGET" == publish || "$TARGET" == unlist-cli-runtimes ]]; then
             version=${TAG#v}
-            packages=(
-              Trulic.{Runtime,SourceGenerator,AspNetCore,HostTesting,Verification.Execution,Testing}."$version"
-              Trulic.Cli.{win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64,osx-x64,any}."$version"
-            )
-            matrix=$(jq -cn --args '$ARGS.positional' "${packages[@]}")
-            echo "packages=$matrix" >> "$GITHUB_OUTPUT"
-            echo "cli_pointer=$(jq -cn --arg pkg "Trulic.Cli.$version" '[$pkg]')" >> "$GITHUB_OUTPUT"
-            for asset in "${packages[@]/%/.nupkg}" "${packages[@]/%/.snupkg}" "Trulic.Cli.$version.nupkg" "trulic-$version.vsix"; do
+            runtimes=(Trulic.Cli.{win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64,osx-x64,any})
+            echo "cli_runtimes=${runtimes[*]}" >> "$GITHUB_OUTPUT"
+            packages=("${runtimes[@]/%/.$version}")
+            assets=("Trulic.Cli.$version.nupkg")
+            if [[ "$TARGET" == publish ]]; then
+              packages+=(Trulic.{Runtime,SourceGenerator,AspNetCore,HostTesting,Verification.Execution,Testing}."$version")
+              assets+=("${packages[@]/%/.snupkg}" "trulic-$version.vsix")
+            fi
+            for asset in "${packages[@]/%/.nupkg}" "${assets[@]}"; do
               if ! jq -e --arg name "$asset" 'any(.assets[]; .name == $name and .size > 0)' release.json >/dev/null; then
                 echo "::error::Missing or empty release asset $asset."
                 exit 1
               fi
             done
+            if [[ "$TARGET" == unlist-cli-runtimes ]]; then exit 0; fi
+            matrix=$(jq -cn --args '$ARGS.positional' "${packages[@]}")
+            echo "packages=$matrix" >> "$GITHUB_OUTPUT"
+            echo "cli_pointer=$(jq -cn --arg pkg "Trulic.Cli.$version" '[$pkg]')" >> "$GITHUB_OUTPUT"
           fi
 
           visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
@@ -94,7 +101,7 @@ jobs:
   # Separate jobs let GitHub retry a failed file without resending accepted versions.
   nuget:
     needs: prepare
-    if: inputs.target != 'pages-only'
+    if: github.event_name == 'release' || inputs.target == 'publish' || inputs.target == 'check-trust'
     runs-on: ubuntu-latest
     permissions: &registry-permissions
       contents: read
@@ -156,9 +163,68 @@ jobs:
       SUFFIX: snupkg
     steps: *nuget-steps
 
+  unlist-cli-runtimes:
+    needs: [prepare, nuget-cli-pointer, symbols]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (inputs.target == 'unlist-cli-runtimes' ||
+       (needs.nuget-cli-pointer.result == 'success' && needs.symbols.result == 'success'))
+    runs-on: ubuntu-latest
+    permissions: *registry-permissions
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Unlist only the CLI runtime packages on NuGet.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          CLI_RUNTIMES: ${{ needs.prepare.outputs.cli_runtimes }}
+        run: |
+          : "${NUGET_API_KEY:?NuGet did not issue a temporary API key.}"
+          read -ra runtimes <<< "${CLI_RUNTIMES:?Missing CLI runtime package IDs.}"
+          for id in "${runtimes[@]}"; do
+            dotnet nuget delete "$id" "${TAG#v}" --non-interactive --api-key "$NUGET_API_KEY" \
+              --source https://api.nuget.org/v3/index.json
+          done
+
+  verify-cli:
+    needs: [prepare, unlist-cli-runtimes]
+    if: "!cancelled() && needs.unlist-cli-runtimes.result == 'success'"
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Check a clean install after NuGet.org updates its index
+        timeout-minutes: 60
+        env:
+          CLI_RUNTIMES: ${{ needs.prepare.outputs.cli_runtimes }}
+          NUGET_PACKAGES: ${{ runner.temp }}/packages
+        shell: bash
+        run: |
+          version=${TAG#v}
+          read -ra runtimes <<< "$CLI_RUNTIMES"
+          for id in Trulic.Cli "${runtimes[@]}"; do
+            listed=false
+            if [[ "$id" == Trulic.Cli ]]; then listed=true; fi
+            url="https://api.nuget.org/v3/registration5-gz-semver2/${id,,}/$version.json"
+            echo "Wait for $id $version (listed=$listed)."
+            until curl -fsS --compressed "$url" | jq -e --argjson listed "$listed" '.listed == $listed' >/dev/null; do
+              sleep 30
+            done
+          done
+          dotnet tool install Trulic.Cli --tool-path "$RUNNER_TEMP/cli" --version "$version" --no-http-cache \
+            --source https://api.nuget.org/v3/index.json
+          test "$("$RUNNER_TEMP/cli/trulic" --version)" = "$version"
+
   marketplace:
     needs: prepare
-    if: inputs.target != 'pages-only'
+    if: github.event_name == 'release' || inputs.target == 'publish' || inputs.target == 'check-trust'
     runs-on: ubuntu-latest
     permissions: *registry-permissions
     defaults:
@@ -242,7 +308,7 @@ jobs:
 
   result:
     if: always()
-    needs: [prepare, nuget, nuget-cli-pointer, symbols, marketplace, pages]
+    needs: [prepare, nuget, nuget-cli-pointer, symbols, verify-cli, marketplace, pages]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -252,14 +318,18 @@ jobs:
           NUGET: ${{ needs.nuget.result }}
           NUGET_CLI_POINTER: ${{ needs.nuget-cli-pointer.result }}
           SYMBOLS: ${{ needs.symbols.result }}
+          VERIFY_CLI: ${{ needs.verify-cli.result }}
           MARKETPLACE: ${{ needs.marketplace.result }}
           PAGES: ${{ needs.pages.result }}
           DEPLOY_SITE: ${{ needs.prepare.outputs.pages }}
         run: |
           test "$PREPARE" = success
-          if [[ "$TARGET" != pages-only ]]; then
+          if [[ "$TARGET" == publish || "$TARGET" == check-trust ]]; then
             test "$NUGET" = success
             test "$MARKETPLACE" = success
+          fi
+          if [[ "$TARGET" == publish || "$TARGET" == unlist-cli-runtimes ]]; then
+            test "$VERIFY_CLI" = success
           fi
           if [[ "$TARGET" == publish ]]; then
             test "$NUGET_CLI_POINTER" = success
