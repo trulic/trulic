@@ -3,7 +3,7 @@ import { marked, Renderer } from "marked";
 import { posix } from "node:path";
 import GithubSlugger from "github-slugger";
 import { read, escape } from "./docs.mjs";
-import { checkGuideModule, checkedDownload, localBuild, offlineGuide, version } from "./verify.mjs";
+import { checkGuideModule, checkOfflineGuide, checkedDownload, localBuild, offlineGuide, version } from "./verify.mjs";
 
 function topicList(overview) {
   const entries = Array.from(overview.matchAll(/^- `trulic guide (\w+)`: (.+)$/gm), ([, slug, question]) =>
@@ -18,6 +18,7 @@ export const topics = [
   ...topicList(read("docs/guide/language/README.md")),
 ].map(([slug, description]) => {
   const file = "docs/guide/language/" + (slug || "README") + ".md";
+  checkOfflineGuide(slug, file);
   const label = slug ? read(file).match(/^# (.+?): /)[1] : "Your first rule";
   const command = slug ? "trulic guide " + slug : "trulic guide";
   return { slug, label, file, description, command, onlineOnly: !!slug && !offline.has(slug),

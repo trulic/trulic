@@ -267,7 +267,7 @@ public sealed partial class GuideStatementTests
                 }
 
             pure Joined(xs: List<String>): String {
-                return xs.fold("", (all, x) => all + x)
+                return «xs.fold("", (all, x) => all + x)»
 
                 verify "fold" { (["a", "b"]) == "ab" }
             }

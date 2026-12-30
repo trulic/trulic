@@ -107,7 +107,7 @@ public class DocsSnippetsCompilationTests
     private static readonly string[] ExpectedEmitGatedBlocks =
     [
         "README.md#Commerce.Orders",
-        "skills/trulic/SKILL.md#Shop.Shipping",
+        "docs/guide/integration/README.md#Shop.Shipping",
         "docs/design-philosophy.md#Billing.Refusal",
         "docs/explanations/TRULIC3017.md#Shop.ConfirmedRates",
         "docs/explanations/TRULIC3020.md#Shop.CappedStock",
@@ -442,7 +442,7 @@ public class DocsSnippetsCompilationTests
     private static readonly (string Identity, int Rows)[] ExpectedVerifyExecutedBlocks =
     [
         ("README.md#Commerce.Orders", 20),
-        ("skills/trulic/SKILL.md#Shop.Shipping", 8),
+        ("docs/guide/integration/README.md#Shop.Shipping", 8),
         ("docs/design-philosophy.md#Billing.Refusal", 3),
         ("docs/explanations/TRULIC3017.md#Shop.ConfirmedRates", 3),
         ("docs/explanations/TRULIC3020.md#Shop.CappedStock", 5),

@@ -91,9 +91,7 @@ runs:
 
     - name: Package the agent skill
       shell: bash
-      env:
-        SOURCE_REF: ${{ github.ref_type == 'tag' && github.ref_name || inputs.sha }}
-      run: bash eng/skill/package.sh "$RELEASE_VERSION" artifacts/release "$SOURCE_REF"
+      run: bash eng/skill/package.sh "$RELEASE_VERSION" artifacts/release
 
     - uses: ./.github/actions/verify-workspace
       env:

@@ -73,5 +73,6 @@ pure Fee(region: Region, grams: Integer): Decimal
   reach it, or the build reports `TRULIC3005`. `trulic compile fix` can add an example
   with `___` for the result. Write the result that the rule requires.
 
-An example on each side of a limit shows whether the limit itself belongs to the upper
-or the lower row. See `trulic guide mutation`.
+Test the limit itself. A parcel of 1,000 grams costs 4.90 on the domestic route.
+Examples at 999 and 1,001 grams alone miss a change from `<=` to `<`.
+See `trulic guide mutation`.

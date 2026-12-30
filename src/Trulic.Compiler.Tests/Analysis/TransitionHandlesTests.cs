@@ -4,14 +4,6 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
-/// <summary>
-/// The rules of facts, whole-record blocks and record seeds (#744, PR 4). A
-/// fact is never refused, so every (state, variant) pair is covered
-/// (TRULIC2029) and a fact rejects only through its group's <c>rejects</c>
-/// (TRULIC2095). <c>never</c> and <c>never ever</c> walk fact arrows. An
-/// <c>init { … }</c> record sets every field, and on a field machine its
-/// governed field is the start node.
-/// </summary>
 public class TransitionHandlesTests
 {
     [Theory]
@@ -87,7 +79,7 @@ public class TransitionHandlesTests
         Assert.Equal(DiagnosticCodes.NonExhaustiveProjection, error.Code);
         Assert.Equal(
             "Union 'Lamp' does not handle fact 'Surge' of 'PowerEvent' in states 'On', 'Broken': " +
-                "a fact has already happened, so it cannot be refused, and every state must take it",
+                "every state needs an unguarded arrow for each fact",
             error.Message);
         Assert.Equal(
             "close the chain with an unguarded arrow, or add `Surge: _ => unchanged` after it in the `PowerEvent` group; " +
@@ -105,7 +97,7 @@ public class TransitionHandlesTests
         Assert.Equal(DiagnosticCodes.NonExhaustiveProjection, error.Code);
         Assert.Equal(
             "Union 'Lamp' does not handle fact 'Restored' of 'PowerEvent' in states 'Off', 'On', 'Broken': " +
-                "a fact has already happened, so it cannot be refused, and every state must take it",
+                "every state needs an unguarded arrow for each fact",
             error.Message);
         Assert.Equal(
             "add `Restored: _ => unchanged` to the `PowerEvent` group to take it and change nothing; " +
@@ -180,7 +172,9 @@ public class TransitionHandlesTests
             "Restored: _ => unchanged", "Restored: _ => unchanged\n      Toggle: _ => unchanged", StringComparison.Ordinal)));
 
         Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
-        Assert.StartsWith("'Toggle' in union 'Lamp' is both a transition and a fact of `PowerEvent`", error.Message, StringComparison.Ordinal);
+        Assert.Equal("'Toggle' in union 'Lamp' is both a transition and a fact of `PowerEvent`; " +
+            "a command can omit a state but a fact needs a handler in every state", error.Message);
+        Assert.Equal("rename the transition", error.Help);
     }
 
     [Fact]

@@ -297,7 +297,7 @@ public class FactHeadAndSourcePatternLspTests
             // The union that heads a fact group says what the group promises.
             Assert.NotNull(hover);
             Assert.StartsWith(twin, hover, StringComparison.Ordinal);
-            Assert.Contains("Facts: every state takes every variant of `Ev`", hover, StringComparison.Ordinal);
+            Assert.Contains("Facts: every state needs an unguarded arrow for each variant of `Ev`", hover, StringComparison.Ordinal);
         }
         else
             Assert.Equal(twin, hover);

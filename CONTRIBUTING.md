@@ -406,7 +406,13 @@ Fix the defect on `main` first when practical. Backport the fix and its regressi
 Follow the [security policy](SECURITY.md) for private fixes.
 
 Backport security fixes, incorrect generated logic, false verification success, crashes on valid source and installation failures.
-Assess severe performance regressions individually. Keep features, refactors and routine improvements on `main`.
+Assess severe performance regressions individually.
+
+A patch can also correct a diagnostic, packaged guide, example or instruction that materially misleads authors about supported behavior.
+Include references that the installed tools link to by version. Reproduce the problem with the stable release and check the correction against that release.
+Batch related corrections. Verified guides for existing behavior can accompany a patch.
+A missing topic, typo or style change alone does not justify a patch.
+Keep new features, refactors and routine improvements on `main`. Run the full release checks for every patch.
 
 For example, the first 0.4 fix starts `release/0.4` at `v0.4.0`. Support ends at `v0.5.0`.
 Only `v0.4.0` needs an extra step because it predates the push checks for `release/*`.
@@ -425,10 +431,9 @@ The README and guides on `main` describe the development version.
 
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
 Edit the [usage guides](docs/guide/README.md) in Markdown. The website renders those files and adds downloads and results.
-The stable site uses the guides from its release by default.
-To publish [guide changes between releases](docs/adr/0093-stable-website.md), put the stable tag on the first line of [stable-guides.txt](eng/website/stable-guides.txt).
-Describe the update on the second line. The stable build takes all guides from the last change to that file on the first-parent history.
-Check the full set against the installed release before you update that file. Keep changes for unreleased features on the development site.
+The [stable website](docs/adr/0093-stable-website.md) and its CLI use the guides from the same release tag.
+Keep guide edits on `main` until a release includes them. Use a patch for material corrections to the released guides.
+Website layout and navigation can ship independently. Check the stable site with the published CLI.
 The build runs each complete module (marked `trulic emit`) in a fresh project. The language topics show results from the generated Markdown.
 For each worked example, it changes a copy of the module and checks which row or diagnostic catches the change.
 Changes to the guide, site, generator, [website action](.github/actions/verify-website/) or website build workflows trigger two checks.

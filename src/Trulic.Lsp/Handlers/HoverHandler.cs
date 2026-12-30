@@ -55,8 +55,8 @@ public static class HoverProvider
 
         if (result.Symbol.IsUnion && module is not null && IsOnFactGroupHead(module, line, column))
             markdown = AppendStatus(markdown,
-                $"Facts: every state takes every variant of `{result.Symbol.Name}`. A fact has already happened, " +
-                    "so a state cannot refuse it; a state with no arrow for a variant is `TRULIC2029`.");
+                $"Facts: every state needs an unguarded arrow for each variant of `{result.Symbol.Name}` (`TRULIC2029`). " +
+                    "A handler can reject a fact with its own `check … rejects`.");
 
         var parts = states is not null && sourceUri is not null && declaration is not null
             ? StatusParts(declaration, sourceUri, states)

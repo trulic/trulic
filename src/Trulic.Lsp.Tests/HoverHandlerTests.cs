@@ -768,13 +768,8 @@ public class HoverHandlerTests
         }
         """.ReplaceLineEndings("\n");
 
-    /// <summary>
-    /// A fact group's head says what it promises (#744): the group is total
-    /// over its union, so every state takes every variant, unlike a command,
-    /// which a state with no arrow refuses.
-    /// </summary>
     [Fact]
-    public void Handle_OnAFactGroupsHead_SaysEveryStateTakesEveryVariant()
+    public void Handle_OnAFactGroupsHead_ExplainsCoverageAndRejection()
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///handles.trulic", HandlesSource);
@@ -784,8 +779,8 @@ public class HoverHandlerTests
         Assert.NotNull(head);
         Assert.StartsWith("```trulic\nunion PaymentEvent\n", head.Markdown, StringComparison.Ordinal);
         Assert.EndsWith(
-            "\n---\nFacts: every state takes every variant of `PaymentEvent`. A fact has already happened, " +
-                "so a state cannot refuse it; a state with no arrow for a variant is `TRULIC2029`.\n",
+            "\n---\nFacts: every state needs an unguarded arrow for each variant of `PaymentEvent` (`TRULIC2029`). " +
+                "A handler can reject a fact with its own `check … rejects`.\n",
             head.Markdown,
             StringComparison.Ordinal);
     }
@@ -812,7 +807,7 @@ public class HoverHandlerTests
     [Theory]
     [InlineData(System.Text.NormalizationForm.FormC)]
     [InlineData(System.Text.NormalizationForm.FormD)]
-    public void Handle_OnTheLastCharacterOfADecomposedGroupHead_SaysEveryStateTakesEveryVariant(System.Text.NormalizationForm form)
+    public void Handle_OnTheLastCharacterOfADecomposedGroupHead_ExplainsFactCoverage(System.Text.NormalizationForm form)
     {
         var name = "PäymëntEvent".Normalize(form);
         var source = HandlesSource.Replace("PaymentEvent {", name + " {", StringComparison.Ordinal);
@@ -824,7 +819,7 @@ public class HoverHandlerTests
 
         Assert.NotNull(last);
         Assert.Contains(
-            $"Facts: every state takes every variant of `{name.Normalize(System.Text.NormalizationForm.FormC)}`.",
+            $"Facts: every state needs an unguarded arrow for each variant of `{name.Normalize(System.Text.NormalizationForm.FormC)}` (`TRULIC2029`).",
             last.Markdown, StringComparison.Ordinal);
     }
 
@@ -848,7 +843,7 @@ public class HoverHandlerTests
         var command = HoverProvider.GetHover(workspace, "file:///command.trulic", 14, 6);
 
         Assert.NotNull(head);
-        Assert.Contains("Facts: every state takes every variant of `PaymentEvent`.", head.Markdown, StringComparison.Ordinal);
+        Assert.Contains("Facts: every state needs an unguarded arrow for each variant of `PaymentEvent` (`TRULIC2029`).", head.Markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("Facts:", command?.Markdown ?? "", StringComparison.Ordinal);
     }
 

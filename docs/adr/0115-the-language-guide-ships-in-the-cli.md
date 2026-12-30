@@ -19,12 +19,16 @@ An example from another release can use syntax that the installed compiler refus
 - **A statement about the language has source that the tests run.** A sentence or a table can be false while every example builds. So the tests hold Trulic source for what a topic allows, for what it refuses and with which diagnostic, and for the C# that it describes. Where the topic prints a form, the test uses that form.
 - **A topic for traps.** Some habits from other languages compile and check too little, such as `==` between two entities. A diagnostic cannot point at them, so the guide does.
 
+The [optional agent skill](../guide/getting-started/README.md#agent-skill-optional) teaches a workflow and asks the project CLI for language details.
+A repository can contain projects with different tool manifests. A skill with a copy of the syntax or a fixed reference link can disagree with either project.
+Keep the release number on the archive for provenance. A CLI upgrade alone does not require a skill update.
+This assumes the agent can run the project tool. If the tool lacks a guide, use its help and the project examples.
+
 ## Alternatives
 
 A command that opens the online reference for the installed version is smaller, but it needs a network and does not shorten the text.
 Sections cut out of the reference would follow it without work. They answer what a construct does in each case, and not which one an author needs.
 A complete example in the text for each statement needs no separate tests, but it does not fit the budget.
-The [release skill](../guide/getting-started/README.md#agent-skill-optional) tells an agent how to work, and an agent must install it. It points to the guide for the syntax.
 
 ## Limits
 
