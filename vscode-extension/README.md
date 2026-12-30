@@ -8,6 +8,10 @@ Language support for Trulic — syntax highlighting, diagnostics, go-to-definiti
 2. Install the CLI with `dotnet tool install --global Trulic.Cli`, or set `trulic.lspPath` in VS Code settings
 3. Open any `.trulic` file — the language server starts automatically
 
+On Windows, the .NET SDK can install `trulic.cmd` in the tool folder. For a local install,
+set `trulic.lspPath` to the full path of that launcher. The language server and decision
+review commands use the same CLI.
+
 ### Formatting
 
 **Format Document** (Shift+Alt+F) writes the layout that `trulic compile fix` writes, with the
@@ -146,7 +150,7 @@ Use the **Extension + LSP Debug** compound launch configuration to debug both th
 
 | Setting | Default | Description |
 |---|---|---|
-| `trulic.lspPath` | `"trulic"` | Path to the trulic CLI executable |
+| `trulic.lspPath` | `"trulic"` | Path to the CLI executable or its .NET tool launcher |
 | `trulic.dev.autoRestart` | `false` | Auto-restart LSP when server binary changes |
 | `trulic.dev.serverProject` | `"../src/Trulic.Cli"` | Path to the CLI project for DLL watching |
 

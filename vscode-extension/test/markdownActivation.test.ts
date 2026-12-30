@@ -1,4 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from "vscode-jsonrpc/node";
 
 const mocks = vi.hoisted(() => {
   const disposable = () => ({ dispose: vi.fn() });
@@ -11,6 +18,9 @@ const mocks = vi.hoisted(() => {
     commands: new Map<string, (...args: unknown[]) => Promise<void>>(),
     callOrder: [] as string[],
     clientOptions: undefined as Record<string, unknown> | undefined,
+    serverOptions: undefined as { command: string; args: string[] } | undefined,
+    lspPath: undefined as string | undefined,
+    workspaceFolder: undefined as string | undefined,
     notificationHandler: undefined as undefined | ((params: unknown) => void),
     diffProvider: undefined as undefined | { provideTextDocumentContent: (uri: { path: string; query: string }) => string },
     start: vi.fn(async () => {}),
@@ -24,7 +34,8 @@ const mocks = vi.hoisted(() => {
 vi.mock("../src/markdown", () => ({ createMarkdownPlugin: async () => mocks.plugin }));
 vi.mock("vscode-languageclient/node", () => ({
   LanguageClient: class {
-    constructor(_id: string, _name: string, _serverOptions: unknown, clientOptions: Record<string, unknown>) {
+    constructor(_id: string, _name: string, serverOptions: typeof mocks.serverOptions, clientOptions: Record<string, unknown>) {
+      mocks.serverOptions = serverOptions;
       mocks.clientOptions = clientOptions;
       mocks.created();
     }
@@ -99,6 +110,8 @@ vi.mock("vscode", () => ({
     createTreeView: mocks.disposable,
     showErrorMessage: vi.fn(),
     showWarningMessage: vi.fn(),
+    showQuickPick: vi.fn(),
+    showInputBox: vi.fn(),
     showInformationMessage: vi.fn(),
     withProgress: vi.fn((_opts: unknown, task: () => unknown) => task()),
   },
@@ -108,7 +121,11 @@ vi.mock("vscode", () => ({
   } },
   workspace: {
     get textDocuments() { return mocks.documents; },
-    getConfiguration: () => ({ get: (_name: string, fallback: unknown) => fallback }),
+    isTrusted: true,
+    get workspaceFolders() {
+      return mocks.workspaceFolder ? [{ uri: { scheme: "file", fsPath: mocks.workspaceFolder } }] : [];
+    },
+    getConfiguration: () => ({ get: (name: string, fallback: unknown) => name === "lspPath" ? mocks.lspPath ?? fallback : fallback }),
     createFileSystemWatcher: mocks.disposable,
     registerTextDocumentContentProvider: (_scheme: string, provider: typeof mocks.diffProvider) => {
       mocks.diffProvider = provider;
@@ -129,7 +146,7 @@ vi.mock("vscode", () => ({
   },
 }));
 
-describe("Markdown activation", () => {
+describe("Extension activation", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -137,6 +154,9 @@ describe("Markdown activation", () => {
     mocks.commands.clear();
     mocks.callOrder = [];
     mocks.clientOptions = undefined;
+    mocks.serverOptions = undefined;
+    mocks.lspPath = undefined;
+    mocks.workspaceFolder = undefined;
     mocks.notificationHandler = undefined;
     mocks.diffProvider = undefined;
     mocks.start.mockImplementation(async () => {});
@@ -183,6 +203,98 @@ describe("Markdown activation", () => {
     mocks.documents.push({ languageId: "trulic" });
     await activate();
     expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+
+  describe.runIf(process.env.TRULIC_TEST_CLI)("installed CLI", () => {
+    let cwd: string;
+    beforeEach(() => {
+      cwd = mkdtempSync(join(tmpdir(), "Trulic project "));
+      writeFileSync(join(cwd, "trulic.json"), "{}");
+      writeFileSync(join(cwd, "Orders.trulic"), `module Orders
+pure Refund(days: Integer): Boolean {
+    return days <= 14 [#Window]
+    verify "boundary" {
+        (14) == true
+        (15) == false
+    }
+}
+[#Window]: "How long?" {
+    decision "Fourteen days."
+    date "2026-10-12"
+    because "Contract"
+}
+`);
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      rmSync(cwd, { recursive: true, force: true });
+    });
+
+    it.runIf(process.platform === "win32")("prefers an earlier native install on PATH", async () => {
+      const native = join(cwd, "trulic.exe");
+      writeFileSync(native, "");
+      vi.stubEnv("PATH", [cwd, dirname(process.env.TRULIC_TEST_CLI!)].join(delimiter));
+      mocks.documents.push({ languageId: "trulic" });
+      await activate();
+      expect(mocks.serverOptions).toEqual({ command: native, args: ["lsp"] });
+    });
+
+    it.runIf(process.platform === "win32")("rejects a launcher with extra commands", async () => {
+      mocks.lspPath = join(cwd, "trulic.cmd");
+      writeFileSync(mocks.lspPath, readFileSync(process.env.TRULIC_TEST_CLI!, "utf8") + "\r\necho extra");
+      mocks.documents.push({ languageId: "trulic" });
+      await activate();
+      expect(mocks.created).not.toHaveBeenCalled();
+      const { window } = await import("vscode");
+      expect(window.showErrorMessage).toHaveBeenCalledWith(
+        `Trulic language server failed to start: Expected a .NET tool launcher at '${mocks.lspPath}'.`,
+        "Open Settings", "Install Instructions",
+      );
+    });
+
+    describe.each(["PATH", "trulic.lspPath"])("via %s", source => {
+      beforeEach(() => {
+        const cli = process.env.TRULIC_TEST_CLI!;
+        if (source === "PATH") vi.stubEnv("PATH", dirname(cli) + delimiter + process.env.PATH);
+        else mocks.lspPath = cli;
+      });
+
+      it("initializes the language server", async () => {
+        mocks.documents.push({ languageId: "trulic" });
+        await activate();
+        const { command, args } = mocks.serverOptions!;
+        const child = spawn(command, args, { cwd });
+        await once(child, "spawn");
+        const closed = once(child, "close");
+        const rpc = createMessageConnection(new StreamMessageReader(child.stdout), new StreamMessageWriter(child.stdin));
+        try {
+          rpc.listen();
+          const result = await rpc.sendRequest("initialize", {
+            processId: process.pid, rootUri: pathToFileURL(cwd).href, capabilities: {},
+          });
+          expect(result).toMatchObject({ capabilities: { textDocumentSync: 1 } });
+        } finally {
+          rpc.dispose();
+          child.kill();
+          await closed;
+        }
+      }, 30000);
+
+      it("records the exact reviewer and comment", async () => {
+        await activate();
+        const { window } = await import("vscode");
+        const reviewer = 'River & "Brook"';
+        const comment = "Check %PATH% | (day 14) > day 13!";
+        mocks.workspaceFolder = cwd;
+        vi.mocked(window.showQuickPick).mockImplementation(async items => items[0]);
+        vi.mocked(window.showInputBox).mockResolvedValueOnce(reviewer).mockResolvedValueOnce(comment);
+        vi.mocked(window.showWarningMessage).mockResolvedValueOnce("Approve Target");
+        await mocks.commands.get("trulic.reviewDecision")!();
+        expect(window.showErrorMessage).not.toHaveBeenCalled();
+        const { reviews } = JSON.parse(readFileSync(join(cwd, "Orders.decisions.json"), "utf8"));
+        expect(reviews).toMatchObject([{ reviewer, comment }]);
+      }, 30000);
+    });
   });
 
   it("disposes a failed start and retries when another Trulic document opens", async () => {
@@ -272,6 +384,29 @@ describe("Markdown activation", () => {
     expect(mocks.clientOptions?.synchronize).toBeUndefined();
   });
 
+  it("stops the first server when trulic.lspPath changes during CLI lookup", async () => {
+    const lookup = Promise.withResolvers<string>();
+    const entered = Promise.withResolvers<void>();
+    const cli = await import("../src/cli");
+    const resolve = vi.spyOn(cli, "cliExecutable").mockImplementationOnce(() => {
+      entered.resolve();
+      return lookup.promise;
+    });
+    await activate();
+    const doc = { languageId: "trulic" };
+    mocks.documents.push(doc);
+    mocks.openDocument!(doc);
+    await entered.promise;
+    mocks.lspPath = "replacement.exe";
+    mocks.changeConfig!({ affectsConfiguration: section => section === "trulic.lspPath" });
+    lookup.resolve("original.exe");
+    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
+    resolve.mockRestore();
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+    expect(mocks.dispose).toHaveBeenCalledTimes(1);
+    expect(mocks.serverOptions?.command).toBe("replacement.exe");
+  });
+
   it("starts the LSP when trulic.lspPath changes after an initial ENOENT failure", async () => {
     mocks.documents.push({ languageId: "trulic" });
     mocks.start.mockRejectedValueOnce(new Error("spawn ENOENT"));
@@ -279,8 +414,7 @@ describe("Markdown activation", () => {
     expect(mocks.start).toHaveBeenCalledTimes(1);
 
     mocks.changeConfig!({ affectsConfiguration: (section) => section === "trulic.lspPath" });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mocks.start).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
   });
 
   it("prunes cached live decorations when a Trulic document closes", async () => {

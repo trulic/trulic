@@ -443,7 +443,7 @@ For a **preview**, choose a version from [GitHub Releases](https://github.com/tr
 Use its exact version without the `v` prefix. For example, after the first 0.5 preview ships, run
 `dotnet tool install --tool-path ./preview Trulic.Cli --version 0.5.0-preview.1`.
 In VS Code, select **Switch to Pre-Release Version** for Trulic to follow the latest preview.
-Set `trulic.lspPath` to the absolute path of the matching CLI executable.
+Set `trulic.lspPath` to the absolute path of the matching CLI. On Windows, select `trulic.cmd` if the SDK installs that launcher in the tool folder.
 
 For a **nightly**, sign in to GitHub and open the newest [successful Nightly run](https://github.com/trulic/trulic/actions/workflows/nightly.yml?query=branch%3Amain+is%3Asuccess).
 Select **Download the latest nightly** in the summary. Extract the archive into an empty `nightly` folder outside the Trulic repository.
@@ -472,7 +472,7 @@ dotnet trulic compile
 ```
 
 For later restores, [add the folder as a package source](#pin-the-cli-version-with-dotnet-toolsjson).
-For a nightly, install the included VSIX with **Extensions: Install from VSIX** and set `trulic.lspPath` to the nightly executable.
+For a nightly, install the included VSIX with **Extensions: Install from VSIX** and set `trulic.lspPath` to the nightly CLI as for a preview.
 The nightly archive includes the documentation and agent skill. Keep a copy if you need it beyond 30 days.
 
 ## Solution-Wide Documentation Generation

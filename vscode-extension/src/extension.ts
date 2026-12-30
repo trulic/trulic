@@ -1,5 +1,6 @@
 import * as path from "path";
 import { execFile } from "child_process";
+import { cliExecutable } from "./cli";
 import { reviewDecision, Action } from "./decisionReview";
 import * as vscode from "vscode";
 import { createMarkdownPlugin } from "./markdown";
@@ -405,12 +406,12 @@ function showObligationDetails(targetFunction: string): void {
 // the live-decoration wiring on start).
 // -------------------------------------------------------------------------
 
-function createClient(): LanguageClient {
+async function createClient(): Promise<LanguageClient> {
   const config = vscode.workspace.getConfiguration("trulic");
   const lspPath = config.get<string>("lspPath", "trulic");
 
   const serverOptions: ServerOptions = {
-    command: lspPath,
+    command: await cliExecutable(lspPath),
     args: ["lsp"],
   };
 
@@ -454,7 +455,7 @@ function queueLanguageServerOperation(operation: () => Promise<void>): Promise<v
 
 async function createAndStartClient(): Promise<void> {
   setupDllWatcher();
-  const startingClient = createClient();
+  const startingClient = await createClient();
   client = startingClient;
   try {
     await startClient(startingClient);
@@ -707,8 +708,9 @@ async function decisionCommand(action: Action) {
     return;
   }
   const cwd = vscode.window.activeTextEditor ? path.dirname(uri.fsPath) : uri.fsPath;
-  const cli = vscode.workspace.getConfiguration("trulic", uri).get<string>("lspPath", "trulic");
   try {
+    const config = vscode.workspace.getConfiguration("trulic", uri);
+    const cli = await cliExecutable(config.get<string>("lspPath", "trulic"));
     const recorded = await reviewDecision(action, {
       run(args) {
         if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.scheme === "file"))
@@ -886,7 +888,7 @@ export async function activate(
 
   const configWatcher = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration("trulic.lspPath")) {
-      if (client) {
+      if (client || languageServerOperation) {
         restartClient().catch((err) =>
           outputChannel.appendLine(`Failed to restart LSP: ${err}`),
         );
@@ -897,7 +899,7 @@ export async function activate(
         void queueLanguageServerOperation(() => startLanguageServer());
       }
     }
-    if (client && e.affectsConfiguration("trulic.dev")) {
+    if ((client || languageServerOperation) && e.affectsConfiguration("trulic.dev")) {
       setupDllWatcher();
     }
   });
