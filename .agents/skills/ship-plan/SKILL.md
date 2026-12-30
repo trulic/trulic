@@ -16,6 +16,7 @@ Build a complete picture before planning.
 - Read the target issue, its children, and all comments. Read the code that owns the behavior.
 - Look through the other open issues in the same milestone, and issues that touch the same code. Bring related ones into the plan: work that shares code or a root cause is cheaper to do together.
 - Check what is already underway (see [Check for work in progress](#check-for-work-in-progress)).
+- List each capability the plan adds, changes or removes. Include the language, CLI, editor and host APIs. For each, identify who needs to act and what they need to know.
 - Note where the work touches hot paths, so you know which benchmarks to watch.
 - [Check that each issue still holds](#check-that-each-issue-still-holds) in today's Trulic, including the related ones.
 
@@ -102,10 +103,22 @@ Keep an eye on performance throughout the plan.
 Review the whole plan from a Trulic author's perspective, even when each PR has its own documentation.
 
 - Check the README, setup and usage guides, language reference, examples, and relevant decision records against the final behavior.
-- Check the [language guide](../../../docs/guide/language/README.md), which `trulic guide` prints from the CLI. Read each topic that the change can affect, and try its statements and forms with the final build. Correct what no longer holds, and add what an author now needs to write the language. Include each question that the guide did not answer [while you wrote Trulic](../../../docs/agents/compiler.md#dogfooding) for this plan. Keep the Trulic source that tests each statement in step with the text, and check the [topic budget](../../../docs/adr/0115-the-language-guide-ships-in-the-cli.md).
+- Compare the list of capabilities with the final behavior. Include questions left open [while you wrote Trulic](../../../docs/agents/compiler.md#dogfooding).
+- For each question, find the answer where that reader would look. Use the [guide index](../../../docs/guide/README.md) and the table below. Extend an existing answer first. Remove obsolete instructions and link to details that belong elsewhere.
+- Run `trulic guide <topic>` for each affected [language topic](../../../docs/guide/language/README.md) with the final build. Check the [topic budget](../../../docs/adr/0115-the-language-guide-ships-in-the-cli.md). Add a topic only for a distinct question an author needs offline.
+- Try each changed workflow and check its result. Check the language statements and forms, including partial examples in a suitable module. Update the indexes, executable examples and tests.
 - Check the homepage, installation steps and examples. Does the combined change deserve a new explanation or a better example? Follow the [website release rules](../../../CONTRIBUTING.md#website).
 - Fix gaps in the final PR before review. If the code has already merged, use a documentation PR within the agreed scope. Leave accurate material alone outside the highlights below.
 - Verify affected examples and both website builds for site changes. Repeat the affected checks if review changes the behavior.
+
+| Reader’s question | Where to answer it |
+|---|---|
+| How do I write a rule or interpret a result? | Give a short answer and a runnable example in `trulic guide`. For example, show how full coverage can miss a boundary. |
+| How do I set up a project, repeat a check, review a change or consume a report? | Put the workflow in a usage guide. Link to it from the relevant topic. Keep CI settings, editor steps and report formats out of the short answer. |
+| Which exact forms, limits or fields apply? | Use the language reference, diagnostic catalog or artifact schema. Link from the workflow. |
+| Why does the tool work this way, or how do I maintain it? | Use the relevant decision record or contributor documentation. Internal work alone needs no author guide. |
+
+Check that the website leads readers to the right section under Learn Trulic, Verify Trulic, Integrate Trulic or Reference. Keep the stable site usable with the guides and CLI from its release.
 
 For the [What’s next](../../../website/next.template.html) section, ask what would persuade a Trulic author to try the next release.
 
@@ -170,7 +183,7 @@ If GitHub Actions minutes run out (jobs fail with no steps), ask the user once w
 
 At handoff, summarize what merged — PRs, issues closed, and performance changes — and collect what is left: bugs found outside the plan, deferred work, optimization ideas, and open owner decisions.
 
-Report the review of the documentation, the language guide and the website. Say what changed, what awaits a release, or why the existing material still fits.
+Report the documentation and website review. Link each capability to the answer for its reader. Group related capabilities. Explain any omission, identify new CLI topics and say what awaits a release.
 
 - Re-check each leftover on `main`, and search existing issues first; comment on a match instead of duplicating it.
 - Group by root cause or subsystem. Aim for a few issues, plus at most one `Decision` issue with one section per open owner question (evidence, options, recommendation, source SHA).

@@ -25,10 +25,23 @@ Run `trulic compile --docs-source embedded`. Open the generated Markdown for
 `Shop.Review`. The function still has a public description. The guide hides
 its implementation even when you request source.
 
-Use `@Secret` or a tag with `redacts` on a parameter to protect its value.
-On a function, either protects the rule. A tag with only `propagates` can
-track sensitive data while the documentation still shows the values. Review public comments and other examples before you share the output.
+## Choose what to protect
+
+Put `@Restricted` on a parameter to hide its value. Put it on the function
+to hide the rule. A tag with only `propagates` can track sensitive data
+while the documentation still shows the values.
+
+The name `Secret` has special treatment. Replace `tag Restricted redacts`
+with `tag Secret` and use `@Secret` on the function. The implementation
+stays hidden. Declare or import the tag first, or the compiler reports
+`TRULIC2047`. A business decision definition accepts `@Secret` directly.
+See `trulic guide decisions`.
+
+Review public comments and examples before you share the output.
 A comment can disclose the threshold even if the formula is hidden.
 
 The source file itself still contains the rule. Limit access to the repository
 and to any copy of the source.
+
+To check where a sensitive value goes, see `trulic guide governance`.
+It shows what happens when a rule copies a private name to a public badge.

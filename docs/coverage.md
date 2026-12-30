@@ -497,9 +497,10 @@ A decision that compares a `String` with a literal can prevent the encoder
 from finding an input. Trulic also withholds the suggestion if every input
 that reaches the outcome overflows on the way.
 
-`if` conditions record each `&&`/`||` leaf as a false/true pair in a sibling
-condition site. Short-circuited leaves record nothing;
-`TrulicCoverageTests.IfCondition_RecordsEveryEvaluatedLeaf` pins both forms.
+The [outcome obligation](language-reference.md#661-contract-verification-obligations)
+specifies which conditions have a false and a true outcome for each `&&` or `||` leaf.
+The runtime records only the leaves it evaluates.
+See [the six outcomes of a conditional value](language-reference.md#662-cyclomatic-complexity-cc).
 
 Commands and fact groups follow the [outcome-owner rule](language-reference.md#outcome-owners-and-entry-domains). Their dead-outcome domains account for aliases, valid records, guards and earlier checks. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` checks arrows with the same target. `TrulicCoverageTests.TransitionProof_CreditsOnlyItsWhereDomain` checks restricted proof credit. `TrulicCoverageTests.FactGroup_ReportsEveryArm_AndProjectIdsStayUnique` checks fact arms and project emission IDs.
 

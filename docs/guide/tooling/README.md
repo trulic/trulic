@@ -1,14 +1,115 @@
 # Check and change rules
 
+- [Investigate a failed check in VS Code](#investigate-a-failed-check-in-vs-code)
+- [Read coverage and complexity in CI](#read-coverage-and-complexity-in-ci)
+- [Keep a mutation baseline](#keep-a-mutation-baseline)
+- [Read JSON documentation in a tool](#read-json-documentation-in-a-tool)
+- [Check the assumptions of a proof](#check-the-assumptions-of-a-proof)
 - [Checked proof artifacts](#checked-proof-artifacts)
 - [Check extra inputs for one rule](#check-extra-inputs-for-one-rule)
 - [Explore beyond a proven claim](#explore-beyond-a-proven-claim)
 - [Upgrade from 0.4 to 0.5](#upgrade-from-04-to-05)
 - [Inspect one rule before an edit](#inspect-one-rule-before-an-edit)
+- [Check business decisions](#check-business-decisions)
+- [Review a business decision in VS Code](#review-a-business-decision)
 - [Trace calls from a .NET application](#trace-calls-from-a-net-application)
 - [Compare two rules](#compare-two-rules)
 - [Compare the evidence of two builds](#compare-the-evidence-of-two-builds)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
+
+## Investigate a failed check in VS Code
+
+Start with the [balance example](../language/failures.md). Change the expected
+amount, save and run `trulic compile`. The failure shows the inputs and the
+value of `shortfall`. Hover over the row. Select **Show expected/actual diff**
+to compare the two values when both are available.
+
+For a rule whose examples pass, select the mutation status above the function.
+The Trulic output channel shows the verification details. The live mutation check uses
+only the rows. A build also checks claims and can establish
+that an edit makes no difference. Confirm the result with `trulic compile`.
+
+| Finding | What to try |
+|---|---|
+| A comparison lacks an example on its boundary | Use **Add boundary rows** where the parameter type defines an increment. Supply the expected results for the limit and its neighbors. |
+| A change survives (`TRULIC3017`) | Inspect the [changed rule](../language/mutation.md). Draft a row for the distinguishing input and ask the policy owner for the expected answer. |
+| No input reaches a branch (`TRULIC3022`) | Inspect the earlier conditions. If they express the policy, use **Remove dead outcome** when available. Edit a wrong condition before you remove a branch. |
+| The current examples leave a question open | Place the cursor in the rule and run **Trulic: Explore Current Rule**. Confirm a failure in a build. |
+
+Run `trulic check` for quick feedback on the affected examples.
+Finish with `trulic compile`. Recheck the original failure and any claims
+that the earlier build skipped.
+
+## Read coverage and complexity in CI
+
+Run `trulic compile --report cobertura=coverage/trulic.xml`.
+Keep the command's exit code. Upload the report even on a failed build
+if this run wrote it. Inspect the number of measured lines before the
+percentage. Check the class for the rule that changed.
+
+- [Code coverage](../language/coverage.md) shows why a rule can reach both prices
+  and still miss an edit at 20 kg.
+- [Cyclomatic complexity](../complexity.md) shows why a rule with a
+  complexity of three can have six outcomes. Set `complexity.max` for an
+  advisory ceiling. Raise `TRULIC3023` to an error for a mandatory limit.
+- [Mutation testing](../language/mutation.md) identifies which edits the checks
+  missed. [Exploration](../language/exploration.md) tries extra inputs on the
+  original rule. Both can find gaps after you reach full branch coverage.
+
+Check `lines-valid` and `branches-valid` with the rates. A file with zero
+measured lines can report `line-rate="1"`. A rule with no decisions can
+have no branches. In the parcel example, `condition-coverage="100% (2/2)"`
+means that the checks reached both prices.
+
+Look for `proven="true"` or `sampled="true"` on lines that only claims cover.
+A line with `unverified="true"` has only an unverified row. Keep the original
+report when another tool drops these details. Measure C# with your .NET
+coverage tools. For a combined report, see [coverage pipelines](../../coverage.md#feeding-an-existing-coverage-pipeline).
+
+## Keep a mutation baseline
+
+Run `trulic compile --update-baseline` after a successful change. Commit
+`mutation-baseline.json` with the rules. A later build can reuse a current,
+complete measurement. A change to a caller, a named example, verification
+rows or the toolchain can require a new measurement. A baseline cannot
+excuse a survivor.
+
+Exploration plans its search from the baseline at the start of the build.
+After a baseline change, compile again before you publish documentation.
+In the [parcel example](../language/mutation.md), check the link to the
+20 kg row under **Mutation**. A tool can read that link from `caughtBy`.
+
+## Read JSON documentation in a tool
+
+Run the [dispatch example](../json.md) to read a requirement and
+the examples that support it. Use the [artifact schema](../../spec/doc-artifact.schema.json)
+for the toolchain that built the file. Check [schema changes](../../spec/doc-artifact.CHANGELOG.md)
+before you upgrade. Reject a version your tool cannot read.
+
+| Question | Where to look |
+|---|---|
+| Did this build pass? | The exit code and `build.outcome` |
+| Which source did it use? | `revision.sourceDigest` and `revision.toolchain` |
+| Did the executable rules change? | `revision.logicDigest`. Examples, comments and business decisions can change while this stays the same. |
+| Which requirement has a failed example? | `requirements[].fulfilledBy[]` and the named block under the module's function |
+| Which declarations exceed our complexity limit? | Each module's `outcomeOwners[]`, with `target` and `cc` |
+
+Archive the artifact outside the generated folder. Use [the comparison command](#compare-the-evidence-of-two-builds)
+before you replace a previous baseline. Treat a withheld example as protected data.
+The [disclosure rules](../../language-reference.md#96-generated-documentation-governance-406)
+also apply to JSON.
+
+## Check the assumptions of a proof
+
+Use the [discount module](../language/verification.md). Add
+`"collectProofEvidence": true` under `verify` in `trulic.json`.
+Run `trulic compile -v`. Find `never above the price` in the output.
+Trulic asks the solver which assumptions it used for each obligation.
+
+`TRULIC3018` can name an assumption absent from one proof. Check the
+other obligations before you remove it. Different proofs can use
+different assumptions. A proof only covers inputs that meet its filter.
+If no inputs qualify, check the types, filter and rule together (`TRULIC3025`).
 
 ## Checked proof artifacts
 
@@ -61,7 +162,35 @@ See [Replay a failure](../../language-reference.md#6102-replay-a-failure) for th
 A build without a failure can still leave a rule unchecked. The front page of the guide names the rules that the build checked least.
 Start with its first row and do its next step. See [Read the guide](../../language-reference.md#read-the-guide) for the order.
 
-See [Explore extra inputs](../../language-reference.md#6101-explore-extra-inputs) for the controls and verdicts.
+### Repeat a search
+
+Run `trulic compile --explore --explore-seed 42 --explore-budget 100 --explore-claims on`.
+Options override individual `verify.explore` settings. Use `-v` to see how
+the build divides the budget. A gap can mean that the search ran out of
+inputs or could not generate a value.
+
+- Keep the project, mutation baseline, settings and toolchain fixed to
+  repeat a seed. Keep the replay file for a specific failure.
+- Use `--explore-claims off` to skip extra inputs for assertions.
+  The build still checks the claims themselves.
+- Use `--no-explore` alone to skip exploration for one build.
+  The build still checks examples and mutations.
+
+See [project settings](../configuration.md) for a project that compares
+both engines and [exploration controls](../../language-reference.md#6101-explore-extra-inputs) for the full list.
+
+### Turn an editor suggestion into a row
+
+In VS Code, run **Trulic: Explore Current Rule** with the cursor in a rule.
+After a build, hover over the rule. The report in `.trulic/exploration.json`
+lists confirmed failures first.
+Choose **Add draft** for an input that exercises a missed case. Supply the expected
+answer in place of `___` and run `trulic compile` again. Changing the source or
+its imports can invalidate the saved report.
+
+If the project sets `verify.explore`, **Local evaluator** marks observations
+from the current edit. Confirm them with a build. See [Exploration](../language/exploration.md)
+for a reproducible overflow and a search through transition histories.
 
 ## Explore beyond a proven claim
 
@@ -180,6 +309,51 @@ The guide can withhold protected details.
 For results and review status, add `"json"` to `docs.formats` in `trulic.json` and run `trulic compile`.
 The command checks the guide against the source, settings, implementations, toolchain, disclosure, review records and cited files.
 A change can leave all the evidence in a workspace stale. A link also needs the matching page and the exact anchor.
+
+## Check business decisions
+
+Start with [Business decisions](../language/decisions.md) to turn a generated question into an approved example.
+Use these commands from the project root to find work that remains.
+
+| Command | What to do next |
+|---|---|
+| `trulic decisions list --open` | Ask the owner for the answer to a recorded question. |
+| `trulic decisions list --needs-review` | Compare each rule or example with the settled answer. |
+| `trulic decisions list --unconfirmed` | Restore the missing evidence or correct the failed example. |
+| `trulic decisions check` | Check the decisions without an update to the reviews or generated documentation. |
+
+For a sampled claim, read the scope and sample count. Add `--accept-sampled`
+to the confirmation only when you accept that level of evidence.
+See [Business decisions](../language/decisions.md) for the marker on a row,
+a block or a whole claim.
+
+If a reviewed target disappears, check the pending changes in `trulic decisions list`.
+Restore an accidental deletion. For an intentional removal, use the pending selector with
+[`trulic decisions acknowledge`](../../language-reference.md#record-a-review) and give a reason.
+
+### Require reviews in CI
+
+By default, a lost approval gives a warning. To require current reviews for settled
+decisions, merge these entries into the project's `trulic.json`.
+
+```json
+{
+  "diagnostics": {
+    "TRULIC4028": "error",
+    "TRULIC4029": "error",
+    "TRULIC4031": "error"
+  }
+}
+```
+
+Run `trulic decisions check` in CI. A missing or stale review, unconfirmed
+evidence or a lost example approval now gives a nonzero exit code.
+Keep only `TRULIC4031` if the policy covers lost approvals alone.
+Add `"TRULIC4026": "error"` if an open question must also stop the build.
+
+Try the [overpayment example](../language/decisions.md) before and after review.
+The command checks the current evidence and never writes an approval.
+Keep `trulic compile` as the full project check.
 
 ## Trace calls from a .NET application
 

@@ -127,7 +127,7 @@ Only the `transitions` block can change `Status`. The `never ever` claim checks 
 The host supplies `Moment` to `IsOverdue`. Each example supplies its own time.
 
 Should `Pay` accept 20.01 on a draft for 20.00? The [generated questions](docs/language-reference.md#generated-questions) show that this rule rejects it.
-Ask the policy owner what should happen before you write the example.
+Ask the policy owner what should happen. [Record the decision and review the example](docs/guide/language/decisions.md).
 
 The two `AmountDue` examples check individual calls. Its `forall` claim proves that a zero discount preserves the total for every valid order.
 When the proof tier refuses a claim, the sampler can try individual inputs.

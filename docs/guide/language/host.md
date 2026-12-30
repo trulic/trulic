@@ -67,6 +67,7 @@ public static class Payments
 |---|---|
 | `module Shop.Billing` | the namespace `Shop.Billing` and the class `BillingFunctions` |
 | a function | a static method. With `rejects`, it returns `Result<T, E>` |
+| a function that emits directly or through a call | `DomainOutcome<T>` or `Result<DomainOutcome<T>, E>`. See `trulic guide events` |
 | a type with a check | `Money.Parse(raw)`, `Money.Create(value)`, or the cast `(Money)value`, which throws |
 | a case with content | a record under `Variants`, such as `BillingError.Variants.Late` |
 | a `shape` | `new Offer(9.00m, until)`. With a `check`, `Offer.Create(…)` returns a `Result` |
@@ -96,18 +97,12 @@ a change. Test the code around the rule in C#. The package `Trulic.HostTesting` 
 same commands against the rule and the application, and names the first command after
 which the answer, the saved state or the events differ.
 
-## Which rule can the application call?
+## Check the caller
 
-For one rule, run `trulic show Commerce.Orders.Order.Pay --callers`.
-Add the same application options as for `map`. Use `--review` for the
-authored examples, decisions and results from a current JSON guide.
-Neither command runs the application or the examples.
+Inspect each result. A bare call can lose a refusal or events (`TRULICA002`).
+Storing the result alone cannot ensure that the application delivers the
+events. See `docs/guide/integration/README.md` for the C# diagnostics.
 
-In the domain project, use `trulic map --app Shop.dll --assembly Domain.dll` with
-the paths to the built application and its Release domain library. Repeat
-`--assembly` for each helper library. Use `--entry Payments.Pay` to add an entry
-point. A test has its own path with `--test Tests.dll --test-entry Cases.Pay`.
-
-A path shows a possible call. A library without its consumer can have callers
-outside the search. An unresolved call or a different rule revision can leave the
-answer unknown. Add `--json` for the assembly digests and rule targets.
+Run `trulic show Commerce.Orders.Order.Pay --callers` with the application
+and domain assemblies to find possible callers. For entry points and tests,
+see `docs/guide/tooling/README.md`.

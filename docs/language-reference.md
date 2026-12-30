@@ -9854,52 +9854,38 @@ admitted context; it does not replace it.
 
 ### 6.6.2 Cyclomatic Complexity (CC)
 
-The cyclomatic complexity of a function is strict McCabe over its Trulic
-source, not over emitted C#: the number of independent paths through the
-code the author wrote.
+Trulic measures the decision paths in each executable owner's source.
+For a function with a body, start at one and add the contributions below.
 
-```
-CC = 1
-   + 1 per `if` and per `else if`
-   + 1 per `when` guard
-   + 1 per `&&` or `||`
-   + (arms − 1) per `match`
-   + (rows − 1) per decision table
-```
+| Source | Contribution |
+|---|---|
+| A `check`, `if`, `else if`, conditional value (`? :`) or `when` guard | 1 |
+| Each short-circuit AND or OR in the chain that controls one of those conditions | 1 |
+| A `match` on one input | Number of retained arms minus one |
+| A table over several inputs | Number of retained rows minus one |
 
-- A decision inside a lambda body counts toward the enclosing function, like
-  one outside it; a callee's body does not.
-- A table adds one per row after the first, as a `match` does per arm, and a
-  table nested in a cell counts its own rows.
-- An arm or a table row the emitter drops (§3.15.12) is not counted. That
-  includes an arm after both Boolean values or after a numeric cover, so
-  `match b { true => 7, false => 8, _ => 99 }` adds 1, in the ceiling, the
-  docs, the evidence and the coverage report alike
-  (`TrulicCoverageTests.DeadMatchArm_IsNoOutcomeNoLineAndNoComplexity`). An
-  outcome Z3 proves dead still counts: CC is a property of the text.
-- Each decision outcome the runtime records is one CC counts, so CC and the
-  recorded sites agree: `1 + sites − tables`, where a table counts one site
-  per row.
+A Boolean value such as `return a || b` adds no decision by itself.
+In `if (a || b)` the condition adds one for the `if` and one for the OR.
+Nested decisions count separately. A decision in a lambda body contributes
+to the enclosing function. A called function has its own count.
+
+Omit [arms and rows the compiler drops](#31512-patterns-are-checked-against-their-position). For example,
+`match b { true => 7, false => 8, _ => 99 }` adds one.
+An outcome that the solver later proves unreachable still counts.
+See [Cyclomatic complexity](guide/complexity.md) for a worked count.
 
 **Configured ceiling.** `trulic.json` accepts `"complexity": { "max": 6 }`.
 `max` is an optional integer from 1 through 2,147,483,647. An absent section or `max` sets no ceiling.
 TRULIC3023 warns once per executable owner whose CC exceeds `max`.
 The ordinary `diagnostics` overrides accept `warning`, `error`, `info` and `none`.
 The ceiling has no owner-local syntax or exemption. It changes no coverage obligation.
-`ComplexityConfigTests` pins the threshold and configuration contract.
 
-CC sets no number of rows. It was once the obligation, as
-`1 + floor((CC − 1) / 4)` happy paths, which a function could meet with rows
-that all took the same path; the outcome obligation above replaced it
-(#302). CC stays the measure of how many paths a function has.
-
-**What the runtime records.** Every function with a body records, for each
-call a verify row makes into it, each `if` / `?:` outcome (then /
-else; the false side of an `if` with no `else`), each `match` arm index,
-each decision-table row, and each leaf of a `when` guard's `&&` / `||` chain that
-was evaluated, false or true. Short-circuiting is unchanged: a leaf that
-never evaluates records nothing. `&&` / `||` inside an `if` condition are
-counted by CC and recorded only as the `if`'s outcome.
+**Coverage and complexity.** CC sets no number of rows. The
+[outcome obligation](#661-contract-verification-obligations) determines which
+outcomes need evidence. For example, `return a > 1 && b > 1 ? 1 : 0` has six
+outcomes. The conditional value has two, and each comparison has two.
+When `a` is 1, the runtime records no outcome for `b > 1`.
+An `if` without an `else` still has a false outcome. See [source coverage](coverage.md).
 
 ### 6.6.3 Verification Rules and Diagnostics
 

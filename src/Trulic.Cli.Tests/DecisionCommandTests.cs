@@ -55,6 +55,93 @@ public sealed class DecisionCommandTests : IDisposable
     }
 
     [Fact]
+    public void GuideOverpaymentExampleLosesApprovalWhenTheRuleAndRowChangeTogether()
+    {
+        const string decision = "Shop.Payment.Overpayment";
+        var blocks = GuideCommandTests.Blocks(GuideCommandTests.Guide("decisions").Output);
+        var page = Path.Combine(_root, "docs", "generated", "Shop.Payment.md");
+        void Build(string source, int expectedExit = 0)
+        {
+            File.WriteAllText(FileName, source);
+            var result = CheckCommandTests.RunIn(_root, "compile");
+            Assert.True(result.Exit == expectedExit, result.Output);
+        }
+
+        Build(blocks[0]);
+        const string replay = "`Accepts(20.01)` returned `false`";
+        Assert.Contains(replay, File.ReadAllText(page));
+        Assert.Empty(Run(0, "list", "--open").GetProperty("decisions").EnumerateArray());
+
+        var marked = blocks[0].Replace("return amount == 20.00", blocks[1].TrimEnd()) + "\n";
+        Build(marked + blocks[2]);
+        var open = Assert.Single(Run(0, "list", "--open").GetProperty("decisions").EnumerateArray());
+        Assert.Equal(decision, open.GetProperty("id").GetString());
+        Assert.Contains(replay, File.ReadAllText(page));
+
+        var settled = marked.Replace("(20.00) == true\n", "(20.00) == true\n        " + blocks[4]) + blocks[3];
+        Build(settled);
+        Assert.DoesNotContain(replay, File.ReadAllText(page));
+        var pending = Assert.Single(Run(0, "list", "--needs-review").GetProperty("decisions").EnumerateArray());
+        var selectors = pending.GetProperty("targets").EnumerateArray().Select(t => t.GetProperty("selector").GetString()!).ToArray();
+        Assert.Equal([decision + "@Shop.Payment:4:5", decision + "@Shop.Payment:9:9"], selectors);
+        Approve(selectors[1]);
+        Approve(selectors[0]);
+        var current = Run(0, "show", decision).GetProperty("decisions")[0];
+        Assert.Equal("Current", current.GetProperty("status").GetString());
+        Assert.Equal("Approved", current.GetProperty("targets")[1].GetProperty("example").GetProperty("approval").GetString());
+
+        var minimum = settled.Replace("amount == 20.00", "amount >= 20.00");
+        Build(minimum, 1);
+        Assert.False(Run(1, "review", selectors[1], "--reviewer", "River").GetProperty("eligible").GetBoolean());
+        Build(minimum.Replace("(20.01) == false", "(20.01) == true"));
+        var changed = Run(0, "show", decision);
+        Assert.Equal(["TRULIC4028", "TRULIC4031"], changed.GetProperty("diagnostics").EnumerateArray().Select(d => d.GetProperty("code").GetString()));
+        var example = changed.GetProperty("decisions")[0].GetProperty("targets")[1].GetProperty("example");
+        Assert.Equal("Lost", example.GetProperty("approval").GetString());
+        Assert.Equal("Accepts(20.01) == false", example.GetProperty("approved").GetString());
+        Assert.Equal("Accepts(20.01) == true", example.GetProperty("text").GetString());
+
+        File.WriteAllText(FileName, settled);
+        Assert.Empty(Run(0, "check").GetProperty("diagnostics").EnumerateArray());
+    }
+
+    [Fact]
+    public void SharedOverpaymentDecisionKeepsItsReferencesWhenReopened()
+    {
+        var blocks = GuideCommandTests.Blocks(GuideCommandTests.Guide("decisions").Output);
+        var marked = blocks[0].Replace("return amount == 20.00", blocks[1].TrimEnd()) + "\n";
+        var definition = blocks[3].Replace("\n}", "\n" + blocks[5] + "}");
+        File.WriteAllText(FileName, marked + definition);
+        File.WriteAllText(Path.Combine(_root, "Refunds.trulic"), """
+            module Shop.Refunds
+            pure RefundExcess(): Boolean {
+                return false [#Shop.Payment.Overpayment]
+                verify "no credit" { () == false }
+            }
+            """);
+        var policy = Path.Combine(_root, "payment-policy.md");
+        File.WriteAllText(policy, "The shop requires exact payment.");
+        var shared = Assert.Single(Run(0, "list").GetProperty("decisions").EnumerateArray());
+        var targets = shared.GetProperty("targets");
+        Assert.Equal(2, targets.GetArrayLength());
+        Approve(targets[0].GetProperty("selector").GetString()!);
+
+        var question = blocks[2].TrimEnd() + " {\n" + blocks[5][..blocks[5].IndexOf("consequence", StringComparison.Ordinal)] + "}\n";
+        File.WriteAllText(FileName, marked + question);
+        var reopened = Run(0, "list", "--open");
+        Assert.Equal("Shop.Payment.Overpayment", Assert.Single(reopened.GetProperty("decisions").EnumerateArray()).GetProperty("id").GetString());
+        var pending = Assert.Single(reopened.GetProperty("pending").EnumerateArray());
+        Assert.Equal("Reopening", pending.GetProperty("changeKind").GetString());
+        string[] command = ["acknowledge", pending.GetProperty("selector").GetString()!, "--reviewer", "River", "--reason", "Policy reopened"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        Run(0, [.. command, "--confirm", token]);
+        Assert.Empty(Run(0, "list").GetProperty("pending").EnumerateArray());
+
+        File.Delete(policy);
+        Assert.Contains("TRULIC2234", CheckCommandTests.RunIn(_root, "compile").Output);
+    }
+
+    [Fact]
     public void CheckReusesOnlyFreshObservationsAndCannotApproveAFailedRow()
     {
         File.WriteAllText(FileName, Source.Replace("(15) == false", "(15) == true"));

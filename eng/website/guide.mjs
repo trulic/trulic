@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { marked, Renderer } from "marked";
-import { posix } from "node:path";
+import { existsSync } from "node:fs";
+import { join, posix } from "node:path";
 import GithubSlugger from "github-slugger";
-import { read, escape } from "./docs.mjs";
+import { read, escape, root } from "./docs.mjs";
 import { checkGuideModule, checkOfflineGuide, checkedDownload, localBuild, version } from "./verify.mjs";
 
 function topicList(overview) {
@@ -25,6 +26,13 @@ export const topics = [
     directory: "guide/" + (slug || "first-rule") + "/" };
 });
 
+// The stable site uses the guides from its release tag with the current renderer.
+const projectGuides = [
+  ["configuration", "Project settings", "Choose which checks run on each build.", "docs/guide/configuration.md"],
+  ["complexity", "Cyclomatic complexity", "Count the paths through a rule and set a limit.", "docs/guide/complexity.md"],
+  ["json", "JSON documentation", "Read the build result and find the examples for a requirement.", "docs/guide/json.md"],
+].filter(([, , , file]) => existsSync(join(root, file)));
+
 const articles = [
   ["setup", "Project setup", "Install the CLI and set up a .NET project, editor and CI build.",
     "docs/guide/getting-started/README.md"],
@@ -32,7 +40,8 @@ const articles = [
     "docs/guide/modeling.md"],
   ["integration", "Integration", "Validate requests, restore data and call rules from .NET.", "docs/guide/integration/README.md"],
   ["tooling", "Tooling", "Inspect callers, repeat a failure, compare builds or upgrade.", "docs/guide/tooling/README.md"],
-].map(([slug, label, description, file]) => ({ directory: "guide/" + slug + "/", file, label, description }));
+  ...projectGuides,
+].map(([slug, label, description, file]) => ({ slug, directory: "guide/" + slug + "/", file, label, description }));
 
 async function articlePage(article, downloads, renderTemplate, source) {
   const routes = new Map([
@@ -149,7 +158,8 @@ async function lesson(topic, downloads, base) {
   };
   renderer.codespan = token => {
     const code = Renderer.prototype.codespan.call(renderer, token);
-    const link = topics.find(t => token.text === t.command);
+    if (token.text === "docs/guide/README.md") return `<a href="${base}guide/index.html">${code}</a>`;
+    const link = topics.find(t => token.text === t.command) ?? articles.find(a => token.text === a.file);
     if (!link) return code;
     return `<a href="${base}${link.directory}index.html">${code}</a>`;
   };
@@ -158,12 +168,28 @@ async function lesson(topic, downloads, base) {
 }
 
 export async function guidePages(downloads, renderTemplate, source) {
-  const groups = [
-    ["Project guides", articles],
-    ["Language guide", topics],
-  ].map(([label, items]) => `<section>
+  const groups = new Map([
+    ["Learn Trulic", []],
+    ["Verify Trulic", []],
+    ["Integrate Trulic", []],
+    ["Reference", [
+      ["Language reference", "Look up syntax, behavior and limits.", "language-reference.md"],
+      ["Diagnostics", "Find a diagnostic by code.", "diagnostic-codes.md"],
+      ["Source coverage", "Interpret the Cobertura report for Trulic source.", "coverage.md"],
+      ["Documentation schema", "Check the structure of docs.json.", "spec/doc-artifact.schema.json"],
+    ].map(([label, description, file]) => ({ label, description, href: `${source}/docs/${file}` }))],
+  ]);
+  for (const page of [...topics, ...articles]) {
+    let section = "Learn Trulic";
+    if (["verification", "failures", "exploration", "mutation", "coverage", "evidence", "complexity", "tooling"].includes(page.slug))
+      section = "Verify Trulic";
+    if (["host", "integration", "configuration", "json", "documentation"].includes(page.slug))
+      section = "Integrate Trulic";
+    groups.get(section).push({ ...page, href: `../${page.directory}index.html` });
+  }
+  const sections = [...groups].map(([label, items]) => `<section id="${label.split(" ")[0].toLowerCase()}">
     <h2>${label}</h2>
-    <div class="topic-list">${items.map(t => `<a href="../${t.directory}index.html">
+    <div class="topic-list">${items.map(t => `<a href="${t.href}">
       <strong>${escape(t.label)}</strong><span>${escape(t.description)}</span><svg aria-hidden="true"><use href="#arrow"/></svg>
     </a>`).join("")}</div>
   </section>`).join("\n");
@@ -171,7 +197,7 @@ export async function guidePages(downloads, renderTemplate, source) {
     directory: "guide/",
     title: "Guides · Trulic",
     description: "Learn Trulic with working examples of decisions, state changes, verification and calls from C#.",
-    render: metadata => renderTemplate("topics.template.html", metadata, { groups, offlineCount: languageTopics.size }),
+    render: metadata => renderTemplate("topics.template.html", metadata, { groups: sections, offlineCount: languageTopics.size }),
   }];
   for (const article of articles) pages.push(await articlePage(article, downloads, renderTemplate, source));
   for (const [index, topic] of topics.entries()) {

@@ -114,21 +114,44 @@ public class DocsSnippetsCompilationTests
         "docs/explanations/TRULIC3020.md#Shop.RefusedStock",
         "docs/guide/getting-started/README.md#Commerce.Orders",
         "docs/guide/language/README.md#Shop.Fees",
+        "docs/guide/language/aliases.md#Shop.Seats",
+        "docs/guide/language/arithmetic.md#Shop.Shares",
+        "docs/guide/language/branching.md#Shop.Shipping",
         "docs/guide/language/capabilities.md#Shop.Offers",
         "docs/guide/language/collections.md#Shop.Prices",
-        "docs/guide/language/decisions.md#Shop.Shipping",
+        "docs/guide/complexity.md#Shop.ReturnWindow",
+        "docs/guide/configuration.md#Shop.PickupFee",
+        "docs/guide/language/coverage.md#Shop.Freight",
+        "docs/guide/language/decisions.md#Shop.Payment",
+        "docs/guide/language/documentation.md#Shop.Pickup",
         "docs/guide/language/events.md#Shop.Receipts",
+        "docs/guide/language/evidence.md#Shop.Admission",
+        "docs/guide/language/exploration.md#Shop.Rewards",
+        "docs/guide/language/failures.md#Shop.Balance",
         "docs/guide/language/functions.md#Shop.Invoices",
+        "docs/guide/language/governance.md#Shop.Badges",
         "docs/guide/language/host.md#Shop.Billing",
+        "docs/guide/language/inference.md#Shop.Packing",
+        "docs/guide/json.md#Shop.Dispatch",
+        "docs/guide/language/machines.md#Shop.Returns",
         "docs/guide/language/modules.md#Shop.Delivery",
         "docs/guide/language/mutation.md#Shop.Parcels",
+        "docs/guide/language/options.md#Shop.Profiles",
+        "docs/guide/language/rejections.md#Shop.Reservations",
         "docs/guide/language/reuse.md#Shop.Postage",
+        "docs/guide/language/rounding.md#Shop.Cash",
+        "docs/guide/language/stdlib.md#Shop.Labels",
         "docs/guide/language/tags.md#Shop.Review",
-        "docs/guide/language/traps.md#Shop.Payments",
+        "docs/guide/language/text.md#Shop.Directory",
+        "docs/guide/language/time.md#Shop.Renewals",
+        "docs/guide/language/transactions.md#Shop.Settlement",
         "docs/guide/language/transitions.md#Shop.Captures",
         "docs/guide/language/transitions.md#Shop.Orders",
-        "docs/guide/language/transitions.md#Shop.Returns",
+        "docs/guide/language/transitions.md#Shop.Tender",
+        "docs/guide/language/traps.md#Shop.Payments",
         "docs/guide/language/types.md#Shop.Catalog",
+        "docs/guide/language/updates.md#Shop.Cart",
+        "docs/guide/language/verification.md#Shop.Lockers",
         "docs/guide/language/verification.md#Shop.Discounts",
         "docs/language-reference.md#Billing.Anniversary",
         "docs/language-reference.md#Billing.Windows",
@@ -451,22 +474,45 @@ public class DocsSnippetsCompilationTests
         ("docs/explanations/TRULIC3020.md#Shop.RefusedStock", 4),
         ("docs/guide/getting-started/README.md#Commerce.Orders", 4),
         ("docs/guide/language/README.md#Shop.Fees", 2),
-        ("docs/guide/language/capabilities.md#Shop.Offers", 2),
-        ("docs/guide/language/collections.md#Shop.Prices", 6),
-        ("docs/guide/language/decisions.md#Shop.Shipping", 7),
-        ("docs/guide/language/events.md#Shop.Receipts", 2),
+        ("docs/guide/language/aliases.md#Shop.Seats", 7),
+        ("docs/guide/language/arithmetic.md#Shop.Shares", 4),
+        ("docs/guide/language/branching.md#Shop.Shipping", 7),
+        ("docs/guide/language/capabilities.md#Shop.Offers", 3),
+        ("docs/guide/language/collections.md#Shop.Prices", 19),
+        ("docs/guide/complexity.md#Shop.ReturnWindow", 6),
+        ("docs/guide/configuration.md#Shop.PickupFee", 2),
+        ("docs/guide/language/coverage.md#Shop.Freight", 3),
+        ("docs/guide/language/decisions.md#Shop.Payment", 2),
+        ("docs/guide/language/documentation.md#Shop.Pickup", 6),
+        ("docs/guide/language/events.md#Shop.Receipts", 6),
+        ("docs/guide/language/evidence.md#Shop.Admission", 2),
+        ("docs/guide/language/exploration.md#Shop.Rewards", 5),
+        ("docs/guide/language/failures.md#Shop.Balance", 1),
         ("docs/guide/language/functions.md#Shop.Invoices", 5),
+        ("docs/guide/language/governance.md#Shop.Badges", 2),
         ("docs/guide/language/host.md#Shop.Billing", 4),
-        ("docs/guide/language/modules.md#Shop.Delivery", 3),
+        ("docs/guide/language/inference.md#Shop.Packing", 3),
+        ("docs/guide/json.md#Shop.Dispatch", 2),
+        ("docs/guide/language/machines.md#Shop.Returns", 8),
+        ("docs/guide/language/modules.md#Shop.Delivery", 2),
         ("docs/guide/language/mutation.md#Shop.Parcels", 3),
-        ("docs/guide/language/reuse.md#Shop.Postage", 3),
+        ("docs/guide/language/options.md#Shop.Profiles", 6),
+        ("docs/guide/language/rejections.md#Shop.Reservations", 10),
+        ("docs/guide/language/reuse.md#Shop.Postage", 6),
+        ("docs/guide/language/rounding.md#Shop.Cash", 6),
+        ("docs/guide/language/stdlib.md#Shop.Labels", 5),
         ("docs/guide/language/tags.md#Shop.Review", 2),
-        ("docs/guide/language/traps.md#Shop.Payments", 1),
+        ("docs/guide/language/text.md#Shop.Directory", 12),
+        ("docs/guide/language/time.md#Shop.Renewals", 12),
+        ("docs/guide/language/transactions.md#Shop.Settlement", 1),
         ("docs/guide/language/transitions.md#Shop.Captures", 1),
         ("docs/guide/language/transitions.md#Shop.Orders", 6),
-        ("docs/guide/language/transitions.md#Shop.Returns", 3),
-        ("docs/guide/language/types.md#Shop.Catalog", 3),
-        ("docs/guide/language/verification.md#Shop.Discounts", 9),
+        ("docs/guide/language/transitions.md#Shop.Tender", 5),
+        ("docs/guide/language/traps.md#Shop.Payments", 1),
+        ("docs/guide/language/types.md#Shop.Catalog", 7),
+        ("docs/guide/language/updates.md#Shop.Cart", 2),
+        ("docs/guide/language/verification.md#Shop.Lockers", 6),
+        ("docs/guide/language/verification.md#Shop.Discounts", 16),
         ("docs/language-reference.md#Billing.Anniversary", 4),
         ("docs/language-reference.md#Billing.Windows", 3),
         ("docs/language-reference.md#Docs.Booking", 3),
@@ -715,8 +761,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(52, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(53, claims.Count);
+        Assert.Equal(67, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(68, claims.Count);
     }
 
     [Fact]
@@ -739,11 +785,11 @@ public class DocsSnippetsCompilationTests
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(22, ignored);
+        Assert.Equal(24, ignored);
         Assert.Equal(17, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(8, checkedOnly);
-        Assert.Equal(47, unexecuted.Count);
+        Assert.Equal(49, unexecuted.Count);
     }
 
     /// <summary>

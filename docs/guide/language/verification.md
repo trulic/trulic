@@ -49,6 +49,54 @@ pure Discounted(price: Money, off: Percent): Money {
         assert it(price, b) <= it(price, a)
     }
 }
+
+error CouponError {
+    Expired
+}
+
+pure CanRedeem(daysLeft: Integer): Boolean
+    rejects CouponError
+    check daysLeft >= 0 rejects CouponError.Expired
+{
+    return true
+
+    verify "last day" {
+        (0) == true
+        (-1) rejects CouponError.Expired
+    }
+    verify "valid through today" forall (daysLeft) where daysLeft >= 0 {
+        (daysLeft) never rejects
+    }
+    verify "past the deadline" forall (daysLeft) where daysLeft < 0 {
+        (daysLeft) rejects CouponError.Expired
+    }
+}
+
+shape Offer {
+    Price: Integer
+}
+
+shape Quote {
+    Item: Offer
+    Days: Integer
+}
+
+error QuoteError {
+    BelowMinimum(Amount: Integer)
+}
+
+pure QuoteFor(amount: Integer): Quote
+    rejects QuoteError
+    check amount >= 1 rejects QuoteError.BelowMinimum(amount)
+{
+    return Quote { Item: Offer { Price: amount }, Days: 7 }
+
+    verify "price and validity" {
+        (1) is { Item: { Price: 1 }, Days: > 0 && <= 7 }
+        (0) rejects QuoteError.BelowMinimum(0)
+        (-2) rejects QuoteError.BelowMinimum { Amount: < 0 }
+    }
+}
 ```
 
 ## Forms of a row
@@ -64,6 +112,107 @@ pure Discounted(price: Money, off: Percent): Money {
 In a `forall` claim, `where` limits the inputs, `never rejects` says that the rule
 refuses none of them, and `assert` states a law. `it` is the function under test.
 
+## Check part of a result or a rejection
+
+`QuoteFor` checks a price inside another record. `Item: { Price: 1 }`
+and `Item.Price: 1` check the same field. Write a field once. Join its
+bounds with `&&` so that `Days: > 0 && <= 7` accepts days 1 through 7.
+If the offer must last exactly a week, require `Days: 7` instead.
+
+The refusal can include the amount that the customer entered.
+
+- `rejects QuoteError.BelowMinimum(0)` checks the case and the exact amount.
+- `rejects QuoteError.BelowMinimum { Amount: < 0 }` accepts any negative
+  amount. A rule that always reports −1 could pass this row.
+- `rejects QuoteError.BelowMinimum` alone checks only the case.
+
+Choose the strongest expectation the policy supports. A result pattern
+checks only the fields you name.
+
+## Check which inputs the rule accepts
+
+A coupon is valid through its last day. The first claim on `CanRedeem`
+requires success for every nonnegative number of days left. The second
+requires the specific refusal `CouponError.Expired` for every negative value.
+
+Try two edits together. Change `(0) == true` to `(1) == true` in the coupon
+example. Change only the check to `daysLeft > 0`. Keep both claims.
+
+Run `trulic compile`. Both examples pass. The first claim fails with
+`daysLeft = 0`. A claim about the returned Boolean alone would leave
+that refusal unchecked. Undo both edits.
+
+The same distinction applies to commands. See `trulic guide transitions`
+for a claim that checks both success and the resulting state.
+
+## Mix commands, observations and facts
+
+A locker holds a parcel until the door closes. The shop must retain the
+collection code when the sensor reports that fact.
+
+```trulic emit
+module Shop.Lockers
+
+union Sensor {
+    Shut
+}
+
+union Locker {
+    Vacant
+    Held(Code: Integer)
+    Collected(Code: Integer)
+
+    transitions {
+        init Vacant
+        Reserve(code: Integer): Vacant => Held(code)
+        Sensor {
+            Shut: Held(code) => Collected(code)
+            Shut: _ => unchanged
+        }
+
+        verify "the door closes after pickup" {
+            Reserve(Vacant, 42) == Held(42)
+            and IsHeld() == true
+            then [Sensor.Shut] == Collected(42)
+            and IsHeld() == false
+        }
+    }
+}
+
+pure IsHeld(locker: Locker): Boolean {
+    return match locker {
+        Held(_) => true
+        _ => false
+    }
+
+    verify "only while held" {
+        (Locker.Held(42)) == true
+        (Locker.Vacant) == false
+    }
+}
+```
+
+`Reserve` sets the state to `Held(42)`. The first `and IsHeld()` passes
+that state to the query. The answer is a Boolean. The locker stays held.
+
+`then [Sensor.Shut]` starts from that same locker. The source pattern
+`Held(code)` binds the stored code, so `Collected(code)` keeps it. The
+second query reads the collected state. Without `then` a new list of facts
+would start from `init Vacant`.
+
+Use `then` for a change and `and` for an observation. An expected refusal
+keeps the previous state. If a creation command fails, there is no state
+to continue from. See `trulic guide transitions` for a creation row.
+
+## Check the assumptions of a proof
+
+Look at the discount claim that compares `a` and `b`. Its filter puts
+the two rates in order. A proof only covers inputs that meet that filter.
+
+If no input meets the assumptions, the build reports `TRULIC3025`.
+Check the types, the filter and the rule's checks together. To inspect
+which assumptions a proof used, see `docs/guide/tooling/README.md`.
+
 ## What the build requires
 
 - a row with a result for each public function (`TRULIC3001`)
@@ -77,30 +226,23 @@ A `___` marks a value that you still owe. The build stays red until you write it
 ## What else did Trulic try?
 
 Exploration tries extra inputs with the original rule. Run `trulic compile --explore`
-to see the results and limits. Mutation analysis tries small changes to the rule
-to see which ones the examples and claims detect.
+to see the results and limits. See `trulic guide exploration` to repeat a
+failure or search for locker histories. Mutation analysis changes the rule
+to see which edits the examples and claims detect.
 
-## Which cases need a business answer?
+## What the build cannot tell you
 
-The guide can ask a **Generated question** beside the examples. Should a payment of
-20.01 settle a draft for 20.00? The replay shows what the rule does. Ask the owner
-what it should do. Write the answer in a named `verify` block. That example replaces
-the question even if the example fails. A question alone cannot fail the build.
-
-## What it cannot tell
-
-The build compares the rule with the results that you wrote. When both follow the same
-wrong policy, it passes. Work out each expected result from the policy, before you run
-the rule. When the policy does not decide a case, ask its owner.
-Put a question such as `[#"Does the last day count?"]` after the example row.
-The decision log keeps that question open even when the row passes.
-Run `trulic decisions list --open` to find these questions. After settlement,
-`trulic decisions list --needs-review` shows which targets need a review.
-A reviewer approves an example with `trulic decisions review`. If a later edit changes
-the rule and that example together, the build passes with the warning `TRULIC4031`,
-and the log shows the approved case beside the new one.
-Use `trulic decisions check` to check the decisions without a guide or a Git checkout.
+A rule and its examples can agree on the wrong policy. A **Generated question**
+shows what the rule does for an extra input. Ask the owner what it should do.
+See `trulic guide decisions` to record the question, check the answer and
+find out when an example loses approval.
 
 Prefer a proof for a statement about all inputs. When the build reports a sample, the
 message says what the prover could not read. A limit with `where` or `check` often
 brings the proof back.
+
+See `trulic guide evidence` to follow a result back to its example and
+`trulic guide documentation` to find the requirement that the example checks.
+
+For a failed example see `trulic guide failures`. For lines, branches
+and cyclomatic complexity see `trulic guide coverage`.

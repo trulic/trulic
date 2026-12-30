@@ -26,12 +26,121 @@ pure FirstAvailable(codes: List<String>): Option<String> {
         (["missing", "sample", "lamp"]) == Some("sample")
     }
 }
+
+pure CheapestTwo(prices: Map<String, Decimal>): List<String> {
+    return prices.sort(entry => entry.Value).take(2).map(entry => entry.Key)
+
+    verify "break ties by code" {
+        (Map<String, Decimal> { }) == []
+        (Map<String, Decimal> { "tea": 4.00, "cup": 4.00, "bag": 6.00 }) == ["cup", "tea"]
+        (Map<String, Decimal> { "pen": 3.00, "ink": 4.00, "box": 5.00 }) == ["pen", "ink"]
+    }
+}
+
+pure BasketTotal(prices: List<Decimal>): Rational {
+    return prices.sum(price => price)
+
+    verify "count repeated prices" {
+        ([]) == 0
+        ([1.50, 1.50, 2.00]) == 5.00
+    }
+}
+
+pure ReceiptLine(codes: List<String>): String {
+    if (codes.Length == 0) {
+        return "empty"
+    }
+    return codes.reduce((line, code) => line + ", " + code)
+
+    verify "a separator between codes" {
+        ([]) == "empty"
+        (["tea"]) == "tea"
+        (["tea", "cup", "bag"]) == "tea, cup, bag"
+    }
+}
+
+pure UniqueCodes(pages: List<List<String>>): List<String> {
+    return pages.Flatten.Distinct
+
+    verify "first occurrence across pages" {
+        ([]) == []
+        ([["tea", "cup"], [], ["tea", "bag"]]) == ["tea", "cup", "bag"]
+    }
+}
+
+pure AllPriced(codes: List<String>, prices: Map<String, Decimal>): Boolean {
+    return codes.all(code => prices.containsKey(code))
+
+    verify "every requested code has a price" {
+        ([], Map<String, Decimal> { }) == true
+        (["sample"], Map<String, Decimal> { "sample": 0.00 }) == true
+        (["sample", "lamp"], Map<String, Decimal> { "sample": 0.00 }) == false
+    }
+}
 ```
 
 `filter` keeps the elements that pass the test, in order. `FirstOrNone` gives
-`None` for the empty list. The last row would catch a rule that skipped a free
-sample or took the last code.
+`None` for the empty list. The last row of `FirstAvailable` catches a rule
+that skips a free sample or takes the last code.
 
 Use `match` on the option when the caller must choose what to do next.
 For example, a checkout could refuse an unknown code and still accept a free
-sample. See `trulic guide decisions`.
+sample. See `trulic guide branching` for patterns and `trulic guide options`
+for a guarded read.
+
+## Check a whole basket
+
+`AllPriced` asks whether every requested code occurs in the map.
+`prices.containsKey(code)` tests presence, so a price of zero counts.
+The first row passes because an empty basket has no missing code.
+If checkout also requires an item, check `codes.Length > 0` separately.
+
+- `codes.any(code => code == "tea")` asks whether at least one match
+  exists. On an empty list it gives `false`. For this equality test,
+  `codes.contains("tea")` gives the same answer.
+- `codes.LastOrNone` gives the last code or `None`. It gives the same
+  answer as `codes.Reverse.FirstOrNone`. Use `Reverse` when you need
+  the whole list in the opposite order.
+
+## Sort and take a page
+
+A map visits entries in key order. `CheapestTwo` sorts them by value.
+The sort keeps the original order for a tie, so cup comes before tea even
+though the literal lists tea first. The last row of `CheapestTwo` shows that price
+takes priority over the product code.
+
+- `prices.Keys` and `prices.Values` give lists in key order.
+- `prices.set("cup", 3.00)` inserts or replaces one price in a new map.
+  `prices.remove("cup")` returns a map without that key.
+- `take(2)` keeps up to two items. To read the next page, use
+  `drop(2).take(2)` on the sorted list. A page past the end is empty.
+
+For text keys in language order, see `trulic guide text`.
+
+## Combine pages without duplicates
+
+`Flatten` removes one list level. The second row of `UniqueCodes` gives
+`["tea", "cup", "tea", "bag"]` before `Distinct` keeps the first copy
+of each code. Empty pages contribute nothing. To keep duplicates across
+pages, apply `Distinct` to each page before you flatten the list.
+
+Equality depends on the element type. Two shapes must agree on every field.
+Two products with the same entity identity count as one even if the price
+changed. The earlier product wins. To check which price survived, compare
+the prices with `products.Distinct.map(p => p.Price)`. A comparison of the
+entities alone misses the difference. See `trulic guide types`.
+
+## Choose a total or a reduction
+
+`BasketTotal` uses `sum`. A list with no prices totals zero. A fractional
+selector gives a `Rational`. Use `prices.count(p => p == 0.00)` to count
+free items. To select an item by a key, use `prices.min(p => p)` or
+`prices.max(p => p)`. An empty list has no minimum or maximum, so both give `None`.
+
+`ReceiptLine` uses the first code as the start of a `reduce`. The function
+handles an empty list first. Each later step receives the result so far
+and the next code. For a simple separator,
+`codes.join(", ")` also joins the codes. It gives empty text for an empty list.
+
+Use `fold` when you have a starting value for every list, even an empty one.
+See `trulic guide functions` for a fold with an empty string.

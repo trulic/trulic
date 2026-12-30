@@ -35,6 +35,24 @@ contextual Accept(offer: Offer): Decimal
         (Offer.Spring, Moment: "2026-03-01T12:00:01Z") rejects OfferError.Expired
     }
 }
+
+shape Acceptance {
+    Request: Uuid
+    At: Instant
+}
+
+contextual Stamp(): Acceptance
+    using [Moment, CauseId]
+{
+    return Acceptance { Request: CauseId, At: Moment }
+
+    verify "keep the request that caused the call" {
+        (Moment: "2026-03-01T10:00:00Z", CauseId: "22222222-2222-2222-2222-222222222222") is {
+            Request: "22222222-2222-2222-2222-222222222222"
+            At: "2026-03-01T10:00:00Z"
+        }
+    }
+}
 ```
 
 There are three capabilities:
@@ -52,6 +70,21 @@ There are three capabilities:
 - A `transitions` block has its own `using` line. See `trulic guide transitions`.
 - In C#, each capability is a parameter after the others:
   `OffersFunctions.Accept(offer, clock.GetUtcNow())`.
+
+## Keep a request and its time together
+
+`Stamp` records the cause and the time of one acceptance. Give the same
+`CauseId` to calls that belong to the same request. The application chooses
+that identifier. The rule cannot create a fresh one. Test the fields of the
+result so a rule that drops the identifier fails the example.
+
+An omitted `CauseId` in a row defaults to `00000000-0000-0000-0000-000000000001`.
+Set it explicitly when you compare two requests. For the other capability,
+see `trulic guide text`. Its directory puts the same names in two different
+orders with and without a Swedish `Collation`.
+
+A clock reading gives one instant. To apply a calendar rule in a customer's
+zone, see `trulic guide time`.
 
 ## Facts from outside
 

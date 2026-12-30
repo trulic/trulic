@@ -2,25 +2,40 @@
 
 [Check your first shipping rule](getting-started/first-rule.md). Install the CLI, find the price that two examples miss and check the correction.
 
-## Choose a guide
+Run `trulic guide` to list the [language topics](language/README.md) in your CLI.
+The [website](https://trulic.io/guide/) follows the latest stable release. The guides on `main` describe the next version.
+
+## Learn Trulic
+
+[Set up a project](getting-started/README.md), [model a domain](modeling.md) or change a rule in a [worked example](worked-examples/README.md).
+
+- **Write a rule** · [Modules](language/modules.md), [types](language/types.md), [aliases](language/aliases.md), [type inference](language/inference.md), [functions](language/functions.md), [rejections](language/rejections.md), [branching](language/branching.md) and [reuse](language/reuse.md)
+- **Work with values** · [Collections](language/collections.md), [optional values](language/options.md), [arithmetic](language/arithmetic.md), [rounding](language/rounding.md), [time](language/time.md), [text](language/text.md) and the [standard library](language/stdlib.md)
+- **Model changes** · [Updates](language/updates.md), [transitions](language/transitions.md), [state machines](language/machines.md), [events](language/events.md), [transactions](language/transactions.md) and [capabilities](language/capabilities.md)
+- **Review a policy** · [Business decisions](language/decisions.md), [requirement links](language/modules.md#trace-the-requirement-across-modules) and [reviews in VS Code](tooling/README.md#review-a-business-decision)
+- **Protect data** · [Tags](language/tags.md) and [data governance](language/governance.md)
+
+## Verify Trulic
+
+Start with [what a passing build establishes](language/verification.md). Check [common mistakes](language/traps.md) when a rule and its examples agree.
 
 | I want to… | Start here |
 |---|---|
-| Set up a project, editor or CI build | [Getting started](getting-started/README.md) |
-| Write one rule | [Language guide](language/README.md) or `trulic guide` offline |
-| Change a rule and see which check catches it | [Worked examples](worked-examples/README.md) |
-| Model a domain across several modules | [Domain modeling](modeling.md) |
-| Connect a .NET application, validate requests or restore data | [Integration](integration/README.md) |
-| Inspect callers, repeat a failure, compare builds or upgrade | [Tooling](tooling/README.md) |
+| Investigate a wrong result | [Failed examples](language/failures.md) and [VS Code](tooling/README.md#investigate-a-failed-check-in-vs-code) |
+| Try new inputs or replay a failure | [Exploration and fuzzing](language/exploration.md) and [repeatable searches](tooling/README.md#repeat-a-search) |
+| Find edits the checks miss | [Mutation testing](language/mutation.md) and [baselines](tooling/README.md#keep-a-mutation-baseline) |
+| See which paths the checks reach | [Code coverage](language/coverage.md) and [reports in CI](tooling/README.md#read-coverage-and-complexity-in-ci) |
+| Set a limit on paths through a rule | [Cyclomatic complexity](complexity.md) |
+| Find the example behind a result | [Evidence](language/evidence.md) and [proof assumptions](tooling/README.md#check-the-assumptions-of-a-proof) |
+| Check callers, compare builds or upgrade | [Tooling](tooling/README.md) |
 
-## Find a language topic
+## Integrate Trulic
 
-Run `trulic guide` to see which topics your installed CLI includes.
-The [website](https://trulic.io/guide/) follows the latest stable release. The guides on `main` describe the next version.
+- [Choose the checks for each build](configuration.md) and [require reviews in CI](tooling/README.md#require-reviews-in-ci).
+- [Call a rule from C#](language/host.md), [validate requests or restore data](integration/README.md) and [implement a library primitive](integration/README.md#implement-a-library-primitive-in-c).
+- Follow a requirement in [living documentation](language/documentation.md) or [read its examples from JSON](json.md).
 
-- **Write a rule** · [Modules](language/modules.md), [types](language/types.md), [functions](language/functions.md), [collections](language/collections.md), [decisions](language/decisions.md) and [reuse](language/reuse.md)
-- **Model changes** · [Transitions](language/transitions.md), [events](language/events.md) and [capabilities](language/capabilities.md)
-- **Check the result** · [Verification](language/verification.md), [missed changes](language/mutation.md), [common mistakes](language/traps.md) and [tags](language/tags.md)
-- **Call a rule** · [C# integration](language/host.md)
+## Reference
 
-The [reference](../reference/README.md) gives syntax, limits and diagnostics. The [living documentation](../generated/README.md) shows the results for this workspace.
+Look up [syntax and limits](../language-reference.md), [diagnostic codes](../diagnostic-codes.md), [coverage reports](../coverage.md) and the [documentation schema](../spec/doc-artifact.schema.json).
+See the [reference index](../reference/README.md) for other formats and the [generated guide](../generated/README.md) for this workspace.

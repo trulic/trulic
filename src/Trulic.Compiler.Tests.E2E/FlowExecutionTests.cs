@@ -11,6 +11,40 @@ namespace Trulic.Compiler.Tests.E2E;
 public class FlowExecutionTests
 {
     [Fact]
+    public void CheckoutCommitsThePaymentAndOnlyPaysItsOrder()
+    {
+        var topic = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", "language", "transactions.md"))
+            .ReplaceLineEndings("\n");
+        var source = ReadmeExampleTests.FencedBlock(topic, "trulic emit", 0);
+        var host = "using System.Linq;\n" + ReadmeExampleTests.FencedBlock(topic, "csharp", 0) + """
+
+            public static class Probe
+            {
+                public static object[] Run()
+                {
+                    var payment = Payment.Create(Id: 2L, OrderId: 1L);
+                    var first = Order.Create(Id: 1L);
+                    var second = Order.Create(Id: 2L);
+                    var batches = new List<Flow.Batch>();
+                    var missing = Checkout.Capture(payment, [second], batches.Add);
+                    var before = batches.Count;
+                    var success = Checkout.Capture(payment, [first, second], batches.Add);
+                    var batch = batches[0];
+                    var orders = batch.Instances.OfType<Order>();
+                    var paid = orders.Single(o => o.Status == OrderState.Paid);
+                    var open = orders.Single(o => o.Status == OrderState.Open);
+                    var captured = batch.Instances.OfType<Payment>().Single();
+                    return [missing.Failure, before, success.Failure, batches.Count, batch.Instances.Count,
+                        captured.Status == PaymentState.Captured, paid.Id, open.Id, batch.Events.Count,
+                        batch.Events[0].Equals(CaptureEvent.Captured(1L)), payment.Status == PaymentState.Pending];
+                }
+            }
+            """;
+
+        Assert.Equal<object?>(["Missing recipient", 0, null, 1, 3, true, 1L, 2L, 1, true, true], Execute([source], host));
+    }
+
+    [Fact]
     public void TheHostCommitsOneBatchOnlyAfterEveryDeliverySucceeds()
     {
         string[] sources = [
