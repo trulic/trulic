@@ -899,7 +899,7 @@ export async function activate(
         void queueLanguageServerOperation(() => startLanguageServer());
       }
     }
-    if (client && e.affectsConfiguration("trulic.dev")) {
+    if ((client || languageServerOperation) && e.affectsConfiguration("trulic.dev")) {
       setupDllWatcher();
     }
   });
