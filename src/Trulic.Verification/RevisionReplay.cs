@@ -200,8 +200,9 @@ internal sealed class RevisionRule
             {
                 var a = Payload(_module, left, variant.CaseName);
                 var b = Payload(other._module, right, variant.CaseName);
-                return a.Length == variant.Values.Length && b.Length == a.Length &&
-                    a.Select((type, index) => Fits(type, b[index], variant.Values[index])).All(same => same);
+                return a.Count == variant.Values.Length && b.Count == a.Count &&
+                    variant.FieldNames.Select((name, i) => Fits(a.GetValueOrDefault(name), b.GetValueOrDefault(name),
+                        variant.Values[i])).All(same => same);
             }
             return value switch
             {
@@ -213,9 +214,10 @@ internal sealed class RevisionRule
             };
         }
 
-        static BoundType[] Payload(BoundModule module, BoundType type, string name) =>
+        static Dictionary<string, BoundType> Payload(BoundModule module, BoundType type, string name) =>
             module.Analysis.DeclarationOf(type) is { } declaration
-                ? [.. CheckCarriers.CasesOf(type, declaration, module.Analysis).Single(c => c.Name == name).Payload.Select(f => f.Type)]
+                ? CheckCarriers.CasesOf(type, declaration, module.Analysis).Single(c => c.Name == name && !c.TypeCase)
+                    .Payload.ToDictionary(f => f.Member!, f => f.Type, StringComparer.Ordinal)
                 : [];
     }
 
@@ -231,6 +233,7 @@ internal sealed class RevisionRule
             EvaluatedRecord record => record.Declaration + Fields([.. record.FieldNames], record.Values),
             EvaluatedCase variant => variant.Owner + "." + variant.CaseName +
                 (variant.Values.Length == 0 ? "" : Fields([.. variant.FieldNames], variant.Values)),
+            EvaluatedTypeUnion { CaseType: null } tagged => ShowValue(tagged.Value),
             EvaluatedTypeUnion tagged => tagged.Declaration + "." + tagged.CaseTag + "(" + ShowValue(tagged.Value) + ")",
             TrulicList<object?> list => "[" + string.Join(", ", list.Select(ShowValue)) + "]",
             Option<object?> option => option.IsSome ? $"Some({ShowValue(option.Value)})" : "None",
@@ -253,6 +256,15 @@ internal sealed class RevisionRule
         return SampleValues.TryToEvaluator(_evaluator, raw, type, _core, at, out var result) ? result : null;
     }
 
+    private IEnumerable<object?> PayloadInOrder(EvaluatedCase value)
+    {
+        var dot = value.Owner.LastIndexOf('.');
+        var analysis = _evaluator.Program.Module(value.Owner[..dot])!.Analysis;
+        var type = analysis.BindTypeNamed(value.Owner[(dot + 1)..])!;
+        var names = analysis.DeclarationOf(type)?.CaseFieldNames(value.CaseName);
+        return (names ?? throw new InvalidOperationException()).Select(value.Field);
+    }
+
     internal object?[]? Admit(object?[] ordered, CancellationToken token)
     {
         _evaluator.BeginRun(token);
@@ -261,7 +273,7 @@ internal sealed class RevisionRule
         {
             var index = i < _offset ? -1 : _order[i - _offset];
             var type = Slot(i);
-            if (SampleValues.FromEvaluator(ordered[i]) is not { } raw || Land(raw, type) is not { } landed ||
+            if (SampleValues.FromEvaluator(ordered[i], payload: PayloadInOrder) is not { } raw || Land(raw, type) is not { } landed ||
                 DecisionEvidence.ReplayIdentity(landed) != DecisionEvidence.ReplayIdentity(ordered[i])) return null;
             local[index + _offset] = landed;
         }
@@ -395,23 +407,19 @@ internal sealed class RevisionRule
                         };
                     }
                     catch (Exception ex) when (ex is OverflowException or InvalidOperationException) { continue; }
-                    var origin = new ReplayOrigin(_side, "boundary");
+                    object? argument;
                     try
                     {
-                        if (!_evaluator.TryLand(type, raw, _core, _machine!.Core, out var argument)) continue;
-                        var values = (object?[])seed.Clone();
-                        values[site.Index + 1] = argument;
-                        add(values, origin);
+                        if (!_evaluator.TryLand(type, raw, _core, _machine!.Core, out argument)) continue;
                     }
                     catch (Exception ex) when (Unavailable(ex))
                     {
-                        var attempted = (object?[])seed.Clone();
-                        attempted[site.Index + 1] = raw;
-                        var input = Display(Order(attempted));
-                        if (Hidden(input)) throw new InvalidDataException(Withheld);
-                        if (!report.Skipped.Any(s => s.Input == input && s.Origins.Contains(origin)))
-                            report.Skipped.Add(new(input, [origin], "Could not check a transition boundary."));
+                        // The common admission pass records the fault once, with every origin of this input.
+                        argument = raw;
                     }
+                    var values = (object?[])seed.Clone();
+                    values[site.Index + 1] = argument;
+                    add(values, new(_side, "boundary"));
                 }
             }
         }

@@ -46,19 +46,19 @@ internal sealed record RevisionComparison(int Version, string Target, RevisionIn
     }
 
     private sealed record Side(Declaration Item, DocModule Module, CurrentRule Current, SourceMap Map, RevisionRule Rule,
-        RevisionInfo Info, DocsEvidence? Evidence, HashSet<string> Attached)
+        RevisionInfo Info, DocsEvidence? Evidence, HashSet<string> Attached, List<RevisionApproval> Lost)
     {
         internal RevisionInfo RecordsFor(Side other)
         {
             // A removed example can be the last link to a decision that still applies elsewhere.
-            var relevant = new HashSet<string>(Attached, StringComparer.Ordinal);
-            foreach (var lost in Info.Approvals.Where(a => a.Status == "lost" && a.Expectation is not null))
-                if (other.Info.Approvals.Any(a => a.Status == "approved" && a.Decision == lost.Decision && a.Expectation == lost.Expectation))
-                    relevant.Add(lost.Decision);
+            var approved = other.Info.Approvals.Where(a => a.Status == "approved" && a.Expectation is not null)
+                .Select(a => (a.Decision, a.Expectation)).ToHashSet();
+            var losses = Lost.Where(a => approved.Contains((a.Decision, a.Expectation))).ToArray();
+            var relevant = Attached.Union(losses.Select(a => a.Decision)).ToHashSet(StringComparer.Ordinal);
             return Info with
             {
                 Reviews = [.. Info.Reviews.Where(r => relevant.Contains(r.Decision))],
-                Approvals = [.. Info.Approvals.Where(a => relevant.Contains(a.Decision))],
+                Approvals = [.. Info.Approvals, .. losses],
             };
         }
 
@@ -84,6 +84,7 @@ internal sealed record RevisionComparison(int Version, string Target, RevisionIn
             var records = guide.State;
             var reviews = new List<RevisionReview>();
             var approvals = new List<RevisionApproval>();
+            var losses = new List<RevisionApproval>();
             var approved = new Dictionary<DocDecisionLocation, string[]>();
             DocsEvidence? evidence = null;
             if (guide.Artifact is { } artifact)
@@ -109,7 +110,7 @@ internal sealed record RevisionComparison(int Version, string Target, RevisionIn
                             approved[location] = [.. approved.GetValueOrDefault(location) ?? [], id];
                         }
                         foreach (var lost in (decision["lostApprovals"] as JsonArray ?? []).OfType<JsonObject>())
-                            approvals.Add(new(id, "lost", (string?)lost["text"], [(string)lost["reason"]!]));
+                            losses.Add(new(id, "lost", (string?)lost["text"], [(string)lost["reason"]!]));
                     }
                 }
                 catch (Exception ex) when (ex is UnusableDocsException or JsonException or InvalidOperationException or ArgumentException or FormatException)
@@ -118,13 +119,14 @@ internal sealed record RevisionComparison(int Version, string Target, RevisionIn
                     records = "unavailable";
                     reviews.Clear();
                     approvals.Clear();
+                    losses.Clear();
                     approved.Clear();
                 }
             }
             var info = new RevisionInfo(map.Docs.Revision!.SourceDigest, item.Signature,
                 [.. map.Index.Callers(selected).Select(c => c.Name)], records, [.. reviews], [.. approvals]);
             return new(item, module, current, map, new(side, run, selected.Module, selected.Owner, selected.Key, approved), info, evidence,
-                links.Select(t => t.Id!).ToHashSet(StringComparer.Ordinal));
+                links.Select(t => t.Id!).ToHashSet(StringComparer.Ordinal), losses);
         }
     }
 }

@@ -85,6 +85,8 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
                 return Digest(new { record.Declaration, Fields = Fields(record.FieldNames, record.Values) });
             case EvaluatedCase variant when replay:
                 return Digest(new { variant.Owner, variant.CaseName, Fields = Fields(variant.FieldNames, variant.Values) });
+            case EvaluatedTypeUnion { CaseType: null } union when replay:
+                return Nested(union.Value);
             case EvaluatedRejectionUnion rejection when replay:
                 return Nested(rejection.Kind);
             case EvaluatedEnum member when replay:

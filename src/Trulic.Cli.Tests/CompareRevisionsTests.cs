@@ -101,13 +101,17 @@ public sealed class CompareRevisionsTests : IDisposable
     {
         var source = Refund.Replace("} [#Window]", "}") + """
 
-            pure Exchange(): Boolean {
+            pure Exchange(days: Integer): Boolean {
                 return true [#Window]
-                verify "exchange" { () == true }
+                verify "exchange" {
+                    (29) == true
+                    (30) == true [#Window]
+                }
             }
             """;
         var old = Write("old", source);
         Approve(old, "Orders.Window@Orders:10:9");
+        Approve(old, "Orders.Window@Orders:23:9");
         var candidate = Write("new", source.Replace("(30) == true [#Window]", "").Replace("<= 30", "<= 29"));
         File.Copy(Path.Combine(old, "Orders.decisions.json"), Path.Combine(candidate, "Orders.decisions.json"));
         Run(old, 0, "compile");
@@ -360,6 +364,44 @@ public sealed class CompareRevisionsTests : IDisposable
     }
 
     [Fact]
+    public void AddingATypeCaseDoesNotChangeTheExistingNamedCase()
+    {
+        const string source = """
+            module Orders
+            shape Card { Id: Integer }
+            union Pay { Cash(Amount: Integer) }
+            pure DefaultPay(n: Integer): Pay {
+                return Pay.Cash { Amount: n }
+                verify "pay" { (1) == Pay.Cash { Amount: 1 } }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("union Pay {", "union Pay(Card) {"));
+        var replay = Compare("Orders.DefaultPay", 0)["replay"]!;
+        Assert.All(replay["cases"]!.AsArray(), c => Assert.Equal(c!["baseline"]!.ToJsonString(), c["candidate"]!.ToJsonString()));
+    }
+
+    [Fact]
+    public void AUnionPayloadUsesTheNamesInEachDeclaration()
+    {
+        const string source = """
+            module Orders
+            union Payment { Pair(A: Boolean, B: Boolean), Other }
+            pure Fee(p: Payment): Boolean {
+                return p == Payment.Pair { A: true, B: false }
+                verify "fee" { (Payment.Other) == false }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("A: Boolean, B: Boolean", "B: Boolean, A: Boolean")
+            .Replace("A: true, B: false", "A: false, B: true"));
+        var replay = Compare("Orders.Fee", 1)["replay"]!;
+        Assert.Equal(5, (int)replay["completed"]!);
+        Assert.Equal(2, (int)replay["changed"]!);
+        Assert.Empty(replay["skipped"]!.AsArray());
+    }
+
+    [Fact]
     public void AnEnumMemberKeepsItsNameWhenItsNumberChanges()
     {
         const string source = """
@@ -473,5 +515,10 @@ public sealed class CompareRevisionsTests : IDisposable
         var replay = Compare("Orders.Order.Pay", 1)["replay"]!;
         Assert.Equal(1, (int)replay["changed"]!);
         Assert.Single(replay["skipped"]!.AsArray());
+        Write("new", source);
+        var same = Compare("Orders.Order.Pay", 2)["replay"]!;
+        var fault = Assert.Single(same["skipped"]!.AsArray())!;
+        Assert.EndsWith("amount = 9223372036854775807", (string?)fault["input"]);
+        Assert.Equal(["baseline", "candidate"], fault["origins"]!.AsArray().Select(c => (string)c!["revision"]!));
     }
 }
