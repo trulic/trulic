@@ -159,6 +159,62 @@ public sealed class CompareRulesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Fees.Direct")]
+    [InlineData("Fees.Forwarded")]
+    public void WithholdsProtectedRejections(string rule)
+    {
+        Assert.Equal((2, "Comparison incomplete. The comparison would disclose protected evidence."), Compare("""
+            tag Secret propagates redacts
+            @Secret const SecretLimit: Integer = 42
+            error Limit { High(Max: Integer) }
+            pure Original(n: Integer): Integer rejects Limit {
+              if (n > 0) { reject Limit.High(100) }
+              return n
+              verify "fee" { (1) rejects Limit.High(100)
+                (0) == 0 }
+            }
+            pure Direct(n: Integer): Integer rejects Limit {
+              if (n > 0) { reject Limit.High(SecretLimit) }
+              return n
+              verify "fee" { (1) rejects Limit.High(42)
+                (0) == 0 }
+            }
+            pure Forwarded(n: Integer): Integer rejects Limit {
+              return Direct(n)
+              verify "fee" { (1) rejects Limit.High(42)
+                (0) == 0 }
+            }
+            """, rule));
+    }
+
+    [Fact]
+    public void KeepsTheDifferenceWhenASmallerInputOverflowsItsTypeCheck()
+    {
+        Assert.Equal((1, """
+            Difference confirmed by replay.
+            Input: n = 10
+            Fees.Original returns 10
+            Fees.Revised returns 5
+            What should the rule do for this input?
+            """.ReplaceLineEndings("\n")), Compare("""
+            type Tricky: Integer
+              check (10 - value) * 1000000000000000000 <= 0 rejects Invalid
+              verify "range" {
+                (10) == 10
+                (9) rejects Tricky.Invalid
+              }
+            pure Original(n: Tricky): Integer {
+              return n >= 10 ? 10 : 5
+              verify "fee" { (10) == 10 }
+            }
+            pure Revised(n: Tricky): Integer {
+              return n > 10 ? 10 : 5
+              verify "fee" { (10) == 5 }
+            }
+            """));
+    }
+
+    [Theory]
     [InlineData(false, "Fees.Revised")]
     [InlineData(true, "Fees.Original and Fees.Revised")]
     public void AnOverflowCannotEstablishAgreement(bool both, string faulted)

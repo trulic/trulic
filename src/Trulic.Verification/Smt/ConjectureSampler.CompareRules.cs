@@ -13,7 +13,8 @@ public sealed partial class ConjectureSampler
         internal string Name => Module.Name + "." + Function.Name;
 
         internal bool Protected => Disclosure(Module).Restricts(Module, Function)
-            || Disclosure(Module).ProtectsGeneratedInputs(Module, Function);
+            || Disclosure(Module).ProtectsGeneratedInputs(Module, Function)
+            || Disclosure(Module).Results.HiddenPayload(Function, protectedArguments: [], PayloadKind.Rejection) is not null;
 
         internal bool Comparable => Function.Kind == FunctionKind.Pure && Supported(Function, Module)
             && !Module.Analysis.FunctionEmits(Module.Name, Function.Name);
