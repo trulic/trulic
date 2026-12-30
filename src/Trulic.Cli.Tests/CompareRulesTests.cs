@@ -187,6 +187,73 @@ public sealed class CompareRulesTests : IDisposable
             """, rule));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithholdsRejectionPayloadsFromImportedTypeChecks(bool record)
+    {
+        var declaration = record ? """
+            shape Small {
+              Value: Integer
+              check Value <= 10 rejects Limit.High(SecretLimit)
+            }
+            """ : """
+            type Small: Integer
+              check value <= 10 rejects Limit.High(SecretLimit)
+              verify "range" { (10) == 10
+                (11) rejects Limit.High }
+            """;
+        File.WriteAllText(Path.Combine(_root, "Limits.trulic"), $$"""
+            module Limits
+            tag Secret propagates redacts
+            @Secret const SecretLimit: Integer = 42
+            error Limit { High(Max: Integer) }
+            {{declaration}}
+            """);
+        var value = record ? "Small { Value: n }" : "n";
+        Assert.Equal((2, "Comparison incomplete. The comparison would disclose protected evidence."), Compare($$"""
+            import Limits
+            pure Original(n: Integer): Small rejects Limit {
+              return {{value}}
+              verify "fee" { (10) {{(record ? "is { Value: 10 }" : "== 10")}}
+                (11) rejects Limit.High }
+            }
+            pure Revised(n: Integer): Small rejects Limit
+              check n <= 5 rejects Limit.High(100)
+            {
+              return {{value}}
+              verify "fee" { (1) {{(record ? "is { Value: 1 }" : "== 1")}}
+                (6) rejects Limit.High(100) }
+            }
+            """));
+    }
+
+    [Fact]
+    public void WithholdsAProtectedRejectionThatAHandlerReturns()
+    {
+        Assert.Equal((2, "Comparison incomplete. The comparison would disclose protected evidence."), Compare("""
+            tag Secret propagates redacts
+            @Secret const SecretLimit: Integer = 42
+            error Limit { High(Max: Integer) }
+            type Small: Integer
+              check value <= 10 rejects Limit.High(SecretLimit)
+              verify "range" { (10) == 10
+                (11) rejects Limit.High }
+            pure Original(n: Integer): Integer {
+              return match Small(n) {
+                Limit.High(max) => max
+                _ => 0
+              }
+              verify "fee" { (10) == 0
+                (11) == 42 }
+            }
+            pure Revised(n: Integer): Integer {
+              return 0
+              verify "fee" { (1) == 0 }
+            }
+            """));
+    }
+
     [Fact]
     public void KeepsTheDifferenceWhenASmallerInputOverflowsItsTypeCheck()
     {
