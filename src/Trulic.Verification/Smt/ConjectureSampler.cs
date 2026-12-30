@@ -441,6 +441,7 @@ public sealed partial class ConjectureSampler
                 && (av.Payload ?? []).Zip(bv.Payload ?? [], (x, y) => ValueEquals(x, y, everyField)).All(same => same);
         if (a is RecordValue ar && b is RecordValue br)
             return ar.TypeName == br.TypeName
+                && (!everyField || ar.Declaration == br.Declaration && ar.Fields.Count == br.Fields.Count)
                 && ((everyField ? null : ar.EqualityFields) ?? [.. ar.Fields.Keys]).All(field =>
                     ar.Fields.TryGetValue(field, out var left) && br.Fields.TryGetValue(field, out var right)
                     && ValueEquals(left, right, everyField));
@@ -892,6 +893,9 @@ public sealed partial class ConjectureSampler
     internal sealed record RecordValue(
         string TypeName, IReadOnlyDictionary<string, object> Fields, IReadOnlyList<string>? EqualityFields = null)
     {
+        // A trait can return two concrete declarations with the same short name.
+        internal string? Declaration { get; init; }
+
         public override string ToString() =>
             $"{TypeName} {{ {string.Join(", ", Fields.Select(f => $"{f.Key}: {Show(f.Value)}"))} }}";
     }

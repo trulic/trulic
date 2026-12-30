@@ -1,59 +1,11 @@
 <div class="intro">
   <p class="eyebrow">Development build</p>
-  <h2>What’s next in <em>v0.5</em></h2>
-  <p>Try these features in a recent nightly build. Its <code>commit.txt</code> identifies the matching source and guides.</p>
+  <h2>What’s next in <em>v0.6</em></h2>
+  <p>Try this example with a build that includes <code>trulic compare rules</code>.</p>
 </div>
 <div class="packages">
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md#focused-checks">
-    <strong>Check only the examples an edit affects</strong>
-    <span>Change a threshold and run <code>trulic check</code> to see which callers fail. Add <code>--explain</code> to trace the dependencies. Run <code>trulic compile</code> for the full build.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/language-reference.md#review-a-settled-decision">
-    <strong>Spot a change to a rule your reviewer approved</strong>
-    <span>Refunds end after day 14. An edit moves the limit to day 13 and changes the example too. The examples pass, but the build flags the reviewed rule and example for another review.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/samples/subscription-billing/README.md">
-    <strong>Start from a complete application</strong>
-    <span>An ASP.NET Core API, PostgreSQL, a scheduler and an outbox around the rules of a subscription. Run it, then replace the rules with yours.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/integration/README.md#host-integration">
-    <strong>Refuse a bad request with every error at once</strong>
-    <span><code>Trulic.AspNetCore</code> runs your rules on each request. A handler only runs with a valid value, and the client learns each problem in one answer.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/language-reference.md#96-generated-documentation-governance-406">
-    <strong>Choose what the guide shows</strong>
-    <span>Source listings and links are opt-in. Mark a function with <code>@Secret</code> to hide its implementation even when you include source.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/examples/Fulfilment.trulic">
-    <strong>Trace a payment to shipment</strong>
-    <span>Verify that a payment marks the right order as paid, starts one shipment and leaves the other order unchanged.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/language-reference.md#691-syntax">
-    <strong>Check which inputs a rule rejects</strong>
-    <span>Use <code>forall</code> to check that a rule rejects every negative price with the expected error or accepts every positive price.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/tooling/README.md#explore-beyond-a-proven-claim">
-    <strong>Find and replay failures your examples miss</strong>
-    <span>Exploration tries extra inputs such as orders, dates and times. The rule stays the same. Extra inputs exposed overflows in five rules. Use <code>trulic compile --explore</code> for details. Replay the <code>Abs</code> failure at the smallest integer, outside the proof’s range.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/language-reference.md#612-mutation-analysis">
-    <strong>See when the order of your rules matters</strong>
-    <span>A park is closed and the visitor is too young. Which reason do they get? The build swaps two checks or cases and names an input that your examples leave open.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/tooling/README.md#compare-the-evidence-of-two-builds">
-    <strong>See which evidence a change lost</strong>
-    <span>A build can pass with a weaker proof or without an example that it had before. <code>trulic compare</code> names each claim that lost evidence and fails your pipeline.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/integration/README.md#157-use-examples-in-c-tests">
-    <strong>Test your C# with the examples of your rules</strong>
-    <span>The build turns <code>example Paid</code> into <code>OrderExamples.Paid</code>, a checked value for a repository or an API test. Only a test project gets it.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/README.md">
-    <strong>Read the language in your terminal</strong>
-    <span><code>trulic guide</code> answers questions offline, for the version you installed. <code>trulic guide traps</code> shows an example that passes and checks too little.</span>
-  </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/integration/README.md#158-check-a-host-against-its-rules">
-    <strong>Find where your application leaves its rules</strong>
-    <span>Your API rejects a payment, but the database says that the order is paid. <code>Trulic.HostTesting</code> runs the same steps against both and names the first one that differs.</span>
+  <a class="card" href="guide/tooling/index.html#compare-two-rules">
+    <strong>Find where two rules disagree</strong>
+    <span>Both rules pass their examples. At exactly 100 units, one charges 10 and the other charges 5. Trulic finds the input and shows both fees.</span>
   </a>
 </div>

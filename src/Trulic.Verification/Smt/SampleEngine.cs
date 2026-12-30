@@ -904,7 +904,7 @@ internal static class SampleValues
             record.HostTypeName,
             record.FieldNames.Select((name, i) => (name, Value: FromEvaluator(record.Values[i], program)!))
                 .ToDictionary(pair => pair.name, pair => pair.Value, StringComparer.Ordinal),
-            program is null ? null : EqualityFieldsOf(record, program)),
+            program is null ? null : EqualityFieldsOf(record, program)) { Declaration = record.Declaration },
         EvaluatedEnum member => new ConjectureSampler.VariantValue(SimpleName(member.Declaration), member.Member),
         EvaluatedCase @case => new ConjectureSampler.VariantValue(
             SimpleName(@case.Owner), @case.CaseName,

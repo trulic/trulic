@@ -271,7 +271,7 @@ Use `trulic --help` to see which commands your version supports.
 
 `trulic compile` builds one **system**. It finds the first `trulic.json` at or above the current folder and stops at `.git`.
 It reads the `.trulic` files below that root, except for `bin/`, `obj/`, `.git/`, `node_modules/` and [excluded paths](#where-trulicjson-fits).
-Without a root, the build exits 1 and asks you to run `trulic init`. The commands `guide`, `explain` and `compare` need no project.
+Without a root, the build exits 1 and asks you to run `trulic init`. The commands `guide`, `explain` and `compare OLD NEW` need no project. [Compare two rules](../tooling/README.md#compare-two-rules) inside a project.
 
 ```bash
 # Quick feedback during an edit: check source errors and run only the examples
@@ -305,6 +305,9 @@ trulic compile fix --check
 
 # Preview the upgrade from 0.4 with the 0.5 CLI
 trulic migrate --from 0.4 --to 0.5
+
+# Find an input that distinguishes two rules in this project
+trulic compare rules Fees.Original Fees.Revised
 
 # Report the evidence that a build lost against an accepted one
 trulic compare accepted/docs.json docs/generated/docs.json

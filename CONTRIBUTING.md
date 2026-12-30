@@ -498,7 +498,7 @@ Each NuGet package and each symbol package has its own job. Use **Re-run failed 
 If a retry reports a duplicate version, check NuGet.org. The registry may have accepted the earlier upload before the connection failed.
 To start a new full run, select **publish** and supply the tag of a published release.
 
-NuGet.org lists `Trulic.Cli` and the six libraries. [ADR-0128](docs/adr/0128-cli-package-visibility.md) explains why the runtime packages stay available by exact version.
+NuGet.org lists `Trulic.Cli` and the six libraries. [ADR-0129](docs/adr/0129-cli-package-visibility.md) explains why the runtime packages stay available by exact version.
 After the NuGet uploads, **Publish** unlists the six platform packages and `Trulic.Cli.any` for that version.
 It waits for the registry to report all seven as unlisted, then installs and runs the CLI from NuGet.org.
 

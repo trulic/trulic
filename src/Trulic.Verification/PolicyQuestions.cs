@@ -10,12 +10,35 @@ using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
 using Trulic.Verification.DecisionPolicy;
+using Trulic.Verification.Smt;
+using static Trulic.Verification.Smt.ConjectureSampler;
 using static Trulic.Verification.DecisionFingerprintBuilder;
 
 namespace Trulic.Verification;
 
 internal sealed class PolicyQuestions(VerifyRun run, string revision)
 {
+    internal sealed record Answer(string Rule, bool Rejected, string Value);
+    internal sealed record Difference(string Revision, string Input, string? OriginalInput, Answer Left, Answer Right);
+
+    internal static Difference? FromComparison(VerifyRun run, ComparedRule left, ComparedRule right, Trial pair, SearchInput best)
+    {
+        var examples = new DecisionExamples(run.Analysis!);
+        var input = best.Values.Count == 0 ? "()" : ReplayValue.Display(best.Values);
+        var original = ReferenceEquals(best, pair.Input) ? null : ReplayValue.Display(pair.Input.Values);
+        if (Read(left, pair.Result!.Value) is not { } first || Read(right, pair.Variant!.Value) is not { } second)
+            return null;
+        return new(DocSystemBuilder.SourceDigest(run.Modules), input, original, first, second);
+
+        Answer? Read(ComparedRule rule, SubjectOutcome outcome)
+        {
+            var rejected = outcome.Kind == SubjectOutcomeKind.Rejected;
+            var value = ReplayValue.Answer(outcome);
+            bool Hidden(string text) => examples.Hides(rule.Module.Name, rule.Function.Location, text, value, rejected, generated: true);
+            return Hidden(input) || original is not null && Hidden(original) ? null : new(rule.Name, rejected, value);
+        }
+    }
+
     private const int PerModule = 24;
     private const int PerRule = 6;
     private const int MaxRows = 64;

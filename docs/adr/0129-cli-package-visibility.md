@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-30
 ---
 
-# ADR-0128. List one CLI package on NuGet.org
+# ADR-0129. List one CLI package on NuGet.org
 
 NuGet search showed eight CLI packages. Authors need only `Trulic.Cli`. The .NET SDK selects the runtime package for each machine.
 

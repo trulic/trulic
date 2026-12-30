@@ -14,14 +14,15 @@ _Project: `src/Trulic.Verification`_
 - relative shares · `Turns` · verified
 - the first missing condition decides · `Replay` · verified
 - prefer more gaps, then less text · `PreferDraft` · verified
+- a replay and the limits of a sample · `CompareRules` · verified
 
-**Evidence in this build** · source `59a5badf1512`
+**Evidence in this build** · source `49bbd2fad1da`
 
 - **Build:** passed
-- **Examples:** 38 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 4, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 5)
+- **Examples:** 44 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 4, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 5, [CompareRules](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726552756c6573) 6)
 - **Claims about all inputs:** none
-- **Outcomes:** 60 of 60 with passing evidence (60 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 12, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 14, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 6, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 2)
-- **Would we notice a change?** [86 changes](Trulic.Verification.ExplorationPolicy.md#/evidence) · 84 detected · 2 equivalent
+- **Outcomes:** 68 of 68 with passing evidence (68 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 12, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 14, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 6, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 2, [CompareRules](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726552756c6573) 8)
+- **Would we notice a change?** [93 changes](Trulic.Verification.ExplorationPolicy.md#/evidence) · 90 detected · 3 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -396,6 +397,40 @@ Ask the policy owner for the expected result. Each replay shows what the current
 - `!= -> ==` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3)
 - `< -> <=` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/4)
 
+<a id="/declarations/function/436f6d7061726552756c6573"></a>
+
+### `pure CompareRules`(confirmed: `Boolean`, finished: `Boolean`, observed: `Boolean`): [RuleComparison](Trulic.Verification.ExplorationPolicy.md#/declarations/enum/52756c65436f6d70617269736f6e)
+
+One replay can establish a difference. Agreement needs a completed search with at least one observation.
+
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| confirmed is true (`confirmed`) | `RuleComparison.Difference` | ["a replay and the limits of a sample", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/1), ["a replay and the limits of a sample", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/2) |
+| confirmed is false | `finished && observed ? RuleComparison.SampleAgreement : RuleComparison.Incomplete` | ["a replay and the limits of a sample", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/3), ["a replay and the limits of a sample", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/4), ["a replay and the limits of a sample", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/5), ["a replay and the limits of a sample", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **a replay and the limits of a sample** _[verified]_ — listed examples checked
+  - <a id="/functions/CompareRules/verify/1/row/1"></a>`(confirmed: true, finished: false, observed: false)` == RuleComparison.Difference _[verified]_ — returned a value
+  - <a id="/functions/CompareRules/verify/1/row/2"></a>`(confirmed: true, finished: true, observed: true)` == RuleComparison.Difference _[verified]_ — returned a value
+  - <a id="/functions/CompareRules/verify/1/row/3"></a>`(confirmed: false, finished: true, observed: true)` == RuleComparison.SampleAgreement _[verified]_ — returned a value
+  - <a id="/functions/CompareRules/verify/1/row/4"></a>`(confirmed: false, finished: true, observed: false)` == RuleComparison.Incomplete _[verified]_ — returned a value
+  - <a id="/functions/CompareRules/verify/1/row/5"></a>`(confirmed: false, finished: false, observed: true)` == RuleComparison.Incomplete _[verified]_ — returned a value
+  - <a id="/functions/CompareRules/verify/1/row/6"></a>`(confirmed: false, finished: false, observed: false)` == RuleComparison.Incomplete _[verified]_ — returned a value
+
+**Evidence:** 8 outcomes · 8 by rows · CC 4
+
+**Mutation:** 7 changes · 6 caught by examples · 1 proved equivalent
+
+- `(confirmed: Boolean, finished: Boolean) -> (finished: Boolean, confirmed: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/4)
+- `if (confirmed) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/2)
+- `RuleComparison.Difference -> RuleComparison.Incomplete` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/2)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/5)
+- `RuleComparison.SampleAgreement -> RuleComparison.Difference` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/3)
+- `RuleComparison.Incomplete -> RuleComparison.SampleAgreement` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/5), `Trulic.Verification.ExplorationPolicy.CompareRules` ["a replay and the limits of a sample", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/CompareRules/verify/1/row/6)
+
 ## Enums
 
 <a id="/declarations/enum/53656172636853746f70"></a>
@@ -462,17 +497,30 @@ Why a search stopped. An exhausted search can include a failed assertion.
 | `Irreproducible` | 2 | `Irreproducible` |
 | `Confirmed` | 3 | `Confirmed` |
 
+<a id="/declarations/enum/52756c65436f6d70617269736f6e"></a>
+
+### `RuleComparison`
+
+The exit status of a comparison of two pure rules.
+
+| Member | Value | Wire string |
+|---|---|---|
+| `SampleAgreement` | 0 | `SampleAgreement` |
+| `Difference` | 1 | `Difference` |
+| `Incomplete` | 2 | `Incomplete` |
+
 ## Verification work
 
-- `Trulic.Verification.ExplorationPolicy.Prioritize` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 47 of 47, checked 47, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Example 7, Boundary 7, Draw 45. Independent draws 4. Generator 4, seed 42.
-- `Trulic.Verification.ExplorationPolicy.PreferDraft` arguments · routine check · reached the input budget. Distinct inputs 47 of 47, checked 47, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Example 5, Boundary 25, Draw 17. Independent draws 4. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.Prioritize` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 46 of 46, checked 46, excluded 0, lost 0. Evaluator calls 46. Evaluator only. Sources Example 7, Boundary 7, Draw 42. Independent draws 4. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.PreferDraft` arguments · routine check · reached the input budget. Distinct inputs 46 of 46, checked 46, excluded 0, lost 0. Evaluator calls 46. Evaluator only. Sources Example 5, Boundary 25, Draw 16. Independent draws 4. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.AfterTraversal` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.CompareCalls` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.Confirm` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.Turns` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.ExplorationPolicy.Replay` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 7, failures 0, unresolved 2.
-- Inputs from the budget 157. Evaluator calls 157, emitted calls 0, reused observations 0.
+- `Trulic.Verification.ExplorationPolicy.CompareRules` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 8, failures 0, unresolved 2.
+- Inputs from the budget 163. Evaluator calls 163, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -481,9 +529,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 60 outcomes · 60 by rows · CC 34
+**Evidence:** 68 outcomes · 68 by rows · CC 38
 
-**Mutation:** 86 changes · 84 caught by examples · 2 proved equivalent
+**Mutation:** 93 changes · 90 caught by examples · 3 proved equivalent
 
 ## Trust
 

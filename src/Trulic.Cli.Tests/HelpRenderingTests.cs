@@ -113,7 +113,7 @@ public sealed class HelpRenderingTests
                 config.Settings.Console = test;
                 config.SetApplicationVersion(version);
             });
-            var exit = app.Run([.. path, "--help"]);
+            var exit = app.Run(CliApp.Arguments([.. path, "--help"]));
             return (exit, Normalize(test.Output + stdout + stderr), null);
         }
         catch (Exception ex)
@@ -252,6 +252,14 @@ public sealed class HelpRenderingTests
         }
 
         return sb.ToString();
+    }
+
+    [Fact]
+    public void FileArgumentsStillAllowHelp()
+    {
+        var help = RenderHelp(["compare"]);
+        Assert.Equal(0, help.ExitCode);
+        Assert.Equal(help, RenderHelp(["compare", "old/docs.json", "new/docs.json"]));
     }
 
     [Fact]

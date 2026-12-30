@@ -101,6 +101,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0101. Start each history at a legal entry](0101-transition-histories.md)
 - [0102. Check extra inputs on every build](0102-default-exploration.md)
 - [0103. Generate each input from its type and its checks](0103-exploration-values.md)
+- [0128. Compare two rules on the same named inputs](0128-compare-two-rules.md)
 
 ## The .NET boundary and test tools
 
@@ -166,4 +167,4 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0120. Preview release migrations before any edit](0120-preview-release-migrations.md)
 - [0123. Preview project instructions before an edit](0123-project-instructions.md)
 - [0127. Inspect a rule before an edit](0127-inspect-a-rule-before-an-edit.md)
-- [0128. List one CLI package on NuGet.org](0128-cli-package-visibility.md)
+- [0129. List one CLI package on NuGet.org](0129-cli-package-visibility.md)
