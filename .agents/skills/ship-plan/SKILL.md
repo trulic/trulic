@@ -1,11 +1,11 @@
 ---
 name: ship-plan
-description: Deliver an issue, umbrella, or milestone end to end — analyze the work and related open issues, settle open decisions with the user up front, then build it in as few well-scoped PRs as possible, review, and merge on green CI.
+description: Deliver an issue, umbrella, or milestone end to end — analyze the work and related open issues, check that each issue still holds, settle open decisions with the user up front, then build it in as few well-scoped PRs as possible, review, and merge on green CI.
 ---
 
 # Ship a plan
 
-Take the requested work from issue to merged code. Analyze it first, gather everything related, settle the open decisions with the user in one up-front conversation, then work independently: build, measure, review, and merge each PR when it is reviewed and CI is green.
+Take the requested work from issue to merged code. Analyze it first, gather everything related, check that each issue still holds, settle the open decisions with the user in one up-front conversation, then work independently: build, measure, review, and merge each PR when it is reviewed and CI is green.
 
 A request to ship authorizes updating issue status, pushing branches, opening and publishing PRs, adding the `Reviewed locally:` line to the PR body, and merging reviewed PRs with green CI. User instructions in the request (reviewer model and effort, merge mode, PR count, scope) take precedence over the defaults below.
 
@@ -17,13 +17,34 @@ Build a complete picture before planning.
 - Look through the other open issues in the same milestone, and issues that touch the same code. Bring related ones into the plan: work that shares code or a root cause is cheaper to do together.
 - Check what is already underway (see [Check for work in progress](#check-for-work-in-progress)).
 - Note where the work touches hot paths, so you know which benchmarks to watch.
-- If the code shows an issue is already solved, invalid, or simpler than described, say so in the analysis.
+- [Check that each issue still holds](#check-that-each-issue-still-holds) in today's Trulic, including the related ones.
+
+### Check that each issue still holds
+
+An issue describes Trulic as it was when its body was last written. Compare each one with `main` before the grilling: a dismissed issue takes its design questions with it.
+
+1. Find [the date of the body](../../../docs/agents/issue-tracker.md#age-of-an-issue). It says where to start in the history. An edit can leave an old premise in place, so test the statements as well.
+2. Run the reproduction, or try to reach the outcome with what `main` ships. Check that the syntax, diagnostics and terms still exist. `CONTEXT.md` lists retired names under _Avoid_.
+3. Find what landed since that date: records on the same subject in the [decision index](../../../docs/adr/README.md), closed issues and merged PRs that reference the issue, and `git log --since` narrowed to its terms and the code that owns the behavior.
+4. Ask whether a Trulic author still needs it. Compare it with what now ships and with the other open issues. If it contradicts a later ADR, recommend which of the two gives way.
+
+Give each issue a verdict, with the evidence for it:
+
+- **Build**: the need and the proposal both hold.
+- **Amend**: the need holds, but the premise, terms, design or scope moved, or part of it already ships.
+- **Dismiss**: it is solved, superseded, a duplicate, or no longer worth its cost.
+
+Match the effort to the age. For an issue written in the last few days, the reproduction is usually enough.
 
 ## 2. Settle decisions with the user
 
 Before writing the plan, use the [grilling](../grilling/SKILL.md) skill to walk the user through every direction or decision that the issues and code leave open: design choices, public-contract or soundness changes, scope boundaries, which related issues to include, merge mode, and the reviewer, plus personas or council where the work calls for them (see [Choose the reviewer](#choose-the-reviewer) and [Personas and council](#personas-and-council)). Give a recommendation with each question.
 
+Start with the [verdicts](#check-that-each-issue-still-holds). Show them together, then ask about each issue to amend or dismiss before any question about its design. If every issue holds, say so in one line.
+
 Settle everything in this phase, one question at a time, so the build can run without interruptions. If nothing is open, say so and move on.
+
+Bring the tracker up to date with the answers before the build. Edit the body of an amended issue so that it states what will be built, and correct an umbrella that restates it. Close a dismissed issue with the reason and a link to what replaced it. If nothing is left to build, report that and finish.
 
 Keep each answer after the conversation ends. Follow [Decision records](../../../AGENTS.md#decision-records) for when to add an ADR. Include the options and the user's reason. Put smaller decisions in the PR body.
 
@@ -51,6 +72,7 @@ Before starting an item, check native issue status and open PRs using [Work alre
 
 ## 4. Build
 
+- Before each later PR in a plan, check its issues against what merged since the analysis. Bring a changed verdict to the user.
 - Change the code that owns the behavior. Reuse existing functions, types, and conventions.
 - Follow `AGENTS.md`.
 - Update the relevant documentation with each change. After the last implementation step, complete the [plan-wide review](#review-the-documentation-and-website) before PR review.

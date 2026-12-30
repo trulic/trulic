@@ -9,7 +9,15 @@ Issues and specs for this repo live as GitHub issues in `trulic/trulic`. Use the
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`
+- **Close**: `gh issue close <number> --reason completed --comment "..."`. Use `--reason "not planned"` for work that will not be built and `--duplicate-of <number>` for a duplicate.
+
+## Age of an issue
+
+The date of the body is its last edit, or the creation date if nobody edited it. `updatedAt` also moves with labels and comments, so it does not date the text. This command prints the date of the body, then the issues and PRs that reference the issue. One that closed or merged after that date can have overtaken it.
+
+```sh
+gh api graphql -F n=<number> -f query='query($n:Int!){repository(owner:"trulic",name:"trulic"){issue(number:$n){createdAt lastEditedAt timelineItems(last:50,itemTypes:CROSS_REFERENCED_EVENT){nodes{... on CrossReferencedEvent{source{... on Issue{number state closedAt title} ... on PullRequest{number state closedAt title}}}}}}}}' --jq '.data.repository.issue | "body: \(.lastEditedAt // .createdAt)", (.timelineItems.nodes[].source | "#\(.number) \(.state) \(.closedAt // "-") \(.title)")'
+```
 
 ## Issue status
 
