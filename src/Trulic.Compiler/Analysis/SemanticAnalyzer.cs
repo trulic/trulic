@@ -1142,6 +1142,8 @@ public sealed class SemanticAnalyzer
             Analyses = writtenAnalyses.AnsweringFor(inputs), PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir,
             Program = change is null ? new ProgramFacts(tables, governedUnions, eventUnions, eventUnionsKnown) : null,
         };
+        if (change is null && inputs.Count > 0 && analysed.Analyses is { } sharedAnalyses)
+            Hir.HirBinder.RegisterAnalyzed(inputs, sharedAnalyses, moduleDiagnostics.Count == 0 ? hir : null);
         return analysed;
     }
 

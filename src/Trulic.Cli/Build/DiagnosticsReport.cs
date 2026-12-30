@@ -146,7 +146,7 @@ internal sealed class DiagnosticsReport
             _redaction = new(() => run.Analysis is { } analysis
                 ? DocDiagnosticRedaction.ForBoundModules(analysis.Hir) : new DocDiagnosticRedaction(run.Modules));
             var bound = run.Analysis?.Hir ?? [];
-            _withheld = new(() => DocListing.Withheld(bound, new DocRedaction(bound)));
+            _withheld = new(() => DocListing.Withheld(bound, DocRedaction.ForBoundModules(bound)));
             _scope = new(() => run.Analysis is not { } analysis || sources.Count != run.Modules.Count ? null
                 : new FixScope(
                     [.. sources.Select((source, i) => new FixModule(source, analysis.Hir[i], Reported(run.Modules[i].Name)))], run.Config)

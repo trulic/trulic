@@ -125,7 +125,7 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
         if (groups.Count == 0 && names.Count == 0)
             return Empty;
 
-        var disclosure = new DocRedaction(bound);
+        var disclosure = DocRedaction.ForBoundModules(bound);
         foreach (var (position, group) in groups)
         {
             var module = bound[position];

@@ -116,10 +116,11 @@ public sealed partial class ConjectureSampler
     internal static Search NewSearch(BoundFunctionDecl function, BoundModule hir, SearchOptions options) =>
         new(options.Budget, options.Seed) { Withheld = Disclosure(hir).ProtectsGeneratedInputs(hir, function) };
 
-    private static readonly ConditionalWeakTable<BoundModule, DocRedaction> DisclosureCache = new();
+    // Protected flows track the active call chain. Each thread must traverse it independently.
+    [ThreadStatic] private static ConditionalWeakTable<BoundModule, DocRedaction>? _disclosures;
     private static readonly ConditionalWeakTable<BoundModule, object> HasExternCache = new();
     private static readonly ConditionalWeakTable<BoundFunctionDecl, EquivalenceSeeds> DirectSeedsCache = new();
-    private static readonly ConditionalWeakTable<BoundFunctionDecl, TargetSet> DirectTargetsCache = new();
+    [ThreadStatic] private static ConditionalWeakTable<BoundFunctionDecl, TargetSet>? _directTargets;
     private static readonly ConditionalWeakTable<BoundFunctionDecl, Domains> GuidedDomains = new();
     private static readonly ConditionalWeakTable<BoundFunctionDecl, Domains> IndependentDomains = new();
 
@@ -175,8 +176,18 @@ public sealed partial class ConjectureSampler
         return null;
     }
 
-    private static DocRedaction Disclosure(BoundModule hir) =>
-        DisclosureCache.GetValue(hir, static m => new DocRedaction([.. SampleProgram.ModulesFor(m).Select(mod => m.Declaring(mod))]));
+    private static DocRedaction Disclosure(BoundModule hir)
+    {
+        var cache = _disclosures ??= new();
+        if (cache.TryGetValue(hir, out var cached)) return cached;
+        var modules = SampleProgram.ModulesFor(hir).Select(hir.Declaring).ToArray();
+        var redaction = DocRedaction.ForBoundModules(modules);
+        cache.TryAdd(hir, redaction);
+        if (hir.Analysis.OwnerSet is { } owner && owner.MatchesExactModules(modules))
+            foreach (var module in modules)
+                cache.TryAdd(module, redaction);
+        return redaction;
+    }
 
     /// <summary>Zero-bucket read-only dictionary view over a parameter name array and drawn tuple.</summary>
     internal sealed class ParameterTupleDictionary(string[] names, object[] tuple) : IReadOnlyDictionary<string, object>
@@ -428,7 +439,7 @@ public sealed partial class ConjectureSampler
         {
             if (canCacheDomains)
             {
-                targets = DirectTargetsCache.GetValue(function, _ =>
+                targets = (_directTargets ??= new()).GetValue(function, _ =>
                 {
                     var roots = function.Checks.Select(c => c.Condition).Append(function.Body!);
                     return new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results, null);

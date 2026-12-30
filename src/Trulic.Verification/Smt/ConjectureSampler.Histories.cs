@@ -49,30 +49,36 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    internal static CaseVerdict? CheckHistoryClaim(BoundModule module, TransitionClaimFunctions.Claim claim,
-        int row, object? state, IReadOnlyList<object> arguments, CancellationToken token)
+    internal sealed class HistoryClaimChecker(BoundModule module, TransitionClaimFunctions.Claim claim, CancellationToken token)
     {
-        if (claim.Function is not { } function || claim.Block is not { } block) return null;
-        var slots = ParameterSlots(block, block.Rows[row], includeNamed: true);
-        var values = new Dictionary<string, object>(StringComparer.Ordinal);
-        var offset = state is null ? 0 : 1;
-        var fixedInputs = new Dictionary<string, object>(StringComparer.Ordinal);
-        string? stateBinder = null;
-        if (arguments.Count + offset != function.Parameters.Length) return null;
-        for (var i = 0; i < function.Parameters.Length; i++)
+        private readonly Dictionary<string, string>?[] _slotsByRow = new Dictionary<string, string>?[claim.Source.Rows.Length];
+
+        internal CaseVerdict? Check(int row, object? state, IReadOnlyList<object> arguments)
         {
-            var value = i < offset ? SampleValues.FromEvaluator(state)! : arguments[i - offset];
-            if (slots.TryGetValue(function.Parameters[i].Name, out var name))
+            if (claim.Function is not { } function || claim.Block is not { } block) return null;
+            var slots = _slotsByRow[row] ??= ParameterSlots(block, block.Rows[row], includeNamed: true);
+            var values = new Dictionary<string, object>(StringComparer.Ordinal);
+            var offset = state is null ? 0 : 1;
+            var fixedInputs = new Dictionary<string, object>(StringComparer.Ordinal);
+            string? stateBinder = null;
+            if (arguments.Count + offset != function.Parameters.Length) return null;
+            for (var i = 0; i < function.Parameters.Length; i++)
             {
-                if (i < offset) stateBinder = name;
-                if (!values.TryAdd(name, value) && !ValueEquals(values[name], value))
-                    return new(CaseKind.Excluded, false);
-                continue;
+                var value = i < offset ? SampleValues.FromEvaluator(state)! : arguments[i - offset];
+                if (slots.TryGetValue(function.Parameters[i].Name, out var name))
+                {
+                    if (i < offset) stateBinder = name;
+                    if (!values.TryAdd(name, value) && !ValueEquals(values[name], value))
+                        return new(CaseKind.Excluded, false);
+                    continue;
+                }
+                fixedInputs.Add(function.Parameters[i].Name, value);
             }
-            fixedInputs.Add(function.Parameters[i].Name, value);
+            if (values.Count != block.Bindings.Length) return null;
+            // The evaluator retains computed constants, which would change the next trial's budget.
+            return EvaluatedForall.Of(block, function, module, cancellationToken: token)
+                .Judge(values, row, new(stateBinder, state, fixedInputs));
         }
-        if (values.Count != block.Bindings.Length) return null;
-        return EvaluatedForall.Of(block, function, module, cancellationToken: token).Judge(values, row, new(stateBinder, state, fixedInputs));
     }
 
     internal static bool FitsHistory(BoundModule module, BoundType type, object value) =>

@@ -82,7 +82,7 @@ internal static class ExplorationOutput
     }
 
     internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
-        CancellationToken token, out Action<MutationGateOutcome>? suggest, out IReadOnlyList<DocSearch> searches,
+        MutationRatchet.Stored? baseline, CancellationToken token, out Action<MutationGateOutcome>? suggest, out IReadOnlyList<DocSearch> searches,
         out Action? publish)
     {
         publish = null;
@@ -90,8 +90,6 @@ internal static class ExplorationOutput
         suggest = null;
         var requested = Requested(settings);
         var config = Effective(project, settings);
-        var pathToBaseline = Path.Combine(project.Directory, MutationRatchet.FileName);
-        var baseline = File.Exists(pathToBaseline) ? MutationRatchet.Read(File.ReadAllText(pathToBaseline)).Stored : null;
         var checks = ProjectExploration.RunProject(run, config, token, baseline);
         if (config.Rule is not null && checks.Count == 0)
         {

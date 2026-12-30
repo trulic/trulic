@@ -30,12 +30,17 @@ public sealed class DocDiagnosticRedaction
     public DocDiagnosticRedaction(IReadOnlyList<ParsedModule> modules)
         : this(modules is { Count: > 0 } ? HirBinder.Bind(modules) : Array.Empty<BoundModule>()) { }
 
-    internal static DocDiagnosticRedaction ForBoundModules(IReadOnlyList<BoundModule> modules) => new(modules);
+    internal bool CanShare => _redaction is { Results.IsEmpty: true };
+
+    internal static DocDiagnosticRedaction ForBoundModules(IReadOnlyList<BoundModule> modules) =>
+        modules.Count > 0 && modules[0].Analysis.OwnerSet is { } owner && owner.MatchesExactModules(modules)
+            ? owner.GetOrAddDocDiagnosticRedaction(() => new DocDiagnosticRedaction(modules))
+            : new DocDiagnosticRedaction(modules);
 
     private DocDiagnosticRedaction(IReadOnlyList<BoundModule> bound)
     {
         if (bound.Count == 0) return;
-        var redaction = _redaction = new DocRedaction(bound);
+        var redaction = _redaction = DocRedaction.ForBoundModules(bound);
         _implementations = redaction.Implementations;
         _taggedFields = redaction.Fields;
         _allPrintedPatterns = new(() => _taggedFields.AllPrintedPatterns(bound));

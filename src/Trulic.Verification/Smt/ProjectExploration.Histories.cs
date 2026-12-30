@@ -113,8 +113,12 @@ internal static partial class ProjectExploration
         private readonly HashSet<string> _unsupported = new(StringComparer.Ordinal);
         private readonly bool _hidden = UsesRedactingTag(machine.Module);
         private readonly BoundModule? _claims = config.Claims && !machine.Block.Forall.IsEmpty
-            ? EngineModules.BindForPropertyClaims(machine.Module.Syntax, run.Modules) : null;
+            ? (run.Analysis?.Analyses is { } analyses
+                ? EngineModules.BindForPropertyClaims(machine.Module.Syntax, analyses)
+                : EngineModules.BindForPropertyClaims(machine.Module.Syntax, run.Modules))
+            : null;
         private IReadOnlyList<TransitionClaimFunctions.Claim>? _checks;
+        private readonly Dictionary<TransitionClaimFunctions.Claim, HistoryClaimChecker> _claimCheckers = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<(SourceLocation Claim, int Row), int> _assertions = [];
         private int _depth;
         private int _rejected;
@@ -248,9 +252,11 @@ internal static partial class ProjectExploration
                     continue;
                 }
                 if (claim.Function.Name != name) continue;
+                if (!_claimCheckers.TryGetValue(claim, out var checker))
+                    _claimCheckers[claim] = checker = new HistoryClaimChecker(_claims, claim, token);
                 for (var i = 0; i < claim.Source.Rows.Length; i++)
                 {
-                    var verdict = CheckHistoryClaim(_claims, claim, i, state, args, token);
+                    var verdict = checker.Check(i, state, args);
                     if (verdict is { Counted: true }) _assertions[(claim.Source.Location, i)]++;
                     if (verdict is { Kind: CaseKind.Held or CaseKind.Excluded or CaseKind.Unreached }) continue;
                     trial.Assertion = verdict;

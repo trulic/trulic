@@ -62,6 +62,19 @@ internal static class MutationGateRunner
 {
     public const string BaselineFileName = MutationRatchet.FileName;
 
+    internal sealed record Snapshot(string? Text, MutationRatchet.Stored? Stored, MutationRatchet.ReadProblem? Problem)
+    {
+        internal static Snapshot Read(string rootDirectory, Snapshot? previous = null)
+        {
+            var path = Path.Combine(rootDirectory, BaselineFileName);
+            if (!File.Exists(path)) return new(null, null, null);
+            var text = File.ReadAllText(path);
+            if (previous?.Text == text) return previous;
+            var (stored, problem) = MutationRatchet.Read(text);
+            return new(text, stored, problem);
+        }
+    }
+
     public static MutationGateOutcome Run(
         string rootDirectory,
         TrulicProjectConfig config,
@@ -71,6 +84,7 @@ internal static class MutationGateRunner
         bool hasFailingStates,
         Func<MutationGateExecutionContext, Func<IMutationProgress?, MutationRunReport>, MutationRunReport>? executeWithProgress = null,
         Action<bool>? onCancelled = null,
+        Snapshot? preloadedBaseline = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(rootDirectory);
@@ -106,10 +120,10 @@ internal static class MutationGateRunner
 
         IReadOnlyDictionary<string, MutationRatchet.Entry> stored = new Dictionary<string, MutationRatchet.Entry>();
         var storedCatalog = MutationRatchet.CatalogVersion;
-        var baselineExists = File.Exists(baselinePath);
+        var (text, read, problem) = Snapshot.Read(rootDirectory, preloadedBaseline);
+        var baselineExists = text is not null;
         if (baselineExists)
         {
-            var (read, problem) = MutationRatchet.Read(File.ReadAllText(baselinePath));
             if (read is not null)
             {
                 stored = read.Entries;
@@ -184,7 +198,7 @@ internal static class MutationGateRunner
         var reusedVariantCount = reused.Sum(target => currentMeasurements[target].Details!.Count);
         VerificationWork.Current.Value?.Count("reusedVariants", reusedVariantCount);
         // A hint hides what the guide hides; binding for it waits for the first hint.
-        var redaction = new Lazy<DocMutationRedaction>(() => new DocMutationRedaction(baseline.Modules));
+        var redaction = new Lazy<DocMutationRedaction>(() => new DocMutationRedaction(baseline.Modules, baseline.BoundModules));
         string Edit(MutationVariant site) => redaction.Value.ShowsEdit(site) ? RenderedEdit(site) : DocRedaction.Placeholder;
         var execContext = new MutationGateExecutionContext(baseline, reusedVariantCount, reused.Count, Edit);
 

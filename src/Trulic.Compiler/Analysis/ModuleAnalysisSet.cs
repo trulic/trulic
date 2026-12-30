@@ -14,22 +14,31 @@ internal sealed class ModuleAnalysisSet
     private readonly ConcurrentDictionary<ParsedModule, BoundModule> _boundByModule;
     private readonly ConcurrentDictionary<ParsedModule, ModuleAnalysis> _propertyClaimAnalyses;
     private readonly ConcurrentDictionary<ParsedModule, BoundModule> _propertyClaimBound;
-    private IReadOnlyDictionary<string, ulong>? _cachedTargetHashes;
-    private LogicHasher.DeclarationGraph? _cachedDeclarationGraph;
-    private IReadOnlyDictionary<string, ulong>? _cachedRowHashes;
+    private readonly SharedDerivedCaches _derived;
+
+    private sealed class SharedDerivedCaches
+    {
+        public IReadOnlyDictionary<string, ulong>? TargetHashes;
+        public LogicHasher.DeclarationGraph? DeclarationGraph;
+        public IReadOnlyDictionary<string, ulong>? RowHashes;
+        public Trulic.Compiler.Docs.DocRedaction? DocRedaction;
+        public Trulic.Compiler.Docs.DocDiagnosticRedaction? DocDiagnosticRedaction;
+    }
 
     private ModuleAnalysisSet(
         IReadOnlyList<ParsedModule> modules,
         Dictionary<ParsedModule, Lazy<ModuleAnalysis>> byModule,
         ConcurrentDictionary<ParsedModule, BoundModule>? boundByModule = null,
         ConcurrentDictionary<ParsedModule, ModuleAnalysis>? propertyClaimAnalyses = null,
-        ConcurrentDictionary<ParsedModule, BoundModule>? propertyClaimBound = null)
+        ConcurrentDictionary<ParsedModule, BoundModule>? propertyClaimBound = null,
+        SharedDerivedCaches? derived = null)
     {
         Modules = modules;
         _byModule = byModule;
         _boundByModule = boundByModule ?? new(ModuleIdentityComparer.Instance);
         _propertyClaimAnalyses = propertyClaimAnalyses ?? new(ModuleIdentityComparer.Instance);
         _propertyClaimBound = propertyClaimBound ?? new(ModuleIdentityComparer.Instance);
+        _derived = derived ?? new SharedDerivedCaches();
     }
 
     internal IReadOnlyList<ParsedModule> Modules { get; }
@@ -47,23 +56,52 @@ internal sealed class ModuleAnalysisSet
         return true;
     }
 
+    internal bool MatchesExactModules(IReadOnlyList<BoundModule> bound)
+    {
+        if (bound.Count != Modules.Count) return false;
+        for (var i = 0; i < bound.Count; i++)
+            if (!ReferenceEquals(bound[i].Syntax, Modules[i])
+                || !ReferenceEquals(bound[i].Analysis, TryFor(Modules[i])))
+                return false;
+        return true;
+    }
+
     internal IReadOnlyDictionary<string, ulong>? CachedTargetHashes =>
-        System.Threading.Volatile.Read(ref _cachedTargetHashes);
+        System.Threading.Volatile.Read(ref _derived.TargetHashes);
 
     internal void CacheTargetHashes(IReadOnlyDictionary<string, ulong> hashes) =>
-        System.Threading.Interlocked.CompareExchange(ref _cachedTargetHashes, hashes, null);
+        System.Threading.Interlocked.CompareExchange(ref _derived.TargetHashes, hashes, null);
 
     internal LogicHasher.DeclarationGraph? CachedDeclarationGraph =>
-        System.Threading.Volatile.Read(ref _cachedDeclarationGraph);
+        System.Threading.Volatile.Read(ref _derived.DeclarationGraph);
 
     internal void CacheDeclarationGraph(LogicHasher.DeclarationGraph graph) =>
-        System.Threading.Interlocked.CompareExchange(ref _cachedDeclarationGraph, graph, null);
+        System.Threading.Interlocked.CompareExchange(ref _derived.DeclarationGraph, graph, null);
 
     internal IReadOnlyDictionary<string, ulong>? CachedRowHashes =>
-        System.Threading.Volatile.Read(ref _cachedRowHashes);
+        System.Threading.Volatile.Read(ref _derived.RowHashes);
 
     internal void CacheRowHashes(IReadOnlyDictionary<string, ulong> hashes) =>
-        System.Threading.Interlocked.CompareExchange(ref _cachedRowHashes, hashes, null);
+        System.Threading.Interlocked.CompareExchange(ref _derived.RowHashes, hashes, null);
+
+    internal Trulic.Compiler.Docs.DocRedaction GetOrAddDocRedaction(Func<Trulic.Compiler.Docs.DocRedaction> factory)
+    {
+        if (System.Threading.Volatile.Read(ref _derived.DocRedaction) is { } cached)
+            return cached;
+        var built = factory();
+        // A protected flow has mutable traversal state and must stay local to its reader.
+        if (!built.Results.IsEmpty) return built;
+        return System.Threading.Interlocked.CompareExchange(ref _derived.DocRedaction, built, null) ?? built;
+    }
+
+    internal Trulic.Compiler.Docs.DocDiagnosticRedaction GetOrAddDocDiagnosticRedaction(Func<Trulic.Compiler.Docs.DocDiagnosticRedaction> factory)
+    {
+        if (System.Threading.Volatile.Read(ref _derived.DocDiagnosticRedaction) is { } cached)
+            return cached;
+        var built = factory();
+        if (!built.CanShare) return built;
+        return System.Threading.Interlocked.CompareExchange(ref _derived.DocDiagnosticRedaction, built, null) ?? built;
+    }
 
     internal void RegisterBound(ParsedModule module, BoundModule bound) =>
         _boundByModule.TryAdd(module, bound);
@@ -145,7 +183,7 @@ internal sealed class ModuleAnalysisSet
         for (var i = 0; i < written.Count && i < Modules.Count; i++)
             if (_byModule.TryGetValue(Modules[i], out var analysis) && !byModule.ContainsKey(written[i]))
                 byModule[written[i]] = analysis;
-        return new ModuleAnalysisSet(Modules, byModule, _boundByModule, _propertyClaimAnalyses, _propertyClaimBound)
+        return new ModuleAnalysisSet(Modules, byModule, _boundByModule, _propertyClaimAnalyses, _propertyClaimBound, _derived)
         {
             TransitionFold = TransitionFold,
             SharedContext = SharedContext,

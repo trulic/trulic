@@ -61,13 +61,14 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
 
     internal static Dictionary<VerificationResult, FailedExample> Describe(
         IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results,
-        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> sites)
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> sites,
+        IReadOnlyList<BoundModule>? prebound = null)
     {
         var examples = new Dictionary<VerificationResult, FailedExample>(ReferenceEqualityComparer.Instance);
         var failures = results.Where(r => r.State == VerificationState.Failed && RowOutcomes.Ran(r)).ToList();
         if (failures.Count == 0) return examples;
 
-        var bound = HirBinder.Bind(modules);
+        var bound = HirBinder.ReuseOrBind(modules, prebound);
         var redaction = DocDiagnosticRedaction.ForBoundModules(bound);
         var owners = bound.SelectMany(module => BoundCheckOwner.Of(module).Select(fn => (module, fn)))
             .GroupBy(pair => pair.fn.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
@@ -174,7 +175,8 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
     /// lead and lose their inputs (<see cref="WithholdInputs"/>). A row's text is what its run threw, which can quote a
     /// value anywhere, so it is withheld whole. The verdict and location stay.</summary>
     internal static Dictionary<VerificationResult, VerificationResult> WithheldClaims(
-        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results,
+        IReadOnlyList<BoundModule>? prebound = null)
     {
         var withheld = new Dictionary<VerificationResult, VerificationResult>(ReferenceEqualityComparer.Instance);
         var claims = results.Where(r => (VerificationStatePolicy.ClaimKindOf(r) != VerificationPolicy.ClaimKind.Verify
@@ -182,7 +184,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
             && ((r.Message ?? r.Actual ?? r.Expected ?? r.Help ?? r.CrossCheck?.Detail) is not null || r.Trace is not null)).ToList();
         if (claims.Count == 0) return withheld;
 
-        var bound = HirBinder.Bind(modules);
+        var bound = HirBinder.ReuseOrBind(modules, prebound);
         var redaction = DocDiagnosticRedaction.ForBoundModules(bound);
         foreach (var claim in claims)
         {
