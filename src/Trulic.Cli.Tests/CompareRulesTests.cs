@@ -215,14 +215,15 @@ public sealed class CompareRulesTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, "Fees.Revised")]
-    [InlineData(true, "Fees.Original and Fees.Revised")]
-    public void AnOverflowCannotEstablishAgreement(bool both, string faulted)
+    [InlineData("high ? n : 1", "Fees.Revised raised ArithmeticOverflow.")]
+    [InlineData("n + 1", "Fees.Original and Fees.Revised raised ArithmeticOverflow.")]
+    [InlineData("(n / 2).toIntegerExact() + 1", "Fees.Original raised NonRepresentableConversion. Fees.Revised raised ArithmeticOverflow.")]
+    public void ReportsEachFaultWithoutClaimingAgreement(string expression, string diagnostic)
     {
-        Assert.Equal((2, $"Comparison incomplete. {faulted} raised ArithmeticOverflow. Distinct inputs with the same answer: 1."), Compare($$"""
+        Assert.Equal((2, $"Comparison incomplete. {diagnostic} Distinct inputs with the same answer: 1."), Compare($$"""
             pure Original(high: Boolean): Integer {
               let n = high ? 9223372036854775807 : 0
-              return {{(both ? "n + 1" : "high ? n : 1")}}
+              return {{expression}}
               verify "example" { (false) == 1 }
             }
             pure Revised(high: Boolean): Integer {

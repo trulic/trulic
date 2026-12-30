@@ -10810,7 +10810,9 @@ A smaller input must preserve both answers. The report gives no guarantee that t
 | 2 | The comparison was invalid or incomplete. Examples include incompatible inputs, protected evidence, a call to host code, events or an evaluation failure. |
 
 A run that stops at the draw limit reports how many distinct inputs agreed.
-An arithmetic fault names the rule that raised it. Even the same fault in both rules cannot establish agreement.
+If a rule raises an arithmetic fault, the report names the rule and the fault.
+A fault in an input type’s check can stop the search with `input evaluation failed`.
+Even the same fault in both rules cannot establish agreement.
 
 See [ADR-0128](adr/0128-compare-two-rules.md) for the assumptions.
 

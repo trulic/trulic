@@ -96,9 +96,14 @@ public sealed partial class ConjectureSampler
             token.ThrowIfCancellationRequested();
             if (a.Kind == SubjectOutcomeKind.Faulted || b.Kind == SubjectOutcomeKind.Faulted)
             {
-                fault ??= a.Kind == b.Kind && SameOutcome(a, b)
-                    ? $"{left.Name} and {right.Name} raised {a.Value}."
-                    : a.Kind == SubjectOutcomeKind.Faulted ? $"{left.Name} raised {a.Value}." : $"{right.Name} raised {b.Value}.";
+                fault ??= (a.Kind, b.Kind) switch
+                {
+                    (SubjectOutcomeKind.Faulted, SubjectOutcomeKind.Faulted) => SameOutcome(a, b)
+                        ? $"{left.Name} and {right.Name} raised {a.Value}."
+                        : $"{left.Name} raised {a.Value}. {right.Name} raised {b.Value}.",
+                    (SubjectOutcomeKind.Faulted, _) => $"{left.Name} raised {a.Value}.",
+                    _ => $"{right.Name} raised {b.Value}.",
+                };
                 return null;
             }
             if (a.Kind == SubjectOutcomeKind.Unknown || b.Kind == SubjectOutcomeKind.Unknown) return null;
