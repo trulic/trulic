@@ -91,7 +91,7 @@ svg.small { width: 15px; height: 15px }
 
 header { border-bottom: 1px solid var(--line); position: relative; z-index: 1 }
 .bar, nav, nav a, .brand, .tools, .theme, .repo, .actions, .button, .release,
-.section-head, .tabs, [role=tab], .toolbar, .copy, summary, footer {
+.tabs, [role=tab], .toolbar, .copy, summary, footer {
   display: flex;
   align-items: center;
 }
@@ -103,8 +103,10 @@ header { border-bottom: 1px solid var(--line); position: relative; z-index: 1 }
   display: inline-block;
   background: var(--mark) center/contain no-repeat;
 }
-nav { gap: clamp(24px, 3vw, 46px); color: var(--body) }
+nav { gap: clamp(14px, 2vw, 32px); color: var(--body) }
 nav a { gap: 4px; padding-block: 8px }
+#navigation [aria-current] { color: var(--accent); font-weight: 650 }
+.centered { justify-content: center; margin-top: 30px }
 .tools { gap: 24px }
 .repo { gap: 9px }
 .repo svg { width: 22px; height: 22px }
@@ -201,15 +203,12 @@ h3 { font-size: 31px; letter-spacing: -.02em; line-height: 1.2 }
   background: var(--panel);
   box-shadow: 0 5px 16px #100d1b05;
 }
-.section-head { justify-content: space-between; gap: 20px; flex-wrap: wrap }
-.section-head h2 { padding-top: .13em }
 .tabs { padding: 4px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line) }
 :root:not(.js) :is(.theme, [role=tablist], .walk-actions) { display: none }
 :root:not(.js) [role=tabpanel] + [role=tabpanel] { margin-top: 40px }
 [role=tab] { justify-content: center; gap: 9px; font-size: 14px; font-weight: 540; padding: 9px 16px; border-radius: 8px; color: var(--muted) }
 [aria-selected=true] { color: var(--accent); background: light-dark(#f1e8ff, #392650); font-weight: 610 }
 [role=tabpanel]:focus-visible { outline-offset: -2px }
-#examples [role=tabpanel] > p { font-size: 17px; color: var(--body); letter-spacing: -.017em; margin: 16px 0 28px }
 .comparison { display: grid; grid-template-columns: 55% 45% }
 .source { background: light-dark(#fdfcff, #15121e); min-width: 0 }
 :is(.walk-body,.comparison) > .source { border-right: 1px solid var(--edge) }
@@ -248,7 +247,6 @@ pre code { font: inherit; counter-reset: row }
 .caption svg, footer svg { vertical-align: -.2em }
 .resource-links { display: flex; flex-wrap: wrap; gap: 8px 22px }
 .resource-links a::after { content: " ↗" / "" }
-#examples .caption + .caption { margin-top: 4px }
 .toolbar .filename { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .toolbar .mark { flex-shrink: 0 }
 .copy { position: relative; flex: none }
@@ -271,7 +269,7 @@ pre code { font: inherit; counter-reset: row }
 .steps [aria-selected=true] span { background: var(--fill); color: var(--bg); border-color: transparent }
 .walk-body { display: grid; grid-template-columns: 50% 50% }
 .results { min-width: 0; padding: 32px; display: flex; flex-direction: column; min-height: 355px }
-.results p, .paths p, .more p { margin: 12px 0 0; letter-spacing: -.015em; color: var(--body); text-wrap: pretty }
+.results p, .more p { margin: 12px 0 0; letter-spacing: -.015em; color: var(--body); text-wrap: pretty }
 .results pre {
   margin: 16px 0;
   padding: 14px 16px;
@@ -314,15 +312,7 @@ details[open] summary::after { content: "−" }
 .more > div { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px 6% }
 .more strong { display: block }
 .more .link { display: inline-block; margin-block: 20px }
-.paths { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 25px; align-items: start; max-width: 1060px; margin-inline: auto }
-.paths > div { padding: 32px }
-.paths details { margin-top: 24px; border: 0 }
-.paths summary { color: var(--accent); border-top: 1px solid var(--line); padding: 15px 0 0; font-size: 16px }
-.paths .toolbar { height: 42px; font-size: 13px; padding-inline: 14px; margin-top: 16px; background: var(--paper); border-radius: 8px 8px 0 0 }
-.paths pre { font-size: 13px; line-height: 1.7; padding: 14px; background: var(--paper); border-radius: 0 0 8px 8px }
-.paths .flag { white-space: nowrap }
-:is(.paths .starter, #trial-code) .row:last-child:empty { display: none }
-.paths .prompt { font: 15px/1.6 Inter, sans-serif }
+#trial-code .row:last-child:empty { display: none }
 .packages { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 25px; max-width: 1060px; margin: 25px auto 0 }
 .packages a { display: flex; flex-direction: column; gap: 6px; padding: 22px 24px }
 .packages .eyebrow { margin: 0 }
@@ -331,7 +321,7 @@ details[open] summary::after { content: "−" }
 .packages a:hover strong { text-decoration: underline }
 #previews .intro { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 48px }
 :where(#previews) .packages { grid-template-columns: repeat(2, minmax(0,1fr)) }
-footer { gap: 32px; padding-block: 36px; font-size: 14px; color: var(--muted) }
+footer { flex-wrap: wrap; gap: 32px; padding-block: 36px; font-size: 14px; color: var(--muted) }
 footer .brand { margin-right: auto; font-size: 22px; color: var(--ink) }
 footer .mark { width: 30px; height: 30px }
 
@@ -354,13 +344,14 @@ footer .mark { width: 30px; height: 30px }
   .tools { gap: 15px }
   .walk-body { grid-template-columns: 48% 52% }
   .results { padding: 22px }
-  .paths > div { padding: 23px }
   .split { grid-template-columns: 40% 56% }
-  #examples .section-head { flex-direction: column; align-items: flex-start }
   .comparison { grid-template-columns: 51% 49% }
 }
-@media (max-width: 860px) {
+@media (max-width: 1100px) {
   .repo span { display: none }
+}
+@media (max-width: 830px) {
+  .bar nav { font-size: 14px; gap: 12px }
 }
 @media (max-width: 760px) {
   .wrap { width: 88%; max-width: 570px }
@@ -377,14 +368,13 @@ footer .mark { width: 30px; height: 30px }
   .actions, .release { justify-content: center }
   .release { margin-top: 17px; gap: 7px }
   .torii { margin: 0; width: 100%; max-width: 465px }
-  .section-head { flex-direction: column; align-items: stretch; gap: 15px }
   .tabs button { flex: 1 1 auto; padding: 9px 4px; font-size: 13px; gap: 6px }
-  .comparison, .split, #agents, .walk-body, .paths, .more > div { grid-template-columns: 100% }
+  .comparison, .split, #agents, .walk-body, .more > div { grid-template-columns: 100% }
   :is(.walk-body,.comparison) > .source { border-right: 0; border-bottom: 1px solid var(--edge) }
   .wrap.split, .band > .wrap { padding-block: 52px; gap: 32px }
   .toolbar { padding-inline: 16px }
   .eyebrow { font-size: 11px; margin-bottom: 14px; text-wrap: balance }
-  .intro > p:not(.eyebrow), .split > div > p:not(.eyebrow), #examples [role=tabpanel] > p { font-size: 16px }
+  .intro > p:not(.eyebrow), .split > div > p:not(.eyebrow) { font-size: 16px }
   #walkthrough h2 { font-size: clamp(29px, 6.8vw, 37px); line-height: 1.18 }
   .steps { padding: 5px }
   .steps button { flex-direction: column; gap: 4px; font-size: 12px; padding: 7px 0 }
@@ -392,15 +382,11 @@ footer .mark { width: 30px; height: 30px }
   .walk .source pre { padding-block: 14px; line-height: 1.7 }
   .walk-actions { padding-top: 16px }
   #agents .garden { order: 2 }
-  .paths, .packages { gap: 16px }
+  .packages { gap: 16px }
   .packages { grid-template-columns: 100% }
-  .paths > div { padding: 22px }
-  #examples .section-head { align-items: stretch }
-  #examples .tabs { flex-wrap: wrap }
-  #examples [role=tab] { min-width: 30% }
   .more > div { gap: 12px }
   summary { font-size: 16px }
-  footer { flex-wrap: wrap; gap: 16px; font-size: 13px }
+  footer { gap: 16px; font-size: 13px }
   footer .brand { width: 100% }
 }
 @media (max-width: 560px) {
@@ -418,7 +404,6 @@ footer .mark { width: 30px; height: 30px }
   .resource-links { font-size: 13px; gap: 5px 12px }
   .reader .tabs { padding: 6px }
   .reader .tabs button { font-size: 13px }
-  .paths pre:not(.prompt) { font-size: 12px; padding-inline: 9px }
   .actions { gap: 8px }
   .button { padding-inline: 12px; font-size: 13px; gap: 7px }
   .button svg { width: 17px }

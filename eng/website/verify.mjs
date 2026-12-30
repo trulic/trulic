@@ -3,7 +3,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { read, root } from "./docs.mjs";
+import { read, root, escape } from "./docs.mjs";
 import { promisify, stripVTControlCharacters } from "node:util";
 
 const cli = process.env.TRULIC_CLI || "trulic";
@@ -34,6 +34,8 @@ async function runAsync(cwd, args, expected = 0) {
 }
 
 export const version = run(root, ["--version"]);
+export const localBuild = /-(alpha|nightly)\b/.test(version);
+export const offlineGuide = run(root, ["guide"]);
 assert.match(version, /^\d+\.\d+\.\d+[-.\w]*$/);
 export const releaseTag = process.env.GITHUB_REF_TYPE === "tag"
   ? process.env.GITHUB_REF_NAME
@@ -58,7 +60,7 @@ export const boundaryRow = "(20) == 5";
 const starter = code => "module Shipping.Parcels\n\n" + code.replace(/^ +/gm, spaces => spaces.repeat(2)) + "\n";
 
 // Each download must work without the repository's other modules or mutation baseline.
-export async function checkedDownload(file, source) {
+export async function checkedDownload(file, source, exercises) {
   const project = mkdtempSync(join(tmpdir(), "trulic-download-"));
   try {
     writeFileSync(join(project, "trulic.json"), JSON.stringify({ docs: { formats: ["markdown", "json"] } }));
@@ -75,10 +77,39 @@ export async function checkedDownload(file, source) {
     assert.equal(modules.length, 1, file);
     if (weak || file === "MutationStrengthened.trulic") parcelEvidence(modules[0], !weak);
     console.log("%s: %s", file, build.outcome + (weak ? " as expected (TRULIC3017)" : ""));
-    return readFileSync(path, "utf8");
+    const download = readFileSync(path, "utf8");
+    const failures = new Map();
+    for (const exercise of exercises) {
+      failures.set(exercise.slug, await checkEdit(project, path, download, exercise));
+    }
+    return { source: download, failures };
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
+}
+
+async function checkEdit(project, path, source, { original, changed, owner, row, diagnostic }) {
+  assert.equal(source.split(original).length, 2, "Expected one occurrence of " + original);
+  writeFileSync(path, source.replace(original, changed));
+  const output = await runAsync(project, ["compile"], 1);
+  const { build, modules } = JSON.parse(readFileSync(join(project, "docs/generated/docs.json"), "utf8"));
+  assert.equal(build.outcome, "failed", output);
+  if (diagnostic) {
+    assert.deepEqual(build.diagnostics.map(d => [d.severity, d.code]), [["error", diagnostic]], output);
+    const [error] = build.diagnostics;
+    assert.match(error.message, /discount = 1 .* 0, which fails `value > 0.0`/, output);
+    console.log("%s: edit caught by %s", owner, diagnostic);
+    return { failedExample: diagnostic, failureOutput: escape(error.message) };
+  }
+  const failed = modules[0].summary.examples.filter(e => e.result.kind === "failed");
+  assert.deepEqual(failed.map(e => [e.reference.target, e.row]), [[owner, row]], output);
+  const comparison = output.match(/^ +expected .+\n +actual .+$/m);
+  assert.ok(comparison, output);
+  console.log("%s: edit caught by row %d", owner, row);
+  return {
+    failedExample: escape(failed[0].label + " · Row " + row),
+    failureOutput: escape(comparison[0].replace(/^ +/gm, "")),
+  };
 }
 
 export function parcelEvidence(module, strengthened) {
@@ -149,6 +180,26 @@ export async function walkthrough() {
     console.log("ParcelFee: both branches covered, TRULIC3017 identifies 20 kg, all %d rows pass after the fix.",
       after.rows.length);
     return { before, after };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function checkGuideModule(name, source) {
+  const scratch = mkdtempSync(join(tmpdir(), "trulic-guide-"));
+  try {
+    await runAsync(scratch, ["init", "Shop.Domain"]);
+    const project = join(scratch, "Shop.Domain");
+    writeFileSync(join(project, "domain/Sample.trulic"), source);
+    const output = await runAsync(project, ["compile"]);
+    assert.doesNotMatch(output, /\bWRN TRULIC\d+/, output);
+    const report = readFileSync(join(project, "docs/generated", name + ".md"), "utf8").replaceAll("\r\n", "\n");
+    const results = report.match(/## (?:Guarantees|Scenarios)\n[\s\S]*?(?=\n\*\*Evidence in this build\*\*)/);
+    const protectedSummary = report.match(/^\*\*Implementation protected\.\*\*\n\n\*\*Examples:\*\* \d+ verified$/m);
+    const summary = results?.[0] ?? protectedSummary?.[0];
+    assert.ok(summary, "Missing example results for " + name);
+    console.log("%s: passed", name);
+    return summary;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

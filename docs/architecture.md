@@ -92,12 +92,12 @@ Behavioral invariants that a signature baseline cannot express — for example, 
 
 ## 7. Tier Boundaries & Stdlib API Surface
 
-Trulic code lives in three tiers with distinct stability and import rules. Keeping the boundary explicit stops examples from silently becoming a de-facto standard library, and stops the standard library from accreting domain-specific types.
+Trulic code lives in four tiers with distinct stability and import rules. Keeping the boundary explicit stops examples from silently becoming a de-facto standard library, and stops the standard library from accreting domain-specific types.
 
 | Tier | What it is | Where | Importable from user code | Stability |
 |---|---|---|---|---|
-| **Compiler intrinsics** | Primitives that need parser/typechecker support — `Integer`, `String`, `Decimal`, `Bytes`, `Option`, `Result`, `List`, `Map`, `Uuid`, `Boolean`, `Date`, `Time`, `Instant`, `LocalDateTime`, `Duration`, `CalendarDuration`. | In the compiler; cannot be written in user syntax. | Always available; no `import`. | Hard-coded; changes go through the language reference and a compiler version bump. |
-| **Stdlib modules** | Extern modules shipped with the compiler under `Standard.*` — `Security`, `Encoding`. The stdlib contains only what an adopter cannot author: host-implemented, purity-gated primitives (ADR-0015). | `stdlib/`. | Yes, via `import Standard.…`. | Public-surface snapshot discipline (below). |
+| **Compiler intrinsics** | Built-in types include `Integer`, `String`, `Decimal`, `Rational`, `Locale`, `Collation`, `Bytes`, `Option`, `Result`, `List`, `Map`, `Uuid`, `Boolean`, `Date`, `Time`, `Instant`, `LocalDateTime`, `Duration`, `CalendarDuration`. | In the compiler; cannot be written in user syntax. | Always available; no `import`. | Hard-coded; changes go through the language reference and a compiler version bump. |
+| **Stdlib modules** | The extern modules `Standard.Security` and `Standard.Encoding` supply host primitives. `Standard.Digests` defines the aliases that `Standard.Security` returns (ADR-0015). | `stdlib/`. | Yes, via `import Standard.…`. | Public-surface snapshot discipline (below). |
 | **Pattern templates** | Copy-ready pure-Trulic domain modules — `money.trulic` first. Copied into the adopter's domain and owned from that moment; the verification travels with the source. | `patterns/`. | Not imported — copied. | None once copied; the template itself compiles and verifies in CI. |
 | **Examples** | Teaching artifacts under `Examples.*`. | `examples/`. | **No** — a non-`Examples.*` module importing `Examples.*` is rejected (`TRULIC2051`). | None; examples track best practice and may change freely. |
 
@@ -118,7 +118,8 @@ host mapping.
 
 1. Does X need parser or typechecker support to exist? → **intrinsic**.
 2. Does X pass the four-part stdlib admission test (language reference §3.4: cross-domain invariant, error-prone, not a liability, not a mutable dataset)? → **stdlib**.
-3. Otherwise — a pattern adopters should learn from but write themselves? → **example**.
+3. Should an adopter copy the module and choose the policy? → **pattern template**.
+4. Does the module teach a language feature? → **example**.
 
 The examples boundary is enforced at compile time by `ExamplesImportAnalyzer`. It keys on the importing module's declared namespace, never on the source file's path, so it holds for in-memory, generated, and unsaved sources alike. Unlike other semantic diagnostics it is overridable via `trulic.json`: the boundary is structural, not a soundness floor, so an adopter who deliberately vendors an example as their own code may downgrade it.
 

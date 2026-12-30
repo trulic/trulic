@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 
-WEBSITE_PREFIXES = ("website/", "eng/website/", ".github/actions/verify-website/")
+WEBSITE_PREFIXES = ("docs/guide/", "website/", "eng/website/", ".github/actions/verify-website/")
 
 WEBSITE_FILES = {
     ".github/workflows/deploy-website.yml",
@@ -62,9 +62,6 @@ def select(paths, event="pull_request"):
             docs = True
         elif path == "THIRD-PARTY-NOTICES.md":
             net = extension = True
-        elif path.startswith("docs/guide/"):
-            # The CLI embeds these files, and its tests check what it prints.
-            net = True
         elif path.endswith(".md"):
             docs = True
         elif path.startswith("docs/"):

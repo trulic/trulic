@@ -8,60 +8,10 @@
   <link rel="icon" media="(prefers-color-scheme: dark)" href="assets/logo-dark.svg">
   <link rel="stylesheet" href="style.css">
   <script src="page.js" defer></script>
+  <script src="home.js" defer></script>
 </head>
 <body>
-  <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
-    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
-    <symbol id="github" viewBox="0 0 24 24">
-      <path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.03 1.78 2.71 1.27 3.37.97.1-.75.4-1.26.74-1.55-2.58-.3-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.12-.12-.29-.52-1.47.11-3.08 0 0 .98-.31 3.2 1.19a11 11 0 0 1 5.81 0c2.22-1.5 3.2-1.19 3.2-1.19.64 1.61.24 2.79.12 3.08a4.5 4.5 0 0 1 1.19 3.12c0 4.45-2.72 5.42-5.31 5.71.42.37.79 1.07.79 2.16v3.18c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
-    </symbol>
-    <symbol id="system" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
-    <symbol id="light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
-    <symbol id="dark" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></symbol>
-    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></symbol>
-    <symbol id="code" viewBox="0 0 24 24"><path d="m6 7-5 5 5 5m12-10 5 5-5 5m-4-14-4 18"/></symbol>
-    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6q-4-3-10-2v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></symbol>
-    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4q0-2-2-2H4Q2 2 2 4v9q0 2 2 2h1"/></symbol>
-    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
-    <symbol id="heart" viewBox="0 0 24 24"><path d="M12 20.5S2.5 15 2.5 8.6A4.9 4.9 0 0 1 12 6.4a4.9 4.9 0 0 1 9.5 2.2C21.5 15 12 20.5 12 20.5Z"/></symbol>
-  </svg>
-
-  <a class="skip" href="#walkthrough">Skip to walkthrough</a>
-  <header>
-    <div class="wrap bar">
-      <a class="brand" href="#top"><span class="mark"></span>Trulic</a>
-      <nav id="navigation" aria-label="Main">
-        <a href="#walkthrough">Walkthrough</a>
-        <a href="#guarantees">Guarantees</a>
-        <a href="#living">Living docs</a>
-        <a href="#examples">Examples</a>
-      </nav>
-      <div class="tools">
-        <a class="repo" href="https://github.com/trulic/trulic" aria-label="Trulic on GitHub">
-          <svg><use href="#github"/></svg><span>GitHub</span>
-        </a>
-        <a class="repo" href="https://github.com/sponsors/trulic" aria-label="Sponsor Trulic">
-          <svg><use href="#heart"/></svg><span>Sponsor</span>
-        </a>
-        <div class="theme" role="radiogroup" aria-label="Color theme">
-          <label title="Use system theme">
-            <input type="radio" name="theme" value="system" aria-label="System" checked>
-            <svg aria-hidden="true"><use href="#system"/></svg>
-          </label>
-          <label title="Light theme">
-            <input type="radio" name="theme" value="light" aria-label="Light">
-            <svg aria-hidden="true"><use href="#light"/></svg>
-          </label>
-          <label title="Dark theme">
-            <input type="radio" name="theme" value="dark" aria-label="Dark">
-            <svg aria-hidden="true"><use href="#dark"/></svg>
-          </label>
-        </div>
-        <button class="menu" aria-label="Navigation" aria-expanded="false" aria-controls="navigation"><svg><use href="#menu"/></svg></button>
-      </div>
-    </div>
-  </header>
+  {{header}}
 
   <main>
     <section class="wrap hero" aria-labelledby="headline">
@@ -69,8 +19,8 @@
         <h1 id="headline">Business rules<br><em>you can trust.</em></h1>
         <p>Trulic is a specification language for .NET. Write rules yourself or with a coding agent. Trulic checks them and generates C# and living documentation from the same source.</p>
         <div class="actions">
-          <a class="button primary" href="#start">Get started <svg><use href="#arrow"/></svg></a>
-          <a class="button" href="#examples"><svg><use href="#code"/></svg>Explore examples</a>
+          <a class="button primary" href="get-started/index.html">Get started <svg><use href="#arrow"/></svg></a>
+          <a class="button" href="examples/index.html"><svg><use href="#code"/></svg>Explore examples</a>
         </div>
         <p class="release"><span>{{version}}</span> Early release. Expect breaking changes. <a class="link" href="#previews">{{previewLabel}}</a></p>
       </div>
@@ -136,7 +86,7 @@
             </div>
           </div>
         </div>
-        <p class="caption">Excerpts from <code>trulic compile --verbose --report cobertura=coverage.xml</code>. Compare the <a href="examples/MutationUnderConstrained.trulic">initial rule</a> and the <a href="examples/MutationStrengthened.trulic">verified revision</a>.</p>
+        <p class="caption">Excerpts from <code>trulic compile --verbose --report cobertura=coverage.xml</code>. Compare the <a href="examples/MutationUnderConstrained.trulic">initial rule</a> and the <a href="examples/MutationStrengthened.trulic">verified revision</a>. <a href="guide/mutation/index.html">Learn how to spot missed changes</a>.</p>
       </div>
     </section>
 
@@ -169,6 +119,7 @@
           <p><strong>Proven</strong> The claim holds for every input within its scope and assumptions.</p>
           <p><strong>Sampled</strong> The claim held for the inputs Trulic tried. Other inputs could give a different result.</p>
           <p>A refused check gives no verdict on the claim. For a payment, it tells you neither that the rule accepted the payment nor that it rejected it. A build can pass with a refusal. Read the report for the checks Trulic could not complete.</p>
+          <p><a class="link" href="guide/verification/index.html">Read the results for a discount rule</a>.</p>
         </details>
         <details>
           <summary>What Trulic cannot guarantee</summary>
@@ -230,77 +181,25 @@
 
     <section id="examples" class="band">
       <div class="wrap">
-        <div class="section-head">
-          <h2>Explore the language</h2>
-          <div class="tabs" role="tablist" aria-label="Examples">
-            <button role="tab" id="shipping-tab" aria-controls="shipping" aria-selected="true">Shipping</button>
-            <button role="tab" id="order-tab" aria-controls="order" aria-selected="false">Order states</button>
-            <button role="tab" id="payment-tab" aria-controls="payment" aria-selected="false">Payments</button>
-            <button role="tab" id="eligibility-tab" aria-controls="eligibility" aria-selected="false">Eligibility</button>
-            <button role="tab" id="validation-tab" aria-controls="validation" aria-selected="false">Validation</button>
-          </div>
+        <div class="intro">
+          <p class="eyebrow">Worked examples · Trulic {{version}}</p>
+          <h2>Which change would your rules catch?</h2>
+          <p>Run a complete module, change one line and compare the results with the compiler output.</p>
         </div>
-
-        <div id="shipping" role="tabpanel" aria-labelledby="shipping-tab" data-module="Examples.MutationStrengthened">
-          <p>Keep the standard fee at 20 kg. A single example at the boundary catches the difference between <code>&gt;</code> and <code>&gt;=</code>.</p>
-          <div class="comparison card">
-            <div class="source" data-file="MutationStrengthened.trulic">
-              <pre><code>{{fixed}}</code></pre>
-            </div>
-            {{shippingDocs}}
-          </div>
+        <div class="packages">{{exampleCards}}</div>
+        <div class="actions centered">
+          <a class="button" href="examples/index.html">All examples <svg><use href="#arrow"/></svg></a>
+          <a class="link" href="guide/index.html">Guides</a>
         </div>
-
-        <div id="order" role="tabpanel" aria-labelledby="order-tab" data-module="Commerce.Orders">
-          <p>Ship only paid orders. The diagram shows which commands change the order’s state and which route the rule forbids.</p>
-          <div class="comparison card">
-            <div class="source" data-file="Orders.trulic">
-              <pre><code>{{order}}</code></pre>
-            </div>
-            {{orderDocs}}
-          </div>
-        </div>
-
-        <div id="payment" role="tabpanel" aria-labelledby="payment-tab" data-module="Examples.WeightedSettlement">
-          <p>Split $10 in a ratio of 1 to 2. Keep the exact share, round the first payment down to cents and give the second recipient the balance.</p>
-          <div class="comparison card">
-            <div class="source" data-file="WeightedSettlement.trulic">
-              <pre><code>{{payment}}</code></pre>
-            </div>
-            {{paymentDocs}}
-          </div>
-        </div>
-
-        <div id="eligibility" role="tabpanel" aria-labelledby="eligibility-tab" data-module="Examples.Core">
-          <p>ZIP code 10001 qualifies for free shipping at $100 or more. The first matching row sets the fee.</p>
-          <div class="comparison card">
-            <div class="source" data-file="Core.trulic">
-              <pre><code>{{eligibility}}</code></pre>
-            </div>
-            {{eligibilityDocs}}
-          </div>
-        </div>
-
-        <div id="validation" role="tabpanel" aria-labelledby="validation-tab" data-module="Commerce.Orders">
-          <p>A price of zero is valid. A negative price fails the check when you create a <code>Money</code> value.</p>
-          <div class="comparison card">
-            <div class="source" data-file="Orders.trulic">
-              <pre><code>{{validation}}</code></pre>
-            </div>
-            {{validationDocs}}
-          </div>
-        </div>
-        <p class="caption"><strong>Verified with Trulic {{version}}</strong> &middot; Each preview shows an excerpt from the HTML that <code>trulic compile</code> generated for this build. <a href="#living">When does the guide include source?</a></p>
-        <p class="caption resource-links"><a href="examples/index.html">View source</a><a href="docs/index.html">Browse living documentation</a>{{runLink}}</p>
         <details class="more">
           <summary>More language features</summary>
           <div>
-            <p><strong>Events and projections</strong>Emit domain events and use them to build read models.</p>
+            <p><strong>Events and read models</strong>Emit domain events and use them to build read models.</p>
             <p><strong>Time and capabilities</strong>Supply a fixed instant to replay a deadline or an overdue decision.</p>
             <p><strong>Governance</strong>Use typed tags to track sensitive data and redact secret examples in generated documentation.</p>
             <p><strong>Editor support</strong>See verification results in VS Code. Compare expected and actual values when available. Quick fixes can draft examples for you to complete.</p>
           </div>
-          <a class="link" href="{{source}}/docs/usage-guide.md">Explore the usage guide <svg><use href="#arrow"/></svg></a>
+          <a class="link" href="{{base}}guide/modeling/index.html">Model a domain <svg><use href="#arrow"/></svg></a>
         </details>
       </div>
     </section>
@@ -313,8 +212,9 @@
         <p>Keep HTTP calls, database access and orchestration in your application. Share the same rules across your API and background jobs.</p>
         <p>See how <code>AmountDue</code> applies a discount, then follow the C# example to call it from your application.</p>
         <div class="caption resource-links">
-          <a href="{{source}}/README.md#from-the-host">See the C# example</a>
-          <a href="{{source}}/docs/getting-started.md#standalone-domain-library-recommended">Connect a domain library</a>
+          <a href="{{source}}/README.md#from-the-host">Call AmountDue from C#</a>
+          <a href="guide/host/index.html">Handle a late payment</a>
+          <a href="guide/setup/index.html#standalone-domain-library-recommended">Connect a domain library</a>
         </div>
       </div>
       <div class="card">{{integrationDocs}}</div>
@@ -324,48 +224,18 @@
       <div class="wrap">
         <div class="intro">
           <h2>Start with <em>one rule.</em></h2>
-          <p>Install the Trulic CLI from NuGet. You need the .NET 11 SDK (C# 15).</p>
+          <p>{{install}} You need the .NET 11 SDK (C# 15).</p>
         </div>
-        <div class="paths">
-          <div class="card">
-            <h3>Set it up yourself</h3>
-            <p>Create a standalone library and run the checks from your terminal.</p>
-            <details>
-              <summary>Show setup steps</summary>
-              <p>Start in an empty directory.</p>
-              <pre><code>dotnet tool install --global Trulic.Cli --version {{cli}}
-trulic init Shipping.Domain
-cd Shipping.Domain</code></pre>
-              <p>Replace the contents of the new <code>domain/Sample.trulic</code> with this module.</p>
-              <pre><code class="starter">{{sample}}</code></pre>
-              <p>Run the compiler. Expect <code>{{diagnostic}}</code>.</p>
-              <pre><code>trulic compile --verbose --report cobertura=coverage.xml</code></pre>
-              <p>The policy sets the fee at $5 for 20 kg. Add <code>{{boundaryRow}}</code> inside <code>verify</code> and repeat the command. Read <code>docs/generated/Shipping.Parcels.md</code>.</p>
-            </details>
-          </div>
-          <div class="card">
-            <h3>Use your coding agent</h3>
-            <p>Give your agent the policy. Review its proposed boundary case before it changes the example.</p>
-            <details>
-              <summary>Show agent prompt</summary>
-              <pre class="prompt"><code>Work in a new empty directory. Use the .NET 11 SDK. Run these commands.
-dotnet tool install --global Trulic.Cli --version {{cli}}
-trulic init Shipping.Domain
-Change into Shipping.Domain. Replace only the generated domain/Sample.trulic with a module named Shipping.Parcels. Adapt ParcelFee from {{raw}}/examples/MutationUnderConstrained.trulic. Shipping costs $5 up to 20 kg and $12 over 20 kg. Verify only 10 kg and 30 kg initially.
-
-Run this command from Shipping.Domain.
-trulic compile --verbose --report cobertura=coverage.xml
-
-Show me which prices the examples check and which change they miss. Ask me to confirm the expected fee at the missing weight. Wait for my answer. Then add the confirmed example, rerun the command and show me the generated documentation and any remaining diagnostics.</code></pre>
-            </details>
-          </div>
+        <div class="actions centered">
+          <a class="button primary" href="get-started/index.html">Run your first rule <svg><use href="#arrow"/></svg></a>
+          <a class="link" href="get-started/index.html#agent">Use a coding agent</a>
         </div>
         <div class="packages">
-          <a class="card" href="https://www.nuget.org/packages/Trulic.Cli/{{cli}}">
+          <a class="card" href="https://www.nuget.org/packages/Trulic.Cli/{{packageVersion}}">
             <span class="eyebrow">NuGet</span><strong>Trulic.Cli</strong>
             <span>The <code>trulic</code> command. It verifies rules, writes reports and generates documentation.</span>
           </a>
-          <a class="card" href="https://www.nuget.org/packages/Trulic.SourceGenerator/{{cli}}">
+          <a class="card" href="https://www.nuget.org/packages/Trulic.SourceGenerator/{{packageVersion}}">
             <span class="eyebrow">NuGet</span><strong>Trulic.SourceGenerator</strong>
             <span>Generates C# from your rules in <code>dotnet build</code>. <code>trulic init</code> adds the reference.</span>
           </a>
@@ -374,10 +244,10 @@ Show me which prices the examples check and which change they miss. Ask me to co
             <span>Shows diagnostics and live verification results as you type. It uses the <code>trulic</code> CLI.</span>
           </a>
         </div>
-        <p class="caption">Trulic {{version}} is an early release. Expect breaking changes. <a href="{{source}}/docs/getting-started.md">Read the setup guide <svg class="small"><use href="#external"/></svg></a></p>
+        <p class="caption">Trulic {{version}} is an early release. Expect breaking changes. <a href="guide/setup/index.html">Read the setup guide <svg class="small"><use href="#external"/></svg></a></p>
         <div id="previews">
           {{highlights}}
-          <p class="caption"><a href="https://github.com/trulic/trulic/blob/main/docs/getting-started.md#previews-and-nightlies">Try a preview or nightly build <svg class="small"><use href="#external"/></svg></a> to test experimental changes. Features can change or disappear before release.</p>
+          <p class="caption"><a href="https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md#previews-and-nightlies">Try a preview or nightly build <svg class="small"><use href="#external"/></svg></a> to test experimental changes. Features can change or disappear before release.</p>
         </div>
       </div>
     </section>
@@ -385,6 +255,7 @@ Show me which prices the examples check and which change they miss. Ask me to co
   <footer class="wrap">
     <a class="brand" href="#top"><span class="mark"></span>Trulic</a>
     <a href="{{source}}/LICENSE">MIT License</a>
+    <a href="guide/index.html">Guides</a>
     <a href="{{source}}/docs/language-reference.md">Language reference</a>
     <a href="https://www.nuget.org/packages/Trulic.Cli">NuGet <svg class="small"><use href="#external"/></svg></a>
     <a href="https://marketplace.visualstudio.com/items?itemName=trulic.trulic">VS Code <svg class="small"><use href="#external"/></svg></a>
@@ -392,6 +263,5 @@ Show me which prices the examples check and which change they miss. Ask me to co
     <a href="https://github.com/sponsors/trulic">Sponsor <svg class="small"><use href="#external"/></svg></a>
   </footer>
   <template id="source-header"><div class="toolbar"><span class="mark"></span><span class="filename"></span> <span class="excerpt">Excerpt</span></div></template>
-  <template id="copy-button"><button class="copy" aria-label="Copy code" title="Copy code"><span role="status"></span><svg><use href="#copy"/></svg></button></template>
 </body>
 </html>

@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { publishedDocs, root, read } from "./docs.mjs";
-import { version, releaseTag, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
+import { cases, examplePages, tutorial } from "./examples.mjs";
+import { guidePages } from "./guide.mjs";
+import { publishedDocs, root, read, escape } from "./docs.mjs";
+import { version, localBuild, releaseTag, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
 const { modules, build, version: artifactVersion } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");
@@ -64,7 +66,7 @@ const downloadSpecs = [
 ];
 const [{ before, after }, ...checkedDownloads] = await Promise.all([
   walkthrough(),
-  ...downloadSpecs.map(async ([file, source]) => [file, await checkedDownload(file, source)]),
+  ...downloadSpecs.map(async ([file, source]) => [file, await checkedDownload(file, source, cases.filter(c => c.file === file))]),
 ]);
 assert.deepEqual(after.rows, parcel.rows);
 const json = JSON.stringify(parcel.fn, null, 2);
@@ -75,8 +77,9 @@ const styles = documentation.match(/<style>[\s\S]*?<\/style>/)?.[0];
 assert.ok(styles, "Missing documentation stylesheet");
 const previews = new Map();
 
-function preview(file, moduleName, name, transitions = false) {
-  const id = "d-" + moduleName + "." + name;
+function preview(file, owner, transitions = false, prefix = "") {
+  const name = owner.split(".").at(-1);
+  const id = "d-" + owner;
   const start = documentation.indexOf(`<div class="decl" id="${id}"`);
   const end = documentation.indexOf("\n</div>", start);
   assert.ok(start >= 0 && end > start, "Missing generated HTML for " + id);
@@ -103,14 +106,13 @@ ${base}${styles}
 `);
   const sandbox = "allow-scripts allow-top-navigation-by-user-activation";
   return `<div class="docs">
-              <a class="toolbar" href="docs/index.html#${id}"><svg aria-hidden="true"><use href="#book"/></svg>Generated HTML excerpt <svg aria-hidden="true"><use href="#external"/></svg></a>
-              <iframe title="${name} from the generated HTML documentation" ${transitions ? "data-diagram" : "src"}="${file}" sandbox="${sandbox}" loading="lazy"></iframe>
+              <a class="toolbar" href="${prefix}docs/index.html#${id}"><svg aria-hidden="true"><use href="#book"/></svg>Generated HTML excerpt <svg aria-hidden="true"><use href="#external"/></svg></a>
+              <iframe title="${name} from the generated HTML documentation" src="${prefix}${file}" sandbox="${sandbox}" loading="lazy"></iframe>
             </div>`;
 }
 
-function escape(value) {
-  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-}
+preview("parcel.html", "Examples.MutationStrengthened.ParcelFee");
+
 const slug = process.env.GITHUB_REPOSITORY || "trulic/trulic";
 const repo = "https://github.com/" + slug;
 const tag = "v" + version;
@@ -125,57 +127,81 @@ const fields = {
     ? `<p><strong>Source listings and links are opt-in.</strong> The default guide still shows formulas, checks and examples. We opted in for this demo. To include eligible declarations in your HTML, run <code>trulic compile --docs-source embedded</code>.</p>
           <p>Use <code>@Secret</code> or a tag with <code>redacts</code> on a function to hide its implementation. On a parameter or result, the tag protects values. Public examples and prose can still reveal a rule. <a class="link" href="${escape(repo + "/blob/" + ref)}/docs/language-reference.md#96-generated-documentation-governance-406">Read the disclosure rules</a>.</p>`
     : `<p><strong>Trulic ${escape(tag)} can include source listings and links by default.</strong> Review the guide before you share it. In the <a class="link" href="#previews">v0.5 development build</a>, source listings and links are opt-in. Formulas, checks and examples remain visible.</p>`,
+  install: localBuild ? 'Use the <a class="link" href="guide/setup/index.html#build-from-source">local package instructions</a> for this development build.' : "Install the Trulic CLI from NuGet.",
+  packageVersion: localBuild ? "" : escape(version),
   version: tag, cli: escape(version), tree: escape(repo + "/tree/" + ref), source: escape(repo + "/blob/" + ref),
   raw: escape(`https://raw.githubusercontent.com/${slug}/${ref}`),
   runLink: run ? `<a href="${escape(repo + "/actions/runs/" + run)}">View verification run</a>` : "",
-  fulfilmentLink: downloads.has("Fulfilment.trulic")
-    ? '<p><a class="link" href="Fulfilment.trulic" download>How a payment updates one order and starts a shipment</a></p>' : "",
   sample: escape(before.code), correctedSample: escape(after.code), fixed: escape(fixed), json: escape(json),
-  order: escape((excerpt("Orders", "  transitions on Status", "\n  }") + "\n  }").replace(/^  /gm, "")),
-  payment: escape(declaration("WeightedSettlement", "pure Allocate(")),
-  eligibility: escape(eligibility),
-  validation: escape(excerpt("Orders", "type Money:", "\ntype Rate:")),
   checks: escape(before.passes), coverage: escape(before.measured),
   diagnostic: escape(before.diagnostic.code), message: escape(before.diagnostic.message),
   failure: escape(before.verdict), success: escape(after.verdict), corrected: escape(after.passes),
   boundaryRow: escape(boundaryRow),
-  shippingDocs: preview("parcel.html", "Examples.MutationStrengthened", parcel.fn.name),
-  orderDocs: preview("order.html", orders.name, "Order", true),
-  paymentDocs: preview("payment.html", "Examples.WeightedSettlement", payment.name),
-  eligibilityDocs: preview("eligibility.html", "Examples.Core", shipping.name),
-  validationDocs: preview("validation.html", orders.name, money.name),
-  integrationDocs: preview("amount-due.html", orders.name, "AmountDue"),
+  integrationDocs: preview("amount-due.html", "Commerce.Orders.AmountDue"),
 };
 
-function renderTemplate(template, metadata) {
-  const values = { ...fields, metadata };
+function fill(template, values) {
   return read("website/" + template).replace(/{{(\w+)}}/g, (_, key) => {
     assert.ok(Object.hasOwn(values, key), "Unknown website field: " + key);
     return values[key];
   });
 }
 
+const sections = [
+  ["get-started/", "Get started"],
+  ["guide/", "Guides"],
+  ["examples/", "Examples"],
+  ["docs/", "Living docs"],
+];
+
+function renderTemplate(template, { directory, tags }, extra = {}) {
+  const base = "../".repeat(directory.split("/").length - 1);
+  const navigation = sections.map(([path, label]) => {
+    const current = path === directory ? ' aria-current="page"' : directory.startsWith(path) ? ' aria-current="location"' : "";
+    return `<a href="${base}${path}index.html"${current}>${label}</a>`;
+  }).join("\n        ");
+  const header = fill("header.template.html", {
+    navigation, home: base ? base + "index.html" : "#top", skipTarget: base ? "content" : "walkthrough",
+  });
+  const values = { ...fields, ...extra, base, metadata: tags, header };
+  const body = fill(template, values);
+  return base ? fill("page.template.html", { ...values, body }) : body;
+}
+
+const worked = examplePages(downloads, preview, renderTemplate);
+const guideDownloads = new Map([
+  ["get-started/MutationUnderConstrained.trulic", before.code],
+  ["get-started/MutationStrengthened.trulic", after.code],
+]);
 const origin = "https://trulic.io/";
 const pages = [
+  ...await guidePages(guideDownloads, renderTemplate, fields.source),
+  ...worked.pages,
   {
     directory: "",
     title: "Trulic — Verify business rules for .NET",
     description: "Write business rules in Trulic. Check state transitions, prove claims and find gaps in your tests. Generate C# and documentation from the same rules.",
     socialTitle: "Trulic — Business rules you can trust.",
     socialDescription: "An open-source specification language for .NET that finds gaps in your tests, proves claims and generates C# and documentation.",
-    render: metadata => renderTemplate("index.template.html", metadata),
+    render: metadata => renderTemplate("index.template.html", metadata, { exampleCards: worked.cards }),
+  },
+  {
+    directory: "get-started/",
+    title: "Check your first shipping rule · Trulic",
+    description: "Install Trulic, check a parcel fee and fix a missed case at exactly 20 kg. Compare the output before and after the fix.",
+    render: metadata => renderTemplate("start.template.html", metadata, { tutorial: tutorial(fields) }),
   },
   {
     directory: "examples/",
     title: `Example modules · Trulic ${tag}`,
     description: "Download Trulic examples for parcel fees, order states, payment allocation and shipping eligibility. See how one boundary case catches a missed rule change.",
-    render: metadata => renderTemplate("examples.template.html", metadata),
+    render: metadata => renderTemplate("examples.template.html", metadata, { examples: worked.links }),
   },
   {
     directory: "docs/",
     title: "Living documentation for Trulic examples",
     description: "Explore the rules, state diagrams and verification results that Trulic generates from the example modules.",
-    render: metadata => publishedDocs(documentation, fields.source).replace(/<title>[^<]*<\/title>/, () => metadata),
+    render: ({ tags }) => publishedDocs(documentation, fields.source).replace(/<title>[^<]*<\/title>/, () => tags),
   },
 ];
 
@@ -208,15 +234,16 @@ function metadata({ directory, title, description, socialTitle = title, socialDe
 const site = join(root, "bin/site");
 rmSync(site, { recursive: true, force: true });
 mkdirSync(join(site, "examples"), { recursive: true });
-for (const path of ["assets", "style.css", "page.js"]) {
+for (const path of ["assets", "style.css", "pages.css", "page.js", "home.js"]) {
   cpSync(join(root, "website", path), join(site, path), { recursive: true });
 }
 cpSync(join(root, "docs/generated/docs.json"), join(site, "docs/docs.json"));
 for (const page of pages) {
   const tags = metadata(page);
-  const html = page.render(tags);
+  const html = page.render({ directory: page.directory, tags });
   const head = html.slice(0, html.indexOf("</head>"));
   assert.ok(head.includes(tags), "Missing metadata for /" + page.directory);
+  mkdirSync(join(site, page.directory), { recursive: true });
   writeFileSync(join(site, page.directory, "index.html"), html);
 }
 writeFileSync(join(site, "robots.txt"), `User-agent: *
@@ -228,7 +255,8 @@ writeFileSync(join(site, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 ${pages.map(page => `  <url><loc>${origin}${page.directory}</loc></url>`).join("\n")}
 </urlset>
 `);
-for (const [file, source] of downloads) writeFileSync(join(site, "examples", file), source);
+for (const [file, { source }] of downloads) writeFileSync(join(site, "examples", file), source);
+for (const [file, source] of guideDownloads) writeFileSync(join(site, file), source);
 for (const [file, contents] of previews) writeFileSync(join(site, file), contents);
 writeFileSync(join(site, "version.txt"), tag + "\n");
 console.log("Generated %s with Trulic %s", site, tag);

@@ -57,8 +57,8 @@ trulic lsp
 
 Full documentation, examples, and the language reference are available in the [Trulic repository](https://github.com/trulic/trulic):
 
-- [Getting Started](https://github.com/trulic/trulic/blob/main/docs/getting-started.md)
-- [Usage Guide](https://github.com/trulic/trulic/blob/main/docs/usage-guide.md)
+- [Getting Started](https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md)
+- [Usage Guide](https://github.com/trulic/trulic/blob/main/docs/guide/README.md)
 - [Language Reference](https://github.com/trulic/trulic/blob/main/docs/language-reference.md)
 - [Architecture & Tooling](https://github.com/trulic/trulic/blob/main/docs/architecture.md)
 

@@ -4,7 +4,7 @@
   <p>Try these features in a recent nightly build. Its <code>commit.txt</code> identifies the matching source and guides.</p>
 </div>
 <div class="packages">
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/getting-started.md#focused-checks">
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md#focused-checks">
     <strong>Check only the examples an edit affects</strong>
     <span>Change a threshold and run <code>trulic check</code> to see which callers fail. Add <code>--explain</code> to trace the dependencies. Run <code>trulic compile</code> for the full build.</span>
   </a>
@@ -16,7 +16,7 @@
     <strong>Start from a complete application</strong>
     <span>An ASP.NET Core API, PostgreSQL, a scheduler and an outbox around the rules of a subscription. Run it, then replace the rules with yours.</span>
   </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/usage-guide.md#host-integration">
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/integration/README.md#host-integration">
     <strong>Refuse a bad request with every error at once</strong>
     <span><code>Trulic.AspNetCore</code> runs your rules on each request. A handler only runs with a valid value, and the client learns each problem in one answer.</span>
   </a>
@@ -32,7 +32,7 @@
     <strong>Check which inputs a rule rejects</strong>
     <span>Use <code>forall</code> to check that a rule rejects every negative price with the expected error or accepts every positive price.</span>
   </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/usage-guide.md#explore-beyond-a-proven-claim">
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/tooling/README.md#explore-beyond-a-proven-claim">
     <strong>Find and replay failures your examples miss</strong>
     <span>Exploration tries extra inputs such as orders, dates and times. The rule stays the same. Extra inputs exposed overflows in five rules. Use <code>trulic compile --explore</code> for details. Replay the <code>Abs</code> failure at the smallest integer, outside the proof’s range.</span>
   </a>
@@ -40,19 +40,19 @@
     <strong>See when the order of your rules matters</strong>
     <span>A park is closed and the visitor is too young. Which reason do they get? The build swaps two checks or cases and names an input that your examples leave open.</span>
   </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/usage-guide.md#compare-the-evidence-of-two-builds">
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/tooling/README.md#compare-the-evidence-of-two-builds">
     <strong>See which evidence a change lost</strong>
     <span>A build can pass with a weaker proof or without an example that it had before. <code>trulic compare</code> names each claim that lost evidence and fails your pipeline.</span>
   </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/usage-guide.md#157-use-examples-in-c-tests">
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/integration/README.md#157-use-examples-in-c-tests">
     <strong>Test your C# with the examples of your rules</strong>
     <span>The build turns <code>example Paid</code> into <code>OrderExamples.Paid</code>, a checked value for a repository or an API test. Only a test project gets it.</span>
   </a>
   <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/README.md">
     <strong>Read the language in your terminal</strong>
-    <span><code>trulic guide</code> answers nine questions offline, for the version you installed. <code>trulic guide traps</code> shows an example that passes and checks too little.</span>
+    <span><code>trulic guide</code> answers questions offline, for the version you installed. <code>trulic guide traps</code> shows an example that passes and checks too little.</span>
   </a>
-  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/usage-guide.md#158-check-a-host-against-its-rules">
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/guide/integration/README.md#158-check-a-host-against-its-rules">
     <strong>Find where your application leaves its rules</strong>
     <span>Your API rejects a payment, but the database says that the order is paid. <code>Trulic.HostTesting</code> runs the same steps against both and names the first one that differs.</span>
   </a>

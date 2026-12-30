@@ -124,7 +124,7 @@ public class GuideHostTests
     }
 
     private static string Topic(string name) =>
-        File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", name + ".md")).ReplaceLineEndings("\n");
+        File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", "language", name + ".md")).ReplaceLineEndings("\n");
 
     private static string Module(string topic, string name) => ReadmeExampleTests.FencedBlock(topic, "trulic emit",
         topic.IndexOf($"\nmodule {name}\n", StringComparison.Ordinal) - "```trulic emit\n".Length);

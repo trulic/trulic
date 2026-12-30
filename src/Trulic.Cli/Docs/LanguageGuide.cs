@@ -4,7 +4,7 @@ using Trulic.Verification;
 namespace Trulic.Cli.Docs;
 
 /// <summary>
-/// The language guide that <c>trulic guide</c> prints: the files of <c>docs/guide/</c>,
+/// The language guide that <c>trulic guide</c> prints: the files of <c>docs/guide/language/</c>,
 /// embedded, so the text and the compiler have one version. The introduction lists the topics.
 /// </summary>
 internal static class LanguageGuide

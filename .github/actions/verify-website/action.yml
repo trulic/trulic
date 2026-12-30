@@ -7,7 +7,11 @@ runs:
       with:
         node-version: '22'
 
-    - name: Verify the walkthrough and generate the site
+    - name: Install the Markdown renderer
+      shell: bash
+      run: npm ci --prefix eng/website --ignore-scripts
+
+    - name: Verify the walkthrough and guide, then generate the site
       shell: bash
       run: node eng/website/generate.mjs
 

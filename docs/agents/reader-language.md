@@ -12,6 +12,6 @@ Lead with the case a reviewer needs to decide. Keep the technical term in the de
 | What other cases did Trulic try? | Exploration | Exploration tries extra inputs or histories. A search can end before it finds a difference. |
 | What does the result depend on? | Assumptions and limits | The trust report lists dependencies and limits that can remain after a successful build. |
 
-Use the [verification results](../guide/verification.md) with their scope. A sample covers the inputs checked for a claim. A failed claim has a counterexample. A refused check gives no verdict. An unverified claim lacks the required verification and fails the build by default. Neither label tells you that the rule rejected a payment.
+Use the [verification results](../guide/language/verification.md) with their scope. A sample covers the inputs checked for a claim. A failed claim has a counterexample. A refused check gives no verdict. An unverified claim lacks the required verification and fails the build by default. Neither label tells you that the rule rejected a payment.
 
 When Trulic confirms a difference, name the input if disclosure permits. Ask the policy owner for the expected result. Label the current result as an observation. Keep a draft blank even when the current rule gives a definite answer.

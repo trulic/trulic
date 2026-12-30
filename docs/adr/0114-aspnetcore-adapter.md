@@ -12,7 +12,7 @@ A host had to read the raw body, call the generated parser and write the respons
 
 - **An endpoint takes `Parsed<T>`.** ASP.NET Core gives a parameter control over its own binding only through a member of its type, and a generated type has no such member. The wrapper also shows in the signature that the value passed the parser. MVC has a public hook for each type, so an action takes the generated type itself.
 - **The endpoint does not run after an error.** All parameters report their errors in one response. A handler cannot forget a check of `IsSuccess`.
-- **A request can only create.** The package has no option that restores a value. A saved state in a request would skip the transitions, and [restoration](../usage-guide.md#restoring-persisted-values-with-domainrestorer) belongs to the code that reads the store.
+- **A request can only create.** The package has no option that restores a value. A saved state in a request would skip the transitions, and [restoration](../guide/integration/README.md#restoring-persisted-values-with-domainrestorer) belongs to the code that reads the store.
 - **Codes by default.** The code is the contract that [`openapi.json`](0110-parse-errors-in-openapi.md) describes. A message can change, and can hold text of the rules that a client must not see. One option selects the messages.
 - **One set of names.** A form, a query string and an error use the same path, such as `items[0].quantity`. A page can then put an error beside its field.
 - **The names of a form and a query string ignore case, as ASP.NET Core does.** The names of a JSON body do not, because the generated parser reads them.

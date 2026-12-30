@@ -4,7 +4,7 @@ Wave 0 of [`adoption-wave`](SKILL.md): set up a host before any rule moves. Run 
 
 Wave 0 ports nothing. Its smoke build is already a test of Trulic: a host build that rejects generated code is the first finding of the adoption. It ends when one trivial module builds inside the host under the host's own rules, and the findings file holds a queue that came from measurement.
 
-How to wire Trulic into a .NET project is [getting started](../../../docs/getting-started.md#standalone-domain-library-recommended). This file covers the decisions that come before that, and what to look for when you do it.
+How to wire Trulic into a .NET project is [getting started](../../../docs/guide/getting-started/README.md#standalone-domain-library-recommended). This file covers the decisions that come before that, and what to look for when you do it.
 
 ## Choose the adoption root
 
@@ -44,7 +44,7 @@ Port nothing yet. Add one trivial module with one `verify` row, wire the generat
 - **Warnings as errors.** A host that treats warnings as errors turns every warning in generated code into a broken build.
 - **Analyzers over generated code.** Code-quality rule sets, banned-API lists, nullability analyzers and custom selector rules may or may not skip files marked as generated. Measure each one.
 - **Formatters** that run during the build, and whether they touch generated output.
-- **The test runner.** `Trulic.Testing` needs Microsoft.Testing.Platform. A host whose `global.json` keeps VSTest mode must run the verify project on its own, as [getting started](../../../docs/getting-started.md#verify-rows-as-tests) describes. `trulic compile` stays the gate either way.
+- **The test runner.** `Trulic.Testing` needs Microsoft.Testing.Platform. A host whose `global.json` keeps VSTest mode must run the verify project on its own, as [getting started](../../../docs/guide/getting-started/README.md#verify-rows-as-tests) describes. `trulic compile` stays the gate either way.
 - **Debug and Release.** Build both if the host's CI and local builds differ.
 
 A host rule that rejects generated code is a Trulic surprise, not a host setting to switch off. Suppressing it in the host hides the finding from every later adopter.

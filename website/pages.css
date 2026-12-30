@@ -1,0 +1,116 @@
+.guide {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 49rem);
+  gap: clamp(32px, 6vw, 94px);
+  justify-content: center;
+  align-items: start;
+  padding-block: clamp(36px, 5vw, 76px);
+  border-bottom: 1px solid var(--line);
+}
+.guide aside { position: sticky; top: 28px; max-height: calc(100vh - 56px); overflow: auto }
+.guide aside .eyebrow { margin: 0 12px 12px }
+.guide nav { display: grid; gap: 2px; font-size: 15px }
+.guide nav a { padding: 8px 12px; border-radius: 7px }
+.guide nav a:is(:hover, [aria-current]) { background: var(--tint); color: var(--accent) }
+.guide nav [aria-current] { font-weight: 620 }
+.guide nav a:focus-visible { outline-offset: -2px }
+.lesson { color: var(--body); line-height: 1.75; overflow-wrap: anywhere }
+.lesson :is(h1, h2, h3, strong, summary) { color: var(--ink) }
+.lesson h1 { font-size: clamp(40px, 5vw, 65px); line-height: 1.07 }
+.lesson h2 { font-size: clamp(30px, 3.2vw, 40px); margin-top: 1.25em }
+.lesson :is(p:not(.eyebrow), ul, ol) { margin-block: 1em }
+.lesson :is(ul, ol) { padding-left: 1.4em }
+.lesson li + li { margin-top: .45em }
+.lesson a { color: var(--accent); text-decoration: underline; text-underline-offset: .2em }
+.lesson a:hover { text-decoration-thickness: 2px }
+.lesson :not(pre) > code { font-size: .88em; background: var(--paper); border-radius: 4px; padding: .08em .25em }
+.table-wrap { margin-block: 24px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px }
+table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.55; overflow-wrap: normal }
+th, td { padding: 12px 16px; text-align: left; vertical-align: top; min-width: 9em }
+th { background: var(--paper); color: var(--ink); font-weight: 600 }
+td { border-top: 1px solid var(--line) }
+.lesson-example, .fragment { margin-block: 24px }
+.lesson pre { background: var(--paper); line-height: 1.65; color: var(--ink) }
+.lesson .toolbar { flex-wrap: wrap; height: auto; min-height: 46px; gap: 4px }
+.lesson .toolbar a { text-decoration: none }
+.lesson .toolbar a:hover { text-decoration: underline }
+.results-list { padding: 22px; border-block: 1px solid var(--line) }
+.results-list .eyebrow { margin-bottom: 8px }
+.results-list h3 { font: 610 15px Inter, sans-serif; margin-top: 14px }
+.lesson .results-list ul { font-size: 15px; margin-block: 4px 0 }
+.lesson-example details { padding-inline: 22px; border: 0 }
+.lesson-example summary { font-size: 16px; padding-block: 13px }
+.lesson-example [data-copy] { border-radius: 8px; border: 1px solid var(--line); overflow: hidden }
+.lesson-example [data-copy] :is(pre, .toolbar) { padding: 10px 14px; min-height: 0 }
+.lesson .continue a {
+  display: grid;
+  margin-top: 40px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: var(--tint);
+  text-decoration: none;
+  color: var(--body);
+}
+.lesson .continue strong { color: var(--accent) }
+.lesson .continue a:hover strong { text-decoration: underline }
+@media (max-width: 860px) {
+  .guide { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 20px }
+  .guide aside { position: static; max-height: none }
+  .guide aside .eyebrow { display: none }
+  .guide nav { display: flex; flex-wrap: wrap; justify-content: start; font-size: 14px }
+  .guide nav a { padding: 5px 8px }
+  .results-list { padding: 16px }
+  .lesson-example details { padding-inline: 16px }
+}
+
+.start, .library, .worked { padding-block: clamp(40px, 5vw, 78px); border-bottom: 1px solid var(--line) }
+.library { max-width: 62rem }
+.library h1, .worked h1 { font-size: clamp(42px, 5.5vw, 74px); line-height: 1.08; letter-spacing: -.035em }
+.library h2 { font-size: clamp(30px, 3vw, 38px) }
+.library section { margin-top: 44px }
+.topic-list { margin-top: 18px; border-top: 1px solid var(--line) }
+.topic-list a {
+  display: grid;
+  grid-template-columns: 12rem 1fr auto;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--accent);
+}
+.topic-list a:hover { background: var(--tint) }
+.topic-list strong { font-weight: 610 }
+.topic-list span { color: var(--body) }
+.library .caption { margin-top: 28px }
+.first-example, .cases article { display: flex; padding: clamp(20px, 3vw, 34px); gap: 14px }
+.first-example { justify-content: space-between; align-items: center; background: var(--tint) }
+.first-example p:last-child { margin-top: 12px; max-width: 52ch; color: var(--body) }
+.downloads { display: grid; flex-shrink: 0; gap: 10px }
+.cases { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; margin-top: 22px }
+.cases article { flex-direction: column; min-width: 0 }
+.cases article > a { margin-top: auto; overflow-wrap: anywhere }
+.cases .eyebrow { margin-bottom: 0 }
+.cases p:not(.eyebrow) { color: var(--body); margin-bottom: 8px }
+.library h2 a:hover { text-decoration: underline; text-underline-offset: .15em }
+.start, .worked .lesson { max-width: 47rem; margin-inline: auto }
+.start .card, .worked details .card { margin-block: 18px }
+.start .prompt { font: 15px/1.65 Inter, sans-serif }
+.source .row:last-child:empty { display: none }
+.start details:target { background: var(--paper); padding-inline: 16px }
+.worked .comparison { margin-top: 34px }
+.worked .comparison pre { overflow: auto; max-height: 36rem; line-height: 1.65 }
+.worked .caption { text-align: center }
+.worked .lesson { margin-top: 40px }
+.edit { margin-bottom: 14px }
+.edit span:first-child { color: var(--muted) }
+.edit span:last-child { color: var(--accent); font-weight: 600 }
+.failure { border-top: 1px solid var(--line) }
+@media (max-width: 760px) {
+  .topic-list a { grid-template-columns: 1fr auto; gap: 4px 14px; padding-inline: 4px }
+  .topic-list span { grid-row: 2; font-size: 15px }
+  .topic-list svg { grid-area: 1 / 2 / 3 }
+  .first-example { flex-direction: column; align-items: start }
+  .cases { grid-template-columns: 100% }
+  .worked .comparison pre { max-height: 26rem }
+  .worked .button { max-width: 100%; overflow-wrap: anywhere; height: auto; min-height: 46px }
+}

@@ -37,5 +37,5 @@ Reuse healthy workers to limit startup cost. [ADR-0047](0047-internal-smt-solver
 
 Keep each result with its source location and evidence. A separate log would force each reader to reconstruct the association.
 A CI publisher can ignore the summary and count individual failures alone.
-Give independent build failures their own entries in the [CI reports](../getting-started.md#ci-reports).
+Give independent build failures their own entries in the [CI reports](../guide/getting-started/README.md#ci-reports).
 Changing a successful example to convey a different failure would misrepresent that example.

@@ -8,7 +8,7 @@ body:
         Before opening a question, check:
 
         - **[Language Reference](https://github.com/trulic/trulic/blob/main/docs/language-reference.md)** for syntax and semantics
-        - **[Usage Guide](https://github.com/trulic/trulic/blob/main/docs/usage-guide.md)** for modeling patterns
+        - **[Usage Guide](https://github.com/trulic/trulic/blob/main/docs/guide/README.md)** for modeling patterns
         - **[Architecture](https://github.com/trulic/trulic/blob/main/docs/architecture.md)** for compiler internals and host integration
 
   - type: textarea

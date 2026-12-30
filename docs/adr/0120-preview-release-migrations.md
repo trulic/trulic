@@ -8,7 +8,7 @@ date: 2026-12-29
 An upgrade can rename a generated type and also change how a C# caller enters an alias ([#2127](https://github.com/trulic/trulic/issues/2127)).
 A mechanical cast can turn a rejected input into an exception. Only the author knows which inputs the application trusts.
 
-Ship the [migration](../usage-guide.md#upgrade-from-04-to-05) with the target CLI.
+Ship the [migration](../guide/tooling/README.md#upgrade-from-04-to-05) with the target CLI.
 Require both release lines. Preview offline and bind approval to the scanned inputs and proposed edits.
 A token lets the author repeat the command without a saved plan that could contain source or become stale.
 A fresh scan costs time, but the CLI can refuse the entire edit if the inputs differ.

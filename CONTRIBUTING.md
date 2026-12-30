@@ -297,7 +297,7 @@ When adding a diagnostic, pick the next available number **within the appropriat
 `docs/language-reference.md` is user-facing spec and MUST stay in lockstep with the compiler. When you change language, codegen, or documentation-artifact behavior:
 
 - [ ] Describe only behavior that the toolchain supports in `docs/language-reference.md`. Keep proposals in the [issue tracker](https://github.com/trulic/trulic/issues).
-- [ ] If a topic of `docs/guide/` names the changed behavior, correct the topic. `trulic guide` prints these files, with a budget of 5 KB for each ([ADR-0115](docs/adr/0115-the-language-guide-ships-in-the-cli.md)). A new statement about the language needs Trulic source in the tests of the guide.
+- [ ] Correct each affected [usage guide](docs/guide/README.md). Only `docs/guide/language/` ships in `trulic guide`. Aim for 5 KiB per topic. CI allows up to 10 KiB of UTF-8 output, including the footer ([ADR-0115](docs/adr/0115-the-language-guide-ships-in-the-cli.md)). A new statement about the language needs Trulic source in the tests of the guide.
 - [ ] If you change the doc-artifact JSON shape, change the `DocSystem` records, bump `DocSystem.ArtifactVersion`, regenerate `docs/spec/doc-artifact.schema.json` (run `DocSchemaTests` with `UPDATE_GOLDENS=1`), and add a `## <version> —` entry to `docs/spec/doc-artifact.CHANGELOG.md`.
 
 Reviewers: reject PRs whose language-reference changes are not backed by tests (examples compiled, emitter output asserted, or golden files updated), and PRs that modify the doc-artifact shape without an accompanying schema + changelog bump.
@@ -324,7 +324,7 @@ npm ci
 ## Releasing
 
 Develop the next release on `main`. Cut each preview from a commit on that branch.
-[ADR-0089](docs/adr/0089-release-channels.md) explains the policy. See [installation](docs/getting-started.md#previews-and-nightlies) to try a build.
+[ADR-0089](docs/adr/0089-release-channels.md) explains the policy. See [installation](docs/guide/getting-started/README.md#previews-and-nightlies) to try a build.
 
 | Channel | Trigger | Distribution |
 | --- | --- | --- |
@@ -381,7 +381,7 @@ They also build [one application](eng/upgrade/check.py) with the last public pac
 The summary shows each decision beside its expectation. The `upgrade-check` artifact holds the generated docs of each build.
 They [check the workspace](.github/actions/verify-workspace/action.yml), compare mutation baselines and generated docs, and verify the website examples.
 
-For a candidate on `main`, check the [nightly archive](docs/getting-started.md#previews-and-nightlies) before you tag.
+For a candidate on `main`, check the [nightly archive](docs/guide/getting-started/README.md#previews-and-nightlies) before you tag.
 Match `commit.txt` to the candidate. A successful Nightly run can link to an earlier build.
 Install the packages and extension outside the checkout. Check the milestone's acceptance cases against that installation.
 For v0.5, run the [six adoption checks](docs/testing/v0.5-adoption.md).
@@ -420,11 +420,18 @@ The README and guides on `main` describe the development version.
 - Check the homepage claims, examples, installation commands and reference links against the stable release. Include page descriptions and social cards in the review.
 - Prepare site changes with the feature. Show a new claim or example only when the build supplies the capability it describes.
   Use evidence from that build's generated documentation when possible. Keep the stable content until the release includes the feature.
-- Keep [previews and nightlies](docs/getting-started.md#previews-and-nightlies) separate from the default installation. Link to their instructions on `main`.
+- Keep [previews and nightlies](docs/guide/getting-started/README.md#previews-and-nightlies) separate from the default installation. Link to their instructions on `main`.
   Name a feature there only with an available build that includes it. Omit release dates and promises about future versions.
 
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
-Changes to the site, generator, [website action](.github/actions/verify-website/) or website build workflows trigger two checks.
+Edit the [usage guides](docs/guide/README.md) in Markdown. The website renders those files and adds downloads and results.
+The stable site uses the guides from its release by default.
+To publish [guide changes between releases](docs/adr/0093-stable-website.md), put the stable tag on the first line of [stable-guides.txt](eng/website/stable-guides.txt).
+Describe the update on the second line. The stable build takes all guides from the last change to that file on the first-parent history.
+Check the full set against the installed release before you update that file. Keep changes for unreleased features on the development site.
+The build runs each complete module (marked `trulic emit`) in a fresh project. The language topics show results from the generated Markdown.
+For each worked example, it changes a copy of the module and checks which row or diagnostic catches the change.
+Changes to the guide, site, generator, [website action](.github/actions/verify-website/) or website build workflows trigger two checks.
 The [dogfood job](.github/workflows/dotnet-tests.yml) checks the site with the CLI and documentation from the proposed change.
 The [stable check](.github/workflows/stable-website.yml) builds the same site with the latest stable CLI and workspace.
 Pull requests check both builds without publication. To repeat the checks without deployment, run **.NET Tests** on `main` in GitHub Actions.
@@ -441,6 +448,7 @@ Skip the first command if you already have a Release build of this checkout.
 dotnet build src/Trulic.Cli -c Release
 export TRULIC_CLI="$PWD/src/Trulic.Cli/bin/Release/net11.0/trulic"
 "$TRULIC_CLI" compile
+npm ci --prefix eng/website --ignore-scripts
 node eng/website/generate.mjs
 ```
 
@@ -453,7 +461,7 @@ Allow `main` and release tags to deploy to the `github-pages` environment.
 
 When a website change reaches `main`, [GitHub Actions](.github/workflows/dotnet-tests.yml) publishes the stable build after both website checks pass.
 Private repositories and forks skip automatic deployment.
-The site uses the templates, assets and generator from `main`. Its examples, generated documentation and default install commands match the latest stable release.
+The site uses the templates, assets, generator, first tutorial and worked examples from `main`. Its examples, generated documentation and default install commands match the latest stable release.
 
 If another website change reaches `main` first, its run takes over. Unrelated commits do not interrupt automatic deployment.
 The [deployment](.github/workflows/deploy-website.yml) stops if the latest release changes. A manual deployment also stops if `main` changes.

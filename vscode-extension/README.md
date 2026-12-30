@@ -58,13 +58,23 @@ when you open a Trulic document or run **Trulic: Restart Language Server**.
 
 `fulfills` spec IDs are findable (grouped under *Fulfilled by*) but never renameable — they belong to external systems.
 
+### Verification results
+
+Select the mutation status above a function to see its verification results in the Trulic output channel.
+Hover over a failed row. If both values are available and differ, select **Show expected/actual diff** to compare them.
+
 ### Commands
+
+Open a Trulic file and select a command from the Command Palette.
 
 | Command | Description |
 |---|---|
 | `Trulic: Restart Language Server` | Stop and restart the LSP server without reloading the window |
 | `Trulic: Find All References (grouped by usage)` | Query references for the symbol at the cursor and show them in the Trulic References view |
 | `Trulic: Move Declaration to Another Module` | Pick a target module (or create a new one) for the declaration at the cursor |
+| `Trulic: Review Decision Target` | Preview a target and confirm to record your approval. Press Escape to cancel. |
+| `Trulic: Acknowledge Decision Change` | Give a reason and confirm a removal, detachment or reopening |
+| `Trulic: Explore Current Rule` | Search for inputs that exercise the rule at the cursor |
 
 The server also restarts automatically when the `trulic.lspPath` setting changes.
 
@@ -169,7 +179,7 @@ Use the **Extension + LSP Debug** compound launch configuration to debug both th
 ### Packaging
 
 Stable extensions use the Trulic version. For a preview or nightly, match the CLI to the
-[Trulic download](https://github.com/trulic/trulic/blob/main/docs/getting-started.md#previews-and-nightlies).
+[Trulic download](https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md#previews-and-nightlies).
 The extension uses a [separate numeric version](https://github.com/trulic/trulic/blob/main/CONTRIBUTING.md#releasing).
 
 A local build uses the

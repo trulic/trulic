@@ -4,7 +4,7 @@ Trulic expresses the business rules of an application. The host owns I/O, persis
 These records explain the choices behind that boundary and the constraints that could change them.
 
 For supported constructs and limits, use the [language reference](../language-reference.md).
-For examples, start with the [usage guide](../usage-guide.md).
+For examples, start with the [usage guide](../guide/README.md).
 The [glossary](../../CONTEXT.md) defines the terms used here.
 
 Each record keeps its original number, date and link. Git preserves earlier versions.

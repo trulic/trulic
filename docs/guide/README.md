@@ -1,53 +1,26 @@
-# Trulic language guide
+# Use Trulic
 
-Trulic holds the rules of a .NET application: which values are valid, which changes
-are allowed, and how a decision follows from its inputs. The rules are in `.trulic`
-files, one module in each. Each rule has its examples in a `verify` block. The C#
-application calls the generated code, and it keeps the clock, the database and the
-network.
+[Check your first shipping rule](getting-started/first-rule.md). Install the CLI, find the price that two examples miss and check the correction.
 
-```trulic emit
-module Shop.Fees
+## Choose a guide
 
-/// The shipping fee. An order of 50.00 or more ships free.
-pure ShippingFee(subtotal: Decimal): Decimal {
-    return subtotal >= 50.00 ? 0.00 : 4.90
-
-    verify "the threshold" {
-        (49.99) == 4.90
-        (50.00) == 0.00
-    }
-}
-```
-
-| Command | What it does |
+| I want to… | Start here |
 |---|---|
-| `trulic init my-rules` | Creates a project with a first module |
-| `trulic instructions` | Previews optional project instructions for a coding agent |
-| `trulic show NAME --review` | Shows one current rule with its callers, examples, decisions and available evidence. Use `--json` for a tool |
-| `trulic map` | Lists declarations and signatures in the current source. See `trulic guide host` for .NET callers |
-| `trulic check` | Checks the source and runs only the examples that an edit affects. Finish with `trulic compile` |
-| `trulic check --compact` | Shows failures and how to repeat them. Use `--json` for a tool |
-| `trulic compile` | Runs the examples, answers the claims, looks for rules that no example pins, and writes the documentation |
-| `trulic migrate --from 0.4 --to 0.5` | Previews C# edits and questions about alias conversions offline |
-| `trulic compile fix` | Applies the automatic fixes and formats the files |
-| `trulic explain TRULIC3020` | Explains a diagnostic code |
+| Set up a project, editor or CI build | [Getting started](getting-started/README.md) |
+| Write one rule | [Language guide](language/README.md) or `trulic guide` offline |
+| Change a rule and see which check catches it | [Worked examples](worked-examples/README.md) |
+| Model a domain across several modules | [Domain modeling](modeling.md) |
+| Connect a .NET application, validate requests or restore data | [Integration](integration/README.md) |
+| Inspect callers, repeat a failure, compare builds or upgrade | [Tooling](tooling/README.md) |
 
-`dotnet build` generates the C# and runs no example. In a project with a tool
-manifest, write `dotnet trulic` for the version that the project pins.
+## Find a language topic
 
-An example in this guide that starts with `module` is complete. Save it as a
-`.trulic` file in a project and run `trulic compile`. Each other example is a part of
-a module.
+Run `trulic guide` to see which topics your installed CLI includes.
+The [website](https://trulic.io/guide/) also covers modules, collections, reuse, events and tags for Trulic 0.5.0.
 
-## Topics
+- **Write a rule** · [Modules](language/modules.md), [types](language/types.md), [functions](language/functions.md), [collections](language/collections.md), [decisions](language/decisions.md) and [reuse](language/reuse.md)
+- **Model changes** · [Transitions](language/transitions.md), [events](language/events.md) and [capabilities](language/capabilities.md)
+- **Check the result** · [Verification](language/verification.md), [missed changes](language/mutation.md), [common mistakes](language/traps.md) and [tags](language/tags.md)
+- **Call a rule** · [C# integration](language/host.md)
 
-- `trulic guide types`: which type fits a value?
-- `trulic guide functions`: how does a rule compute a result or refuse?
-- `trulic guide decisions`: how does a rule choose between cases?
-- `trulic guide transitions`: which state changes are allowed?
-- `trulic guide capabilities`: how does a rule read the clock?
-- `trulic guide verification`: what does a passing build establish?
-- `trulic guide mutation`: would the checks notice a change?
-- `trulic guide host`: how does C# call a rule?
-- `trulic guide traps`: which mistakes are common?
+The [reference](../reference/README.md) gives syntax, limits and diagnostics. The [living documentation](../generated/README.md) shows the results for this workspace.

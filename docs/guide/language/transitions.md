@@ -90,8 +90,9 @@ Even a field that no `check` reads can cause `TRULIC3020` if it can overflow.
 
 ## Facts
 
-A state can refuse a command. A fact already happened, so each state must take it. Put
-the cases of an event union under the name of the union:
+A state can omit a command. Every state needs a handler for each fact.
+A handler can refuse a fact with its own `check … rejects`.
+Put the cases of an event union under the name of the union.
 
 ```trulic emit
 module Shop.Captures
@@ -120,8 +121,12 @@ union Payment {
 ```
 
 `_` is every state that no line above takes. A row lists the facts and gives the state
-after them. The rows start from `init`, so an entity that takes facts needs the whole
-first record there: `init { Id: …, Total: …, PaidAt: None, Status: Draft }`.
+after them. These rows start from `init`. For an entity with a fact group
+like this one, supply a complete record in `init { … }`.
+
+A group such as `PaymentEvent by OrderId` selects an entity by its identity
+in a transaction. If all groups use `by`, the entity can use `init Draft`.
+The transaction supplies the existing records.
 
 A line gives a name to the content of a fact, without a type:
 `Paid(at): Draft => Paid with { PaidAt: Some(at) }`.

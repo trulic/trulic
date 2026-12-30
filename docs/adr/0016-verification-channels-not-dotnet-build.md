@@ -9,7 +9,7 @@ A host developer needs a quick compile after a C# edit.
 A mandatory solver run would charge every host build for a domain check.
 An optional run would give the same command two meanings and let CI skip verification by accident.
 
-Use `trulic compile` as the [enforcement point](../getting-started.md#ci-reports).
+Use `trulic compile` as the [enforcement point](../guide/getting-started/README.md#ci-reports).
 A project must run it explicitly. A successful `dotnet build` establishes no verification result.
 
 The editor gives feedback as the author works ([ADR-0004](0004-live-verification-lsp-integration.md)).

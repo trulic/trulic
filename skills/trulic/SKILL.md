@@ -25,9 +25,8 @@ dotnet trulic --version
 ```
 
 When the two differ, tell the author, and let the toolchain win: a diagnostic
-and its `help:` line describe the installed compiler. The language reference of
-this release is
-https://github.com/trulic/trulic/blob/main/docs/language-reference.md.
+and its `help:` line describe the installed compiler. The [language reference on main](https://github.com/trulic/trulic/blob/main/docs/language-reference.md)
+can describe features that the installed compiler does not support.
 
 For the syntax, run `dotnet trulic guide`. It prints short topics for the installed
 version, without a network. Read `dotnet trulic guide traps` before you write your
@@ -243,7 +242,7 @@ The host keeps these jobs:
 
 ## Further reading
 
-- Usage guide: https://github.com/trulic/trulic/blob/main/docs/usage-guide.md
+- Usage guide: https://github.com/trulic/trulic/blob/main/docs/guide/README.md
 - Getting started, including the host setup:
-  https://github.com/trulic/trulic/blob/main/docs/getting-started.md
+  https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md
 - Diagnostic codes: https://github.com/trulic/trulic/blob/main/docs/diagnostic-codes.md

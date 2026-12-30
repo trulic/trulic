@@ -95,9 +95,9 @@ Triage labels carry workflow state, and the Priority field carries importance. S
 ### Domain docs
 
 Start with the [README](README.md) for what Trulic does and [CONTEXT.md](CONTEXT.md) for its vocabulary.
-Take the syntax of Trulic from the [language guide](docs/guide/README.md), as an author does, and [close the gaps that you find](docs/agents/compiler.md#dogfooding).
+Take the syntax of Trulic from the [language guide](docs/guide/language/README.md), as an author does, and [close the gaps that you find](docs/agents/compiler.md#dogfooding).
 Use the [language reference](docs/language-reference.md) for supported syntax, behavior and limits.
-Use the [usage guide](docs/usage-guide.md) for examples.
+Use the [usage guide](docs/guide/README.md) for examples.
 Read the relevant [decision records](docs/adr/README.md) for the reasons and constraints behind a design.
 Check any disagreement against the toolchain before you describe a feature as supported.
 
