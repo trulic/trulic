@@ -28,3 +28,10 @@ Keep one development branch while previews and the next release share the same w
 A separate preview branch would require duplicate fixes without a separate stabilization period.
 Maintain only the latest stable line. A false verification success or incorrect generated decision warrants a patch even if the build succeeds.
 A preview does not move that support commitment.
+
+An author can follow the installed instructions exactly and still write the wrong rule.
+For example, a guide that rules out rejection by a fact handler can lead an author to omit a check.
+A website edit cannot correct the text in an installed CLI or its link to a tagged reference.
+Allow a [maintenance patch](../../CONTRIBUTING.md#maintenance) for material errors in that guidance, including diagnostics.
+A patch republishes the toolchain and requires projects to update their pins to receive the correction.
+Batch verified corrections and related guides for existing behavior. Leave cosmetic changes for the next release.

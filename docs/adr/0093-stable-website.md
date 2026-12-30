@@ -11,13 +11,11 @@ The [release channels](0089-release-channels.md) let authors try newer features 
 Keep the [website](../../CONTRIBUTING.md#website) accurate for the latest stable release. Give experimental builds a separate invitation.
 This assumes most visitors want the default installation and that authors who try experimental builds can use the development guide.
 
-A language topic can explain a feature that the stable compiler already supports before the [offline guide](0115-the-language-guide-ships-in-the-cli.md) includes it.
-Publish the reviewed guides together for that release. Later development edits can assume new syntax or commands, even when the examples still compile.
-Keep the reviewed revision until the next approved update or release. Check its examples with the stable compiler.
-Show a topic as available offline only when that CLI lists it.
+Use the same release tag for the website guides and the [offline guide](0115-the-language-guide-ships-in-the-cli.md).
+A new example can compile on an older release even when the prose describes a command that the release lacks.
+A separate guide revision would let readers and coding agents receive different instructions for the same version.
+Keep the development guides on `main`. A [maintenance patch](0089-release-channels.md) can correct both published copies together.
 
-Publication of the development build could advertise features that the default installation lacks.
-A freeze between releases would delay corrections to the site.
-Check independent edits against both builds. After both checks pass on the development branch, publish the stable site from that run.
-This removes a manual step and ensures that readers get the exact site that passed the checks.
+A change to navigation or presentation can ship between releases.
+Check the site against both the stable and development builds. Publish the verified stable site from the run on `main`.
 A reviewer must still check claims that no example exercises.

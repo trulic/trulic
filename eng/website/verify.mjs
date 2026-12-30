@@ -36,6 +36,15 @@ async function runAsync(cwd, args, expected = 0) {
 export const version = run(root, ["--version"]);
 export const localBuild = /-(alpha|nightly)\b/.test(version);
 export const offlineGuide = run(root, ["guide"]);
+
+export function checkOfflineGuide(slug, file) {
+  if (version === "0.5.0") return; // Five topics first shipped on the website.
+  const output = slug ? run(root, ["guide", slug]) : offlineGuide;
+  const content = output.split(`\n\nTrulic ${version}. `)[0];
+  const source = read(file).trimEnd().replace(/^```trulic (emit|ignore)$/gm, "```trulic");
+  assert.equal(content, source, `${file} differs from the installed Trulic ${version} guide`);
+}
+
 assert.match(version, /^\d+\.\d+\.\d+[-.\w]*$/);
 export const releaseTag = process.env.GITHUB_REF_TYPE === "tag"
   ? process.env.GITHUB_REF_NAME

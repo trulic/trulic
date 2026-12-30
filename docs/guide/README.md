@@ -16,7 +16,7 @@
 ## Find a language topic
 
 Run `trulic guide` to see which topics your installed CLI includes.
-The [website](https://trulic.io/guide/) also covers modules, collections, reuse, events and tags for Trulic 0.5.0.
+The [website](https://trulic.io/guide/) follows the latest stable release. The guides on `main` describe the next version.
 
 - **Write a rule** · [Modules](language/modules.md), [types](language/types.md), [functions](language/functions.md), [collections](language/collections.md), [decisions](language/decisions.md) and [reuse](language/reuse.md)
 - **Model changes** · [Transitions](language/transitions.md), [events](language/events.md) and [capabilities](language/capabilities.md)

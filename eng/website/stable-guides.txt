@@ -1,2 +1,0 @@
-v0.5.0
-Publish fourteen language topics, worked examples and project guides with local CLI setup.

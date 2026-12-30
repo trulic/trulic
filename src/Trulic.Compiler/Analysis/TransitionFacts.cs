@@ -489,7 +489,7 @@ internal static class TransitionFacts
                     yield return new Diagnostic(
                         DiagnosticCodes.DuplicateDeclaration,
                         $"'{factName}' in {declKind} '{declName}' is both a transition and a fact of `{groupUnionName}`; " +
-                            "a command is refused where it is not allowed and a fact never is, so one name cannot be both",
+                            "a command can omit a state but a fact needs a handler in every state",
                         DiagnosticSeverity.Error,
                         fact.Location)
                     {
@@ -561,7 +561,7 @@ internal static class TransitionFacts
                 yield return new Diagnostic(
                     DiagnosticCodes.NonExhaustiveProjection,
                     $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant}' of '{groupUnionName}'{where}: " +
-                        "a fact has already happened, so it cannot be refused, and every state must take it",
+                        "every state needs an unguarded arrow for each fact",
                     DiagnosticSeverity.Error,
                     group.Union?.Location ?? group.Location)
                 {
@@ -719,7 +719,7 @@ internal static class TransitionFacts
                     yield return new Diagnostic(
                         DiagnosticCodes.DuplicateDeclaration,
                         $"'{fact.Name}' in {declKind} '{declName}' is both a transition and a fact of `{group.Union.Head}`; " +
-                            "a command is refused where it is not allowed and a fact never is, so one name cannot be both",
+                            "a command can omit a state but a fact needs a handler in every state",
                         DiagnosticSeverity.Error,
                         fact.Location)
                     {
@@ -790,7 +790,7 @@ internal static class TransitionFacts
                 yield return new Diagnostic(
                     DiagnosticCodes.NonExhaustiveProjection,
                     $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant}' of '{group.Union.Head}'{where}: " +
-                        "a fact has already happened, so it cannot be refused, and every state must take it",
+                        "every state needs an unguarded arrow for each fact",
                     DiagnosticSeverity.Error,
                     group.Union.Location)
                 {
