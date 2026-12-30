@@ -95,7 +95,7 @@ function moduleName(text) {
 function moduleCard(name, text, results) {
   const file = name + ".trulic";
   const setup = localBuild
-    ? '<p>Use the <a href="../setup/index.html#standalone-cli">local package instructions</a> to create a domain project with this development build.</p>'
+    ? '<p>Use the <a href="../setup/index.html#build-from-source">local package instructions</a> to create a domain project with this development build.</p>'
     : `<p>Start in an empty directory with the .NET 11 SDK. Skip the first command if you have this CLI version.</p>
       <div data-copy="Copy setup commands">
         <div class="toolbar">Terminal</div>

@@ -4,7 +4,7 @@
 
 [CLI](#standalone-cli) · [Editor](#ide-integration) · [CI](#ci-pattern) · [Project instructions](#project-instructions-for-coding-agents)
 
-Start with the [stable installation](../../../README.md#try-it). To try the development version, [build from source](#standalone-cli).
+Start with the [stable installation](../../../README.md#try-it). To try the development version, [build from source](#build-from-source).
 For 0.4.0, use the [0.4.0 guide](https://github.com/trulic/trulic/blob/v0.4.0/docs/getting-started.md) or [plan the upgrade to 0.5](../tooling/README.md#upgrade-from-04-to-05).
 
 ## What is Trulic?
@@ -245,6 +245,8 @@ dotnet tool install --global Trulic.Cli
 trulic --version
 ```
 
+### Build from source
+
 To try the commands on `main` without a global install, build the CLI and the two packages for a new library.
 Run these commands from an empty folder with a POSIX shell.
 
@@ -256,11 +258,15 @@ for project in Runtime SourceGenerator Cli; do
 done
 version=$(dotnet msbuild trulic/src/Trulic.Cli/Trulic.Cli.csproj -t:MinVer -getProperty:MinVerVersion)
 dotnet tool install Trulic.Cli --tool-path ./tools --source "$feed" --version "$version"
-./tools/trulic --version
+export PATH="$PWD/tools:$PATH"
+trulic --version
 ```
 
 Use the [same project steps as for a nightly](#local-feed) with this `feed`.
-For an existing project, run the executable in `tools` by its full path. A global install or a project manifest can select another version.
+In this shell, `trulic` now selects the local build even after you change folders. In another shell, use the full path to the executable in `tools`.
+
+### Run the CLI
+
 Use `trulic --help` to see which commands your version supports.
 
 `trulic compile` builds one **system**. It finds the first `trulic.json` at or above the current folder and stops at `.git`.
@@ -455,7 +461,8 @@ Run these commands from its parent to try the build in a new project.
 feed="$PWD/nightly"
 version=$(cat "$feed/version.txt")
 dotnet tool install Trulic.Cli --tool-path ./tools --source "$feed" --version "$version"
-./tools/trulic --help
+export PATH="$PWD/tools:$PATH"
+trulic --version
 ```
 
 Check `commit.txt` before you use instructions from `main`. A successful run can reuse an earlier build.
@@ -466,7 +473,7 @@ For the matching guide, open that commit on GitHub and select `docs/guide/gettin
 For a nightly or a local build, keep the same shell and folder. Use the package folder for both restores.
 
 ```bash
-./tools/trulic init Shipping.Domain
+trulic init Shipping.Domain
 cd Shipping.Domain
 dotnet tool restore --add-source "$feed"
 dotnet build --source "$feed" --source https://api.nuget.org/v3/index.json

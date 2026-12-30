@@ -87,7 +87,7 @@ export function tutorial(fields) {
     const start = tokens.findIndex(t => t.type === "heading" && t.depth === 2);
     assert.ok(start >= 0 && setup > start);
     tokens.splice(start + 1, setup - start, ...marked.lexer(
-      "Use the [local package instructions](../guide/setup/index.html#standalone-cli) for this development build. Return here in the `Shipping.Domain` folder with the local CLI on your PATH."));
+      "Use the [local package instructions](../guide/setup/index.html#build-from-source) for this development build. Return here in the `Shipping.Domain` folder with the local CLI on your PATH."));
   }
   const blocks = new Map([
     ["MutationUnderConstrained.trulic", [fields.sample, "initial"]],
