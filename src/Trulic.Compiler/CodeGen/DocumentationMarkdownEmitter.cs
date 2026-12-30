@@ -1763,6 +1763,9 @@ public static partial class DocumentationMarkdownEmitter
         if (graph.Decorates is { } union)
             sb.Append("**Decorates:** the transitions of union `").Append(union)
               .Append("`, which declares the graph. Each transition takes the union's parameters first, then this block's own.\n\n");
+        if (graph.DecoratedBy.Count > 0)
+            sb.Append("**Records that use these transitions** — ")
+              .Append(string.Join(", ", graph.DecoratedBy.Select(InlineCode))).Append("\n\n");
         WriteBuiltFrom(sb, graph);
         if (graph.Init is { Count: > 0 } record)
             sb.Append("**Initial record:** ")

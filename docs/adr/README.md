@@ -58,6 +58,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0078. A list lookup returns an option](0078-list-lookups-return-an-option.md)
 - [0081. Use one decision construct for one or several inputs](0081-match-decides-over-one-or-more-inputs.md)
 - [0122. Let the input types select a transition's overload](0122-the-input-types-select-the-overload.md)
+- [0130. Share a union’s transition graph](0130-share-a-unions-transition-graph.md)
 
 ## Numbers, time and text
 

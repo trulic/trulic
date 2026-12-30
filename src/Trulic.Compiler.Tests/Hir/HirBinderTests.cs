@@ -1051,8 +1051,8 @@ public sealed class HirBinderTests
         Assert.Empty(Declaration<BoundUnionDecl>(HirBinder.Bind([parsed]).Single(), "Gate").Transitions!.Lent);
     }
 
-    private const string RefusedBench = """
-        module Hir.Refused
+    private const string ImportedGate = """
+        module Hir.Office
         import Hir.Lending { Gate, Fault }
 
         shape Bench {
@@ -1064,12 +1064,19 @@ public sealed class HirBinderTests
               check Active rejects Fault.Blocked
           }
         }
+
+        shape Invalid {
+          Gate: Gate
+          transitions on Gate {
+            Shut: Open => Closed
+          }
+        }
         """;
 
     [Fact]
     public void TransitionOwners_ReadFromTheFold_NameEachOverloadTheBlockTakesOver()
     {
-        IReadOnlyList<ParsedModule> modules = [TrulicParser.Parse(Lending), TrulicParser.Parse(RefusedBench)];
+        IReadOnlyList<ParsedModule> modules = [TrulicParser.Parse(Lending), TrulicParser.Parse(ImportedGate)];
         (string Target, string Host)[] expected =
         [
             ("Hir.Lending.Gate.Make", "Hir.Lending.Gate"),
@@ -1079,6 +1086,9 @@ public sealed class HirBinderTests
             ("Hir.Lending.Desk.Go@0", "Hir.Lending.Desk"),
             ("Hir.Lending.Desk.Go@1", "Hir.Lending.Desk"),
             ("Hir.Lending.Desk.Shut", "Hir.Lending.Desk"),
+            ("Hir.Office.Bench.Go@0", "Hir.Office.Bench"),
+            ("Hir.Office.Bench.Go@1", "Hir.Office.Bench"),
+            ("Hir.Office.Bench.Shut", "Hir.Office.Bench"),
         ];
         var bound = HirBinder.Bind(modules);
 

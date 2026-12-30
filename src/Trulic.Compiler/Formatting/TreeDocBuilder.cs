@@ -399,8 +399,8 @@ internal sealed partial class TreeDocBuilder
         while (entries.Count > 0 && IsBlankEntry(entries[entries.Count - 1]))
             entries.RemoveAt(entries.Count - 1);
 
-        if (entries.Count == 0 && headerTrailing is null)
-            return Doc.Concat(header, T(spaceBeforeBrace ? " { }" : "{ }"));
+        if (entries.Count == 0 && (headerTrailing is null || closing is not null && LineOf(closing) == headerLine))
+            return WithComment(Doc.Concat(header, T(spaceBeforeBrace ? " { }" : "{ }")), headerTrailing);
 
         var opening = Doc.Concat(header, T(spaceBeforeBrace ? " {" : "{"));
         if (headerTrailing is not null)

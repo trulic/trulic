@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.82 — Find the records that share a state machine
+
+A union's `transitionGraph.decoratedBy` lists the fully qualified names of the
+documented shapes and entities that extend its graph, in ordinal order.
+The list is absent when no record extends the graph. A field alone adds no entry.
+
 ## 0.81 — Match the review inputs for local inspection (#2113)
 
 The optional `revision.reviewDigest` covers the source paths, disclosure settings,

@@ -1,5 +1,5 @@
 {
-  "version": "0.81",
+  "version": "0.82",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 1120,
@@ -475651,7 +475651,7 @@
   "revision": {
     "sourceDigest": "49bbd2fad1daf72554d1d413ba205de8f7ae47f7b319c5eab730d513e75b9339",
     "logicDigest": "5bc0a119fbb8235abadb6776340082f2b173f3211f52b43f60fa80c634924be2",
-    "toolchain": "0.6.0-alpha.0.2",
+    "toolchain": "0.6.0-alpha.0.4",
     "evidenceRevision": "49bbd2fad1daf72554d1d413ba205de8f7ae47f7b319c5eab730d513e75b9339",
     "reviewDigest": "bde5d75f550c1352c435861a4450d3b7670e5ea41750a75573189faba2e5cfae",
     "settings": [

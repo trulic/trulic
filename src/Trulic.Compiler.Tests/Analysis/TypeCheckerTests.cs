@@ -1766,6 +1766,11 @@ public class TypeCheckerTests
               }
             }
 
+            shape Switch {
+              State: St
+              transitions on State { }
+            }
+
             shape Box {
               State: St
               Tag: String
@@ -1776,10 +1781,9 @@ public class TypeCheckerTests
             }
             """)]);
         var error = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
-        Assert.Contains("Move", error.Message);
-        Assert.Contains("Moment", error.Message);
-        Assert.Contains("moment", error.Message);
-        Assert.Equal(7, error.Location.Line);
+        Assert.Equal("Transition 'Move' of union 'St' already takes a parameter named 'moment', "
+            + "which collides with the capability 'Moment' of shape 'Box' as 'moment'. Rename this parameter.", error.Message);
+        Assert.Equal((7, 10), (error.Location.Line, error.Location.Column));
 
         // Silence: distinct parameter names emit no TRULIC2003.
         var clean = SemanticAnalyzer.Analyze([TrulicParser.Parse("""

@@ -210,6 +210,15 @@ public partial class CodegenPathParityTests
                   }
                 }
                 """,
+            ["Beacon"] = """
+                module Demo.Beacon
+                import Demo.Light { Light }
+
+                shape Beacon {
+                  State: Light
+                  transitions on State { }
+                }
+                """,
             ["Signal"] = """
                 module Demo.Signal
 

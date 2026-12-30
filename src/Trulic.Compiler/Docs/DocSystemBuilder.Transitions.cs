@@ -87,6 +87,9 @@ public static partial class DocSystemBuilder
                     GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), arrow.Fulfills.ToList())))])
         {
             Docs = Docs(transitions.WrittenSyntax?.Doc?.Text),
+            DecoratedBy = transitions.Decorated
+                ? [.. scope.Context.Decorators[(scope.Name, host.Name)].OrderBy(name => name, StringComparer.Ordinal)]
+                : [],
             StateCommands = transitions.WholeRecord ? [] : [.. shown.Entries.Select(entry =>
                 new DocCommandSignature(entry.Name, TransitionCoverage.CommandKey(shown, entry), [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))]))],
         };
