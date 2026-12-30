@@ -37,5 +37,5 @@ Start with [what a passing build establishes](language/verification.md). Check [
 
 ## Reference
 
-Look up [syntax and limits](../language-reference.md), [diagnostics](../diagnostics.md), [coverage reports](../coverage.md) and the [documentation schema](../spec/doc-artifact.schema.json).
+Look up [syntax and limits](../language-reference.md), [diagnostic codes](../diagnostic-codes.md), [coverage reports](../coverage.md) and the [documentation schema](../spec/doc-artifact.schema.json).
 See the [reference index](../reference/README.md) for other formats and the [generated guide](../generated/README.md) for this workspace.

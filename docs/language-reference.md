@@ -9882,12 +9882,10 @@ The ceiling has no owner-local syntax or exemption. It changes no coverage oblig
 
 **Coverage and complexity.** CC sets no number of rows. The
 [outcome obligation](#661-contract-verification-obligations) determines which
-outcomes need evidence. The runtime records the chosen side of an `if` or
-conditional value, the selected arm of a `match` and the selected table row.
-An `if` without an `else` still has a false outcome.
-For a chain of `&&` or `||` in an `if` condition or a `when` guard, the
-runtime also records the result of each leaf it evaluates. A leaf the
-condition skips records nothing. See [source coverage](coverage.md).
+outcomes need evidence. For example, `return a > 1 && b > 1 ? 1 : 0` has six
+outcomes. The conditional value has two, and each comparison has two.
+When `a` is 1, the runtime records no outcome for `b > 1`.
+An `if` without an `else` still has a false outcome. See [source coverage](coverage.md).
 
 ### 6.6.3 Verification Rules and Diagnostics
 

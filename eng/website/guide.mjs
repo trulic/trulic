@@ -174,7 +174,7 @@ export async function guidePages(downloads, renderTemplate, source) {
     ["Integrate Trulic", []],
     ["Reference", [
       ["Language reference", "Look up syntax, behavior and limits.", "language-reference.md"],
-      ["Diagnostics", "Find a diagnostic by code.", "diagnostics.md"],
+      ["Diagnostics", "Find a diagnostic by code.", "diagnostic-codes.md"],
       ["Source coverage", "Interpret the Cobertura report for Trulic source.", "coverage.md"],
       ["Documentation schema", "Check the structure of docs.json.", "spec/doc-artifact.schema.json"],
     ].map(([label, description, file]) => ({ label, description, href: `${source}/docs/${file}` }))],
