@@ -10848,7 +10848,7 @@ JSON version 1 includes both source digests, signatures, direct Trulic callers, 
 An invalid request returns `version` and `error`.
 `projectEvidence` lists findings from [evidence comparison](guide/tooling/README.md#compare-the-evidence-of-two-builds).
 It is null when either build report is absent, stale or unusable.
-Only replay sets the exit code. See [ADR-0130](adr/0130-replay-across-revisions.md).
+Only replay sets the exit code. See [ADR-0131](adr/0131-replay-across-revisions.md).
 
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 

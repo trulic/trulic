@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-30
 ---
 
-# ADR-0130. Separate revision replay from evidence and approval
+# ADR-0131. Separate revision replay from evidence and approval
 
 A reviewer accepts refunds through day 30. A later revision removes that example and shortens the window.
 The [decision log](0119-review-business-decisions.md) preserves the expectation but has no current observation for it.
