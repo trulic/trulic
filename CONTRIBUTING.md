@@ -361,10 +361,15 @@ Use Gemini Neon (`gemini-4-neon`, `thought_level=high`) for both.
 3. Have Neon investigate bottlenecks and regressions, then implement safe improvements within the [maintenance policy](#maintenance).
    Repeat the measurements and affected tests. Preserve verdicts, verification scope and disclosure rules.
 4. Record the version, commit IDs, model, effort, commands, environment and before-and-after results in the validation record.
-   Have Neon confirm the results on the final commit. Repeat the review if that commit changes.
 
 Record any repeatable gains in time or memory.
-If no safe gain remains, Neon must document the measurements and explain why. You may then tag the commit.
+If no safe gain remains, Neon must document the measurements and explain why.
+
+Before you tag, compare the candidate with the commit Neon assessed for this release.
+Count the optimizations and any corrections from their review as part of the same pass.
+Repeat the pass only for a separate bug fix or feature change since that assessment.
+Otherwise, reuse the results, including after documentation edits. Record both commit IDs and the reason for reuse.
+Always run the [release checks](#release-checks) on the exact candidate.
 
 ### Release checks
 
@@ -384,8 +389,8 @@ Record the commit, package versions, results and any checks that could not run.
 
 ### Publish a preview or stable release
 
-1. Check the [Neon High assessment and optimization results](#release-performance-review) for the candidate. Tag only the reviewed commit and push the tag.
-   With the reviewed commit checked out, use `git tag v0.5.0-preview.1 && git push origin v0.5.0-preview.1` for the first 0.5 preview.
+1. Check the [Neon High results](#release-performance-review) for this release. Tag only the candidate that passed the [release checks](#release-checks).
+   With that candidate checked out, use `git tag v0.5.0-preview.1 && git push origin v0.5.0-preview.1` for the first 0.5 preview.
 2. Review the [Release](.github/workflows/release.yml) draft. Add migration instructions for changes that affect users.
 3. [Check both sign-ins](#trusted-publishing). Keep the prerelease flag on for a preview and off for a stable release.
 4. Publish the draft to approve distribution. [Publish](.github/workflows/publish.yml) checks the flag and uploads the reviewed packages and extension.

@@ -78,8 +78,9 @@ Before you review a change, read the [review guide](docs/agents/review.md). It r
 
 ## Releases
 
-Before you tag a release, check the [Neon High assessment and optimization pass](CONTRIBUTING.md#release-performance-review) for that version and commit.
-Before you publish a draft, verify that the tag still points to the reviewed commit.
+Before you tag a release, check the [Neon High assessment and optimization pass](CONTRIBUTING.md#release-performance-review) for that version.
+Use the rerun rule there to assess changes since the last pass.
+Before you publish a draft, verify that the tag still points to the candidate that passed the release checks.
 
 ## Agent skills
 

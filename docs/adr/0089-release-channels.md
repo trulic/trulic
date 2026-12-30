@@ -13,7 +13,8 @@ Keep daily builds in short-lived archives. A daily registry upload would leave p
 Assume authors can use a local package source for these trials. Revisit that choice if projects need unattended nightly restores.
 Publish selected previews through the ordinary registries so authors can test the install and upgrade path.
 
-The [release performance review](../../CONTRIBUTING.md#release-performance-review) belongs before the tag because a fix changes the commit we release.
+The [release performance review](../../CONTRIBUTING.md#release-performance-review) belongs before the tag because fixes and features can change the cost of a build.
+The pass already measures its own optimizations. A merge of those improvements alone gives Neon no new behavior to assess.
 The CI smoke test can pass even if a build takes twice as long.
 A mandatory speedup would reward changes within measurement noise and put correct results at risk.
 
