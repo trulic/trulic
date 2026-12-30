@@ -192,7 +192,7 @@ A source measure of paths that sets no number of rows, with an optional project 
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:
-A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function or in a `transitions` block. A value assertion applies where its calls return. A rejection assertion checks the subject’s outcome before that restriction. Z3 attempts it first; when Z3 refuses, the sampler tries examples, boundaries and random inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
+A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function or in a `transitions` block. A value assertion applies where its calls return. A rejection assertion checks the subject’s outcome before that restriction. The [prover](docs/adr/0047-internal-smt-solver-and-z3-cross-check.md) attempts it first. When proof is unavailable, the sampler can try examples, boundaries and random inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
 _Avoid_: proof, conjecture (removed keywords).
 
 **Law**:
@@ -287,7 +287,7 @@ The domain determines the route. One host supplies the instances and commits the
 A history demonstrates one run. See [ADR-0092](docs/adr/0092-one-transaction-for-keyed-facts.md).
 
 **Read model**:
-A pure `(State, Event) -> State` left-fold over an event stream: a shape's `transitions` block with a fact group headed by the event union's name, `EventUnion { Variant evt: _ => with { ... } }`, folded from an `init { ... }` record. Each variant is a fact, and every variant must have one (exhaustiveness enforced by `TRULIC2029`). The `projection` declaration it replaces is retired (`TRULIC2160`; `trulic compile fix` merges it).
+A fold over an event stream that produces a state or stops at the first rejection. It uses a shape's `transitions` block with a fact group headed by the event union's name, `EventUnion { Variant evt: _ => with { ... } }`, folded from an `init { ... }` record. Each variant is a fact and needs a handler (`TRULIC2029`). The `projection` declaration it replaces is retired (`TRULIC2160`; `trulic compile fix` merges it).
 _Avoid_: reducer, projection, view.
 
 **Typed tag**:

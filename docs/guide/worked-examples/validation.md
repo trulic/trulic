@@ -1,8 +1,10 @@
 # Can a discount leave nothing to pay?
 
-The order accepts a discount of 100%. The result must still be a valid amount of money, even when it is zero.
+A 100% discount gives a quote of zero. Zero must be a valid amount of money.
 
 In the [starter project](../getting-started/first-rule.md), replace the contents of `domain/Sample.trulic` with [Orders.trulic](../../../examples/Orders.trulic). Run `trulic compile fix` to format the copy, then `trulic compile`. The build passes.
+
+The quote leaves the order unchanged. The separate `Pay` command still checks the original total.
 
 ## What breaks if every amount must be positive?
 

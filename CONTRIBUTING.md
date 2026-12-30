@@ -425,8 +425,10 @@ The README and guides on `main` describe the development version.
 
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
 Edit the [usage guides](docs/guide/README.md) in Markdown. The website renders those files and adds downloads and results.
-The stable site takes the project guides from the CLI release. It checks the proposed language guides, walkthrough and worked examples with that release.
-See [ADR-0093](docs/adr/0093-stable-website.md) for when a topic can appear on the website before it ships in the CLI.
+The stable site uses the guides from its release by default.
+To publish [guide changes between releases](docs/adr/0093-stable-website.md), put the stable tag on the first line of [stable-guides.txt](eng/website/stable-guides.txt).
+Describe the update on the second line. The stable build takes all guides from the last change to that file on the first-parent history.
+Check the full set against the installed release before you update that file. Keep changes for unreleased features on the development site.
 The build runs each complete module (marked `trulic emit`) in a fresh project. The language topics show results from the generated Markdown.
 For each worked example, it changes a copy of the module and checks which row or diagnostic catches the change.
 Changes to the guide, site, generator, [website action](.github/actions/verify-website/) or website build workflows trigger two checks.

@@ -4,7 +4,7 @@
 
 [CLI](#standalone-cli) · [Editor](#ide-integration) · [CI](#ci-pattern) · [Project instructions](#project-instructions-for-coding-agents)
 
-On `main`, this guide describes the development version. Start with the [stable installation](../../../README.md#try-it) or [build from source](#standalone-cli).
+Start with the [stable installation](../../../README.md#try-it). To try the development version, [build from source](#standalone-cli).
 For 0.4.0, use the [0.4.0 guide](https://github.com/trulic/trulic/blob/v0.4.0/docs/getting-started.md) or [plan the upgrade to 0.5](../tooling/README.md#upgrade-from-04-to-05).
 
 ## What is Trulic?
@@ -442,8 +442,8 @@ When a verification fails, `trulic compile` re-runs that row and prints the para
 The default install selects the stable release. Use the same Trulic version for the CLI and project packages.
 
 For a **preview**, choose a version from [GitHub Releases](https://github.com/trulic/trulic/releases).
-Use its exact version without the `v` prefix. For example, after the first 0.5 preview ships, run
-`dotnet tool install --tool-path ./preview Trulic.Cli --version 0.5.0-preview.1`.
+Replace `VERSION` with its exact version without the `v` prefix in
+`dotnet tool install --tool-path ./preview Trulic.Cli --version VERSION`.
 In VS Code, select **Switch to Pre-Release Version** for Trulic to follow the latest preview.
 Set `trulic.lspPath` to the absolute path of the matching CLI. On Windows, select `trulic.cmd` if the SDK installs that launcher in the tool folder.
 
@@ -551,29 +551,23 @@ If you have no manifest, create `.config/dotnet-tools.json` with the exact packa
 
 ### CI pattern
 
-CI builds the CLI from a checkout of this repository:
+After checkout and .NET 11 setup, restore the CLI that the project pins.
+Set the working directory to the folder with `trulic.json`. Use `.` for a project at the repository root.
 
 ```yaml
-- name: Check out Trulic
-  uses: actions/checkout@v4
-  with:
-    repository: trulic/trulic
-    path: trulic
-
-- name: Build the Trulic CLI
-  run: dotnet build trulic/src/Trulic.Cli -c Release
-
-- name: Check fixes and formatting
-  run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile fix --check
-
-- name: Build the system
-  run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile --report junit=results.xml
+- name: Restore and check the domain
+  working-directory: src/Orders.Domain
+  run: |
+    dotnet tool restore
+    dotnet trulic compile fix --check
+    dotnet trulic compile --report junit=results.xml
 ```
 
 `trulic init` writes no CI workflow, and the `.gitignore` it writes leaves out `docs/generated`: every build renders that folder, so it is output, like `bin/`. A project that commits the folder instead, as this repository does, adds one step after the build that fails when the committed docs differ from what the build rendered:
 
 ```yaml
 - name: Fail when the committed docs drifted
+  working-directory: src/Orders.Domain
   run: |
     git add --intent-to-add -- docs/generated
     git diff --exit-code -- docs/generated

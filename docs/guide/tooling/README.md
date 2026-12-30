@@ -89,8 +89,7 @@ For a workspace, compile at the root. After a successful build, copy `docs/gener
 Keep the old source and settings too.
 
 **Preview with 0.5.** Leave the project on 0.4. [Install the new CLI separately](../getting-started/README.md#standalone-cli).
-Before publication, use the build from source or a [nightly](../getting-started/README.md#previews-and-nightlies) that lists `migrate` in `--help`.
-After publication, run `dotnet tool install Trulic.Cli --tool-path ./tools --version 0.5.0` from the parent of the project folder.
+Run `dotnet tool install Trulic.Cli --tool-path ./tools --version 0.5.0` from the parent of the project folder.
 Call that executable directly. In a project that still pins 0.4, `dotnet trulic` runs the old CLI.
 
 Run the preview in the Trulic project. For a workspace, repeat it in each member.

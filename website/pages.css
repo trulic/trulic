@@ -95,7 +95,7 @@ td { border-top: 1px solid var(--line) }
 .start, .worked .lesson { max-width: 47rem; margin-inline: auto }
 .start .card, .worked details .card { margin-block: 18px }
 .start .prompt { font: 15px/1.65 Inter, sans-serif }
-.start .row:last-child:empty { display: none }
+.source .row:last-child:empty { display: none }
 .start details:target { background: var(--paper); padding-inline: 16px }
 .worked .comparison { margin-top: 34px }
 .worked .comparison pre { overflow: auto; max-height: 36rem; line-height: 1.65 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { marked } from "marked";
 import { escape, read } from "./docs.mjs";
 import { topics } from "./guide.mjs";
-import { excerpt, declaration } from "./verify.mjs";
+import { excerpt, declaration, localBuild } from "./verify.mjs";
 
 export const cases = [
   {
@@ -31,7 +31,7 @@ export const cases = [
   },
   {
     slug: "fulfilment", file: "Fulfilment.trulic", label: "Events", topic: "transitions",
-    snippet: () => declaration("Fulfilment", "entity Payment {"),
+    snippet: () => declaration("Fulfilment", "entity Payment {") + "\n\n" + declaration("Fulfilment", "entity Order {"),
     owner: "Commerce.Fulfilment.Payment", diagram: true,
     row: 1,
   },
@@ -48,7 +48,7 @@ export const cases = [
   return {
     ...c, question: title.text, description: intro.text, instructions,
     challenge: tokens[experiment].text, reason: marked.parser(tokens.slice(experiment + 1, edit)),
-    original: change[1], changed: change[2], explanation: marked.parser(tokens.slice(edit + 2)),
+    original: change[1], changed: change[2], explanation: marked.parser(tokens.slice(edit + 2)).replace("../modeling.md#", "../../guide/modeling/index.html#"),
   };
 });
 
@@ -69,7 +69,7 @@ export function examplePages(downloads, preview, renderTemplate) {
     const fields = {
       ...c, ...failures.get(c.slug), original: escape(c.original), changed: escape(c.changed),
       topicLabel: topic.label, topicDescription: topic.description,
-      snippet: escape(c.snippet()), moduleSource: escape(source.trimEnd()),
+      snippet: escape(c.snippet()), moduleSource: escape(source),
       preview: preview(c.slug + ".html", c.owner, c.diagram, "../../"),
     };
     return {
@@ -82,6 +82,13 @@ export function examplePages(downloads, preview, renderTemplate) {
 
 export function tutorial(fields) {
   const tokens = marked.lexer(read("docs/guide/getting-started/first-rule.md"));
+  if (localBuild) {
+    const setup = tokens.findIndex(t => t.type === "code" && t.lang === "sh");
+    const start = tokens.findIndex(t => t.type === "heading" && t.depth === 2);
+    assert.ok(start >= 0 && setup > start);
+    tokens.splice(start + 1, setup - start, ...marked.lexer(
+      "Use the [local package instructions](../guide/setup/index.html#standalone-cli) for this development build. Return here in the `Shipping.Domain` folder with the local CLI on your PATH."));
+  }
   const blocks = new Map([
     ["MutationUnderConstrained.trulic", [fields.sample, "initial"]],
     ["MutationStrengthened.trulic", [fields.correctedSample, "corrected"]],

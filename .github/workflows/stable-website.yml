@@ -42,15 +42,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Use the released workspace with the proposed website
         env:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
-          git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          guides="refs/tags/$TAG"
+          if [[ "$(head -1 eng/website/stable-guides.txt)" == "$TAG" ]]; then
+            # The first-parent revision survives squash merges and excludes later development guides.
+            guides=$(git log -1 --first-parent --format=%H "$GITHUB_SHA" -- eng/website/stable-guides.txt)
+          fi
           git switch --detach "refs/tags/$TAG"
-          git restore --source="$GITHUB_SHA" -- website eng/website .github/actions/verify-website \
-            docs/guide/language docs/guide/worked-examples docs/guide/getting-started/first-rule.md
+          git restore --source="$GITHUB_SHA" -- website eng/website .github/actions/verify-website
+          git restore --source="$guides" -- docs/guide
 
       - uses: actions/setup-dotnet@v4
         with:

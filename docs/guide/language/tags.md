@@ -25,8 +25,9 @@ Run `trulic compile --docs-source embedded`. Open the generated Markdown for
 `Shop.Review`. The function still has a public description. The guide hides
 its implementation even when you request source.
 
-A tag on a parameter protects that value. A tag on the function protects the
-rule. Review public comments and other examples before you share the output.
+Use `@Secret` or a tag with `redacts` on a parameter to protect its value.
+On a function, either protects the rule. A tag with only `propagates` can
+track sensitive data while the documentation still shows the values. Review public comments and other examples before you share the output.
 A comment can disclose the threshold even if the formula is hidden.
 
 The source file itself still contains the rule. Limit access to the repository

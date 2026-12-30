@@ -41,6 +41,8 @@ pure Fee(total: Decimal): Decimal {
 Run `trulic compile` in the project that contains both files. The first module
 checks who qualifies. The second checks what that means for the fee.
 
+Remove the checkout file before you replace the delivery module for another topic.
+
 ## Choose a name
 
 - Use `import Shop.Delivery` to make its public names available.

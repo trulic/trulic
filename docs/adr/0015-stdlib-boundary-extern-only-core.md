@@ -12,5 +12,5 @@ Distribute [domain patterns](../language-reference.md#104-domain-patterns-patter
 The checks, examples and claims travel with the rule, so each project can verify its own choices.
 The cost is that copies can diverge. Projects that must exchange one type need a shared definition.
 
-Reserve the standard library for primitives an author cannot express in Trulic ([ADR-0001](0001-extern-restricted-to-extern-modules.md)).
+Reserve the standard library for primitives an author cannot express in Trulic and the types their signatures require ([ADR-0001](0001-extern-restricted-to-extern-modules.md)).
 A fix to a shared implementation can then reach all adopters without a patch to every copy.

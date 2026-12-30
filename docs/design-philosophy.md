@@ -132,7 +132,7 @@ Trulic uses a unified **rejection** model across the language to express domain-
   - The success path uses plain `return value` without wrapping
 
 - **Scenario Assertions**: Scenarios verify that operations _reject_ as expected
-  - Syntax: `rejects ErrorVariant` or `rejects with ErrorVariant { ... }`
+  - Syntax: `rejects ErrorVariant` or `rejects ErrorVariant { ... }`
   - Tests that the function rejected with the expected error type
 
 This consistent use of "rejection" terminology creates a clear mental model: domain logic validates inputs and operations, **rejecting** those that don't meet requirements, rather than "failing" (which implies bugs) or "throwing exceptions" (which implies runtime errors).

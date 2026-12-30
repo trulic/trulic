@@ -316,7 +316,7 @@ The development CLI can also [trace calls from a .NET application](docs/guide/to
 Trulic is built with AI coding agents under human direction and review, including adversarial review rounds run by other agents. Nothing merges on the strength of who wrote it. Every change passes the same gates in CI:
 
 - Unit, end-to-end, language server, and CLI test suites. Every step reads the exit code, so an aborted test host cannot read as a pass.
-- Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
+- CI compiles the examples and standard library. In the docs, it compiles and runs complete modules marked `emit`. It analyses unmarked snippets and skips fragments marked `ignore`.
 - Mutation analysis of the toolchain's own `.trulic` modules, as a step of `trulic compile`.
 - [Workspace exploration](docs/testing/verification-work.md#workspace-exploration) checks extra inputs with the evaluator and generated C#.
 - Differential Z3 cross-checking of the pure-C# internal SMT solver (`TRULIC_SMT_SOLVER=cross-check`), run on focused corpora in every PR and across the full verification suite and dogfood gate on `main` ([ADR-0047](docs/adr/0047-internal-smt-solver-and-z3-cross-check.md)).

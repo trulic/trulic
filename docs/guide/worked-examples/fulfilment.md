@@ -19,4 +19,4 @@ Change this line in your copy. Leave the examples as they are and run `trulic co
 
 The capture now reaches order 2. Order 1 stays in Draft. A check of the payment status alone would miss the error in the order and shipment.
 
-Undo the change and run the compiler again to check the original rule.
+Undo the change and run the compiler again to check the original rule. [Follow the capture across machines](../modeling.md#follow-a-capture-across-machines).

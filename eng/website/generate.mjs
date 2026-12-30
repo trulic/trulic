@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { cases, examplePages, tutorial } from "./examples.mjs";
 import { guidePages } from "./guide.mjs";
 import { publishedDocs, root, read, escape } from "./docs.mjs";
-import { version, releaseTag, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
+import { version, localBuild, releaseTag, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
 const { modules, build, version: artifactVersion } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");
@@ -127,6 +127,8 @@ const fields = {
     ? `<p><strong>Source listings and links are opt-in.</strong> The default guide still shows formulas, checks and examples. We opted in for this demo. To include eligible declarations in your HTML, run <code>trulic compile --docs-source embedded</code>.</p>
           <p>Use <code>@Secret</code> or a tag with <code>redacts</code> on a function to hide its implementation. On a parameter or result, the tag protects values. Public examples and prose can still reveal a rule. <a class="link" href="${escape(repo + "/blob/" + ref)}/docs/language-reference.md#96-generated-documentation-governance-406">Read the disclosure rules</a>.</p>`
     : `<p><strong>Trulic ${escape(tag)} can include source listings and links by default.</strong> Review the guide before you share it. In the <a class="link" href="#previews">v0.5 development build</a>, source listings and links are opt-in. Formulas, checks and examples remain visible.</p>`,
+  install: localBuild ? 'Use the <a class="link" href="guide/setup/index.html#standalone-cli">local package instructions</a> for this development build.' : "Install the Trulic CLI from NuGet.",
+  packageVersion: localBuild ? "" : escape(version),
   version: tag, cli: escape(version), tree: escape(repo + "/tree/" + ref), source: escape(repo + "/blob/" + ref),
   raw: escape(`https://raw.githubusercontent.com/${slug}/${ref}`),
   runLink: run ? `<a href="${escape(repo + "/actions/runs/" + run)}">View verification run</a>` : "",

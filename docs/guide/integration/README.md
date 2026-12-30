@@ -60,6 +60,10 @@ var pre = new CustomerPreconditions(
 var result = CustomersFunctions.CreateCustomer(email, name, pre);
 ```
 
+The email lookup describes one instant. Two requests can both see an available address.
+Enforce uniqueness at the database too, as the [billing sample](../../../samples/subscription-billing/Billing.Api/Data/BillingDb.cs) does.
+Handle a conflict at the save as a second attempt to claim the address.
+
 #### When to use this
 
 - Any rule whose truth value depends on data outside the aggregate being decided on.
@@ -167,14 +171,11 @@ foreach (var id in await db.Trials.Where(row => row.ExpiresAt <= now).Select(row
 
 #### "Thirty days" and "one month" are different types
 
-`Duration("P30D")` above is a `Duration`: an exact count of ticks, so it means the same
-thing wherever it is added, and a `forall` claim over it is proven. "One month" is not
-that. It means something only against a calendar, and what it means depends on
-the day it is added to — so it is a `CalendarDuration`, it shifts a `Date` or a
-`LocalDateTime` through `a.plus(span)` or `a.plusClamping(span)` rather than through
-`+`, and Z3 refuses a `forall` claim over any of those, so it is at best
-sampled. Keep the `verify` rows:
-they execute.
+`Duration("P30D")` means an exact count of ticks. The example checks one start date.
+A proof over all activation times would need a bound. Adding thirty days to 31 December 9999 exceeds the range of `Instant`.
+
+A calendar month depends on the start date. Use `a.plus(span)` or `a.plusClamping(span)` for a `Date` or `LocalDateTime`.
+Keep concrete examples for calendar operations that the prover cannot model.
 
 Write "thirty days" when the rule means thirty days. Write
 `CalendarDuration.Months(1)` when it means the same day next month — and then
@@ -206,21 +207,33 @@ A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional
 
 **Absent vs null.** For an `Option` field, `null` ≡ absent ≡ `None` — a present-but-null key and an omitted key are indistinguishable and both bind to `None`. This is the v1 boundary contract, matching how mainstream JSON serializers render an unset optional as an explicit `null`. (PATCH-style *clear-vs-leave-unchanged* is a distinct concern, not expressible through this collapse.) For a **required** field, `null` and absent likewise carry the same code — `MissingRequired`; they differ only in draft mode (see below).
 
-Consider:
+This fragment shows the checks on the fields and the whole form. It omits the rules and rows that exercise the total check.
 
 ```trulic
 type Sku: String
 type Quantity: Integer
+  check value > 0 rejects InvalidQuantity
+  verify "positive quantity" {
+    (0) rejects InvalidQuantity
+    (1) == 1
+  }
+
 type Email: String
+  check value.contains("@") rejects InvalidEmail
+  verify "address contains an at sign" {
+    ("nope") rejects InvalidEmail
+    ("a@example.com") == "a@example.com"
+  }
+
 type Money: Rational
 
 shape LineItem {
   Sku: Sku
-  Quantity: Quantity   // type Quantity: Integer check value > 0 rejects InvalidQuantity
+  Quantity: Quantity
 }
 
 shape OrderForm {
-  Email: Email                  // typed alias — failing its check yields InvalidEmail
+  Email: Email
   Items: List<LineItem>         // nested shapes, index-anchored
   Subtotal: Money
   Total: Money
@@ -230,27 +243,23 @@ shape OrderForm {
 }
 ```
 
-For the input `{ Email: "nope", Items: [{ Sku: "OK", Quantity: 0 }], Subtotal: 50, Total: 10 }`, `Parse` returns **every** per-field failure, in order:
+For the input `{ Email: "nope", Items: [{ Sku: "OK", Quantity: 0 }], Subtotal: 50, Total: 10 }`, the following excerpt shows all three errors from `Parse` in order.
 
 ```json
 {
   "IsSuccess": false,
   "Errors": [
     { "Path": "Email",             "Code": "InvalidEmail" },
-    { "Path": "Items[0].Quantity", "Code": "InvalidQuantity" }
+    { "Path": "Items[0].Quantity", "Code": "InvalidQuantity" },
+    { "Path": "", "Code": "Custom:InvalidTotal", "Message": "Total cannot be less than subtotal" }
   ]
 }
 ```
 
 `InvalidEmail` and `InvalidQuantity` come from the typed aliases `Email` and `Quantity`. The code for a failed `check` is resolved **name-first**: a recognized standard name or the `Invalid<AliasName>` family is emitted verbatim; otherwise, for a single-subject check, an unambiguous predicate shape *rescues* a would-be `Custom:` to a standard code (a numeric range → `OutOfRange`, a `.Length` bound → `InvalidLength`, a required non-empty list → `EmptyList`); anything else is `Custom:<Kind>`. The full rule is in `docs/parse-codes.md`.
 
-The cross-field `Total >= Subtotal` check is **deferred until the fields it references have parsed**: it runs only once `Total` and `Subtotal` are both present and well-formed. A failure on an *unrelated* field (a malformed `Email`) does **not** suppress it — you still see the totals violation in the same pass. When the referenced fields are well-formed but the invariant fails, it surfaces as a single root-anchored error:
-
-```json
-{ "IsSuccess": false, "Errors": [
-  { "Path": "", "Code": "Custom:InvalidTotal", "Message": "Total cannot be less than subtotal" }
-] }
-```
+The parser can check `Total >= Subtotal` as soon as both amounts parse.
+The invalid email and quantity do not suppress that check. The empty path identifies the form as a whole.
 
 `InvalidTotal` is a cross-field kind (not a typed-alias one, and cross-field checks are never predicate-inferred), so it surfaces as `Custom:InvalidTotal`.
 
@@ -360,7 +369,8 @@ public IActionResult Create(OrderForm form) => Save(form);
 
 The errors go to `ModelState`. With `[ApiController]`, a request with an error gets its response before the action runs. The attributes of MVC, such as `[FromQuery(Name = "from")]` and `[Required]`, work as for each other type.
 
-**The response.** Both give the status 400 with every error of the request, in the format of `ValidationProblemDetails`:
+**The response.** Both return status 400 with the errors in `ValidationProblemDetails`.
+This excerpt uses camel case and assumes valid totals.
 
 ```json
 { "status": 400, "errors": { "email": ["InvalidEmail"], "items[0].quantity": ["InvalidQuantity"] } }

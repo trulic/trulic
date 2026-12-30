@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { marked, Renderer } from "marked";
-import { existsSync } from "node:fs";
-import { join, posix } from "node:path";
+import { posix } from "node:path";
 import GithubSlugger from "github-slugger";
-import { read, escape, root } from "./docs.mjs";
-import { checkGuideModule, checkedDownload, offlineGuide, version } from "./verify.mjs";
+import { read, escape } from "./docs.mjs";
+import { checkGuideModule, checkedDownload, localBuild, offlineGuide, version } from "./verify.mjs";
 
 function topicList(overview) {
   const entries = Array.from(overview.matchAll(/^- `trulic guide (\w+)`: (.+)$/gm), ([, slug, question]) =>
@@ -25,17 +24,13 @@ export const topics = [
     directory: "guide/" + (slug || "first-rule") + "/" };
 });
 
-// Older project guides link to the language topics in a flat directory.
-const split = existsSync(join(root, "docs/guide/modeling.md"));
 const articles = [
   ["setup", "Project setup", "Install the CLI and set up a .NET project, editor and CI build.",
-    split ? "docs/guide/getting-started/README.md" : "docs/getting-started.md"],
-  ["modeling", split ? "Domain modeling" : "Usage guide", "Build a domain from types, functions, decisions and events.",
-    split ? "docs/guide/modeling.md" : "docs/usage-guide.md"],
-  ...(split ? [
-    ["integration", "Integration", "Validate requests, restore data and call rules from .NET.", "docs/guide/integration/README.md"],
-    ["tooling", "Tooling", "Inspect callers, repeat a failure, compare builds or upgrade.", "docs/guide/tooling/README.md"],
-  ] : []),
+    "docs/guide/getting-started/README.md"],
+  ["modeling", "Domain modeling", "Build a domain from types, functions, decisions and events.",
+    "docs/guide/modeling.md"],
+  ["integration", "Integration", "Validate requests, restore data and call rules from .NET.", "docs/guide/integration/README.md"],
+  ["tooling", "Tooling", "Inspect callers, repeat a failure, compare builds or upgrade.", "docs/guide/tooling/README.md"],
 ].map(([slug, label, description, file]) => ({ directory: "guide/" + slug + "/", file, label, description }));
 
 async function articlePage(article, downloads, renderTemplate, source) {
@@ -44,8 +39,7 @@ async function articlePage(article, downloads, renderTemplate, source) {
     ["docs/guide/getting-started/first-rule.md", "get-started/"],
     ["docs/guide/worked-examples/README.md", "examples/"],
   ]);
-  if (split) routes.set("docs/guide/README.md", "guide/");
-  else for (const topic of topics) routes.set("docs/guide/" + posix.basename(topic.file), topic.directory);
+  routes.set("docs/guide/README.md", "guide/");
   const tokens = marked.lexer(read(article.file));
   const slugger = new GithubSlugger();
   const renderer = new Renderer();
@@ -74,7 +68,7 @@ async function articlePage(article, downloads, renderTemplate, source) {
     let text = token.text;
     if (token.lang === "trulic emit") {
       const file = moduleName(text) + ".trulic";
-      text = downloads.get(article.directory + file).trimEnd();
+      text = downloads.get(article.directory + file);
       label = `<a href="${file}" download>${file} ↓</a>`;
     } else if (token.lang?.startsWith("trulic")) {
       label = "Partial example";
@@ -100,6 +94,15 @@ function moduleName(text) {
 
 function moduleCard(name, text, results) {
   const file = name + ".trulic";
+  const setup = localBuild
+    ? '<p>Use the <a href="../setup/index.html#standalone-cli">local package instructions</a> to create a domain project with this development build.</p>'
+    : `<p>Start in an empty directory with the .NET 11 SDK. Skip the first command if you have this CLI version.</p>
+      <div data-copy="Copy setup commands">
+        <div class="toolbar">Terminal</div>
+        <pre><code>dotnet tool install --global Trulic.Cli --version ${escape(version)}
+trulic init Shop.Domain
+cd Shop.Domain</code></pre>
+      </div>`;
   return `<div class="card lesson-example">
     <div class="source" data-copy="Copy module">
       <div class="toolbar"><a href="${file}" download aria-label="Download ${file}">${file} ↓</a></div>
@@ -111,13 +114,7 @@ function moduleCard(name, text, results) {
     </div>
     <details>
       <summary>Run this module</summary>
-      <p>Start in an empty directory with the .NET 11 SDK. Skip the first command if you have this CLI version.</p>
-      <div data-copy="Copy setup commands">
-        <div class="toolbar">Terminal</div>
-        <pre><code>dotnet tool install --global Trulic.Cli --version ${escape(version)}
-trulic init Shop.Domain
-cd Shop.Domain</code></pre>
-      </div>
+      ${setup}
       <p>Replace the contents of <code>domain/Sample.trulic</code> with <a href="${file}" download>${file}</a>. Run <code>trulic compile</code>.</p>
       <p>Compare <code>docs/generated/${name}.md</code> with the results above. For the next example, replace the contents of <code>domain/Sample.trulic</code> again.</p>
     </details>
@@ -143,7 +140,7 @@ async function lesson(topic, downloads, base) {
   renderer.code = token => {
     if (token.lang === "trulic emit") {
       const name = moduleName(token.text);
-      return moduleCard(name, token.text, results.get(name));
+      return moduleCard(name, downloads.get(topic.directory + name + ".trulic"), results.get(name));
     }
     const label = { "trulic ignore": "Partial example", csharp: "C# caller", text: "Diagnostic" }[token.lang];
     assert.ok(label, "Unknown guide example: " + token.lang);
@@ -182,7 +179,7 @@ export async function guidePages(downloads, renderTemplate, source) {
     const next = topics[index + 1];
     const fields = {
       heading, content, topic: topic.label,
-      availability: topic.onlineOnly ? "Web only for Trulic v" + escape(version) : `Read offline with <code>${topic.command}</code>`,
+      availability: topic.onlineOnly ? "Web only for Trulic v" + escape(version) : `Offline version of this topic · <code>${topic.command}</code>`,
       topics: topics.map(t => `<a href="${base}${t.directory}index.html"${t === topic ? ' aria-current="page"' : ""}>${t.label}</a>`).join("\n"),
       continue: next
         ? `<a href="${base}${next.directory}index.html"><strong>Next · ${next.label} →</strong><span>${next.description}</span></a>`

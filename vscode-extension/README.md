@@ -65,6 +65,13 @@ when you open a Trulic document or run **Trulic: Restart Language Server**.
 | `Trulic: Restart Language Server` | Stop and restart the LSP server without reloading the window |
 | `Trulic: Find All References (grouped by usage)` | Query references for the symbol at the cursor and show them in the Trulic References view |
 | `Trulic: Move Declaration to Another Module` | Pick a target module (or create a new one) for the declaration at the cursor |
+| `Trulic: Review Decision Target` | Inspect the decision and the rules that depend on it |
+| `Trulic: Acknowledge Decision Change` | Record that you reviewed the change to a decision |
+| `Trulic: Explore Current Rule` | Search for inputs that exercise the rule at the cursor |
+| `Trulic: Show Verification Obligation Details` | Inspect the claim that Trulic must check |
+| `Trulic: Open Verify Failure Diff` | Compare the expected and actual results of a failed row |
+| `Trulic: Extract Type Alias from Check` | Move a check to a named alias |
+| `Trulic: Extract Function from Selection` | Move the selected expression to a function |
 
 The server also restarts automatically when the `trulic.lspPath` setting changes.
 

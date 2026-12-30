@@ -12,7 +12,9 @@ Keep the [website](../../CONTRIBUTING.md#website) accurate for the latest stable
 This assumes most visitors want the default installation and that authors who try experimental builds can use the development guide.
 
 A language topic can explain a feature that the stable compiler already supports before the [offline guide](0115-the-language-guide-ships-in-the-cli.md) includes it.
-Check the examples with the stable compiler. Show a topic as available offline only when that CLI lists it.
+Publish the reviewed guides together for that release. Later development edits can assume new syntax or commands, even when the examples still compile.
+Keep the reviewed revision until the next approved update or release. Check its examples with the stable compiler.
+Show a topic as available offline only when that CLI lists it.
 
 Publication of the development build could advertise features that the default installation lacks.
 A freeze between releases would delay corrections to the site.

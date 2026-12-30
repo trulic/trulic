@@ -194,7 +194,7 @@
         <details class="more">
           <summary>More language features</summary>
           <div>
-            <p><strong>Events and projections</strong>Emit domain events and use them to build read models.</p>
+            <p><strong>Events and read models</strong>Emit domain events and use them to build read models.</p>
             <p><strong>Time and capabilities</strong>Supply a fixed instant to replay a deadline or an overdue decision.</p>
             <p><strong>Governance</strong>Use typed tags to track sensitive data and redact secret examples in generated documentation.</p>
             <p><strong>Editor support</strong>See verification results in VS Code. Compare expected and actual values when available. Quick fixes can draft examples for you to complete.</p>
@@ -224,18 +224,18 @@
       <div class="wrap">
         <div class="intro">
           <h2>Start with <em>one rule.</em></h2>
-          <p>Install the Trulic CLI from NuGet. You need the .NET 11 SDK (C# 15).</p>
+          <p>{{install}} You need the .NET 11 SDK (C# 15).</p>
         </div>
         <div class="actions centered">
           <a class="button primary" href="get-started/index.html">Run your first rule <svg><use href="#arrow"/></svg></a>
           <a class="link" href="get-started/index.html#agent">Use a coding agent</a>
         </div>
         <div class="packages">
-          <a class="card" href="https://www.nuget.org/packages/Trulic.Cli/{{cli}}">
+          <a class="card" href="https://www.nuget.org/packages/Trulic.Cli/{{packageVersion}}">
             <span class="eyebrow">NuGet</span><strong>Trulic.Cli</strong>
             <span>The <code>trulic</code> command. It verifies rules, writes reports and generates documentation.</span>
           </a>
-          <a class="card" href="https://www.nuget.org/packages/Trulic.SourceGenerator/{{cli}}">
+          <a class="card" href="https://www.nuget.org/packages/Trulic.SourceGenerator/{{packageVersion}}">
             <span class="eyebrow">NuGet</span><strong>Trulic.SourceGenerator</strong>
             <span>Generates C# from your rules in <code>dotnet build</code>. <code>trulic init</code> adds the reference.</span>
           </a>

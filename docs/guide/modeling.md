@@ -3,7 +3,7 @@
 Start with the values an order can hold. Then define the checks, decisions and state changes that a customer can request.
 For a short answer in the terminal, run `trulic guide`.
 
-Most snippets show part of a module. You can run the complete modules `Guide.SafeDivide` and `Risk.Policy` on their own.
+Most snippets show part of a module. You can run the complete modules `Guide.SafeDivide`, `Guide.Discounts` and `Risk.Policy` on their own.
 For a project you can run, choose a [worked example](worked-examples/README.md).
 
 ## Table of Contents
@@ -21,7 +21,7 @@ For a project you can run, choose a [worked example](worked-examples/README.md).
 - [8. State Machines](#8-state-machines)
 - [9. Decision Tables & Rounding](#9-decision-tables--rounding)
 - [10. Contextual Functions & Capabilities](#10-contextual-functions--capabilities)
-- [11. Domain Events & Projections](#11-domain-events--projections)
+- [11. Domain Events & Read Models](#11-domain-events--read-models)
 - [12. Traits](#12-traits)
 - [13. Generic Types](#13-generic-types)
 - [14. Tags & Governance](#14-tags--governance)
@@ -336,65 +336,48 @@ The [reference](../language-reference.md#68-the-fulfills-keyword-requirement-tra
 
 ## 7a. Beyond `verify`: `verify … forall`
 
-`verify` checks named rows — specific inputs against expected results. A `verify` block with `forall` states a claim over a **whole input domain**. Z3 answers it first, and a deterministic seeded sampler answers it when Z3 refuses:
+A `verify` row checks one input. A `forall` block asks whether a claim holds across its domain.
+The [prover](../adr/0047-internal-smt-solver-and-z3-cross-check.md) attempts the claim first.
+If the prover cannot model an operation exactly, Trulic can try a deterministic sample instead.
 
-| Block | Discharge | Badge | A pass means |
-|-------|-----------|-------|--------------|
-| `verify` | Executes each row against the compiled code | `verified` / `failed` | These enumerated cases hold |
-| `verify … forall`, Z3 answers | The SMT solver (Z3), encoding `Integer → Int`, `Decimal/Rational → Real`, with distinct typed domains | `proven` | The claim holds for **every** input in the domain |
-| `verify … forall`, Z3 refuses | The sampler | `sampled(N)` | Each assertion held on at least `N` samples. The claim still warns (`TRULIC3006`). |
+| Result | What it establishes |
+|---|---|
+| `verified` | The example gave the expected result for the specified input |
+| `proven` | The claim holds over its domain, subject to its assumptions |
+| `sampled(N)` | Each assertion held on at least `N` sampled inputs. The result gives no proof for the other inputs |
 
-A counter-example from either tier is `failed`. An unsupported generator leaves the claim `refused` (`TRULIC3008`). A completed sample that misses an assertion leaves it `unverified` (`TRULIC3007`). Add a direct example inside the domain or check the filter ([§6.10](../language-reference.md#610-sampling-when-z3-refuses)).
+A confirmed counterexample gives `failed`. An unsupported generator can leave the claim `refused` (`TRULIC3008`).
+A completed sample that misses an assertion leaves it `unverified` (`TRULIC3007`). Check the filter and [sampling limits](../language-reference.md#610-sampling-when-z3-refuses).
 
-A `verify … forall` block attaches to a function like `verify` and quantifies over its inputs. A `forall (...)` — on the same line as the block title — names the quantified variables; an optional `where` clause narrows the domain:
+The discount below has one example and one general claim. The `where` clause limits the claim to non-negative amounts and rates from zero to one.
 
-```trulic
-pure Double(n: Integer): Integer
-{
-  return n * 2
+```trulic emit
+module Guide.Discounts
 
-  verify "concrete case" { (3) == 6 }
-  verify "doubling equals self addition" forall (n) {
-    (n) == n + n
-  }
+pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational {
+    return amount * (1.0 - rate)
+
+    verify "10% off 100" { (amount: 100.00, rate: 0.10) == 90.00 }
+    verify "a discount cannot increase a price" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
+        (amount, rate) <= amount
+    }
 }
 ```
 
-Use `where` to bound the universe, and the explicit `n: Integer` binding form to quantify over a type that isn't a parameter:
+The filter limits the proof. It does not prevent a caller from supplying a negative rate.
+Use a [constrained type](#2-constrained-types) or a function check to enforce a limit on every call.
 
-```trulic ignore
-verify "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
-  (n) == n
-}
-```
+### When the prover cannot decide
 
-### Refusal — "Refuse Rather Than Pretend"
-
-The SMT tier only encodes what it can encode exactly. When a claim reaches an operation outside that tier — an unbounded collection fold, an unsupported quantified Real pattern, or a defect side-condition it cannot discharge — Z3 **refuses** it (`TRULIC3006`), and the sampler answers the same claim instead. A claim with samples that satisfy every assertion is `sampled(N)`, never `proven`, and the refusal still warns. When the sampler declines or cannot finish, the claim is **`refused`** (`TRULIC3008`), the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a proof it did not actually establish.
-
-A Z3 refusal is the signal to bound the input — a `where` clause or a precondition that lands the claim back inside the tier — or to accept a sampled claim:
-
-```trulic
-pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
-{
-  return amount * (1.0 - rate)
-
-  verify "10% off 100" { (100.00, 0.10) == 90.00 }
-  verify "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
-    (amount, rate) <= amount
-  }
-}
-```
-
-Each assertion needs an input. After Z3 proves the goal, the verifier asks Z3 for an input to each assertion the samples missed.
+Each assertion needs an input. After the prover establishes the goal, the verifier asks it for an input to each assertion the samples missed.
 An empty assertion gives `TRULIC3025`. Check its arguments, the filter and the function's checks.
 The filter must return a Boolean on every input its binding types admit.
 Only `false` excludes an input. A helper rejection leaves the claim unverified unless another input shows a failure.
 A confirmed defect gives `TRULIC3026`. Both errors stop the build even with a severity override.
-A contradiction between Z3 and the run gives `TRULIC3024`. Report that claim to the toolchain maintainers.
+A contradiction between the prover and the run gives `TRULIC3024`. Report that claim to the toolchain maintainers.
 See [§6.9.7](../language-reference.md#697-the-run-checks-z3s-answer).
 
-The sampler refuses a raw `String` or `Bytes` binding, so a claim over one that Z3 refuses is `refused`. See [`examples/PropertyVerification.trulic`](../../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
+The sampler refuses a raw `String` or `Bytes` binding, so a claim over one that the prover cannot handle is `refused`. See [`examples/PropertyVerification.trulic`](../../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
 
 ### When to use which
 
@@ -503,6 +486,7 @@ pure ShippingFee(zip: ZipCode, subtotal: Money): Money
   verify "Shipping fee grid" {
     ("90210", 20.00)  == 15.00
     ("10001", 120.00) == 0.00
+    ("10001", 100.00) == 0.00
     ("10001", 30.00)  == 8.00
     ("30301", 30.00)  == 10.00
   }
@@ -541,7 +525,7 @@ contextual RecordPayment(order: Order, amount: Money): Order
 
   verify "Records payment timestamp" {
     (Order.Confirmed, 50.00, Moment: "2026-01-15T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")
-      is { Status: OrderStatus.Paid }
+      is { Status: OrderStatus.Paid, Audit.UpdatedAt: Some("2026-01-15T10:00:00Z") }
   }
 }
 ```
@@ -553,7 +537,7 @@ contextual RecordPayment(order: Order, amount: Money): Order
 
 Contextual functions remain deterministic — the same inputs always produce the same outputs.
 
-## 11. Domain Events & Projections
+## 11. Domain Events & Read Models
 
 A function uses `emit`. A command or fact arrow uses one `emits` clause per event.
 A verification row can check the ordered list with `emits [...]`. On a row of facts this selects live delivery.
@@ -742,7 +726,8 @@ tag DataOwner {
 - Replace `blocks [...]` with `redacts`. Keep `propagates` before `redacts` if present.
 - Use constants for structured tag arguments on shape and entity fields and on function and transition parameters. See [§9.2](../language-reference.md#92-applying-tags).
 
-A tag on the function protects the rule. The same tag on a parameter protects the value.
+Use `@Secret` or a tag with `redacts` on a function to protect the rule. On a parameter, either protects that value.
+A tag with `propagates` alone can leave values visible. See the [public example of a tagged email](../generated/Examples.Governance.md).
 Here the guide shows the result counts for `Review` and hides the threshold, even with embedded source.
 
 ```trulic emit

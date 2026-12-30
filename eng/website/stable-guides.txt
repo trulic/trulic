@@ -1,0 +1,2 @@
+v0.5.0
+Publish the fourteen language topics, project guides and worked examples.

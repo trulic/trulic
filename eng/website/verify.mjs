@@ -34,6 +34,7 @@ async function runAsync(cwd, args, expected = 0) {
 }
 
 export const version = run(root, ["--version"]);
+export const localBuild = /-(alpha|nightly)\b/.test(version);
 export const offlineGuide = run(root, ["guide"]);
 assert.match(version, /^\d+\.\d+\.\d+[-.\w]*$/);
 export const releaseTag = process.env.GITHUB_REF_TYPE === "tag"
