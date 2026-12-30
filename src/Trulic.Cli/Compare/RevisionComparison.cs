@@ -48,12 +48,16 @@ internal sealed record RevisionComparison(int Version, string Target, RevisionIn
     private sealed record Side(Declaration Item, DocModule Module, CurrentRule Current, SourceMap Map, RevisionRule Rule,
         RevisionInfo Info, DocsEvidence? Evidence, HashSet<string> Attached, List<RevisionApproval> Lost)
     {
+        private bool HasOtherTargets(string decision) => Map.Docs.Decisions.Any(d =>
+            d.Id == decision && d.Targets.Any(t => !Current.Matches(Item.Target, t)));
+
         internal RevisionInfo RecordsFor(Side other)
         {
             // A removed example can be the last link to a decision that still applies elsewhere.
-            var approved = other.Info.Approvals.Where(a => a.Status == "approved" && a.Expectation is not null)
+            var prior = other.Info.Approvals.Where(a => a.Status != "notApproved" && a.Expectation is not null)
                 .Select(a => (a.Decision, a.Expectation)).ToHashSet();
-            var losses = Lost.Where(a => approved.Contains((a.Decision, a.Expectation))).ToArray();
+            var losses = Lost.Where(a => prior.Contains((a.Decision, a.Expectation)) ||
+                Attached.Contains(a.Decision) && !HasOtherTargets(a.Decision) && !other.HasOtherTargets(a.Decision)).ToArray();
             var relevant = Attached.Union(losses.Select(a => a.Decision)).ToHashSet(StringComparer.Ordinal);
             return Info with
             {

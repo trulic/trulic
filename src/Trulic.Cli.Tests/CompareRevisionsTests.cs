@@ -152,8 +152,13 @@ public sealed class CompareRevisionsTests : IDisposable
             Approve(old, target);
         var candidate = Write("new", Refund.Replace("<= 30", "<= 29").Replace("(30) == true [#Window]", ""));
         File.Copy(Path.Combine(old, "Orders.decisions.json"), Path.Combine(candidate, "Orders.decisions.json"));
-        Run(old, 0, "compile");
         Run(candidate, 0, "compile");
+        var oneReport = Compare("Orders.Refund", 1);
+        Assert.Equal("absent", (string?)oneReport["baseline"]!["records"]);
+        var loss = Assert.Single(oneReport["candidate"]!["approvals"]!.AsArray())!;
+        Assert.Equal("lost", (string?)loss["status"]);
+        Assert.Equal("Refund(30) == true", (string?)loss["expectation"]);
+        Run(old, 0, "compile");
         var report = Compare("Orders.Refund", 1);
         var day = Assert.Single(report["replay"]!["cases"]!.AsArray(), c => (bool)c!["changed"]!)!;
         Assert.Equal("days = 30", (string?)day["input"]);
@@ -386,15 +391,17 @@ public sealed class CompareRevisionsTests : IDisposable
     {
         const string source = """
             module Orders
-            union Payment { Pair(A: Boolean, B: Boolean), Other }
+            enum Bit { On, Off }
+            union Payment { Pair(A: Bit, B: Boolean), Other }
             pure Fee(p: Payment): Boolean {
-                return p == Payment.Pair { A: true, B: false }
-                verify "fee" { (Payment.Other) == false }
+                return p == Payment.Pair { A: Bit.On, B: false }
+                verify "fee" { (Payment.Pair { A: Bit.On, B: false }) == true }
             }
             """;
         Write("old", source);
-        Write("new", source.Replace("A: Boolean, B: Boolean", "B: Boolean, A: Boolean")
-            .Replace("A: true, B: false", "A: false, B: true"));
+        Write("new", source.Replace("A: Bit, B: Boolean", "B: Boolean, A: Bit")
+            .Replace("p == Payment.Pair { A: Bit.On, B: false }", "p == Payment.Pair { A: Bit.Off, B: true }")
+            .Replace(") == true", ") == false"));
         var replay = Compare("Orders.Fee", 1)["replay"]!;
         Assert.Equal(5, (int)replay["completed"]!);
         Assert.Equal(2, (int)replay["changed"]!);
