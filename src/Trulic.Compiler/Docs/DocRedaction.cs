@@ -573,8 +573,20 @@ internal sealed class DocRedaction
             var parameters = declaration is BoundFunctionDecl function ? DocRowDisclosure.RedactingParameters(function, Tags) : [];
             var nodes = HirWalk.DescendantsAndSelf(declaration).ToList();
             var locals = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+            var handled = declaration is BoundFunctionDecl rule && nodes.Any(node => node is BoundMatch { Handled: not null })
+                ? Results.HandledReads(rule) : null;
+            bool ReadsLocal(BoundNode node, BoundMemberAccess? member = null)
+            {
+                if (node is BoundReference { Symbol: BoundLocalSymbol local } && locals.Contains(local.Declaration.Node))
+                    return true;
+                if (node is BoundExpr read && handled?.Invoke(read, member) == true)
+                    return true;
+                foreach (var child in HirWalk.Children(node))
+                    if (ReadsLocal(child, node as BoundMemberAccess)) return true;
+                return false;
+            }
             bool Reads(BoundNode node) => ReadsHidden(module, node, parameters)
-                || HirWalk.DescendantsAndSelf(node).Any(read => read is BoundReference { Symbol: BoundLocalSymbol local } && locals.Contains(local.Declaration.Node));
+                || (locals.Count > 0 || handled is not null) && ReadsLocal(node);
             foreach (var local in nodes.OfType<BoundLet>())
                 if (Reads(local.Value))
                     locals.Add(local.Syntax);

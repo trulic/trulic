@@ -256,10 +256,13 @@ public sealed class CompareRulesTests : IDisposable
             """));
     }
 
-    [Fact]
-    public void WithholdsAProtectedRejectionThatAHandlerReturns()
+    [Theory]
+    [InlineData("Small", "max", 42)]
+    [InlineData("Small", "max > 40 ? 1 : 2", 1)]
+    [InlineData("Helper", "max > 40 ? 1 : 2", 1)]
+    public void WithholdsAnswersThatDependOnAProtectedRejection(string subject, string answer, int expected)
     {
-        Assert.Equal((2, "Comparison incomplete. The comparison would disclose protected evidence."), Compare("""
+        Assert.Equal((2, "Comparison incomplete. The comparison would disclose protected evidence."), Compare($$"""
             tag Secret propagates redacts
             @Secret const SecretLimit: Integer = 42
             error Limit { High(Max: Integer) }
@@ -267,13 +270,18 @@ public sealed class CompareRulesTests : IDisposable
               check value <= 10 rejects Limit.High(SecretLimit)
               verify "range" { (10) == 10
                 (11) rejects Limit.High }
+            pure Helper(n: Integer): Small rejects Limit {
+              return n
+              verify "fee" { (10) == 10
+                (11) rejects Limit.High }
+            }
             pure Original(n: Integer): Integer {
-              return match Small(n) {
-                Limit.High(max) => max
+              return match {{subject}}(n) {
+                Limit.High(max) => {{answer}}
                 _ => 0
               }
               verify "fee" { (10) == 0
-                (11) == 42 }
+                (11) == {{expected}} }
             }
             pure Revised(n: Integer): Integer {
               return 0
