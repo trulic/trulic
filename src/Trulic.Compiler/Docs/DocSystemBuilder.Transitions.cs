@@ -102,7 +102,7 @@ public static partial class DocSystemBuilder
 
     // A shared arrow records calls through every extension. A record's page cannot claim another record's checks.
     private static bool AppliesToRecord(DocEvidenceReference reference, string target, string? union) =>
-        union is null || reference.Target == target || reference.Target == union || reference.Protected == true;
+        union is null || reference.Target == target || reference.Target == union;
 
     private static List<DocTransitionEdge> Edges(
         ModuleScope scope, BoundTransitions drawn, BoundTransitions shown, BoundTransitions transitions, IReadOnlyList<string> states, string anchorBase,

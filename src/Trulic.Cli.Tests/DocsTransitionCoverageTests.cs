@@ -169,11 +169,24 @@ public sealed class DocsTransitionCoverageTests
         Assert.True(CellOf(module.GetProperty("shapes")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
     }
 
-    [Fact]
-    public void SharedGraphCitesTheUnionAndTheRecordWhoseCommandRan()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SharedGraphCitesTheUnionAndTheRecordWhoseCommandRan(bool protectedName)
     {
         var source = Assert.Single(GuideCommandTests.Blocks(GuideCommandTests.Guide("transitions").Output),
             block => block.StartsWith("module Shop.Returns\n", StringComparison.Ordinal));
+        if (protectedName)
+            source += """
+
+                tag Restricted redacts
+
+                @Restricted
+                pure ReturnedItem(n: Integer): Integer {
+                    return n
+                    verify "identity" { (1) == 1 }
+                }
+                """;
         var (_, module, _) = Compile(source, "Shop.Returns");
         var shapes = module.GetProperty("shapes").EnumerateArray().ToDictionary(s => s.GetProperty("name").GetString()!);
 
@@ -188,9 +201,10 @@ public sealed class DocsTransitionCoverageTests
                 arrow.GetProperty("references").EnumerateArray().Select(r => JsonSerializer.Serialize(r)));
         }
 
-        AssertRows(shapes["ReturnedItem"], ("Shop.Returns.ReturnStatus", "verified"),
-            ("Shop.Returns.ReturnedItem", "verified"), ("Shop.Returns.ReturnedItem", "verifiedRejection"));
-        AssertRows(shapes["ReturnSlip"], ("Shop.Returns.ReturnStatus", "verified"));
+        var unionRow = ("Shop.Returns.ReturnStatus", "verified");
+        AssertRows(shapes["ReturnSlip"], unionRow);
+        AssertRows(shapes["ReturnedItem"], protectedName ? [unionRow] :
+            [unionRow, ("Shop.Returns.ReturnedItem", "verified"), ("Shop.Returns.ReturnedItem", "verifiedRejection")]);
     }
 
     [Fact]
