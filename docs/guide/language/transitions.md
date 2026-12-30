@@ -99,7 +99,9 @@ union ReturnStatus {
     }
 }
 
-error ReturnError { WrongAmount }
+error ReturnError {
+    WrongAmount
+}
 
 shape ReturnedItem {
     Status: ReturnStatus
@@ -113,7 +115,10 @@ shape ReturnedItem {
             Refund(ReturnedItem { Status: ReturnStatus.Approved, Price: 8 }, 8) is {
                 Status: ReturnStatus.Refunded
             }
-            Refund(ReturnedItem { Status: ReturnStatus.Approved, Price: 8 }, 7) rejects ReturnError.WrongAmount
+            Refund(ReturnedItem {
+                Status: ReturnStatus.Approved
+                Price: 8
+            }, 7) rejects ReturnError.WrongAmount
         }
     }
 }

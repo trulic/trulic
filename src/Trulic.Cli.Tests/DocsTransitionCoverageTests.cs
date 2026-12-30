@@ -170,6 +170,30 @@ public sealed class DocsTransitionCoverageTests
     }
 
     [Fact]
+    public void SharedGraphCitesTheUnionAndTheRecordWhoseCommandRan()
+    {
+        var source = Assert.Single(GuideCommandTests.Blocks(GuideCommandTests.Guide("transitions").Output),
+            block => block.StartsWith("module Shop.Returns\n", StringComparison.Ordinal));
+        var (_, module, _) = Compile(source, "Shop.Returns");
+        var shapes = module.GetProperty("shapes").EnumerateArray().ToDictionary(s => s.GetProperty("name").GetString()!);
+
+        static void AssertRows(JsonElement shape, params (string Target, string Verdict)[] expected)
+        {
+            var edge = Assert.Single(shape.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray());
+            var examples = edge.GetProperty("examples").EnumerateArray().ToList();
+            Assert.Equal(expected, examples.Select(e => (
+                e.GetProperty("reference").GetProperty("target").GetString()!, e.GetProperty("kind").GetString()!)));
+            var arrow = Assert.Single(CellOf(shape, "Approved", "Refund").GetProperty("arrows").EnumerateArray());
+            Assert.Equal(examples.Select(e => JsonSerializer.Serialize(e.GetProperty("reference"))),
+                arrow.GetProperty("references").EnumerateArray().Select(r => JsonSerializer.Serialize(r)));
+        }
+
+        AssertRows(shapes["ReturnedItem"], ("Shop.Returns.ReturnStatus", "verified"),
+            ("Shop.Returns.ReturnedItem", "verified"), ("Shop.Returns.ReturnedItem", "verifiedRejection"));
+        AssertRows(shapes["ReturnSlip"], ("Shop.Returns.ReturnStatus", "verified"));
+    }
+
+    [Fact]
     public void AnExplicitCommandNameCannotTakeAnOverloadsEvidence()
     {
         var (_, module, _) = Compile("""

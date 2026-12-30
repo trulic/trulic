@@ -100,6 +100,10 @@ public static partial class DocSystemBuilder
     private static DocPathValue PathValue(ModuleScope scope, BoundFieldInit assignment) =>
         new(string.Join(".", assignment.Path), scope.Disclose(assignment.Value));
 
+    // A shared arrow records calls through every extension. A record's page cannot claim another record's checks.
+    private static bool AppliesToRecord(DocEvidenceReference reference, string target, string? union) =>
+        union is null || reference.Target == target || reference.Target == union || reference.Protected == true;
+
     private static List<DocTransitionEdge> Edges(
         ModuleScope scope, BoundTransitions drawn, BoundTransitions shown, BoundTransitions transitions, IReadOnlyList<string> states, string anchorBase,
         TransitionTargets.EnteredCases entered, string target, (BoundUnionDecl Decl, string Target)? owner)
@@ -114,7 +118,9 @@ public static partial class DocSystemBuilder
             {
                 DecisionTargets = [.. new[] { Attached(scope, entry.Syntax), Attached(scope, arrow.Syntax) }
                     .OfType<DocDecisionLocation>().Distinct()],
-                Examples = run.Evidence?.Routes.TryGetValue(site, out var rows) == true ? rows : [],
+                Examples = run.Evidence?.Routes.TryGetValue(site, out var rows) == true
+                    ? [.. rows.Where(row => AppliesToRecord(row.Reference, target, transitions.Decorating ? owner?.Target : null))]
+                    : [],
                 Explored = search?.Routes.Contains((site, false)) == true,
                 ExploredRejection = search?.Routes.Contains((site, true)) == true,
                 ExplorationFailed = search is { OriginalHistory.Count: > 0 } && search.OriginalHistory[search.OriginalHistory.Count - 1].Site == site,
@@ -339,7 +345,9 @@ public static partial class DocSystemBuilder
                 cell.Command,
                 cell.Allowed,
                 [.. cell.Steps.Select(step => new DocCoverageArrow(
-                    step.Target, !step.Plain, step.References, step.Unchanged, step.Pattern, step.When,
+                    step.Target, !step.Plain,
+                    [.. step.References.Where(r => AppliesToRecord(r, target, shown.Decorating ? owner?.Target : null))],
+                    step.Unchanged, step.Pattern, step.When,
                     Checks(scope, step.Checks, $"{anchorBase}/{step.CheckScope}", aliasName: null))
                 {
                     Route = $"{anchorBase}/{step.CheckScope}",
