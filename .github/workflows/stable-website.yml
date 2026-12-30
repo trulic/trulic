@@ -51,10 +51,6 @@ jobs:
         run: |
           git switch --detach "refs/tags/$TAG"
           git restore --source="$GITHUB_SHA" -- website eng/website .github/actions/verify-website
-          # Only 0.5.0 predates the shared guide layout. Preserve its published pages until the next release.
-          if [[ "$TAG" == v0.5.0 ]]; then
-            git restore --source=48fba10900cbc561291202612e0fe1590f2ce27a -- docs/guide
-          fi
 
       - uses: actions/setup-dotnet@v4
         with:
