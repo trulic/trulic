@@ -186,7 +186,8 @@ jobs:
           : "${NUGET_API_KEY:?NuGet did not issue a temporary API key.}"
           read -ra runtimes <<< "${CLI_RUNTIMES:?Missing CLI runtime package IDs.}"
           for id in "${runtimes[@]}"; do
-            dotnet nuget delete "$id" "${TAG#v}" --non-interactive --source https://api.nuget.org/v3/index.json
+            dotnet nuget delete "$id" "${TAG#v}" --non-interactive --api-key "$NUGET_API_KEY" \
+              --source https://api.nuget.org/v3/index.json
           done
       - name: Check a clean install after NuGet.org updates its index
         timeout-minutes: 30
