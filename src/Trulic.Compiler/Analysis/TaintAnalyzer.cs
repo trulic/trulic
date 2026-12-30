@@ -230,6 +230,12 @@ public static partial class TaintAnalyzer
             return ctx;
         }
 
+        public void AddCheckPayloads(CheckedType type, Dictionary<string, HashSet<string>> flow)
+        {
+            foreach (var check in type.Checks)
+                AddPayload(_hir.CheckOf(check).Rejects, null, this, new LocalScope(), flow);
+        }
+
         public BoundFunctionDecl? FindFunction(string name) =>
             _hir.Declaration<BoundFunctionDecl>(name);
 
@@ -791,7 +797,10 @@ public static partial class TaintAnalyzer
             tags.UnionWith(InferExpressionTags(member.Object, func, ctx, locals));
         foreach (var argument in call.Arguments)
             tags.UnionWith(InferExpressionTags(argument, func, ctx, locals));
-        return new() { [AnyPayload] = tags };
+        var carried = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal) { [AnyPayload] = tags };
+        if (ctx.HidesValues && !call.Synthesized && LandingSites.AliasCalled(call.Syntax, ctx.Analysis) is { } alias)
+            ctx.ContextForModule(alias.Declaring.Name).AddCheckPayloads(CheckedType.Of(alias.Alias), carried);
+        return carried;
     }
 
     private static LocalScope ArmScope(

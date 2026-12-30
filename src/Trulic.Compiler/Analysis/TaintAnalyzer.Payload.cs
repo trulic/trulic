@@ -162,7 +162,7 @@ public static partial class TaintAnalyzer
         var keys = new List<string>();
         var nodes = roots.SelectMany(HirWalk.DescendantsAndSelf).ToList();
         if (nodes.Any(node => node is BoundReject reject && !reached.Contains(reject.Syntax)))
-            return [AnyPayload];
+            keys.Add(AnyPayload);
         var handled = new HashSet<BoundNode>(SameSyntax.Instance);
         foreach (var node in nodes)
             if (node is BoundMatch { Handled: not null } match && HirBinder.Unwrap(match.Subject) is BoundCall subject)
@@ -207,6 +207,7 @@ public static partial class TaintAnalyzer
                     values[value.Syntax] = value;
             foreach (var landing in LandingSites.InFunction(written, ctx.Analysis))
             {
+                ctx.ContextForModule(landing.Module).AddCheckPayloads(landing.Type, flow);
                 var errors = RejectionChannels.LandingKinds(
                         landing.Type, landing.Module, RejectionChannels.ScopeOf(landing.Declaring, ctx.Analysis))
                     .Select(raised => PayloadUnionKey(raised.Group) is { } union ? union + "|*" : AnyPayload)
@@ -374,7 +375,7 @@ public static partial class TaintAnalyzer
     }
 
     private static void AddPayload(
-        BoundExpr value, BoundFunctionDecl function, TaintContext ctx, LocalScope locals,
+        BoundExpr value, BoundFunctionDecl? function, TaintContext ctx, LocalScope locals,
         Dictionary<string, HashSet<string>> flow)
     {
         switch (HirBinder.Unwrap(value))

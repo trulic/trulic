@@ -103,8 +103,10 @@ public sealed partial class ConjectureSampler
                     return true;
                 });
             }
-            catch (Exception ex) when (ex is SampleLandingRejectedException or SampleCheckRejectedException
-                || _run.LandingOf(ex) is not null) { return false; }
+            catch (Exception ex) when (OutsideDomain(_run, ex) || CoreEvaluationRefusal.Within(ex) is not null)
+            {
+                return false;
+            }
         }
     }
 

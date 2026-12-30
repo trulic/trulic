@@ -24,7 +24,7 @@ _Project: `src/Trulic.Compiler`_
 - a capability's slot type · `SlotType` · verified
 - only Collation is capability-only · `IsCapabilityOnlyType` · verified
 
-**Evidence in this build** · source `59a5badf1512`
+**Evidence in this build** · source `49bbd2fad1da`
 
 - **Build:** passed
 - **Examples:** 19 passed ([DeclaredCapabilities](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c6974696573) 1, [DeclaredCapability](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c697479) 9, [SlotType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/536c6f7454797065) 5, [IsCapabilityOnlyType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/49734361706162696c6974794f6e6c7954797065) 4)

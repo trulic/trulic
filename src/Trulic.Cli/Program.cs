@@ -2,6 +2,7 @@ using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli;
 using Trulic.Cli.Build;
+using Trulic.Cli.Commands;
 using Trulic.Cli.Output;
 using Trulic.Cli.ProofChecking;
 using Trulic.Verification;
@@ -22,6 +23,12 @@ var app = new CommandApp();
 app.Configure(config =>
 {
     CliApp.Configure(config);
+    if (args is ["compare", "rules", ..])
+    {
+        config.SetExceptionHandler((exception, _) => exception is CommandParseException or CommandRuntimeException
+            ? CompareRulesCommand.InvalidArguments()
+            : CompareRulesCommand.Incomplete("The command could not finish."));
+    }
     if (args is ["check", ..] or ["compile", ..] && args is not ["compile", "fix", ..]
         && args.Contains("--json", StringComparer.Ordinal))
     {

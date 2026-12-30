@@ -60,47 +60,12 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
         var projects = root.IsWorkspace ? CompileCommand.InReferenceOrder(root.Members) : [root];
         foreach (var project in projects)
         {
-            if (project.HasErrors) throw new InvalidDataException(CommandInput.ErrorCause(project));
-            var boundaries = ProjectBoundaries.For(project);
-            var sourcePaths = boundaries is null
-                ? [.. project.Sources]
-                : project.Sources.Concat(boundaries.ReferenceFiles).ToArray();
-            var sources = new ParsedSource[sourcePaths.Length];
-            if (sourcePaths.Length >= 4)
-            {
-                Parallel.For(0, sourcePaths.Length, new ParallelOptions { CancellationToken = token }, i =>
-                {
-                    var path = sourcePaths[i];
-                    sources[i] = ParsedSource.Parse(path, File.ReadAllText(path));
-                });
-            }
-            else
-            {
-                for (var i = 0; i < sourcePaths.Length; i++)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var path = sourcePaths[i];
-                    sources[i] = ParsedSource.Parse(path, File.ReadAllText(path));
-                }
-            }
-            var config = project.Config;
-            if (root.IsWorkspace)
-            {
-                var source = CliPolicy.CliPolicyFunctions.MemberSource(root.Config.Docs.Source ?? DocsConfig.None,
-                    config.Docs.MemberSource ?? DocsConfig.Embedded);
-                config = project.WithDocs(root.Config.Docs.Formats, source).Config;
-            }
-            var run = VerifyRunner.RunParsed(sources, project.Directory, config, project.Directory, null, token,
-                execute: false, projects: boundaries, claimedSubdirectories: project.ClaimedSubdirectories, reviewFiles: project.ReviewFiles);
-            if (TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, run.Config ?? config)
-                .FirstOrDefault(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)?.Diagnostic is { } error)
-                throw new InvalidDataException($"Source analysis failed ({error.Code}). Run 'trulic check --errors-only'.");
-            if (run.Analysis is null || sources.Any(s => s.Module is null))
-                throw new InvalidDataException("Source analysis failed. Run 'trulic check --errors-only'.");
+            var run = Analyze(root, project, token);
+            var config = run.Config ?? project.Config;
             if (inspect)
-                foreach (var bound in run.Analysis.Hir)
+                foreach (var bound in run.Analysis!.Hir)
                     if (run.ModuleFiles.ContainsKey(bound.Name)) index.Read(bound);
-            var build = DocSystemBuilder.Build(run.Modules, run.Analysis, run.Config ?? config,
+            var build = DocSystemBuilder.Build(run.Modules, run.Analysis!, config,
                 new DocRunFacts
                 {
                     Toolchain = TrulicVersion.Current, ImplDigest = DocsOutput.ImplDigest(run),
@@ -109,7 +74,7 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
                 run.ModuleFiles.Keys.ToHashSet(StringComparer.Ordinal));
             members.Add(new(Path.GetRelativePath(root.Directory, project.Directory).Replace('\\', '/'), build));
             var revision = build.System.Revision!;
-            var stamp = new BuildStamp(revision.SourceDigest, EffectiveSetting.DigestOf(EffectiveSetting.Of(run.Config ?? config)),
+            var stamp = new BuildStamp(revision.SourceDigest, EffectiveSetting.DigestOf(EffectiveSetting.Of(config)),
                 revision.ImplDigest, revision.Toolchain);
             foreach (var module in build.System.Modules)
             {
@@ -119,6 +84,48 @@ internal sealed record SourceMap(DocSystem Docs, List<Declaration> Declarations,
         }
         var docs = root.IsWorkspace ? DocSystemBuilder.Merge(members, root.Config.Trackers) : members.Single().Build.System;
         return new(docs, [.. declarations.OrderBy(d => d.Target.Name, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)], index, stamps);
+    }
+
+    internal static VerifyRun Analyze(TrulicRoot root, TrulicRoot project, CancellationToken token)
+    {
+        if (project.HasErrors) throw new InvalidDataException(CommandInput.ErrorCause(project));
+        var boundaries = ProjectBoundaries.For(project);
+        var sourcePaths = boundaries is null
+            ? [.. project.Sources]
+            : project.Sources.Concat(boundaries.ReferenceFiles).ToArray();
+        var sources = new ParsedSource[sourcePaths.Length];
+        if (sourcePaths.Length >= 4)
+        {
+            Parallel.For(0, sourcePaths.Length, new ParallelOptions { CancellationToken = token }, i =>
+            {
+                var path = sourcePaths[i];
+                sources[i] = ParsedSource.Parse(path, File.ReadAllText(path));
+            });
+        }
+        else
+        {
+            for (var i = 0; i < sourcePaths.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var path = sourcePaths[i];
+                sources[i] = ParsedSource.Parse(path, File.ReadAllText(path));
+            }
+        }
+        var config = project.Config;
+        if (root.IsWorkspace)
+        {
+            var source = CliPolicy.CliPolicyFunctions.MemberSource(root.Config.Docs.Source ?? DocsConfig.None,
+                config.Docs.MemberSource ?? DocsConfig.Embedded);
+            config = project.WithDocs(root.Config.Docs.Formats, source).Config;
+        }
+        var run = VerifyRunner.RunParsed(sources, project.Directory, config, project.Directory, null, token,
+            execute: false, projects: boundaries, claimedSubdirectories: project.ClaimedSubdirectories, reviewFiles: project.ReviewFiles);
+        if (TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, run.Config ?? config)
+            .FirstOrDefault(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)?.Diagnostic is { } error)
+            throw new InvalidDataException($"Source analysis failed ({error.Code}). Run 'trulic check --errors-only'.");
+        if (run.Analysis is null || sources.Any(s => s.Module is null))
+            throw new InvalidDataException("Source analysis failed. Run 'trulic check --errors-only'.");
+        return run;
     }
 
     private static IEnumerable<Declaration> Entries(DocModule m, BuildStamp stamp)

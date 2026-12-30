@@ -119,10 +119,10 @@ const tag = "v" + version;
 const ref = releaseTag ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const run = process.env.GITHUB_RUN_ID;
 const [major, minor] = artifactVersion.split(".").map(Number);
-const preview05 = version.startsWith("0.4.") || version.startsWith("0.5.0-");
+const preview06 = version.startsWith("0.6.0-");
 const fields = {
-  previewLabel: preview05 ? "What’s next in v0.5" : "Previews and nightlies",
-  highlights: preview05 ? read("website/next.template.html") : "",
+  previewLabel: preview06 ? "What’s next in v0.6" : "Previews and nightlies",
+  highlights: preview06 ? read("website/next.template.html") : "",
   disclosure: major > 0 || minor >= 71
     ? `<p><strong>Source listings and links are opt-in.</strong> The default guide still shows formulas, checks and examples. We opted in for this demo. To include eligible declarations in your HTML, run <code>trulic compile --docs-source embedded</code>.</p>
           <p>Use <code>@Secret</code> or a tag with <code>redacts</code> on a function to hide its implementation. On a parameter or result, the tag protects values. Public examples and prose can still reveal a rule. <a class="link" href="${escape(repo + "/blob/" + ref)}/docs/language-reference.md#96-generated-documentation-governance-406">Read the disclosure rules</a>.</p>`
