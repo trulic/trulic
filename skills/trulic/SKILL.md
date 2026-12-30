@@ -25,7 +25,7 @@ dotnet trulic --version
 ```
 
 When the two differ, tell the author, and let the toolchain win: a diagnostic
-and its `help:` line describe the installed compiler. For the [language reference](https://github.com/trulic/trulic/blob/main/docs/language-reference.md)
+and its `help:` line describe the installed compiler. For the language reference
 that matches the installed release, follow the link from `dotnet trulic guide`.
 
 For the syntax, run `dotnet trulic guide`. It prints short topics for the installed
@@ -242,6 +242,7 @@ The host keeps these jobs:
 
 ## Further reading
 
+- Language reference: https://github.com/trulic/trulic/blob/main/docs/language-reference.md
 - Usage guide: https://github.com/trulic/trulic/blob/main/docs/guide/README.md
 - Getting started, including the host setup:
   https://github.com/trulic/trulic/blob/main/docs/guide/getting-started/README.md

@@ -86,4 +86,5 @@ not fit the stored type. Set a limit with a type or a `check`.
 capital letter and no parentheses. `xs.map(f)`, `xs.filter(f)`, `xs.any(f)`,
 and `xs.sum(f)` take one lambda. To call `Fee` on each element, write
 `xs.map(x => Fee(x))`. A fold takes two arguments, a starting value and a
-lambda, as in `xs.fold(0, (total, x) => total + x)`. `xs.get(i)` gives an `Option`.
+lambda. To join strings, use `xs.fold("", (all, x) => all + x)`.
+`xs.get(i)` gives an `Option`.
