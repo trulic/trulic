@@ -20,6 +20,7 @@ COMMANDS:
     show <TARGET>        Inspect one module or declaration and its evidence
     map                  List declarations and trace possible .NET calls to rules
     check                Check source errors and run only the examples affected by an edit or matching a named declaration
+    discover             Find limits on numeric results that no claim states, and an input that breaks each false one
     migrate              Preview an upgrade offline and apply the edits you reviewed
     compare              Compare evidence in two docs.json files (<OLD> <NEW>), two rules or two source revisions
     release <PACKAGE>    Write a record that binds a package of a domain library to the evidence for its exact rules
@@ -137,6 +138,7 @@ OPTIONS:
         --docs-source <MODE>        Override docs.source for this build: none (default), links or embedded. Workspace member limits still apply
         --explore                   Show each exploration result
         --no-explore                Skip exploration for this build
+        --no-discover               Skip the search for limits that no claim states
         --explore-rule <NAME>       Explore one rule or transition owner by full name
         --explore-budget <COUNT>    Set the project limit from 1 to 100000 inputs (default 1000)
         --explore-seed <SEED>       Set a nonnegative 32-bit seed for exploration (default 42)
@@ -272,6 +274,23 @@ ARGUMENTS:
 OPTIONS:
     -h, --help    Prints help information
         --json    Print the result as JSON
+
+=== trulic discover --help (exit 0) ===
+DESCRIPTION:
+Find limits on numeric results that no claim states, and an input that breaks each false one
+
+USAGE:
+    trulic discover [RULE] [OPTIONS]
+
+EXAMPLES:
+    trulic discover
+    trulic discover Fees.ShippingFee
+
+ARGUMENTS:
+    [RULE]    One pure rule by full name, such as Fees.ShippingFee. Omit for the project
+
+OPTIONS:
+    -h, --help    Prints help information
 
 === trulic explain --help (exit 0) ===
 DESCRIPTION:

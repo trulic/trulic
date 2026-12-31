@@ -103,6 +103,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             + "`ParcelFee`.";
         Assert.Equal(
         [
+            "Discovery: 2 limits on 1 rule. Use -v to list them.",
             "Exploration: 1000/1000 inputs, seed 42, engines evaluator, 0 failures.",
             "::group::Mutation analysis",
             "Mutation: measuring 1 variant(s) in 1 declaration(s).",

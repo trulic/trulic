@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.83",
+      "const": "0.84",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1436,6 +1436,52 @@
         }
       }
     },
+    "discoveredLimit": {
+      "type": "object",
+      "description": "A limit that every result of the rule keeps in the current code. The results can stay inside it without reaching it.",
+      "required": [
+        "side",
+        "value",
+        "bindings",
+        "result",
+        "checkedInputs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "side": {
+          "enum": [
+            "atMost",
+            "atLeast"
+          ],
+          "description": "Whether each result is at most or at least the value."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The number that the rule returns, rendered as source."
+        },
+        "constant": {
+          "type": "string",
+          "description": "The named constant that supplies the number."
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/binding"
+          },
+          "description": "The scope of the proof: every value of these inputs that the rule accepts."
+        },
+        "result": {
+          "$ref": "#/$defs/claimResult",
+          "description": "The proof of the limit for that scope."
+        },
+        "checkedInputs": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The inputs that a separate run of the rule checked against the limit."
+        }
+      }
+    },
     "entity": {
       "type": "object",
       "required": [
@@ -2546,6 +2592,13 @@
         "protected": {
           "$ref": "#/$defs/protectedImplementation",
           "description": "When present, the guide withholds this implementation and gives only counts by verification result."
+        },
+        "discoveredLimits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/discoveredLimit"
+          },
+          "description": "Limits that Trulic found in the current code and that no claim states. They are no requirements and no evidence for one. Omitted for a protected rule, and when the build found none or did not look."
         }
       },
       "allOf": [

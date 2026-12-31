@@ -98,6 +98,9 @@ public sealed record VerifyConfig(
 {
     public ExplorationConfig? Explore { get; init; }
 
+    /// <summary>Whether a build looks for limits that no author states.</summary>
+    public bool Discover { get; init; } = true;
+
     public static readonly IReadOnlyList<string> FailOnStates = ["failed", "unverified", "refused", "sampled"];
 
     public static readonly IReadOnlyList<string> DefaultFailOn = ["failed", "unverified"];

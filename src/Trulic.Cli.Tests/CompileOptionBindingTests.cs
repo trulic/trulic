@@ -46,7 +46,7 @@ public sealed class CompileOptionBindingTests
     {
         const BindingFlags publicInstance = BindingFlags.Public | BindingFlags.Instance;
         var settings = typeof(CompileCommand.Settings);
-        Assert.Equal(new[] { "Budget", "Claims", "DocsSource", "Engines", "Explore", "NoExplore", "Reports", "Rule", "Seed", "UpdateBaseline", "Verbose" },
+        Assert.Equal(new[] { "Budget", "Claims", "DocsSource", "Engines", "Explore", "NoDiscover", "NoExplore", "Reports", "Rule", "Seed", "UpdateBaseline", "Verbose" },
             settings.GetProperties(publicInstance | BindingFlags.DeclaredOnly)
                 .Select(property => property.Name).Order(StringComparer.Ordinal));
         var options = settings.GetProperties(publicInstance)
@@ -54,7 +54,7 @@ public sealed class CompileOptionBindingTests
             .SelectMany(option => option.LongNames.Select(name => "--" + name)
                 .Concat(option.ShortNames.Select(name => "-" + name)));
         Assert.Equal(new[] { "--compact", "--docs-source", "--explore", "--explore-budget", "--explore-claims",
-            "--explore-engines", "--explore-rule", "--explore-seed", "--json", "--no-explore", "--report", "--update-baseline", "--verbose", "-v" },
+            "--explore-engines", "--explore-rule", "--explore-seed", "--json", "--no-discover", "--no-explore", "--report", "--update-baseline", "--verbose", "-v" },
             options.Order(StringComparer.Ordinal));
     }
 

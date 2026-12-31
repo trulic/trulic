@@ -1284,6 +1284,7 @@ public static partial class DocumentationMarkdownEmitter
             if (f.ForallClaims.Count > 0)
                 WriteForallSection(page, f.ForallClaims, DocEvidenceLinks.Base("functions", f.Name));
 
+            WriteDiscoveredLimits(page, f.DiscoveredLimits);
             WriteEvidence(page, f.Name, f);
             if (!listedRule) page.Listing();
             if (page.Reader is not null) WriteDoc(page, f.Docs);
@@ -1571,6 +1572,25 @@ public static partial class DocumentationMarkdownEmitter
             page.Reader?.Fold(start, sb.Length, "Proofs and their scope", "proofs");
         else
             page.Part(start, "open-claims");
+    }
+
+    private static void WriteDiscoveredLimits(Page page, IReadOnlyList<DocDiscoveredLimit> limits)
+    {
+        if (limits.Count == 0) return;
+        var sb = page.Builder;
+        var start = sb.Length;
+        if (page.Reader is null) sb.Append("**Discovered limits**\n\n");
+        sb.Append(limits.Count == 1 ? "Trulic found this limit in the current code. The author does not require it.\n\n"
+            : "Trulic found these limits in the current code. The author does not require them.\n\n");
+        foreach (var limit in limits)
+            sb.Append("- Every result is ").Append(EscapeInline(limit.Text)).Append(".\n");
+        var inputs = limits.Min(limit => limit.CheckedInputs);
+        sb.Append("\n_Proven for every input that the rule accepts, and checked by running ")
+          .Append(limits.All(limit => limit.CheckedInputs == inputs) ? "" : "at least ")
+          .Append(inputs == 1 ? "1 input" : inputs + " inputs")
+          .Append(". This does not show that any input reaches ")
+          .Append(EscapeInline(string.Join(" or ", limits.Select(limit => limit.Name)))).Append("._\n\n");
+        page.Reader?.Fold(start, sb.Length, "Discovered limits", "discovered");
     }
 
     private static void AppendResult(Page page, ClaimResult result)

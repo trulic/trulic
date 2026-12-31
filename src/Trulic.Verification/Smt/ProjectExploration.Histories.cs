@@ -21,9 +21,9 @@ internal static partial class ProjectExploration
     {
         var machines = Machines(run, config.Rule).ToArray();
         if (machines.Length == 0) return Run(run, config, token, baseline);
-        var (sharedProgram, sharedSites) = TryBuildSharedProgram(run);
-        using var sharedScope = SampleProgram.UseShared(
-            sharedProgram is not null ? SampleProgram.FromCoreProgram(sharedProgram, sharedSites) : null);
+        var shared = SampleProgram.OfRun(run);
+        var (sharedProgram, sharedSites) = (shared?.Program, shared?.Sites);
+        using var sharedScope = SampleProgram.UseShared(shared);
         var current = baseline?.Catalog == MutationRatchet.CatalogVersion
             ? MutationRatchet.Current(run.Modules, run.UntakenOutcomes, run.Analysis)
             : null;

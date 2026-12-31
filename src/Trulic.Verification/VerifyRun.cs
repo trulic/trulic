@@ -71,6 +71,8 @@ public sealed record VerifyRun(
 
     internal Smt.ExplorationInputs? Inputs { get; init; }
 
+    internal Discovery.DiscoveryRun Discovery { get; init; } = Verification.Discovery.DiscoveryRun.Empty;
+
     public IReadOnlyList<RowSuggestion.Suggested> SuggestedRows { get; init; } = [];
 
     public bool StoppedBeforeRunning { get; init; }

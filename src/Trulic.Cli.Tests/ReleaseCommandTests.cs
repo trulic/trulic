@@ -222,7 +222,7 @@ public sealed class ReleaseCommandTests : IDisposable
     public void APackageOfOtherInputs_IsRefusedWithTheInputThatDiffers()
     {
         const string again = "Run `trulic compile` and `dotnet pack -c Release` on the same files.";
-        const string option = "An option of `trulic compile`, such as --no-explore, also changes a setting.";
+        const string option = "An option of `trulic compile`, such as --no-explore or --no-discover, also changes a setting.";
         Compile();
 
         Pack(("Trulic.SourceDigest", "other"));

@@ -47,6 +47,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         [Description("Skip exploration for this build")]
         public bool NoExplore { get; init; }
 
+        [CommandOption("--no-discover")]
+        [Description("Skip the search for limits that no claim states")]
+        public bool NoDiscover { get; init; }
+
         [CommandOption("--explore-rule <NAME>")]
         [Description("Explore one rule or transition owner by full name")]
         public string? Rule { get; init; }
@@ -772,6 +776,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOn.Contains(VerificationState.Unverified),
             failOn.Contains(VerificationState.Refused),
             failOnSampled);
+
+        if (verifies && !run.StoppedBeforeRunning && DiscoveryOutput.Enabled(config, settings))
+            run = run with { Discovery = DiscoveryOutput.Run(run, system.Directory, settings.Verbose, settings.Output, cancellationToken) };
 
         var preloadedBaseline = explore ? MutationGateRunner.Snapshot.Read(system.Directory) : null;
         Action<MutationGateOutcome>? suggest = null;

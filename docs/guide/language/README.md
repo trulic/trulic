@@ -33,6 +33,7 @@ pure ShippingFee(subtotal: Decimal): Decimal {
 | `trulic compile` | Runs the examples, answers the claims, looks for rules that no example pins, and writes the documentation |
 | `trulic compare rules Fees.Original Fees.Revised` | Looks for an input where two pure functions give different answers. Agreement on a sample cannot prove equivalence |
 | `trulic compare revisions ./before ./after Shop.Fees.ShippingFee` | Replays the same inputs in two project directories. Shows both results and any lost evidence separately |
+| `trulic discover` | Lists limits on numeric results that hold in the current code and that no claim states |
 | `trulic migrate --from 0.4 --to 0.5` | Previews C# edits and questions about alias conversions offline |
 | `trulic compile fix` | Applies the automatic fixes and formats the files |
 | `trulic explain TRULIC3020` | Explains a diagnostic code |

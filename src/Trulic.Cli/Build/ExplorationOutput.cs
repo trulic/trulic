@@ -68,12 +68,16 @@ internal static class ExplorationOutput
         };
     }
 
-    /// <summary>The settings of <c>trulic.json</c> with the exploration options of this build over them.</summary>
+    /// <summary>The settings of <c>trulic.json</c> with the exploration and discovery options of this build over them.</summary>
     internal static IReadOnlyList<EffectiveSetting> SettingsOf(TrulicRoot project, VerifyRun run, CompileCommand.Settings settings)
     {
         var effective = EffectiveSetting.Of(project.Config with
         {
-            Verify = (project.Config.Verify ?? new()) with { Explore = Effective(project, settings) },
+            Verify = (project.Config.Verify ?? new()) with
+            {
+                Explore = Effective(project, settings),
+                Discover = DiscoveryOutput.Enabled(project.Config, settings),
+            },
             ReferencePrefixes = run.Config?.ReferencePrefixes,
             ReferenceBoundaries = run.Config?.ReferenceBoundaries,
         });

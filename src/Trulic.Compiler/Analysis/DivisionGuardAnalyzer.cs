@@ -882,7 +882,8 @@ public static class DivisionGuardAnalyzer
                 ? declared.Value
                 : node);
 
-    private static Trulic.Runtime.Rational? AsNumericLiteral(BoundExpr node)
+    /// <summary>The number that a literal writes, with or without a minus.</summary>
+    internal static Trulic.Runtime.Rational? AsNumericLiteral(BoundExpr node)
     {
         node = HirBinder.Unwrap(node);
         if (node is BoundUnary { Operator: "-" } neg && AsNumericLiteral(neg.Operand) is { } inner) return -inner;

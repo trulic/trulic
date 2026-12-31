@@ -213,6 +213,10 @@ The badge of a forall claim for which every assertion passed on at least N admit
 A completed sample that misses an assertion leaves the claim **Unverified** unless another case fails.
 See [ADR-0065](docs/adr/0065-evidence-for-each-sampled-assertion.md).
 
+**Discovered property**:
+A statement that Trulic found true of the current code and that no author requires, such as the **discovered limit** “every fee is at most 490”. It has a proof and a separate run, and it says nothing about what the policy requires. It never counts as a **Forall claim** or as **Evidence** of an outcome. See [§6.10.8](docs/language-reference.md#6108-discover-limits) and [ADR-0133](docs/adr/0133-discovered-limits.md).
+_Avoid_: inferred requirement, suggested claim, invariant.
+
 **Evidence** (of a decision outcome):
 What establishes that a decision outcome of a reported owner is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it), **unverified only** (an `Unverified` row, one whose run threw, took it: the report counts it, and it meets no obligation, #1281) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. A failed row also takes an outcome and meets no obligation; the docs keep both kinds ([ADR-0076](docs/adr/0076-lead-each-module-with-what-its-build-establishes.md)). See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
 _Avoid_: coverage percentage, proof coverage.

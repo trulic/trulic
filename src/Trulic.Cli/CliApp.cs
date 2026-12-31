@@ -112,6 +112,11 @@ public static class CliApp
             .WithExample("check")
             .WithExample("check", "Commerce.Shipping.ShippingFee");
 
+        AddRoot<DiscoverCommand>("discover")
+            .WithDescription("Find limits on numeric results that no claim states, and an input that breaks each false one")
+            .WithExample("discover")
+            .WithExample("discover", "Fees.ShippingFee");
+
         AddRoot<MigrateCommand>("migrate")
             .WithDescription("Preview an upgrade offline and apply the edits you reviewed")
             .WithExample("migrate", "--from", "0.4", "--to", "0.5");

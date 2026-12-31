@@ -318,6 +318,9 @@ trulic compare rules Fees.Original Fees.Revised
 # Replay one rule in two project directories
 trulic compare revisions ./baseline ./candidate Commerce.Orders.Order.Pay
 
+# Find limits on numeric results that no claim states
+trulic discover
+
 # Report the evidence that a build lost against an accepted one
 trulic compare accepted/docs.json docs/generated/docs.json
 
@@ -377,6 +380,9 @@ After a parse error, analysis error, failed claim or unmet obligation, the build
 **The build also checks extra inputs.** [Exploration](../../language-reference.md#6101-explore-extra-inputs) uses the evaluator and a fixed seed.
 Run `trulic compile -v` to see which rules the search could check. Use `--explore-engines both` in CI to compare the evaluator with generated C#.
 Use `--no-explore` to skip this search for one build. The claims and mutation checks still run.
+
+**The build lists limits that no claim states.** For example, every shipping fee is at most 490. [Such a limit](../tooling/README.md#find-limits-that-no-claim-states) describes the current code and never fails a build.
+Use `--no-discover` to skip this search.
 
 **The verdict names the states it left out.** For example, `Build passed (1 refused excluded by the default failing set — see the rows above).` The [minimum evidence rules](../../language-reference.md#661-contract-verification-obligations) still apply with `[]`. A surviving mutation fails the build, even on a private helper.
 

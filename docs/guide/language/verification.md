@@ -230,6 +230,10 @@ to see the results and limits. See `trulic guide exploration` to repeat a
 failure or search for locker histories. Mutation analysis changes the rule
 to see which edits the examples and claims detect.
 
+The guide can list **Discovered limits**, such as “every result is at most 490”. Trulic
+proved them for the current rule, and nobody requires them. An edit can move one and the
+build still passes. If the policy requires the limit, write it as a claim.
+
 ## What the build cannot tell you
 
 A rule and its examples can agree on the wrong policy. A **Generated question**

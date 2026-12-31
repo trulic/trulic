@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.83";
+    public const string ArtifactVersion = "0.84";
 
     [DocOptional]
     [Description("Business questions and decisions. A restricted entry discloses only its status.")]
@@ -615,7 +615,39 @@ public sealed record DocFunction(
 
     [DocOptional, Description("When present, the guide withholds this implementation and gives only counts by verification result.")]
     public DocProtectedImplementation? Protected { get; init; }
+
+    [DocOptional, Description("Limits that Trulic found in the current code and that no claim states. They are no requirements and no evidence for one. Omitted for a protected rule, and when the build found none or did not look.")]
+    public IReadOnlyList<DocDiscoveredLimit> DiscoveredLimits { get; init; } = [];
 }
+
+[Description("A limit that every result of the rule keeps in the current code. The results can stay inside it without reaching it.")]
+public sealed record DocDiscoveredLimit(
+    [property: Description("Whether each result is at most or at least the value.")]
+    DocLimitSide Side,
+    [property: DocNonEmptyText]
+    [property: Description("The number that the rule returns, rendered as source.")]
+    string Value,
+    [property: DocOptional]
+    [property: Description("The named constant that supplies the number.")]
+    string? Constant,
+    [property: Description("The scope of the proof: every value of these inputs that the rule accepts.")]
+    IReadOnlyList<DocBinding> Bindings,
+    [property: Description("The proof of the limit for that scope.")]
+    ClaimResult Result,
+    [property: DocRange(1)]
+    [property: Description("The inputs that a separate run of the rule checked against the limit.")]
+    int CheckedInputs)
+{
+    /// <summary>The limit as the page writes it, such as <c>at most 12</c>.</summary>
+    [JsonIgnore]
+    public string Text => (Side == DocLimitSide.AtMost ? "at most " : "at least ") + Name;
+
+    [JsonIgnore]
+    public string Name => Constant is null ? Value : $"{Constant} ({Value})";
+}
+
+[JsonConverter(typeof(DocEnumConverter<DocLimitSide>))]
+public enum DocLimitSide { AtMost, AtLeast }
 
 public sealed record DocProtectedImplementation(
     IReadOnlyList<DocResultCount> Examples,

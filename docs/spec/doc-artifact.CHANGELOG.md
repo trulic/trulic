@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.84 — Limits that no claim states (#1845)
+
+A function can list `discoveredLimits`. Each entry gives the `side`, the `value`, the optional named `constant`, the inputs that the proof covers (`bindings`), the proof (`result`) and the number of inputs that a separate run checked (`checkedInputs`).
+The entries describe the current code. The author requires none of them, and a result can stay inside a limit without reaching it.
+The field is absent for a protected rule, and when the build found no limit or did not look.
+
 ## 0.83 — The states of a machine that can occur (#2105)
 
 A `transitionGraph` can carry `reach`. It says how far Trulic searched from the legal starts of the machine.

@@ -447,6 +447,38 @@ A lost example can leave every replay in agreement. Use the [evidence command](#
 Add `--json` to get the same observations for a tool.
 Check the [replay limits and exit codes](../../language-reference.md#6107-compare-two-revisions) before you use the result in CI.
 
+## Find limits that no claim states
+
+This rule charges 490 cents below 5,000 cents. Did anyone decide that postage never costs more?
+
+```trulic emit
+module Postage
+
+pure Fee(total: Integer): Integer {
+    return total >= 5000 ? 0 : 490
+
+    verify "free from 5000" {
+        (4999) == 490
+        (5000) == 0
+    }
+}
+```
+
+`trulic compile -v` lists the limits that the current rule keeps.
+
+```text
+Discovered Postage.Fee: every result is at most 490, proven and checked on 200 inputs.
+Discovered Postage.Fee: every result is at least 0, proven and checked on 200 inputs.
+```
+
+The guide shows them as **Discovered limits**. They describe the code. If a later edit charges 590 in the rule and its example, the build passes and the guide shows the new limit.
+Ask the policy owner which limits the policy requires. Write each one as a claim, such as `verify "at most 490" forall (total) { (total) <= 490 }`.
+The build then lists only the lower limit, and an edit that charges 590 fails.
+
+Run `trulic discover Postage.Fee` to also compare the fee with its inputs and with zero.
+The command changes nothing and shows an input for each limit that does not hold.
+See [Discover limits](../../language-reference.md#6108-discover-limits) for the rules it covers and how to turn the search off.
+
 ## Compare the evidence of two builds
 
 A build can pass with less evidence than before. In this rule for a shipping fee, the threshold moved to an imported function:

@@ -105,6 +105,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0103. Generate each input from its type and its checks](0103-exploration-values.md)
 - [0128. Compare two rules on the same named inputs](0128-compare-two-rules.md)
 - [0131. Separate revision replay from evidence and approval](0131-replay-across-revisions.md)
+- [0133. Show a limit that Trulic finds apart from what the author requires](0133-discovered-limits.md)
 
 ## The .NET boundary and test tools
 

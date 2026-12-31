@@ -811,6 +811,7 @@ Each module page, `docs.json` and the single HTML page show what the build deriv
 
 - **The evidence summary (#1047).** Each module page lists guarantees and scenarios before the declaration reference. Each label has its owner, verdict and optional reason. A separate summary gives the build verdict, examples and `forall` claims by result, outcomes, mutations and trust entries. A count is never combined with another. An outcome that an example reached and failed stays apart from one that no example reached. A failed result links to its row or claim, and a passed count links to its declarations. A page says when the build ran no claims or withheld stale evidence. The module fails the build if it has an error, a confirmed exploration failure or a claim that `verify.failOn` or the green baseline rule rejects. The summary names the rejected claim. In `docs.json`, `build.rejectedClaims` lists the rejected claims, `summary` lists each example and claim, and each outcome has `obligation` and `failedBy`. See [ADR-0076](adr/0076-lead-each-module-with-what-its-build-establishes.md).
 - **Verification work (#2038).** After the rules, the guide lists the limits of each check. In HTML, expand **How Trulic checked the inputs** for engine counts and seeds. The index puts the totals under **Engine measurements** after the module list. The guide shows how the evaluator checked a solver answer or sampled a claim after a refusal. Each sample records attempts, exclusions, losses and completed checks in assertion order. A rule can run once for two assertions. In that case the guide counts one execution and one reuse. These counts describe the original sample, even when the build retains its evidence. A solver input can confirm an assertion that the sample missed. The independent check names each assertion that it confirmed this way. The guide omits sample details for protected inputs. See [exploration](#6101-explore-extra-inputs) for additional checks.
+- **Discovered limits (#1845).** Below the claims of a rule, the guide lists the [limits that the build found](#6108-discover-limits) and that no claim states. The block says that the author does not require them, how many inputs the evaluator ran and that a limit may never be reached.
 - **The evidence block (#1280).** Each executable owner and module shows its strongest coverage-kind counts, mutation-verdict counts and CC, below the declaration that holds the owner, as [Rendered evidence](#612-mutation-analysis) states. Pages show counts; JSON holds the complete typed variant list. [The generated evidence rule](coverage.md#generated-evidence-blocks) separates executable owners from recorded claim hosts. See [Mutation Analysis](#612-mutation-analysis).
 - **The trust report (#1047).** A `## Trust` section ends every module page and lists what the module's claims rest on, or says `No trust entries.` There are five kinds:
   - `extern reached`: a function whose call graph reaches an `extern`, with that extern's `because` text (§4.1, Extern Functions).
@@ -10873,6 +10874,48 @@ An invalid request returns `version` and `error`.
 `projectEvidence` lists findings from [evidence comparison](guide/tooling/README.md#compare-the-evidence-of-two-builds).
 It is null when either build report is absent, stale or unusable.
 Only replay sets the exit code. See [ADR-0131](adr/0131-replay-across-revisions.md).
+
+### 6.10.8 Discover limits
+
+`trulic compile` looks for limits that a rule keeps and that no claim states.
+A **discovered limit** describes the current code. The author does not require it, so an edit can move it and the build still passes.
+[Find limits that no claim states](guide/tooling/README.md#find-limits-that-no-claim-states) shows how to turn one into a requirement.
+
+The search takes each pure rule in the project's own modules that has an input, returns a number and gives a number or a named constant as a result.
+It asks whether every result is at most the largest of those numbers, and at least the smallest.
+It skips a limit that a claim without a filter already states, and it leaves out a limit that the result type alone gives.
+It does not search an external module, a rule that emits events or a rule that reaches host code.
+
+A limit needs two answers. The solver proves it for every input that the rule accepts.
+The evaluator then runs the rule on [sampled inputs](#610-sampling-when-z3-refuses), or on one input from the solver if it cannot sample the types.
+A limit without both answers is not confirmed, and the build does not show it.
+The solver cannot read [some calls and types](#692-discharge), such as a function from another module, so a rule that uses them gets no limit.
+If the answers disagree, the build reports a possible fault in Trulic.
+A confirmed limit can be one that no input reaches.
+
+A discovered limit has no effect on the verdict, the outcomes, the mutation results or the claims.
+The build prints a count, and `-v` lists each limit. The guide shows them below the rule, and `docs.json` gives them as `discoveredLimits`.
+`--compact` and `--json` leave them out. If a [redacting tag](#redaction) protects a rule or a value that it uses, the build searches no limits for that rule.
+
+Each project has a limit of 1,000 candidates. Each module gets its first candidate before any module gets a second. The build says when it stops at the limit.
+A candidate gets a tenth of the solver steps of a claim. An answer that needs more stays unconfirmed.
+The build saves the answers under `.trulic/`. It checks a rule again after an edit to the rule or its example inputs, or to a rule, type or constant that it uses.
+A new label or comment does not repeat a check.
+
+Use `--no-discover` to skip the search for one build. Set `"discover": false` under `verify` in `trulic.json` to skip it for the project.
+The guide of such a build shows no limits, so run an ordinary build before you commit the guide.
+
+**The wider search.** Run `trulic discover` for the project or `trulic discover Postage.Fee` for one rule.
+It reads the current source and changes no file. It also compares each result with zero and with each input of the same numeric type.
+Each candidate gets the full solver steps. The command lists what it confirmed, what it disproved with an input, and what it could not decide.
+It names no protected rule and gives their count.
+
+| Exit | What the search did |
+|---|---|
+| 0 | It finished. It can still leave a candidate undecided. |
+| 2 | It could not start, or it stopped at 10,000 candidates in a project. Examples are a source error and a rule that it cannot search. |
+
+[ADR-0133](adr/0133-discovered-limits.md) explains why a discovered limit is no requirement.
 
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
