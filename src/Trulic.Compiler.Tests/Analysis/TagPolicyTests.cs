@@ -693,6 +693,45 @@ public class TagPolicyTests
     }
 
     [Fact]
+    public void AccumulatorReadsThroughPayloadsAndNestedContainersAreFinite()
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { @Contact Email: String, Name: String }
+            shape Box<T> { Item: T }
+            shape Holder { Right: Box<Box<String>> }
+            shape Pair { Left: Box<Box<String>>, Extra: Holder }
+            union State { Idle, Active(Data: Pair) }
+            pure Update(cs: List<Customer>, start: State): @Analytics State {
+                return cs.fold(start, (a, c) => match a {
+                    Active(x) => State.Active(x with { Left.Item.Item: x.Left.Item.Item + c.Name }),
+                    Idle => a
+                })
+            }
+            pure Swap(cs: List<Customer>, start: State): @Analytics String {
+                let result = cs.fold(start, (a, c) => match a {
+                    Active(x) => State.Active(x with { Left: x.Extra.Right, Extra.Right: x.Left }),
+                    Idle => a
+                })
+                return match result { Active(x) => x.Extra.Right.Item.Item, Idle => "" }
+            }
+            type Counts: Map<String, Map<String, Integer>>
+            pure Count(cs: List<Customer>, start: Counts): @Analytics Counts {
+                return cs.fold(start, (a, c) => match a.get("region") {
+                    Some(m) => match m.get("city") {
+                        Some(n) => a.set("region", m.set("city", n + 1)),
+                        None => a
+                    },
+                    None => a
+                })
+            }
+            """)]);
+        Assert.Empty(result.Diagnostics.Where(d => d.Code != "TRULIC3001"));
+    }
+
+    [Fact]
     public void AMapLookupReadsTheValueIndependentlyOfTheKey()
     {
         AssertProhibited("""

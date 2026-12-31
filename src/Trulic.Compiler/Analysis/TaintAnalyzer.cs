@@ -1118,13 +1118,16 @@ public static partial class TaintAnalyzer
         var whole = initial is null ? new HashSet<string>(elements) : InferExpressionTags(initial, func, ctx, locals);
         var fields = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var solving = false;
+        string? projection = null;
 
         // A callback can move data between accumulator fields over several iterations. Follow only
         // the paths it reads, starting each path at the seed (or the first element for reduce).
         HashSet<string> Read(string path)
         {
             if (fields.TryGetValue(path, out var known)) return new(known);
-            if (solving && lambda.Parameters.Length > 0 && RepeatsStep(lambda.Parameters[0].Type, path, ctx))
+            // Only a dependency deeper than the field being solved can extend the path indefinitely.
+            if (projection is not null && path.Count(c => c == '|') > projection.Count(c => c == '|')
+                && lambda.Parameters.Length > 0 && RepeatsStep(lambda.Parameters[0].Type, path, ctx))
                 return [.. whole.Concat(elements).Select(Uncertain)];
 
             var tags = initial is null ? select?.Invoke(path) ?? new(elements) : Project(initial, path, func, ctx, locals);
@@ -1143,7 +1146,11 @@ public static partial class TaintAnalyzer
                 var iteration = LambdaScope(lambda, elements, locals, ctx, whole, select, Read);
                 changed = Include(whole, LambdaResult(lambda, func, ctx, iteration));
                 foreach (var field in fields.ToArray())
+                {
+                    projection = field.Key;
                     changed |= Include(field.Value, LambdaResult(lambda, func, ctx, iteration, field.Key));
+                }
+                projection = null;
                 changed |= count != fields.Count;
             } while (changed);
             solving = false;

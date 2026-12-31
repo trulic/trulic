@@ -400,14 +400,19 @@ public static partial class TaintAnalyzer
 
     private static bool RepeatsStep(BoundType? owner, string path, TaintContext context)
     {
-        var visited = new HashSet<(BoundTypeIdentity, string)>();
+        var visited = new Dictionary<(BoundTypeIdentity?, string), int>();
         foreach (var step in path.Split('|'))
         {
-            if (owner is null) return true;
-            if (!visited.Add((owner.Identity, step))) return true;
-            owner = StepType(owner, step, context);
+            // A nested container can repeat the same field on a smaller type, e.g. Box<Box<T>>.
+            var key = (owner?.Identity, step);
+            var size = owner is null ? 0 : TypeSize(owner);
+            if (visited.TryGetValue(key, out var previous) && size >= previous) return true;
+            visited[key] = size;
+            owner = owner is null ? null : StepType(owner, step, context);
         }
         return false;
+
+        static int TypeSize(BoundType type) => 1 + type.TypeArguments.Sum(TypeSize);
     }
 
     private static BoundType? StepType(BoundType owner, string step, TaintContext context)
@@ -417,7 +422,20 @@ public static partial class TaintAnalyzer
             return MapEntry.Of(resolved.TypeArguments[0], resolved.TypeArguments[1], resolved.Location, context.Analysis);
         if (step == Element)
             return LandingSites.ElementOf(resolved, context.Analysis) ?? (resolved.TypeArguments.Count == 1 ? resolved.TypeArguments[0] : null);
-        return context.Analysis.MemberTypeOf(owner, step.Substring(step.IndexOf('/') + 1));
+        var name = step.Substring(step.IndexOf('/') + 1);
+        var member = context.Analysis.MemberTypeOf(owner, name);
+        if (member is not null || context.VariantDomainOf(resolved) is not { } domain) return member;
+
+        // A payload selector names the field, without the case that supplied it.
+        foreach (var variant in domain.EffectiveVariants)
+        {
+            if (!variant.Fields.Any(field => field.Name == name)) continue;
+            var narrowed = context.Analysis.CaseTypeOf(resolved, variant.Name, context.Analysis.VariantInjectionScope());
+            if (narrowed is null || context.Analysis.MemberTypeOf(narrowed, name) is not { } fieldType
+                || member is not null && !ModuleAnalysis.SameType(member, fieldType)) return null;
+            member = fieldType;
+        }
+        return member;
     }
 
     private static HashSet<string> PathTags(BoundType? owner, string path, TaintContext context)
