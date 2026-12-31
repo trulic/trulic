@@ -21,7 +21,7 @@ internal sealed record Obligations(DocObligations? Authored, string[] Required, 
 internal sealed record RuleView(int Version, Target Target, BuildStamp Revision, Contract Contract, Guide Guide,
     Target[]? Callers, HostScope? Host, RulePaths? Paths, Example[]? Examples, Claim[]? Claims,
     int? ProtectedExamples, int? ProtectedClaims, ProtectedResults? ProtectedResults,
-    Obligations? Obligations, DocMutationCounts? Mutation, Decision[]? Decisions, Question[]? Questions)
+    Obligations? Obligations, DocMutationCounts? Mutation, DocReach? Reach, Decision[]? Decisions, Question[]? Questions)
 {
     internal static RuleView Read(TrulicRoot root, SourceMap map, Declaration item, ShowOptions options, HostScope? host)
     {
@@ -104,6 +104,7 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
                 callers && target.Kind != "module" ? map.Index.Callers(target) : null, host, item.Paths,
                 showExamples ? examples : null, showExamples ? claims : null, hidden is null ? null : item.VerificationExamples, hidden, counts,
                 obligations, mutation,
+                view && members ? section?["reach"]?.Deserialize<DocReach>(DocJson.Options) : null,
                 view ? [.. decisions.Select(d => DecisionFor(d, artifact))] : null,
                 view ? [.. questions.Select(q => new Question(Required(q, "question"), Required(q, "input"),
                     Required(q, "execution"), Required(q, "observed"), Link((string?)q["anchor"])))] : null);

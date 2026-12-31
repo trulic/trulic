@@ -193,27 +193,27 @@ internal sealed partial class CoreInterpreter
             case "add":
                 return AsList(receiver, call).Add(Argument(0));
             case "contains":
-                return AsList(receiver, call).Contains(Argument(0));
+                return AsList(Inspected(receiver), call).Contains(Inspected(Argument(0)));
             case "containsKey":
-                return AsMap(receiver, call).ContainsKey(Argument(0)!);
+                return AsMap(receiver, call).ContainsKey(Inspected(Argument(0))!);
             case "get":
                 return receiver switch
                 {
                     TrulicList<object?> list => list.Get(AsLong(Argument(0), call)),
-                    TrulicMap<object, object?> map => map.Get(Argument(0)!),
+                    TrulicMap<object, object?> map => map.Get(Inspected(Argument(0))!),
                     _ => throw Refuse(call, $"a get of {Kind(receiver)}"),
                 };
             case "set":
                 return receiver switch
                 {
                     TrulicList<object?> list => list.Set(AsLong(Argument(0), call), Argument(1)),
-                    TrulicMap<object, object?> map => map.Set(Argument(0)!, Argument(1)),
+                    TrulicMap<object, object?> map => map.Set(Inspected(Argument(0))!, Argument(1)),
                     _ => throw Refuse(call, $"a set of {Kind(receiver)}"),
                 };
             case "remove":
-                return AsMap(receiver, call).Remove(Argument(0)!);
+                return AsMap(receiver, call).Remove(Inspected(Argument(0))!);
             case "Distinct":
-                return AsList(receiver, call).Distinct();
+                return AsList(Inspected(receiver), call).Distinct();
             case "map":
             {
                 var f = Callback(0);
@@ -246,7 +246,7 @@ internal sealed partial class CoreInterpreter
                 }
                 if (arguments.Length != 1)
                     throw Refuse(call, $"a sort by {arguments.Length} arguments");
-                return TrulicList.From(Sequence(receiver, call).OrderBy(item => f.Invoke([item]), TrulicOrdering.ComparerOf<object?>()).ToList());
+                return TrulicList.From(Sequence(receiver, call).OrderBy(item => Inspected(f.Invoke([item])), TrulicOrdering.ComparerOf<object?>()).ToList());
             }
             case "take":
                 return receiver is string text
@@ -310,8 +310,8 @@ internal sealed partial class CoreInterpreter
                 var f = Callback(0);
                 var items = Sequence(receiver, call);
                 return call.Name == "min"
-                    ? items.TrulicMinBy(item => f.Invoke([item]))
-                    : items.TrulicMaxBy(item => f.Invoke([item]));
+                    ? items.TrulicMinBy(item => Inspected(f.Invoke([item])))
+                    : items.TrulicMaxBy(item => Inspected(f.Invoke([item])));
             }
             default:
                 throw Refuse(call, $"the built-in {call.Name}");

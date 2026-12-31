@@ -114,7 +114,7 @@ public sealed class WeakEvidenceTests : IDisposable
 
         // A proof covers Same, and a full search covers Flag.
         Assert.Equal(Heading + """
-            | [`Test.Shop.Order`](Test.Shop.md) | The search checked no input: no initial entry | Declare `init`, and give a shape or an entity an `example` in that state |
+            | [`Test.Shop.Order`](Test.Shop.md) | The search checked no input: no initial entry | Declare `init` |
             | [`Test.Shop.Send`](Test.Shop.md) | The search checked no input: the rule emits events | Move the calculation to a rule that emits no events, or add rows |
             | [`Test.Shop.Fee`](Test.Shop.md) | Every example and claim accepts a change to the rule · `> -> >=` | Add this row, and state the result that the rule requires · `(20) == ___` |
             | [`Test.Shop.Echo`](Test.Shop.md) | No proof. The search checked 16 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
@@ -282,7 +282,15 @@ public sealed class WeakEvidenceTests : IDisposable
 
         Write("Rule", Machine.Replace("EXAMPLE", "").Replace("INIT", ""));
         Compile(0, Json);
-        Gap("The search checked no input: no initial entry | Declare `init`, and give a shape or an entity an `example` in that state |");
+        Gap("The search checked no input: no initial entry | Declare `init` |");
+        Write("Rule", Machine.Replace("EXAMPLE", "").Replace("INIT", "init Draft"));
+        Compile(0, Json);
+        Gap(null);
+
+        Write("Rule", Machine.Replace("EXAMPLE", "check Id * 3 == 53103 rejects NoSuchId").Replace("INIT", "init Draft").Replace("Id: 1", "Id: 17701"));
+        // No row fails the check, so this build fails too.
+        Compile(1, Json);
+        Gap("The search checked no input: no start value found | Add an `example` in the state that `init` names |");
         Write("Rule", Machine.Replace("EXAMPLE", "example Fresh { Id: 1, Status: State.Draft }").Replace("INIT", "init Draft"));
         Compile(0, Json);
         Gap(null);

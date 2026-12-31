@@ -315,9 +315,9 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 .journey-view { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 16px; align-items: start; }
 .journey-view pre.mermaid { overflow: auto; margin: 0; }
 .journey-view svg { min-width: 500px; }
-.journey-view svg [data-arrow] { cursor: pointer; pointer-events: auto; }
+.journey-view svg [data-arrow], .journey-view svg [data-entry] { cursor: pointer; pointer-events: auto; }
 .journey-view path[data-arrow] { pointer-events: stroke; }
-.journey-view [data-arrow]:focus-visible, .journey button:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.journey-view [data-arrow]:focus-visible, .journey-view [data-entry]:focus-visible, .journey button:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
 .journey [data-verdict=failed] { color: var(--bad); }
 .journey [data-verdict=verified] { color: var(--ok); }
 .journey-view svg path[data-verdict] { stroke: currentColor !important; }
@@ -1006,6 +1006,9 @@ document.querySelectorAll(".journey").forEach(function (view) {
   const histories = all("[data-history]");
   let active = [], state = "", index = 0, current;
 
+  // A label can add a remark to the name of its state.
+  const stateOf = node => node.textContent.trim().split(" · ")[0];
+
   function mark() {
     arrows.forEach(b => b.setAttribute("aria-pressed", active.includes(b.dataset.route)));
     all("[data-arrow]").forEach(node => {
@@ -1013,7 +1016,7 @@ document.querySelectorAll(".journey").forEach(function (view) {
       node.classList.toggle("chosen", chosen);
       if (node.hasAttribute("role")) node.setAttribute("aria-pressed", chosen);
     });
-    all("g.node").forEach(node => node.classList.toggle("current-state", !!state && node.textContent.trim() === state));
+    all("g.node").forEach(node => node.classList.toggle("current-state", !!state && stateOf(node) === state));
   }
   function details(key) {
     all("[data-detail]").forEach(section => section.hidden = section.dataset.detail !== key);
@@ -1069,7 +1072,7 @@ document.querySelectorAll(".journey").forEach(function (view) {
   if (pick) {
     pick.addEventListener("change", () => openHistory(pick.value, 0));
     all("[data-open]").forEach(b => b.addEventListener("click", () => {
-      openHistory(b.dataset.open, Number(b.dataset.at) - 1, b.closest("[data-detail]").dataset.detail);
+      openHistory(b.dataset.open, Number(b.dataset.at) - 1, b.closest("[data-detail]")?.dataset.detail);
       reveal();
     }));
     one("[data-prev]").addEventListener("click", () => show(index - 1));
@@ -1102,6 +1105,21 @@ document.querySelectorAll(".journey").forEach(function (view) {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             select(key);
+          }
+        });
+      });
+      all("[data-reached]").forEach(button => {
+        const node = Array.from(svg.querySelectorAll("g.node")).find(n => stateOf(n) === button.dataset.reached);
+        if (!node) return;
+        node.dataset.entry = "";
+        node.setAttribute("role", "button");
+        node.setAttribute("tabindex", "0");
+        node.setAttribute("aria-label", "How " + button.dataset.reached + " occurs");
+        node.addEventListener("click", () => button.click());
+        node.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            button.click();
           }
         });
       });

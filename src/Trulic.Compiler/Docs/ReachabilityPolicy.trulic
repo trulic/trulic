@@ -1,0 +1,69 @@
+module Trulic.Compiler.Docs.ReachabilityPolicy
+
+rationale {
+  The guide says that a state cannot occur only when a search took every
+  history of the machine. A smaller search leaves a state that it missed open.
+}
+
+/// How far a search went from the legal entries of one machine.
+enum ReachSearch {
+  NotRun = 0
+  Sampled = 1
+  Bounded = 2
+  Complete = 3
+}
+
+/// What a search says about one declared state.
+enum ReachAnswer {
+  Occurs = 0
+  CannotOccur = 1
+  NotReached = 2
+}
+
+/// The search took every history of at most `depth` steps. With a `gap`, it
+/// left out an input or a command, so even one step can lead somewhere else.
+pure Extent(started: Boolean, finished: Boolean, gap: Boolean, depth: Integer): ReachSearch {
+  if (!started) {
+    return ReachSearch.NotRun
+  }
+  if (gap) {
+    return ReachSearch.Sampled
+  }
+  if (finished) {
+    return ReachSearch.Complete
+  }
+  return depth > 0 ? ReachSearch.Bounded : ReachSearch.Sampled
+
+  verify "a search that ends covers the machine" {
+    (started: true, finished: true, gap: false, depth: 4) == ReachSearch.Complete
+    (started: true, finished: true, gap: false, depth: 0) == ReachSearch.Complete
+  }
+  verify "a search that stops early covers its last full depth" {
+    (started: true, finished: false, gap: false, depth: 1) == ReachSearch.Bounded
+    (started: true, finished: false, gap: false, depth: 0) == ReachSearch.Sampled
+  }
+  verify "a gap leaves a sample" {
+    (started: true, finished: true, gap: true, depth: 4) == ReachSearch.Sampled
+    (started: true, finished: false, gap: true, depth: 4) == ReachSearch.Sampled
+  }
+  verify "no search" {
+    (started: false, finished: true, gap: false, depth: 4) == ReachSearch.NotRun
+  }
+}
+
+pure Answer(search: ReachSearch, reached: Boolean): ReachAnswer {
+  if (reached) {
+    return ReachAnswer.Occurs
+  }
+  return search == ReachSearch.Complete ? ReachAnswer.CannotOccur : ReachAnswer.NotReached
+
+  verify "only a full search rules a state out" {
+    (search: ReachSearch.Complete, reached: false) == ReachAnswer.CannotOccur
+    (search: ReachSearch.Bounded, reached: false) == ReachAnswer.NotReached
+    (search: ReachSearch.Sampled, reached: false) == ReachAnswer.NotReached
+    (search: ReachSearch.NotRun, reached: false) == ReachAnswer.NotReached
+  }
+  verify "each search shows the states that it reached" forall (search) {
+    (search, true) == ReachAnswer.Occurs
+  }
+}

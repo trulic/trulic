@@ -21,7 +21,7 @@ _Project: `src/Trulic.Verification`_
 - Text per operator · `TextOf` · verified
 - Shown unless it can state a protected result · `ShowsEdit` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 33 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)
@@ -191,8 +191,8 @@ Where the edited source stands in its declaration.
 
 ## Verification work
 
-- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 46 of 46, checked 46, excluded 0, lost 0. Evaluator calls 46. Evaluator only. Sources Example 27, Boundary 16, Draw 4. Independent draws 4. Generator 4, seed 42.
-- `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 46 of 46, checked 46, excluded 0, lost 0. Evaluator calls 46. Evaluator only. Sources Example 27, Boundary 16, Draw 4. Independent draws 4. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 1.
 - Inputs from the budget 64. Evaluator calls 64, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

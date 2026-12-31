@@ -34,15 +34,11 @@ public static partial class DocSystemBuilder
         return run with
         {
             Work = run.Work?
-                .Where(p => p.Value.Searches.Count > 0 || p.Value.Claims.Any(c => !implementations.Contains(c.Target)))
-                .ToDictionary(p => p.Key, p => p.Value with
+                .Where(p => p.Value.Totals.Searches > 0 || p.Value.Claims.Any(c => !implementations.Contains(c.Target)))
+                .ToDictionary(p => p.Key, p => p.Value.Hiding(s => implementations.Contains(s.Target)) with
                 {
                     Claims = [.. p.Value.Claims.Where(c => !implementations.Contains(c.Target))],
-                    Searches = [.. p.Value.Searches.Where(s => !implementations.Contains(s.Target))],
-                    HiddenSearches = p.Value.Searches.Count(s => implementations.Contains(s.Target)),
-                    HiddenFailures = p.Value.Searches.Count(s => implementations.Contains(s.Target) && s.Failed),
-                    HiddenUnchecked = p.Value.Searches.Count(s => implementations.Contains(s.Target) && s.Unchecked),
-                    HiddenUnresolved = p.Value.Searches.Count(s => implementations.Contains(s.Target) && s.Unresolved),
+                    ProtectedHistories = [.. p.Value.ProtectedHistories.Where(s => !implementations.Contains(s.Target))],
                 }, StringComparer.Ordinal),
             Evidence = run.Evidence is not { } report ? null : report with
             {

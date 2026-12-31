@@ -21,7 +21,8 @@ public sealed class WeakEvidenceTests
         DocWeakEvidence.Find("Shop", new(claims, searches), [], _ => false).Rules.SingleOrDefault();
 
     [Theory]
-    [InlineData("Unavailable", "no initial entry", "Declare `init`, and give a shape or an entity an `example` in that state")]
+    [InlineData("Unavailable", "no initial entry", "Declare `init`")]
+    [InlineData("Unavailable", "no start value found", "Add an `example` in the state that `init` names")]
     [InlineData("Unavailable", "no valid value found for List<Code>", "Add a row with a valid value of that type")]
     [InlineData("Unavailable", "no budget", "Increase `verify.explore.budget`")]
     [InlineData("Unavailable", "the rule emits events", "Move the calculation to a rule that emits no events, or add rows")]

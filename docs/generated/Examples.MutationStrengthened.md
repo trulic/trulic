@@ -17,7 +17,7 @@ _Project: `examples`_
 
 - Bulk and standard rates · `ParcelFee` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 3 passed ([ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 3)
@@ -71,7 +71,7 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 ## Verification work
 
-- `Examples.MutationStrengthened.ParcelFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.MutationStrengthened.ParcelFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 15, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 1, failures 0, unresolved 1.
 - Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

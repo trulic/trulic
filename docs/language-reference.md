@@ -843,6 +843,7 @@ Use **Previous**, **Next** and **First failure** to inspect the recorded steps. 
 A verified rejection keeps the previous state. A verified transition completed and met the example’s expectation.
 If a fact list rejects, the guide marks the earlier moves in that list as **Rolled back**.
 Exploration can observe either result without an example. A route without evidence can still be possible.
+Select a state in the diagram to open the shortest history that enters it. See [States that can occur](#states-that-can-occur).
 A dashed `never` arrow states a prohibition. A rejected command records an attempt.
 
 The page shows the original exploration failure. A [replay](#6102-replay-a-failure) can find a shorter input separately.
@@ -4492,6 +4493,7 @@ The language has no terminal-state syntax. A final state is one that an arrow or
 **Graph checks:**
 
 - **Unreachable States** (`TRULIC2021`): with `init`, a state no route from `init` enters. Without it, a variant that is neither a source nor a target of an arrow.
+- **States that cannot occur** (`TRULIC3028`): a state that an arrow enters and that no history from `init` does, because of the guards, checks and updates. `trulic compile` finds it. See [States that can occur](#states-that-can-occur).
 - **Never claims** (`TRULIC2020`, `TRULIC2026`, `TRULIC2162`): see item 11.
 - **Direct State Writes** (`TRULIC2092`): a `with` update that assigns the governed state field outside the transitions block.
 - **Ungoverned State Fields** (`TRULIC2164`): a field holding a union with its own graph that no block governs; see item 12.
@@ -10768,15 +10770,51 @@ Each engine starts again at the entry. A rejection leaves the previous state ava
 With both engines, the search compares every field, the rejection, the events and the decisions at each step.
 With claims on, the evaluator checks applicable transition assertions with the state and arguments of that call.
 The guide gives the depth, step count, rejections, assertion checks, unsupported operations and gaps.
-The step count includes repeated prefixes. The search cannot prove that a state is unreachable.
+The step count includes repeated prefixes. This sample cannot prove that a state is unreachable.
+The build skips it for a machine that the [search for states](#states-that-can-occur) covered, unless you compare engines or the block has a claim.
 
-An owner can have no supported entry. The search skips commands with capabilities, overloads or unsupported argument types.
+The sample skips a machine with capabilities, and commands with overloads or unsupported argument types.
 It applies facts to existing instances only. It checks the events they emit but does not deliver those events to other instances.
 It reports a gap when it cannot bind a claim to the call.
 A public history from a named example can supply a draft. Replace each blank with the expected result or rejection.
 The draft earns no credit. If the module or its imports use a redacting tag, the search withholds histories and drafts.
 [Replay](#6102-replay-a-failure) tries shorter histories and simpler arguments from the same entry.
 See [ADR-0101](adr/0101-transition-histories.md) for the limits of this check.
+
+#### States that can occur
+
+The arrows show which routes the source declares. A guard, a check or an update can close such a route.
+On every build with exploration, Trulic takes each command and fact from each legal start and follows the states that result, the shortest histories first.
+It compares every field, so two locked doors with different approvals are two states. A cycle ends when it returns to a state that the search visited.
+
+A legal start is the record in `init { … }`, the state that `init` names in a union, or a creation command.
+With `init Draft` on a field, every record in `Draft` that passes its checks is a start. An example is not necessary.
+
+| The guide says | What Trulic established |
+|---|---|
+| After 3 steps: `ApproveFirst → ApproveSecond → Unlock` | This is a shortest history to the state among those that the search took. The build repeated it from the start. |
+| Cannot occur | Trulic took every history. None enters the state. `TRULIC3028` names the arrows that seem to. |
+| Not reached | The search did not enter the state, and it did not take every history. The state is open. |
+
+The line above the table says how far the search went.
+
+- **Every history.** Each input is a `Boolean`, an enum, a union, an `Option` or a record of these, or a value that no rule reads.
+  Trulic lists the values of a small constrained type, such as an `Integer` from 0 to 6, when a rule reads one.
+  A value that the rules only store, such as a note, counts as one value. The guide names each such input.
+  A record check that reads the value is a rule too.
+- **Every history of up to N steps.** The search stopped at its limit of 20,000 steps for each machine. A counter without a maximum always reaches it.
+  Large steps, inputs or states end the search earlier. An example is a list that takes one more item on each step.
+- **Some histories.** A rule reads an input with too many values, such as an amount or a time. The guide names it.
+  The search also skips overloaded commands and a fact that creates its recipient. It can reach its limit before it takes each first step.
+- **No search.** The machine declares no `init`, Trulic cannot build its start state, a record extends the machine of its union, or the exploration budget is spent. A build without exploration has no table.
+
+Trulic makes no search when the whole record is the state (`transitions { … }` in a shape), because such a state has no name.
+If the module or its imports use a redacting tag, the guide gives only the answers. The length of a history could tell a protected limit, so the verification work counts the machine as one protected question.
+
+`TRULIC3028` is a warning. [`trulic.json`](guide/configuration.md) can make it an error or turn it off.
+`never ever` keeps its meaning: it bans a route of arrows, even when a check closes that route.
+`Final states` also reads the arrows alone. A record that `DomainRestorer` loads can have a state that no history enters.
+See [ADR-0132](adr/0132-search-every-state-of-a-machine.md) for the reasons.
 
 ### 6.10.6 Compare two rules
 

@@ -18,6 +18,19 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.83 — The states of a machine that can occur (#2105)
+
+A `transitionGraph` can carry `reach`. It says how far Trulic searched from the legal starts of the machine.
+`search` is `complete`, `bounded`, `sampled` or `notRun`, and `reason` says why a search is not complete. A bounded search gives `completeSteps`.
+`states` has one entry for each declared state, with the answer `occurs`, `cannotOccur` or `notReached`. Only a complete search gives `cannotOccur`.
+A state that occurs has the `steps`, the `start` and the `route` of the shortest history that the build found. A protected machine shows only its answers and `search`.
+`storedInputs` names the inputs that no rule read. The search counts all values of each as one.
+The value is absent when the whole record is the state, and in a build without exploration.
+
+`reachableStates` leaves out a state that a complete search rules out, and `restorableOnlyStates` lists it.
+
+`work.searches` leaves out the histories of a protected machine. The machine counts as one of the `hiddenSearches`.
+
 ## 0.82 — Find the records that share a state machine
 
 A union's `transitionGraph.decoratedBy` lists the fully qualified names of the

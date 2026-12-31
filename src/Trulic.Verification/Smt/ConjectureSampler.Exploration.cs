@@ -41,7 +41,7 @@ public sealed partial class ConjectureSampler
         internal SearchInput Input { get; } = input;
         internal string? Origin { get; set; }
         internal List<(RouteSite Site, bool Rejected)>? Routes { get; set; }
-        internal IReadOnlyList<DocExplorationStep> FailureHistory { get; set; } = [];
+        internal IReadOnlyList<DocExplorationStep> History { get; set; } = [];
         internal List<bool>? Rejections { get; set; }
         internal bool ProvenClaim { get; set; }
         internal SubjectOutcome? Result { get; set; }
@@ -58,9 +58,10 @@ public sealed partial class ConjectureSampler
     // Each search makes its own admission decisions and counts distinct inputs.
     internal sealed class Search(int budget, ulong seed)
     {
-        internal const int GeneratorVersion = 4;
+        internal const int GeneratorVersion = 5;
         internal bool? HistoryClaims { get; init; }
         internal string? HistoryDraft { get; set; }
+        internal DocReach? Reach { get; set; }
         internal IReadOnlyList<(int Line, int Column, int Checked)> HistoryClaimInputs { get; set; } = [];
         internal int Executions { get; set; }
         internal int Emitted { get; set; }

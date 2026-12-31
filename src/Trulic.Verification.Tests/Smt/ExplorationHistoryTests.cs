@@ -48,7 +48,9 @@ public sealed class ExplorationHistoryTests
         var check = Explore(Parse(Orders), "Order", 128);
         var search = check.Search;
         Assert.Equal(128, search.Checked);
-        Assert.Equal(search.Executions, search.Emitted);
+        Assert.Equal(366, search.Emitted);
+        // The search for states runs on the evaluator alone.
+        Assert.Equal(5, search.Executions - search.Emitted);
         Assert.All(search.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines?.State));
         foreach (var (example, amount) in new[] { ("Small", 20), ("Large", 40) })
         {
@@ -171,6 +173,8 @@ public sealed class ExplorationHistoryTests
         Assert.Equal(30, check.Search.Checked);
         Assert.Equal(98, check.Search.Executions);
         Assert.Equal(98, check.Search.Emitted);
+        // The record is the whole state, so no state has a name to report.
+        Assert.Null(check.Search.Reach);
         Assert.All(check.Search.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines?.State));
     }
 

@@ -281,6 +281,7 @@
 | <a id="trulic3025"></a>TRULIC3025 | EmptyClaimDomain |
 | <a id="trulic3026"></a>TRULIC3026 | ConfirmedDefect |
 | <a id="trulic3027"></a>TRULIC3027 | IncompleteDecision |
+| <a id="trulic3028"></a>[TRULIC3028](explanations/TRULIC3028.md) | StateCannotOccur |
 
 ## 4xxx — Configuration (trulic.json)
 

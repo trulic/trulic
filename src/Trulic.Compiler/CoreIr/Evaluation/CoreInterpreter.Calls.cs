@@ -95,6 +95,7 @@ internal sealed partial class CoreInterpreter
             throw Refuse($"the function {function.Target} is called with {arguments.Length} arguments");
         var activeCtx = VerificationContext.Current;
         if (takes.Length == 0
+            && !TakesOpaque
             && (activeCtx is null || !activeCtx.CapturesBindings)
             && function.GetOrTryCompile(_sites) is { } compiled
             && _budget.HasRoom(compiled.MaxSteps))
@@ -455,7 +456,7 @@ internal sealed partial class CoreInterpreter
                 counts[index] = count;
             }
         }
-        if (alias.CompiledChecks![index] is { } compiled && _budget.HasRoom(compiled.MaxSteps))
+        if (!TakesOpaque && alias.CompiledChecks![index] is { } compiled && _budget.HasRoom(compiled.MaxSteps))
         {
             return compiled.Invoke(value, _budget, VerificationContext.Current);
         }

@@ -156,6 +156,11 @@ internal static class InspectionCommand
             Console.WriteLine("Coverage — " + (obligations.Coverage?.Summary ?? "unavailable"));
         }
         if ((options.Mutation || options.Review) && view.Target.Kind != "module") Console.WriteLine("Mutation — " + DocMutationCounts.Describe(view.Mutation));
+        if (view.Reach is { } reach)
+        {
+            Console.WriteLine("States — " + DocReach.Plain(reach.Summary()));
+            foreach (var state in reach.States) Console.WriteLine($"  {state.State} — {DocReach.Plain(state.Phrase())}");
+        }
         foreach (var decision in view.Decisions ?? [])
         {
             Console.WriteLine($"Decision {decision.Id} ({decision.Status}) — {decision.Question}");

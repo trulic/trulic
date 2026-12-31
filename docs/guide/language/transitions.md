@@ -79,6 +79,10 @@ For a generic record such as `Slot<T>`, the host has no `Initial` property.
 In `init { … }`, use constants or expressions that Trulic can prove safe.
 Even a field that no `check` reads can cause `TRULIC3020` if it can overflow.
 
+The arrows do not prove that a state can occur. The module page lists a shortest
+history for each state, and `TRULIC3028` warns about one that no history enters.
+See `trulic guide exploration`.
+
 ## Test a history
 
 - `NotAllowed` is the built-in refusal of a command in a state that does not list it.

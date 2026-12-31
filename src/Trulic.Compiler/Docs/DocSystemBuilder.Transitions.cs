@@ -90,6 +90,7 @@ public static partial class DocSystemBuilder
             DecoratedBy = transitions.Decorated
                 ? [.. scope.Context.Decorators[(scope.Name, host.Name)].OrderBy(name => name, StringComparer.Ordinal)]
                 : [],
+            Reach = HistorySearch(scope, target)?.Reach,
             StateCommands = transitions.WholeRecord ? [] : [.. shown.Entries.Select(entry =>
                 new DocCommandSignature(entry.Name, TransitionCoverage.CommandKey(shown, entry), [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))]))],
         };
@@ -104,13 +105,16 @@ public static partial class DocSystemBuilder
     private static bool AppliesToRecord(DocEvidenceReference reference, string target, string? union) =>
         union is null || reference.Target == target || reference.Target == union;
 
+    private static DocSearch? HistorySearch(ModuleScope scope, string target) =>
+        scope.Context.Run.Work?.TryGetValue(scope.Name, out var work) == true
+            ? work.Searches.Concat(work.ProtectedHistories).FirstOrDefault(s => s.Target == target && s.Focus == "History") : null;
+
     private static List<DocTransitionEdge> Edges(
         ModuleScope scope, BoundTransitions drawn, BoundTransitions shown, BoundTransitions transitions, IReadOnlyList<string> states, string anchorBase,
         TransitionTargets.EnteredCases entered, string target, (BoundUnionDecl Decl, string Target)? owner)
     {
         var run = scope.Context.Run;
-        var search = run.Work?.TryGetValue(scope.Name, out var work) == true
-            ? work.Searches.FirstOrDefault(s => s.Target == target && !s.Withheld && s.Focus == "History") : null;
+        var search = HistorySearch(scope, target) is { Withheld: false } found ? found : null;
         DocTransitionEdge Evidence(DocTransitionEdge edge, BoundTransitionEntry entry, BoundTransitionArrow arrow, string command)
         {
             var site = new RouteSite(command, arrow.Location.Line, arrow.Location.Column, edge.From);
@@ -124,6 +128,8 @@ public static partial class DocSystemBuilder
                 Explored = search?.Routes.Contains((site, false)) == true,
                 ExploredRejection = search?.Routes.Contains((site, true)) == true,
                 ExplorationFailed = search is { OriginalHistory.Count: > 0 } && search.OriginalHistory[search.OriginalHistory.Count - 1].Site == site,
+                ReachSteps = search?.Reach is not { } reach ? [] : [.. reach.States.SelectMany(state => state.Route.Select((step, i) => (step, i))
+                    .Where(pair => pair.step.Site == site).Select(pair => (state.State, pair.i + 1)))],
                 FailureSteps = search is null ? [] : [.. search.OriginalHistory.Select((step, i) => (step, i))
                     .Where(pair => pair.step.Site == site).Select(pair => pair.i + 1)],
             };

@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - the fee follows the amount due · `ShippingFee` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 4)
@@ -107,7 +107,7 @@ The amount due from which shipping is free.
 
 ## Verification work
 
-- `Commerce.Shipping.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 4, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Commerce.Shipping.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 4, Boundary 13, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 1, failures 0, unresolved 1.
 - Inputs from the budget 18. Evaluator calls 18, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

@@ -70,6 +70,10 @@ public sealed record DocTransitionGraph(
     [DocOptional]
     [Description("State transition signatures in declaration order. The parameters exclude the receiver and include the parameters of a decorated union.")]
     public IReadOnlyList<DocCommandSignature> StateCommands { get; init; } = [];
+
+    [DocOptional]
+    [Description("Which states can occur. The arrows alone ignore every guard and check. Absent when no search of histories ran.")]
+    public DocReach? Reach { get; init; }
 }
 
 public sealed record DocCommandSignature(
@@ -237,6 +241,9 @@ public sealed record DocTransitionEdge(
     public IReadOnlyList<DocArrowEvent> Emits { get; init; } = [];
 
     internal string? Destination { get; init; }
+
+    /// <summary>The steps of the history to each state that take this arrow, counted from one.</summary>
+    internal IReadOnlyList<(string State, int Step)> ReachSteps { get; init; } = [];
 
     [DocOptional, Description("Public decision targets on the command or fact and on the arrow.")]
     public IReadOnlyList<DocDecisionLocation> DecisionTargets { get; init; } = [];

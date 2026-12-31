@@ -54,7 +54,8 @@ pure Weakest(
 /// The step that lets the search run, by the reason it gave.
 pure AfterNoInput(reason: String): String {
   return match reason {
-    "no initial entry" => "Declare `init`, and give a shape or an entity an `example` in that state"
+    "no initial entry" => "Declare `init`"
+    "no start value found" => "Add an `example` in the state that `init` names"
     "no valid value found" => "Add a row with a valid value of that type"
     "no input passes the checks" => "Correct the checks. They accept no input"
     "no budget" => "Increase `verify.explore.budget`"
@@ -64,7 +65,8 @@ pure AfterNoInput(reason: String): String {
   }
 
   verify "each reason with its own step" {
-    ("no initial entry") == "Declare `init`, and give a shape or an entity an `example` in that state"
+    ("no initial entry") == "Declare `init`"
+    ("no start value found") == "Add an `example` in the state that `init` names"
     ("no valid value found") == "Add a row with a valid value of that type"
     ("no input passes the checks") == "Correct the checks. They accept no input"
     ("no budget") == "Increase `verify.explore.budget`"

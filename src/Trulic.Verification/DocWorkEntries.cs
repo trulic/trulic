@@ -29,7 +29,7 @@ internal static class DocWorkEntries
             .ToLookup(c => Module(c.Target), StringComparer.Ordinal);
         var searches = run.Searches.ToLookup(s => Module(s.Target), StringComparer.Ordinal);
         return run.OwnModules.Where(m => claims.Contains(m.Name) || searches.Contains(m.Name))
-            .ToDictionary(m => m.Name, m => new DocVerificationWork([.. claims[m.Name]], [.. searches[m.Name]]),
+            .ToDictionary(m => m.Name, m => new DocVerificationWork([.. claims[m.Name]], [.. searches[m.Name]]).WithoutProtectedHistories(),
                 StringComparer.Ordinal);
 
         static string Module(string target) => target[..Math.Max(0, target.LastIndexOf('.'))];
@@ -69,7 +69,8 @@ internal static class DocWorkEntries
             witness is null ? null : ProjectExploration.Failure(witness),
             witness is null ? null : ReplayValue.Display(witness.Input.Values)) {
                 ClaimInputs = search.HistoryClaimInputs,
-                OriginalHistory = witness?.FailureHistory ?? [],
+                Reach = search.Reach,
+                OriginalHistory = witness?.History ?? [],
                 Routes = search.Withheld || check.Focus != Focus.History ? [] : trials
                     .Where(t => !t.Lost && !t.Excluded && ProjectExploration.Failure(t) is null)
                     .SelectMany(t => t.Routes ?? []).ToHashSet(),

@@ -39,6 +39,9 @@ public sealed record DocSearch(string Target, int Line, int Column,
     /// <summary>A search of histories checks the claims of a machine itself. One entry for each assertion.</summary>
     [JsonIgnore] internal IReadOnlyList<(int Line, int Column, int Checked)> ClaimInputs { get; init; } = [];
 
+    /// <summary>The states that a search of histories reached. The graph of the machine shows them.</summary>
+    [JsonIgnore] internal DocReach? Reach { get; init; }
+
     public bool Unresolved => !Failed && (Finding is not null || Checked == 0 || Stop is "Incomplete" or "Unavailable"
         || !ProofControl && Stop == "Budget");
 }
@@ -50,6 +53,28 @@ public sealed record DocVerificationWork(IReadOnlyList<DocClaimCheck> Claims, IR
     public int HiddenUnresolved { get; init; }
     public int HiddenUnchecked { get; init; }
     public DocWorkTotals Totals => DocWorkTotals.Of([this])!;
+
+    /// <summary>The histories of protected machines. Their counts can tell a protected limit, so the guide counts each
+    /// machine as one protected question.</summary>
+    [JsonIgnore] internal IReadOnlyList<DocSearch> ProtectedHistories { get; init; } = [];
+
+    internal DocVerificationWork WithoutProtectedHistories() =>
+        Hiding(IsProtectedHistory) with { ProtectedHistories = [.. Searches.Where(IsProtectedHistory)] };
+
+    internal DocVerificationWork Hiding(Func<DocSearch, bool> hidden)
+    {
+        var gone = Searches.Where(hidden).ToArray();
+        return this with
+        {
+            Searches = [.. Searches.Where(s => !hidden(s))],
+            HiddenSearches = HiddenSearches + gone.Length,
+            HiddenFailures = HiddenFailures + gone.Count(s => s.Failed),
+            HiddenUnchecked = HiddenUnchecked + gone.Count(s => s.Unchecked),
+            HiddenUnresolved = HiddenUnresolved + gone.Count(s => s.Unresolved),
+        };
+    }
+
+    private static bool IsProtectedHistory(DocSearch search) => search is { Withheld: true, Focus: "History" };
 }
 
 [Description("Totals over recorded questions only. Executions exclude fresh confirmation, reduction and draft comparisons.")]
