@@ -109,6 +109,15 @@ jobs:
           echo "$RELEASE_VERSION" > artifacts/release/version.txt
           git rev-parse HEAD > artifacts/release/commit.txt
 
+      - name: Save the guides checked with this nightly
+        if: steps.select.outputs.sha
+        uses: actions/upload-artifact@v4
+        with:
+          name: trulic-guides-${{ steps.select.outputs.sha }}
+          path: bin/nightly-guides.json
+          if-no-files-found: error
+          retention-days: 30
+
       - uses: actions/upload-artifact@v4
         if: steps.select.outputs.sha
         with:

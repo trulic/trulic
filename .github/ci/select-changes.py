@@ -12,6 +12,7 @@ WEBSITE_FILES = {
     ".github/workflows/stable-website.yml",
     ".github/workflows/website.yml",
     ".github/workflows/dotnet-tests.yml",
+    ".github/workflows/nightly.yml",
 }
 
 DOGFOOD_PREFIXES = (

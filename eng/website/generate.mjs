@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cases, examplePages, tutorial } from "./examples.mjs";
 import { guidePages } from "./guide.mjs";
+import { developmentGuide, invitation, publishedNightly, versionBar } from "./editions.mjs";
 import { publishedDocs, root, read, escape } from "./docs.mjs";
 import { version, localBuild, releaseTag, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
@@ -119,10 +120,7 @@ const tag = "v" + version;
 const ref = releaseTag ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const run = process.env.GITHUB_RUN_ID;
 const [major, minor] = artifactVersion.split(".").map(Number);
-const preview06 = version.startsWith("0.6.0-");
 const fields = {
-  previewLabel: preview06 ? "What’s next in v0.6" : "Previews and nightlies",
-  highlights: preview06 ? read("website/next.template.html") : "",
   disclosure: major > 0 || minor >= 71
     ? `<p><strong>Source listings and links are opt-in.</strong> The default guide still shows formulas, checks and examples. We opted in for this demo. To include eligible declarations in your HTML, run <code>trulic compile --docs-source embedded</code>.</p>
           <p>Use <code>@Secret</code> or a tag with <code>redacts</code> on a function to hide its implementation. On a parameter or result, the tag protects values. Public examples and prose can still reveal a rule. <a class="link" href="${escape(repo + "/blob/" + ref)}/docs/language-reference.md#96-generated-documentation-governance-406">Read the disclosure rules</a>.</p>`
@@ -147,35 +145,60 @@ function fill(template, values) {
   });
 }
 
-const sections = [
+const stableSections = [
   ["get-started/", "Get started"],
   ["guide/", "Guides"],
   ["examples/", "Examples"],
   ["docs/", "Living docs"],
 ];
+const nightlySections = [
+  ["next/guide/setup/index.html#install-a-nightly", "Get started"],
+  ["next/guide/", "Guides"],
+  ["examples/", "Stable examples"],
+  ["docs/", "Stable docs"],
+];
 
-function renderTemplate(template, { directory, tags }, extra = {}) {
+const guideDownloads = new Map();
+const guides = await guidePages(guideDownloads, (template, values) => fill(template, { ...values, version: tag }), fields.source);
+const development = localBuild ? developmentGuide(version, ref, guides, guideDownloads) : undefined;
+const nightly = publishedNightly(process.env.TRULIC_NIGHTLY_GUIDES, version);
+const highlights = invitation(nightly ?? development, nightly ? "next/" : "", fill);
+
+function renderPage({ directory, tags }, content) {
   const base = "../".repeat(directory.split("/").length - 1);
+  const next = directory.startsWith("next/");
+  const guideBase = next ? base + "next/" : base;
+  const sections = next ? nightlySections : stableSections;
   const navigation = sections.map(([path, label]) => {
     const current = path === directory ? ' aria-current="page"' : directory.startsWith(path) ? ' aria-current="location"' : "";
-    return `<a href="${base}${path}index.html"${current}>${label}</a>`;
+    const href = path.endsWith("/") ? path + "index.html" : path;
+    return `<a href="${base}${href}"${current}>${label}</a>`;
   }).join("\n        ");
   const header = fill("header.template.html", {
     navigation, home: base ? base + "index.html" : "#top", skipTarget: base ? "content" : "walkthrough",
   });
-  const values = { ...fields, ...extra, base, metadata: tags, header };
-  const body = fill(template, values);
+  const values = { ...fields, base, guideBase, metadata: tags, header,
+    source: next ? escape(repo + "/blob/" + nightly.ref) : fields.source,
+    versions: versionBar(directory, base, { version, pages: guides }, nightly),
+  };
+  const body = content(values);
   return base ? fill("page.template.html", { ...values, body }) : body;
 }
 
+function renderTemplate(template, context, extra = {}) {
+  return renderPage(context, values => fill(template, { ...values, ...extra }));
+}
+
 const worked = examplePages(downloads, preview, renderTemplate);
-const guideDownloads = new Map([
-  ["get-started/MutationUnderConstrained.trulic", before.code],
-  ["get-started/MutationStrengthened.trulic", after.code],
-]);
+guideDownloads.set("get-started/MutationUnderConstrained.trulic", before.code);
+guideDownloads.set("get-started/MutationStrengthened.trulic", after.code);
+for (const [file, contents] of nightly?.downloads ?? []) guideDownloads.set("next/" + file, contents);
 const origin = "https://trulic.io/";
 const pages = [
-  ...await guidePages(guideDownloads, renderTemplate, fields.source),
+  ...guides,
+  ...(nightly?.pages ?? []).map(page => ({
+    ...page, directory: "next/" + page.directory, title: page.title + " · Nightly v" + nightly.version,
+  })),
   ...worked.pages,
   {
     directory: "",
@@ -183,7 +206,7 @@ const pages = [
     description: "Write business rules in Trulic. Check state transitions, prove claims and find gaps in your tests. Generate C# and documentation from the same rules.",
     socialTitle: "Trulic — Business rules you can trust.",
     socialDescription: "An open-source specification language for .NET that finds gaps in your tests, proves claims and generates C# and documentation.",
-    render: metadata => renderTemplate("index.template.html", metadata, { exampleCards: worked.cards }),
+    render: metadata => renderTemplate("index.template.html", metadata, { ...highlights, exampleCards: worked.cards }),
   },
   {
     directory: "get-started/",
@@ -213,7 +236,7 @@ function metadata({ directory, title, description, socialTitle = title, socialDe
     name: directory ? title : "Trulic",
     url, description,
   };
-  return `<title>${escape(title)}</title>
+  return `<title>${escape(title)}</title>${directory.startsWith("next/") ? '\n  <meta name="robots" content="noindex">' : ""}
   <meta name="description" content="${escape(description)}">
   <link rel="canonical" href="${url}">
   <meta property="og:type" content="website">
@@ -240,7 +263,8 @@ for (const path of ["assets", "style.css", "pages.css", "page.js", "home.js"]) {
 cpSync(join(root, "docs/generated/docs.json"), join(site, "docs/docs.json"));
 for (const page of pages) {
   const tags = metadata(page);
-  const html = page.render({ directory: page.directory, tags });
+  const context = { directory: page.directory, tags };
+  const html = page.render ? page.render(context) : renderPage(context, () => page.body);
   const head = html.slice(0, html.indexOf("</head>"));
   assert.ok(head.includes(tags), "Missing metadata for /" + page.directory);
   mkdirSync(join(site, page.directory), { recursive: true });
@@ -252,11 +276,12 @@ Sitemap: ${origin}sitemap.xml
 `);
 writeFileSync(join(site, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map(page => `  <url><loc>${origin}${page.directory}</loc></url>`).join("\n")}
+${pages.filter(page => !page.directory.startsWith("next/")).map(page => `  <url><loc>${origin}${page.directory}</loc></url>`).join("\n")}
 </urlset>
 `);
 for (const [file, { source }] of downloads) writeFileSync(join(site, "examples", file), source);
 for (const [file, source] of guideDownloads) writeFileSync(join(site, file), source);
 for (const [file, contents] of previews) writeFileSync(join(site, file), contents);
 writeFileSync(join(site, "version.txt"), tag + "\n");
+if (development) writeFileSync(join(root, "bin/nightly-guides.json"), JSON.stringify(development));
 console.log("Generated %s with Trulic %s", site, tag);

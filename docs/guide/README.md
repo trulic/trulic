@@ -3,7 +3,8 @@
 [Check your first shipping rule](getting-started/first-rule.md). Install the CLI, find the price that two examples miss and check the correction.
 
 Run `trulic guide` to list the [language topics](language/README.md) in your CLI.
-The [website](https://trulic.io/guide/) follows the latest stable release. The guides on `main` describe the next version.
+The [website](https://trulic.io/guide/) opens the stable guides. Select **Development** when available for the guides and download from the same nightly.
+The guides on `main` can describe changes since that build.
 
 ## Learn Trulic
 

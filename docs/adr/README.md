@@ -164,10 +164,11 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 ## Distribution
 
 - [0089. Keep one stable line while the next release develops on main](0089-release-channels.md)
-- [0093. Match website claims to the stable release](0093-stable-website.md)
+- [0093. Match website claims to the stable release](0093-stable-website.md) (superseded by [0134](0134-match-each-guide-to-its-build.md))
 - [0112. Bind a package to its evidence with a release record](0112-bind-a-package-to-its-evidence.md)
 - [0115. Ship the language guide in the CLI](0115-the-language-guide-ships-in-the-cli.md)
 - [0120. Preview release migrations before any edit](0120-preview-release-migrations.md)
 - [0123. Preview project instructions before an edit](0123-project-instructions.md)
 - [0127. Inspect a rule before an edit](0127-inspect-a-rule-before-an-edit.md)
 - [0129. List one CLI package on NuGet.org](0129-cli-package-visibility.md)
+- [0134. Match each guide to its build](0134-match-each-guide-to-its-build.md)

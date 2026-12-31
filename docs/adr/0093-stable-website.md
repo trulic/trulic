@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: superseded
 date: 2026-12-22
 ---
 
 # ADR-0093. Match website claims to the stable release
+
+[ADR-0134](0134-match-each-guide-to-its-build.md) supersedes this decision.
 
 An author who follows the default installation steps expects to reproduce the examples on the same page.
 The [release channels](0089-release-channels.md) let authors try newer features separately.

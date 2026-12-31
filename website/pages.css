@@ -114,3 +114,29 @@ td { border-top: 1px solid var(--line) }
   .worked .comparison pre { max-height: 26rem }
   .worked .button { max-width: 100%; overflow-wrap: anywhere; height: auto; min-height: 46px }
 }
+
+.versions { border-bottom: 1px solid var(--line); background: var(--paper); color: var(--body); font-size: 14px }
+.versions.development { background: var(--tint); position: sticky; top: 0; z-index: 1 }
+.versions .wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding-block: 12px }
+.versions nav {
+  display: flex;
+  width: auto;
+  order: 0;
+  gap: 0;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--bg);
+  padding: 3px;
+  font-weight: 580;
+}
+.versions nav > * { padding: 5px 12px; border-radius: 6px }
+.versions [aria-current] { color: var(--bg); background: var(--fill) }
+.versions .wrap > span { margin-right: auto; overflow-wrap: anywhere }
+.versions.development ~ :is(.guide, .start, .library) [id] { scroll-margin-top: 76px }
+@media (max-width: 760px) {
+  .versions .wrap { gap: 6px 12px; padding-block: 9px; font-size: 13px }
+  .versions nav { font-size: 13px }
+  .versions.development nav { margin-right: auto }
+  .versions.development .wrap > span { order: 1; width: 100% }
+  .versions.development ~ :is(.guide, .start, .library) [id] { scroll-margin-top: 118px }
+}
