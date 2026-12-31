@@ -693,6 +693,70 @@ public class TagPolicyTests
     }
 
     [Fact]
+    public async Task FoldCanAdvanceThroughARecursiveUnion()
+    {
+        var module = TrulicParser.Parse("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            shape Step { Label: String, Next: Chain }
+            union Chain { End, Link(Item: Step) }
+            pure Advance(days: List<Integer>, start: Chain): Chain {
+                return days.fold(start, (a, _) => match a { Link(x) => x.Next, End => a })
+                verify "one" {
+                    ([1], Chain.End) == Chain.End
+                    ([1], Chain.Link(Step { Label: "a", Next: Chain.End })) == Chain.End
+                }
+            }
+            """);
+        var analysis = Task.Run(() => SemanticAnalyzer.Analyze([module]));
+        var result = await analysis.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public async Task FoldStopsWhenAnInvalidRecursiveTypeKeepsGrowing()
+    {
+        var module = TrulicParser.Parse("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            shape Wrap<T> { Item: T }
+            shape Tree<A, B> { Value: B, Child: Option<Tree<Wrap<B>, Wrap<B>>> }
+            pure Walk(days: List<Integer>, start: Tree<String, String>): Tree<String, String> {
+                return days.fold(start, (a, _) => match a.Child { Some(t) => t, None => a })
+            }
+            """);
+        var analysis = Task.Run(() => SemanticAnalyzer.Analyze([module]));
+        var result = await analysis.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal([("TRULIC2193", 5), ("TRULIC2146", 7)], result.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001")
+            .OrderBy(d => d.Location.Line).Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Fact]
+    public void FoldDistinguishesCollectionsWithDifferentElementTypes()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            shape Customer { @Contact Email: String, Name: String }
+            shape Group { Names: List<String> }
+            shape Groups { Previous: List<String>, Current: List<String>, All: List<Group> }
+            pure Shift(cs: List<Customer>, start: Groups): @Analytics Option<String> {
+                return cs.fold(start, (a, _) => match a.All.get(0) {
+                    Some(g) => a with { Previous: a.Current, Current: g.Names },
+                    None => a
+                }).Previous.get(0)
+            }
+            pure Track(cs: List<Customer>, x: @Contact String, start: Groups): Option<String> {
+                return Shift(cs, start with { All: [Group { Names: [x] }] })
+            }
+            """, (14, "Shift.return"));
+    }
+
+    [Fact]
     public void AccumulatorReadsThroughPayloadsAndNestedContainersAreFinite()
     {
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse("""

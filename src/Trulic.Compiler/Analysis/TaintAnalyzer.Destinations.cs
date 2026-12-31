@@ -237,7 +237,8 @@ public static partial class TaintAnalyzer
             selected.UnionWith(local);
             return selected;
         }
-        if (source is BoundMemberAccess member && (name is Element or Entry || declared?.Declaration is RecordDeclarationSyntax or TraitDeclarationSyntax))
+        var projectsField = declared is not null || name is Element or Entry;
+        if (source is BoundMemberAccess member && projectsField)
         {
             if (name == Element && member.Member is "Keys" or "Values" && CallbackElement(member.Object, caller, context, scope) == Entry)
             {
@@ -371,8 +372,9 @@ public static partial class TaintAnalyzer
         }
         foreach (var input in InferDirectTags(source, caller, context, scope))
         {
-            if ((declared is not null || name is Element or Entry) && TryParseParamMarker(input, out _, out var direct) && direct)
-                selected.Add(input + (input.IndexOf('.') < 0 ? "." : "|") + selection);
+            if (projectsField && TryParseParamMarker(input, out _, out var direct) && direct)
+                // A computed dependency already has its source path. Extending it on each fold pass cannot converge.
+                selected.Add(input.IndexOf('.') < 0 ? input + "." + selection : Uncertain(input));
             else
                 selected.Add(input);
         }
@@ -400,19 +402,21 @@ public static partial class TaintAnalyzer
 
     private static bool RepeatsStep(BoundType? owner, string path, TaintContext context)
     {
-        var visited = new Dictionary<(BoundTypeIdentity?, string), int>();
+        var visited = new List<(BoundType? Owner, string Step)>();
         foreach (var step in path.Split('|'))
         {
-            // A nested container can repeat the same field on a smaller type, e.g. Box<Box<T>>.
-            var key = (owner?.Identity, step);
-            var size = owner is null ? 0 : TypeSize(owner);
-            if (visited.TryGetValue(key, out var previous) && size >= previous) return true;
-            visited[key] = size;
+            foreach (var previous in visited)
+            {
+                if (previous.Step != step || previous.Owner?.Identity != owner?.Identity) continue;
+                if (owner is null || ModuleAnalysis.SameType(previous.Owner!, owner)) return true;
+                // A type rejected by TRULIC2193 can give each step a different type argument.
+                if (owner.Identity is BoundTypeIdentity.Declared type
+                    && context.ContextForModule(type.ModuleName).GrowsRecursively(type.Name)) return true;
+            }
+            visited.Add((owner, step));
             owner = owner is null ? null : StepType(owner, step, context);
         }
         return false;
-
-        static int TypeSize(BoundType type) => 1 + type.TypeArguments.Sum(TypeSize);
     }
 
     private static BoundType? StepType(BoundType owner, string step, TaintContext context)

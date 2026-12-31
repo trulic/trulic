@@ -158,6 +158,10 @@ public static partial class TaintAnalyzer
 
         public BoundRecordDecl? Record(string name) => _hir.Declaration<BoundRecordDecl>(name);
 
+        private HashSet<string>? _growingTypes;
+        public bool GrowsRecursively(string name) =>
+            (_growingTypes ??= new(SurfaceRulesAnalyzer.GrowingGenericTypes(_hir), StringComparer.Ordinal)).Contains(name);
+
         public string Key(string name)
         {
             if (_tagKeys.TryGetValue(name, out var key)) return key;
