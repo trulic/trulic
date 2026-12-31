@@ -483,17 +483,27 @@ internal sealed class DocRedaction
     public bool HidesDefinition(BoundModule module, BoundConstDecl constant) =>
         Results.Contains(new BoundDeclarationSymbol(module.Name, constant.Name));
 
+    private readonly ConcurrentDictionary<SyntaxNode, bool> _protectsEvidence = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
     /// <summary>Whether a protected value can be read from the evidence of <paramref name="declaration"/>: its
     /// inputs, rows and results. A branch that reads a protected value decides which inputs reach an outcome, so an
     /// input that reaches it states the value.</summary>
-    public bool ProtectsEvidence(BoundModule module, BoundDecl declaration) =>
-        Protects(declaration) || ProtectedValues(module, declaration) is not null
-        || !Results.IsEmpty && Decides(module, declaration);
+    public bool ProtectsEvidence(BoundModule module, BoundDecl declaration)
+    {
+        if (Results.IsEmpty)
+            return Protects(declaration);
+        if (_protectsEvidence.TryGetValue(declaration.Syntax, out var known))
+            return known;
+        var result = Protects(declaration) || ProtectedValues(module, declaration) is not null || Decides(module, declaration);
+        _protectsEvidence.TryAdd(declaration.Syntax, result);
+        return result;
+    }
 
     /// <summary>Whether a business decision about <paramref name="declaration"/> is restricted.</summary>
     public bool Restricts(BoundModule module, BoundDecl declaration) =>
         ProtectsEvidence(module, declaration) || Implementations.Contains(module.Name + "." + declaration.Name)
-        || declaration.Syntax.DescendantNodesAndSelf().Any(HasProtectedTag);
+        || (declaration.Syntax.Tree.Text.IndexOf('@') >= 0
+            && declaration.Syntax.DescendantNodesAndSelf().Any(HasProtectedTag));
 
     public bool HasProtectedTag(SyntaxNode node) => node.ChildNodes(SyntaxKind.TagApplication).Any(n =>
         n.ChildToken(TokenKind.TypeIdentifier) is { } tag && Tags.Contains(tag.Value));
@@ -513,6 +523,7 @@ internal sealed class DocRedaction
         bool Visit(BoundModule owner, BoundDecl rule)
         {
             if (!seen.Add(rule.Syntax)) return false;
+            if (_protectedInputs.TryGetValue(rule.Syntax, out var cached)) return cached;
             if (rule is BoundFunctionDecl && (Implementations.Contains(owner.Name + "." + rule.Name)
                 || ProtectsEvidence(owner, rule))) return true;
             // A shape that decorates a union runs the guards and the checks of the union's transitions.

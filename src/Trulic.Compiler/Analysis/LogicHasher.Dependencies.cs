@@ -16,11 +16,25 @@ public static partial class LogicHasher
     private sealed class SourceHashes : Dictionary<string, ulong>
     {
         internal ParsedModule[] Modules { get; }
+        internal Dictionary<string, ParsedModule>? ModulesByName { get; }
+        internal ModuleAnalysisSet? AnalysisSet { get; }
         internal ConcurrentDictionary<string, ModuleAnalysis> Analyses { get; } = new(StringComparer.Ordinal);
         internal ConcurrentDictionary<string, BoundModule> BoundModules { get; } = new(StringComparer.Ordinal);
 
-        internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<ParsedModule> modules)
-            : base(values, StringComparer.Ordinal) => Modules = modules.ToArray();
+        internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<ParsedModule> modules, ModuleAnalysisSet? analysisSet = null)
+            : base(values, StringComparer.Ordinal)
+        {
+            Modules = modules.ToArray();
+            AnalysisSet = analysisSet is not null && analysisSet.CoversExactModuleSet(Modules) ? analysisSet : null;
+            if (Modules.Length > 0)
+            {
+                var byName = new Dictionary<string, ParsedModule>(Modules.Length, StringComparer.Ordinal);
+                for (var i = 0; i < Modules.Length; i++)
+                    if (!byName.ContainsKey(Modules[i].Name))
+                        byName[Modules[i].Name] = Modules[i];
+                ModulesByName = byName;
+            }
+        }
 
         internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<BoundModule> modules)
             : base(values, StringComparer.Ordinal)
@@ -49,19 +63,59 @@ public static partial class LogicHasher
     /// <summary>The bound module that declares <paramref name="self"/>, or null when none does.</summary>
     private static BoundModule? BoundFor(string self, SourceHashes hashes)
     {
-        if (hashes.Modules.Length == 0)
-            return hashes.BoundModules.Values
-                .Where(bound => self.StartsWith(bound.Name + ".", StringComparison.Ordinal))
-                .OrderByDescending(bound => bound.Name.Length).FirstOrDefault();
-        var module = hashes.Modules.Where(module => self.StartsWith(module.Name + ".", StringComparison.Ordinal))
-            .OrderByDescending(module => module.Name.Length).FirstOrDefault();
-        if (module is null) return null;
-        return hashes.BoundModules.GetOrAdd(module.Name, name =>
+        var lastDot = self.LastIndexOf('.');
+        if (lastDot > 0)
         {
+            var prefix = self.Substring(0, lastDot);
+            if (hashes.BoundModules.TryGetValue(prefix, out var fastBound))
+                return fastBound;
+            if (hashes.ModulesByName is { } byName && byName.TryGetValue(prefix, out var fastModule))
+                return GetOrBind(fastModule, hashes);
+        }
+        if (hashes.Modules.Length == 0)
+        {
+            BoundModule? best = null;
+            foreach (var bound in hashes.BoundModules.Values)
+            {
+                if (IsModulePrefix(self, bound.Name) && (best is null || bound.Name.Length > best.Name.Length))
+                    best = bound;
+            }
+            return best;
+        }
+        ParsedModule? module = null;
+        for (var i = 0; i < hashes.Modules.Length; i++)
+        {
+            var candidate = hashes.Modules[i];
+            if (IsModulePrefix(self, candidate.Name) && (module is null || candidate.Name.Length > module.Name.Length))
+                module = candidate;
+        }
+        return module is null ? null : GetOrBind(module, hashes);
+    }
+
+    private static bool IsModulePrefix(string self, string moduleName) =>
+        self.Length > moduleName.Length
+        && self[moduleName.Length] == '.'
+        && self.StartsWith(moduleName, StringComparison.Ordinal);
+
+    private static BoundModule GetOrBind(ParsedModule module, SourceHashes hashes) =>
+        hashes.BoundModules.GetOrAdd(module.Name, name =>
+        {
+            if (hashes.AnalysisSet is { } set)
+            {
+                if (set.TryGetBound(module) is { } existingBound)
+                {
+                    hashes.Analyses.TryAdd(name, existingBound.Analysis);
+                    return existingBound;
+                }
+                if (set.TryFor(module) is { } existingAnalysis)
+                {
+                    hashes.Analyses.TryAdd(name, existingAnalysis);
+                    return BoundOf(existingAnalysis);
+                }
+            }
             var analysis = hashes.Analyses.GetOrAdd(name, _ => ModuleAnalysis.Build(module, hashes.Modules));
             return BoundOf(analysis);
         });
-    }
 
     private static ulong FoldQualified(ulong seed, HashSet<string> references, string self, IReadOnlyDictionary<string, ulong> hashes)
     {

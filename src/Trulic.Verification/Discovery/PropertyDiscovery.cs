@@ -206,11 +206,15 @@ internal static class PropertyDiscovery
         var proofs = new ProofDischargeEngine.Result[limits.Count];
         for (var n = 0; n < limits.Count; n++)
             Try(n, () => proofs[n] = ProofDischargeEngine.Discharge(claims[n], function, module, taint, resolveRecordWitnesses: true));
-        var shared = limits.Count > 1 && Array.TrueForAll(answers, answer => answer is null)
-            && Array.TrueForAll(proofs, proof => proof.Outcome == ProofDischargeEngine.Outcome.Verified) ? Together(limits, project, seed, token) : null;
+        var verified = new List<DiscoveryCandidate>(limits.Count);
+        for (var n = 0; n < limits.Count; n++)
+            if (answers[n] is null && proofs[n].Outcome == ProofDischargeEngine.Outcome.Verified)
+                verified.Add(limits[n]);
+        var shared = verified.Count > 1 ? Together(verified, project, seed, token) : null;
         for (var n = 0; n < limits.Count; n++)
             if (answers[n] is null)
-                Try(n, () => answers[n] = Conclude(limits[n], claims[n], proofs[n], shared, project, seed, taint, watch));
+                Try(n, () => answers[n] = Conclude(limits[n], claims[n], proofs[n],
+                    proofs[n].Outcome == ProofDischargeEngine.Outcome.Verified ? shared : null, project, seed, taint, watch));
         return answers!;
 
         void Try(int n, Action ask)
