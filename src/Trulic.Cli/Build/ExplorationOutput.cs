@@ -3,6 +3,7 @@ using Spectre.Console;
 using Trulic.Cli.Commands;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
@@ -82,10 +83,11 @@ internal static class ExplorationOutput
     }
 
     internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
-        MutationRatchet.Stored? baseline, CancellationToken token, out Action<MutationGateOutcome>? suggest, out IReadOnlyList<DocSearch> searches,
-        out Action? publish)
+        MutationRatchet.Stored? baseline, string displayRoot, CancellationToken token, out Action<MutationGateOutcome>? suggest,
+        out IReadOnlyList<DocSearch> searches, out Action? publish, out IReadOnlyList<AttributedDiagnostic> diagnosticErrors)
     {
         publish = null;
+        diagnosticErrors = [];
         searches = [];
         suggest = null;
         var requested = Requested(settings);
@@ -108,6 +110,7 @@ internal static class ExplorationOutput
         }
 
         var errors = Report(run, config, checks, reports, settings.Verbose, settings.Explore);
+        diagnosticErrors = Diagnose(run, project.Config, checks, reports, displayRoot);
         var seed = PublicSeed(checks, config);
         searches = DocWorkEntries.Searches(checks, config, seed);
         if (checks.Count > 0)
@@ -125,6 +128,24 @@ internal static class ExplorationOutput
                 ? CompileReplayCommand.Save(project, record with { Seed = seed }) : null;
             settings.Output?.Exploration(run, check, file);
         }
+        return errors;
+    }
+
+    /// <summary>Prints what the searches establish about the source, and returns the diagnostics that fail the build.</summary>
+    private static List<AttributedDiagnostic> Diagnose(VerifyRun run, TrulicProjectConfig config, IReadOnlyList<ExplorationCheck> checks,
+        BuildReports? reports, string displayRoot)
+    {
+        var errors = new List<AttributedDiagnostic>();
+        foreach (var check in checks)
+        foreach (var diagnostic in check.Diagnostics)
+        {
+            if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out var effective)) continue;
+            var module = check.Target[..check.Target.LastIndexOf('.')];
+            var file = Path.GetRelativePath(displayRoot, run.ModuleFiles[module]);
+            DiagnosticOutput.WriteDiagnosticLine(effective, file);
+            if (effective.Severity == DiagnosticSeverity.Error) errors.Add(new(module, effective, file, check.Target));
+        }
+        reports?.Exploration(errors, run, displayRoot);
         return errors;
     }
 
@@ -173,7 +194,9 @@ internal static class ExplorationOutput
             var size = search.Population is { } count ? $", population {count}" : "";
             var lost = search.Trials.Count(t => t.Lost);
             var reason = check.Reason;
-            var detail = $"{stop}, {search.Checked} checked, {search.Excluded} excluded, {lost} lost{size}";
+            // How many histories a machine needs can tell a protected limit.
+            var detail = search.Withheld && check.Focus == Focus.History ? $"{stop}, counts withheld"
+                : $"{stop}, {search.Checked} checked, {search.Excluded} excluded, {lost} lost{size}";
             if (reason is not null) detail += search.Withheld ? ", reason withheld" : ", " + reason;
             if (check.Assertion is not null && search.Checked == 0) detail += ", no admitted assertion";
             if (check.Witness is { } witness)
@@ -189,6 +212,12 @@ internal static class ExplorationOutput
             }
             if (verbose || showResults || check.Witness is not null)
                 AnsiConsole.WriteLine($"Explore {name}: {detail}.");
+            if ((verbose || showResults) && search.Reach is { } reach)
+            {
+                AnsiConsole.WriteLine($"States {name}: {DocReach.Plain(reach.Summary())}");
+                if (reach.Search != DocReachSearch.NotRun)
+                    foreach (var state in reach.States) AnsiConsole.WriteLine($"  {state.State}: {DocReach.Plain(state.Phrase())}");
+            }
             if ((verbose || showResults || check.Failed) && search.HistoryDraft is { } draft) AnsiConsole.WriteLine($"History draft {name}:{Environment.NewLine}{draft}");
             if (!check.Failed) continue;
             errors++;

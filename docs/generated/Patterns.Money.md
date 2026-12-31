@@ -38,7 +38,7 @@ _Project: `patterns`_
 - unusable weights reject · `AllocationDrift` · verified
 - off-grid total rejects · `AllocationDrift` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 35 passed ([Add](Patterns.Money.md#/declarations/function/416464) 2, [Subtract](Patterns.Money.md#/declarations/function/5375627472616374) 2, [Multiply](Patterns.Money.md#/declarations/function/4d756c7469706c79) 1, [LessThan](Patterns.Money.md#/declarations/function/4c6573735468616e) 3, [GreaterThan](Patterns.Money.md#/declarations/function/477265617465725468616e) 3, [Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465) 10, [AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79) 5, [AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674) 9)
@@ -496,14 +496,14 @@ Currency: "USD"
 
 ## Verification work
 
-- `Patterns.Money.Add` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 2, Boundary 23, Draw 102. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.Subtract` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 2, Boundary 23, Draw 103. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.Multiply` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 1, Boundary 22, Draw 103. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.LessThan` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 3, Boundary 23, Draw 102. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.GreaterThan` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 3, Boundary 23, Draw 101. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.Allocate` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 10, Trace 8, Boundary 99, Draw 12. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.AllocateEvenly` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 5, Boundary 46, Draw 75. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.AllocationDrift` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 9, Boundary 105, Draw 12. Independent draws 12. Generator 4, seed 42.
+- `Patterns.Money.Add` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 2, Boundary 23, Draw 102. Independent draws 12. Generator 5, seed 42.
+- `Patterns.Money.Subtract` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 2, Boundary 23, Draw 103. Independent draws 12. Generator 5, seed 42.
+- `Patterns.Money.Multiply` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 1, Boundary 22, Draw 103. Independent draws 12. Generator 5, seed 42.
+- `Patterns.Money.LessThan` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 3, Boundary 23, Draw 102. Independent draws 12. Generator 5, seed 42.
+- `Patterns.Money.GreaterThan` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 3, Boundary 23, Draw 101. Independent draws 12. Generator 5, seed 42.
+- `Patterns.Money.Allocate` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 10, Trace 8, Boundary 99, Draw 12. Independent draws 12. Generator 5, seed 42.
+- `Patterns.Money.AllocateEvenly` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 5, Boundary 46, Draw 75. Independent draws 12. Generator 5, seed 42.
+- `Patterns.Money.AllocationDrift` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 9, Boundary 105, Draw 12. Independent draws 12. Generator 5, seed 42.
 - Exploration · questions 8, failures 0, unresolved 8.
 - Inputs from the budget 1000. Evaluator calls 1000, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

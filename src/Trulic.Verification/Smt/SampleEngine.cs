@@ -721,6 +721,7 @@ internal static class SampleValues
     /// <paramref name="module"/>: an alias's or a record's checks run on the way, and a failed one throws.</summary>
     public static object? ToEvaluator(CoreEvaluator evaluator, object? value, BoundType type, CoreProgramModule module, CoreNode at)
     {
+        if (value is OpaqueValue opaque) return evaluator.History.Opaque(type, opaque, module, at);
         var analysis = module.Analysis;
         if (analysis.ResolveBaseType(type) is { AliasHops: > 0 } aliased)
             return evaluator.Land(type, ToEvaluator(evaluator, value, aliased.Base, module, at), module, at);
@@ -766,6 +767,11 @@ internal static class SampleValues
     public static bool TryToEvaluator(
         CoreEvaluator evaluator, object? value, BoundType type, CoreProgramModule module, CoreNode at, out object? result)
     {
+        if (value is OpaqueValue opaque)
+        {
+            result = evaluator.History.Opaque(type, opaque, module, at);
+            return true;
+        }
         var analysis = module.Analysis;
         if (analysis.ResolveBaseType(type) is { AliasHops: > 0 } aliased)
         {

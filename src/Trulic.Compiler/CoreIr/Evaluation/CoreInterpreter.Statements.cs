@@ -853,6 +853,8 @@ internal sealed partial class CoreInterpreter
     /// <summary>Whether <paramref name="value"/> is the case <paramref name="caseName"/> of its union.</summary>
     private static bool IsCase(object? value, BoundType? owner, string caseName, BoundType? tested, CoreNode at, ModuleAnalysis analysis)
     {
+        if (value is OpaqueValue)
+            throw OpaqueValue.Read();
         var union = tested is not null && owner is not null && tested.Identity == owner.Identity ? tested : owner ?? tested
             ?? throw Refuse(at, $"the case {caseName} is tested with no union");
         var caseType = analysis.CaseTypeOf(union, caseName, analysis.VariantInjectionScope());
@@ -886,6 +888,8 @@ internal sealed partial class CoreInterpreter
     {
         if (value is null)
             return false;
+        if (value is OpaqueValue)
+            throw OpaqueValue.Read();
         switch (type.Identity)
         {
             case BoundTypeIdentity.BuiltIn { Name: var name } when type.TypeArguments.Count == 0:
@@ -1031,6 +1035,8 @@ internal sealed partial class CoreInterpreter
 
     private bool EqualsCondition(Held value, CoreExpr expected, Frame frame)
     {
+        if (value.Value is OpaqueValue)
+            throw OpaqueValue.Read();
         if (PatternLiteral(expected) is { } literal)
         {
             if (NumericCondition(value, CoreBinaryOperator.Equal, literal, frame.Analysis, expected) is { } numeric)
@@ -1042,7 +1048,7 @@ internal sealed partial class CoreInterpreter
         }
         if (ComputedCondition(value, CoreBinaryOperator.Equal, expected, frame) is { } computed)
             return computed;
-        return Equals(value.Value, Eval(expected, frame));
+        return EvaluatedObject.ValuesEqual(value.Value, Eval(expected, frame));
     }
 
     /// <summary>A C# constant pattern: the value converts to the constant's type and equals it.</summary>

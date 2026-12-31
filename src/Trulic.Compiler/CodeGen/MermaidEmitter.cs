@@ -30,7 +30,9 @@ public static class MermaidEmitter
 
         // A bare id declares a node, so a state no edge names still appears.
         foreach (var state in graph.States)
-            sb.Append($"    {state}\n");
+            sb.Append($"    {state}").Append(StateLabel(graph.Reach, state) is { } label ? $"[{DiagramLabel(state + label)}]\n" : "\n");
+        foreach (var state in graph.States.Where(state => graph.Reach?.Of(state) == DocReachAnswer.CannotOccur))
+            sb.Append($"    style {state} stroke-dasharray:5 5\n");
 
         var edgeIndex = 0;
         var neverEdges = new List<int>();
@@ -114,6 +116,14 @@ public static class MermaidEmitter
         static string EdgeLabel(string name, string? when) =>
             DiagramLabel(when is null ? name : $"{name} when {when}");
     }
+
+    private static string? StateLabel(DocReach? reach, string state) => reach?.Of(state) switch
+    {
+        _ when reach?.Search is null or DocReachSearch.NotRun => null,
+        DocReachAnswer.CannotOccur => " · cannot occur",
+        DocReachAnswer.NotReached => " · not reached",
+        _ => null,
+    };
 
     private static string Label(string text) =>
         "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";

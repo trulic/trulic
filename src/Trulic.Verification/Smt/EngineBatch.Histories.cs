@@ -39,17 +39,26 @@ internal sealed partial class EngineBatch
         private object? _right;
         private readonly string _owner = machine.Core.Owner;
         private readonly string _ns = machine.Module.Namespace + ".";
+        // Each run of one history sees the same values.
+        private readonly Dictionary<string, object?> _capabilities = machine.Block.CapabilitiesInForce
+            .Select(name => Capabilities.Resolve(name) ?? name).Distinct(StringComparer.Ordinal)
+            .ToDictionary(name => name, name => DefaultOf(new(name, null, Capability: true)), StringComparer.Ordinal);
         private string Surface => _ns + EmittedTypeNames.ForTransitions(_owner);
 
         internal object? State => SampleValues.FromEvaluator(_left, evaluator.Program);
         internal object? PriorState => _left;
         internal bool Rejected { get; private set; }
 
-        internal bool Enter(string example, Trial trial)
+        /// <summary>Enters at the example of that name, at the seed for an empty name, or at the record
+        /// <paramref name="start"/>.</summary>
+        internal bool Enter(string example, RecordValue? start, Trial trial)
         {
-            var left = batch.Capture(machine.Host, true, () => evaluator.History.Start(machine, example));
+            var left = batch.Capture(machine.Host, true, () => start is null ? evaluator.History.Start(machine, example)
+                : SampleValues.ToEvaluator(evaluator, start, machine.OwnerType, machine.Module, machine.Core));
             Observation? right = emitted is null ? null : batch.Capture(machine.Host, false, () =>
             {
+                if (start is not null)
+                    return EngineValues.Argument(emitted.EmittedType(_ns + _owner) ?? throw Unsupported(), start);
                 if (example.Length > 0)
                     return Method(_ns + EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,
                         EmittedTypeNames.ExampleMethod(_owner, example)).Invoke(null, [VerificationContext.RequireToken()]);
@@ -87,17 +96,21 @@ internal sealed partial class EngineBatch
             var arguments = move.Types.Select((type, i) =>
                 SampleValues.ToEvaluator(evaluator, values[i], type, machine.Module, machine.Core)).ToArray();
             batch.Evaluations++;
+            evaluator.BeginRun(batch._token);
             var left = batch.Capture(move.Target, true, () =>
-                evaluator.History.Step(machine, move.Index, _left, arguments, move.Fact));
+                evaluator.History.Step(machine, move.Index, _left, arguments, move.Fact, _capabilities));
+            batch.Work += evaluator.Budget.Steps;
             Observation? right = null;
             if (emitted is not null)
             {
                 var method = move.Fact ? FactMethod(move.Types[0]) : Method(Surface, move.Name);
                 var parameters = method.GetParameters();
                 var offset = move.Creation ? 0 : 1;
-                if (parameters.Length != offset + values.Count) throw Unsupported();
+                var capabilities = move.Fact ? [] : _capabilities.Values.ToArray();
+                if (parameters.Length != offset + values.Count + capabilities.Length) throw Unsupported();
                 var args = new object?[parameters.Length];
                 if (!move.Creation) args[0] = _right;
+                capabilities.CopyTo(args, offset + values.Count);
                 right = batch.Capture(move.Target, false, () =>
                 {
                     batch.EmittedCalls++;
@@ -130,7 +143,7 @@ internal sealed partial class EngineBatch
             return true;
         }
 
-        private static object? Next(object? value)
+        internal static object? Next(object? value)
         {
             var state = value switch
             {
@@ -174,12 +187,44 @@ internal sealed partial class EngineBatch
         private static CoreEvaluationRefusal Unsupported() => new("unsupported transition signature");
     }
 
-    internal Route BeginRoute(string owner, bool compare)
+    internal (CoreEvaluator Evaluator, CoreInterpreter.MachineInfo Machine) HistoryOf(string owner)
     {
         if (_modules.Any(m => m.IsExtern)) throw new CoreEvaluationRefusal("scope contains host code");
         var evaluator = EnsureHistoryEvaluator();
         evaluator.BeginRun(_token);
-        var machine = evaluator.History.MachineOf(evaluator.Program.Module(_hir.Name)!, owner, null);
+        return (evaluator, evaluator.History.MachineOf(evaluator.Program.Module(_hir.Name)!, owner, null));
+    }
+
+    /// <summary>One step of a state search. The branches are valid until the next step.</summary>
+    internal (object? Value, IReadOnlyList<BranchStep> Branches) SearchStep(CoreEvaluator evaluator, CoreInterpreter.MachineInfo machine,
+        Move move, object? state, object?[] arguments, IReadOnlyDictionary<string, object?> capabilities)
+    {
+        Evaluations++;
+        evaluator.BeginRun(_token);
+        // The evaluator converts the arguments in place.
+        var given = (object?[])arguments.Clone();
+        try
+        {
+            var step = Capture(move.Target, true, () =>
+                evaluator.History.Step(machine, move.Index, state, given, move.Fact, capabilities), reusable: true);
+            return (step.Value, step.Evidence.Branches);
+        }
+        finally { Work += evaluator.Budget.Steps; }
+    }
+
+    /// <summary>The seed of the machine, or the exception that its evaluation ends with.</summary>
+    internal object? SearchStart(CoreEvaluator evaluator, CoreInterpreter.MachineInfo machine)
+    {
+        evaluator.BeginRun(_token);
+        return Capture(machine.Host, true, () => evaluator.History.Start(machine, ""), reusable: true).Value;
+    }
+
+    /// <summary>How much the evaluator did for the histories of this batch.</summary>
+    internal long Work { get; private set; }
+
+    internal Route BeginRoute(string owner, bool compare)
+    {
+        var (evaluator, machine) = HistoryOf(owner);
         ExecutionStage? stage = null;
         if (compare)
         {

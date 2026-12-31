@@ -82,7 +82,7 @@ internal static class HistoryObservations
     internal static string? State(BoundTransitions block, object? value)
     {
         if (block.WholeRecord) return null;
-        var state = block.TargetField is { } name ? Field(value, name) : value;
+        var state = Status(block, value);
         return state switch
         {
             EvaluatedEnum e => e.Member,
@@ -93,6 +93,10 @@ internal static class HistoryObservations
             _ => Field(state, "Case") as string,
         };
     }
+
+    /// <summary>The value that names the state of <paramref name="value"/>.</summary>
+    internal static object? Status(BoundTransitions block, object? value) =>
+        block.TargetField is { } name ? Field(value, name) : value;
 
     private static object? Field(object? value, string name) => value switch
     {

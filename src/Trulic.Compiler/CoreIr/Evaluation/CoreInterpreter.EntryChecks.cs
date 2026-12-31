@@ -51,7 +51,7 @@ internal sealed partial class CoreInterpreter
     /// walk and each declaration's <c>__Verify</c> run them; the first that fails throws.</summary>
     private void WalkChecks(BoundType type, object? value, ModuleAnalysis analysis, CoreNode at)
     {
-        if (!CarriesChecks(type, analysis))
+        if (!CarriesChecks(type, analysis) || OpaqueValue.Beneath(value))
             return;
         _budget.Step();
         switch (type.Identity)

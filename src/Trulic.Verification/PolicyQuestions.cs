@@ -154,7 +154,8 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
             try
             {
                 return entry is null ? evaluator.Call(target.Module, target.Name, arguments)
-                    : evaluator.History.Step(Machine, block!.Entries.IndexOf(entry), seed.State, arguments, false);
+                    : evaluator.History.Step(Machine, block!.Entries.IndexOf(entry), seed.State, arguments, false,
+                        ImmutableDictionary<string, object?>.Empty);
             }
             finally { evaluator.History.Compared = null; }
         }

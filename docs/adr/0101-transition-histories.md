@@ -15,4 +15,5 @@ A cache keyed by status could lose a failure even if both entries were legal.
 
 This decision assumes that short histories can expose useful defects at an acceptable cost.
 Bound both the number of histories and their depth. Show repeated work in the step count.
-Longer routes can still fail. A future cache must preserve the whole state, context and relevant history.
+Longer routes can still fail. [ADR-0132](0132-search-every-state-of-a-machine.md) searches the states of a machine without this bound.
+It reuses a state only when every field agrees, and it still replays each history that it reports from the entry.

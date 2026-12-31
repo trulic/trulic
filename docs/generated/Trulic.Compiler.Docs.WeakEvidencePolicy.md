@@ -21,12 +21,12 @@ _Project: `src/Trulic.Compiler`_
 - each reason with its own step · `AfterNoInput` · verified
 - any other reason · `AfterNoInput` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
-- **Examples:** 17 passed ([Weakest](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/5765616b657374) 9, [AfterNoInput](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/41667465724e6f496e707574) 8)
+- **Examples:** 18 passed ([Weakest](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/5765616b657374) 9, [AfterNoInput](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/41667465724e6f496e707574) 9)
 - **Claims about all inputs:** 1 proven: [Weakest “a survivor is never left out”](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/Weakest/forall/1) `forall (failed, uncheckedClaim, checkedInput, proven, atBudget)`
-- **Outcomes:** 27 of 27 with passing evidence (27 by examples: [Weakest](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/5765616b657374) 20, [AfterNoInput](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/41667465724e6f496e707574) 7)
+- **Outcomes:** 28 of 28 with passing evidence (28 by examples: [Weakest](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/5765616b657374) 20, [AfterNoInput](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/41667465724e6f496e707574) 8)
 - **Would we notice a change?** [21 changes](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/evidence) · 21 detected
 - **Assumptions and limits:** none listed in the trust report
 
@@ -114,28 +114,30 @@ The step that lets the search run, by the reason it gave.
 
 | case | result | shown by |
 |---|---|---|
-| `"no initial entry"` | ``"Declare `init`, and give a shape or an entity an `example` in that state"`` | ["each reason with its own step", row 1](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/1) |
-| `"no valid value found"` | `"Add a row with a valid value of that type"` | ["each reason with its own step", row 2](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/2) |
-| `"no input passes the checks"` | `"Correct the checks. They accept no input"` | ["each reason with its own step", row 3](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/3) |
-| `"no budget"` | ``"Increase `verify.explore.budget`"`` | ["each reason with its own step", row 4](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/4) |
-| `"the rule emits events"` | `"Move the calculation to a rule that emits no events, or add rows"` | ["each reason with its own step", row 5](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/5) |
-| `"host call"` | `"Move the calculation to a rule that calls no host code, or add rows"` | ["each reason with its own step", row 6](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/6) |
+| `"no initial entry"` | ``"Declare `init`"`` | ["each reason with its own step", row 1](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/1) |
+| `"no start value found"` | ``"Add an `example` in the state that `init` names"`` | ["each reason with its own step", row 2](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/2) |
+| `"no valid value found"` | `"Add a row with a valid value of that type"` | ["each reason with its own step", row 3](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/3) |
+| `"no input passes the checks"` | `"Correct the checks. They accept no input"` | ["each reason with its own step", row 4](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/4) |
+| `"no budget"` | ``"Increase `verify.explore.budget`"`` | ["each reason with its own step", row 5](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/5) |
+| `"the rule emits events"` | `"Move the calculation to a rule that emits no events, or add rows"` | ["each reason with its own step", row 6](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/6) |
+| `"host call"` | `"Move the calculation to a rule that calls no host code, or add rows"` | ["each reason with its own step", row 7](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/1/row/7) |
 | `_` | `"Add rows for more cases. The search cannot run this rule"` | ["any other reason", row 1](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/2/row/1), ["any other reason", row 2](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/AfterNoInput/verify/2/row/2) |
 
 **Verified behaviors:**
 
 - **each reason with its own step** _[verified]_ — listed examples checked
-  - <a id="/functions/AfterNoInput/verify/1/row/1"></a>`"no initial entry"` == "Declare \`init\`, and give a shape or an entity an \`example\` in that state" _[verified]_ — returned ``"Declare `init`, and give a shape or an entity an `example` in that state"``
-  - <a id="/functions/AfterNoInput/verify/1/row/2"></a>`"no valid value found"` == "Add a row with a valid value of that type" _[verified]_ — returned `"Add a row with a valid value of that type"`
-  - <a id="/functions/AfterNoInput/verify/1/row/3"></a>`"no input passes the checks"` == "Correct the checks. They accept no input" _[verified]_ — returned `"Correct the checks. They accept no input"`
-  - <a id="/functions/AfterNoInput/verify/1/row/4"></a>`"no budget"` == "Increase \`verify.explore.budget\`" _[verified]_ — returned ``"Increase `verify.explore.budget`"``
-  - <a id="/functions/AfterNoInput/verify/1/row/5"></a>`"the rule emits events"` == "Move the calculation to a rule that emits no events, or add rows" _[verified]_ — returned `"Move the calculation to a rule that emits no events, or add rows"`
-  - <a id="/functions/AfterNoInput/verify/1/row/6"></a>`"host call"` == "Move the calculation to a rule that calls no host code, or add rows" _[verified]_ — returned `"Move the calculation to a rule that calls no host code, or add rows"`
+  - <a id="/functions/AfterNoInput/verify/1/row/1"></a>`"no initial entry"` == "Declare \`init\`" _[verified]_ — returned ``"Declare `init`"``
+  - <a id="/functions/AfterNoInput/verify/1/row/2"></a>`"no start value found"` == "Add an \`example\` in the state that \`init\` names" _[verified]_ — returned ``"Add an `example` in the state that `init` names"``
+  - <a id="/functions/AfterNoInput/verify/1/row/3"></a>`"no valid value found"` == "Add a row with a valid value of that type" _[verified]_ — returned `"Add a row with a valid value of that type"`
+  - <a id="/functions/AfterNoInput/verify/1/row/4"></a>`"no input passes the checks"` == "Correct the checks. They accept no input" _[verified]_ — returned `"Correct the checks. They accept no input"`
+  - <a id="/functions/AfterNoInput/verify/1/row/5"></a>`"no budget"` == "Increase \`verify.explore.budget\`" _[verified]_ — returned ``"Increase `verify.explore.budget`"``
+  - <a id="/functions/AfterNoInput/verify/1/row/6"></a>`"the rule emits events"` == "Move the calculation to a rule that emits no events, or add rows" _[verified]_ — returned `"Move the calculation to a rule that emits no events, or add rows"`
+  - <a id="/functions/AfterNoInput/verify/1/row/7"></a>`"host call"` == "Move the calculation to a rule that calls no host code, or add rows" _[verified]_ — returned `"Move the calculation to a rule that calls no host code, or add rows"`
 - **any other reason** _[verified]_ — listed examples checked
   - <a id="/functions/AfterNoInput/verify/2/row/1"></a>`"unsupported capabilities"` == "Add rows for more cases. The search cannot run this rule" _[verified]_ — returned `"Add rows for more cases. The search cannot run this rule"`
   - <a id="/functions/AfterNoInput/verify/2/row/2"></a>`""` == "Add rows for more cases. The search cannot run this rule" _[verified]_ — returned `"Add rows for more cases. The search cannot run this rule"`
 
-**Evidence:** 7 outcomes · 7 by rows · CC 7
+**Evidence:** 8 outcomes · 8 by rows · CC 8
 
 **Mutation:** No changes tested
 
@@ -155,11 +157,11 @@ The step that lets the search run, by the reason it gave.
 ## Verification work
 
 - `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` at 49:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 9, Boundary 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.AfterNoInput` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` claim at 49:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 32 before admission. Distinct inputs 12 of 16, checked 12, excluded 0, lost 0. Evaluator calls 12. Evaluator only. Sources Example 7, Boundary 6, Draw 1. Independent draws 0. Generator 4, seed 42.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 9, Boundary 5, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.AfterNoInput` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 9, Boundary 6, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` claim at 49:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 32 before admission. Distinct inputs 11 of 15, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 7, Boundary 4, Draw 1. Independent draws 0. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 2.
-- Inputs from the budget 32. Evaluator calls 44, emitted calls 0, reused observations 0.
+- Inputs from the budget 30. Evaluator calls 41, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 - Claim samples 1 · evaluator calls 200, reused observations 0.
 
@@ -169,7 +171,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 27 outcomes · 27 by rows · CC 16
+**Evidence:** 28 outcomes · 28 by rows · CC 17
 
 **Mutation:** 21 changes · 21 caught by examples
 

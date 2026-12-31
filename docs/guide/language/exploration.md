@@ -59,6 +59,25 @@ A search can run out of inputs or fail to generate a value. Check the
 gaps even when the build reports zero failures. For repeatable searches,
 project settings and draft examples in VS Code, see `docs/guide/tooling/README.md`.
 
+## Can this state occur?
+
+An arrow to `Open` does not mean that a door can open. A check can wait for
+two approvals while each command clears the other. Every row can still pass,
+because a row can start from a record that no command gives.
+
+On each build, Trulic takes every command and fact from each legal start and
+follows the states that result. The module page lists the states:
+
+- **After 3 steps** shows a shortest history. Read it as a policy question:
+  is one approval missing from it?
+- **Cannot occur** means that no history enters the state. The build warns
+  with `TRULIC3028`. Run `trulic explain TRULIC3028` for the lock and its correction.
+- **Not reached** leaves the state open. The line above the table says why,
+  such as a rule that reads an amount or a counter without a maximum.
+
+To get a full answer, keep the inputs of the rules small: a `Boolean`, an enum,
+a union or a type with few values. A text that the rules only store is no obstacle.
+
 ## Explore a history
 
 With the locker example from `trulic guide verification`, run
@@ -67,6 +86,6 @@ Select the owner of the transitions. A history costs one input and tries
 up to four commands or facts. Inspect **Verification work** on the module
 page for skipped steps.
 
-The search skips commands with capabilities or overloads. It checks events
+This sample skips commands with capabilities or overloads. It checks events
 from a fact without delivering them to other records. For that delivery,
 write a history with `given` and `expect`. See `trulic guide transactions`.

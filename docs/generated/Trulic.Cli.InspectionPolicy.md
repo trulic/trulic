@@ -8,7 +8,7 @@ _Project: `src/Trulic.Cli`_
 
 - a path belongs to the revision that the application uses · `ReachOf` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 5 passed ([ReachOf](Trulic.Cli.InspectionPolicy.md#/declarations/function/52656163684f66) 5)
@@ -83,7 +83,7 @@ A path is possible in the selected assemblies. Only an observation can say which
 
 ## Verification work
 
-- `Trulic.Cli.InspectionPolicy.ReachOf` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 5, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Cli.InspectionPolicy.ReachOf` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 5, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 1, failures 0, unresolved 0.
 - Inputs from the budget 8. Evaluator calls 8, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

@@ -37,7 +37,7 @@ _Project: `examples`_
 - retries · `DeletionStatus` · verified
 - lifecycle transitions · `Order` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
@@ -327,7 +327,7 @@ flowchart LR
     NotAttempted
     DeletionCandidate
     Deleted
-    Failed
+    Failed["Failed · not reached"]
     NeedsManualDeletion
     __start((" "))
     __start --> NotAttempted
@@ -345,6 +345,18 @@ flowchart LR
 - `Fail · DeletionCandidate → NeedsManualDeletion` · ✓ Verified transition · ◇ Explored transition
 - `Fail · DeletionCandidate → Failed` · ✓ Verified transition
 - `Retry · Failed → DeletionCandidate` · ✓ Verified transition
+
+**States that can occur:**
+
+Trulic took only some histories: a rule reads `Fail.attempts`, which has too many values to list.
+
+| State | Shortest history |
+| --- | --- |
+| <a id="/unions/DeletionStatus/state/NotAttempted"></a>`NotAttempted` | At the start |
+| <a id="/unions/DeletionStatus/state/DeletionCandidate"></a>`DeletionCandidate` | After 1 step: `MarkForReview` |
+| <a id="/unions/DeletionStatus/state/Deleted"></a>`Deleted` | After 2 steps: `MarkForReview` → `Succeed` |
+| <a id="/unions/DeletionStatus/state/Failed"></a>`Failed` | Not reached |
+| <a id="/unions/DeletionStatus/state/NeedsManualDeletion"></a>`NeedsManualDeletion` | After 2 steps: `MarkForReview` → `Fail(FailureReason.Permanent, 0)` |
 
 **Starts as:** `NotAttempted`
 
@@ -603,8 +615,8 @@ Audit: Audit.Initial
 flowchart LR
     Draft
     Confirmed
-    Paid
-    Shipped
+    Paid["Paid · not reached"]
+    Shipped["Shipped · not reached"]
     Cancelled
     __start((" "))
     __start --> Draft
@@ -620,14 +632,26 @@ flowchart LR
 ```
 
 - `AddItem · Draft → Draft` · ✓ Verified transition · ↩ Verified rejection
-- `MarkPriority · Draft → Draft` · ✓ Verified transition
-- `MarkPriority · Confirmed → Confirmed` · ○ Declared · no recorded evidence
-- `Confirm · Draft → Confirmed` · ✓ Verified transition
+- `MarkPriority · Draft → Draft` · ✓ Verified transition · ◇ Explored transition
+- `MarkPriority · Confirmed → Confirmed` · ◇ Explored transition
+- `Confirm · Draft → Confirmed` · ✓ Verified transition · ◇ Explored transition
 - `Pay · Confirmed → Paid` · ✓ Verified transition · ↩ Verified rejection
 - `Ship · Paid → Shipped` · ✓ Verified transition
-- `Cancel · Draft → Cancelled` · ✓ Verified transition
-- `Cancel · Confirmed → Cancelled` · ○ Declared · no recorded evidence
+- `Cancel · Draft → Cancelled` · ✓ Verified transition · ◇ Explored transition
+- `Cancel · Confirmed → Cancelled` · ◇ Explored transition
 - `Cancel · Paid → Cancelled` · ○ Declared · no recorded evidence
+
+**States that can occur:**
+
+Trulic took only some histories: a rule reads `AddItem.item.UnitPrice`, which has too many values to list.
+
+| State | Shortest history |
+| --- | --- |
+| <a id="/entities/Order/state/Draft"></a>`Draft` | At the start, `Order.Draft` |
+| <a id="/entities/Order/state/Confirmed"></a>`Confirmed` | After 1 step from `Order.Draft`: `Confirm` |
+| <a id="/entities/Order/state/Paid"></a>`Paid` | Not reached |
+| <a id="/entities/Order/state/Shipped"></a>`Shipped` | Not reached |
+| <a id="/entities/Order/state/Cancelled"></a>`Cancelled` | After 1 step from `Order.Draft`: `Cancel("")` |
 
 **Starts as:** `Draft`
 
@@ -686,17 +710,17 @@ flowchart LR
 
 - `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
 - `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Examples.Core.Order` arguments · search unavailable. Reason · unsupported capabilities. Distinct inputs 0 of 16, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 49 steps, 17 rejections, 6 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 49. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
-- `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- `Examples.Core.SplitEvenly` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.CompletionRatio` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 9, Draw 7. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.PageCount` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 9, Draw 5. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.SplitBill` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.ChannelLabel` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 9, failures 0, unresolved 8, of which 2 checked no input.
-- Inputs from the budget 105. Evaluator calls 137, emitted calls 0, reused observations 0.
+- `Examples.Core.Order` arguments · multi-step history · incomplete search. Reason · unsupported capabilities. Distinct inputs 4 of 17, checked 4, excluded 0, lost 0. Evaluator calls 156. Evaluator only. Sources Boundary 4. Independent draws 0. Generator 5, seed 42.
+- `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 99 steps, 26 rejections, 10 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 99. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed 42.
+- `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 5, seed 42.
+- `Examples.Core.SplitEvenly` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 8, Draw 10. Independent draws 1. Generator 5, seed 42.
+- `Examples.Core.CompletionRatio` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 9, Draw 8. Independent draws 1. Generator 5, seed 42.
+- `Examples.Core.PageCount` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 9, Draw 6. Independent draws 1. Generator 5, seed 42.
+- `Examples.Core.SplitBill` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 5, seed 42.
+- `Examples.Core.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 11, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Examples.Core.ChannelLabel` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 5, seed 42.
+- Exploration · questions 9, failures 0, unresolved 8, of which 1 checked no input.
+- Inputs from the budget 112. Evaluator calls 346, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

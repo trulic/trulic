@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - a capture pays only its order and starts one shipment · `Payment` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 1 passed ([Payment](Commerce.Fulfilment.md#/declarations/entity/5061796d656e74) 1)
@@ -128,6 +128,15 @@ flowchart LR
 
 - `Capture · Authorized → Captured` · ✓ Verified transition · ◇ Explored transition
 
+**States that can occur:**
+
+Trulic took every command and fact from every start until no new state appeared. It visited 2 distinct states in 2 steps. No rule read `Payment.Id`, `Payment.OrderId` in these histories, so all values of each count as one.
+
+| State | Shortest history |
+| --- | --- |
+| <a id="/entities/Payment/state/Authorized"></a>`Authorized` | At the start, `Payment.Waiting` |
+| <a id="/entities/Payment/state/Captured"></a>`Captured` | After 1 step from `Payment.Waiting`: `Capture` |
+
 **Starts as:** `Authorized`
 
 **Final states:** `Captured`
@@ -204,6 +213,15 @@ flowchart LR
 
 - `Captured · Draft → Paid` · ✓ Verified transition · ◇ Explored transition
 
+**States that can occur:**
+
+Trulic took every command and fact from every start until no new state appeared. It visited 2 distinct states in 2 steps. No rule read `Order.Id`, `PaymentEvent.Captured.OrderId`, `PaymentEvent.Captured.PaymentId` in these histories, so all values of each count as one.
+
+| State | Shortest history |
+| --- | --- |
+| <a id="/entities/Order/state/Draft"></a>`Draft` | At the start, `Order.New` |
+| <a id="/entities/Order/state/Paid"></a>`Paid` | After 1 step from `Order.New`: `PaymentEvent.Captured(0, 0)` |
+
 **Starts as:** `Draft`
 
 **Final states:** `Paid`
@@ -278,6 +296,14 @@ flowchart LR
 
 - `Paid · init → Pending` · ✓ Verified transition
 
+**States that can occur:**
+
+Trulic took only some histories: it does not deliver a fact that creates its recipient.
+
+| State | Shortest history |
+| --- | --- |
+| <a id="/entities/Shipment/state/Pending"></a>`Pending` | At the start, `Shipment.New` |
+
 **Starts as:** `Pending`
 
 **Final states:** `Pending`
@@ -288,11 +314,11 @@ flowchart LR
 
 ## Verification work
 
-- `Commerce.Fulfilment.Payment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 10 steps, 6 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 4 of 16, checked 4, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Boundary 4. Independent draws 0. Generator 4, seed 42.
-- `Commerce.Fulfilment.Order` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 43. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
-- `Commerce.Fulfilment.Shipment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: facts for absent recipients. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 43. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 3.
-- Inputs from the budget 36. Evaluator calls 96, emitted calls 0, reused observations 0.
+- `Commerce.Fulfilment.Shipment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: facts for absent recipients. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed 42.
+- `Commerce.Fulfilment.Payment` arguments · multi-step history · checked the full admitted domain. Reason · every history, 2 states, 2 steps, 0 missed outcomes not reached. Distinct inputs 1 of 16, checked 1, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Boundary 1. Independent draws 0. Generator 5, seed 42.
+- `Commerce.Fulfilment.Order` arguments · multi-step history · checked the full admitted domain. Reason · every history, 2 states, 2 steps, 0 missed outcomes not reached. Distinct inputs 1 of 16, checked 1, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Boundary 1. Independent draws 0. Generator 5, seed 42.
+- Exploration · questions 3, failures 0, unresolved 1.
+- Inputs from the budget 19. Evaluator calls 57, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

@@ -162,7 +162,7 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """, Guide);
         var lines = Compile(0, "--explore", "--explore-rule", "Test.Orders.Order", "--explore-budget", "50");
-        const string bounds = "depth 4 of 4, 140 steps, 78 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked";
+        const string bounds = "depth 4 of 4, 149 steps, 79 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked";
         Assert.Equal([
             $"Explore Test.Orders.Order: Budget, 50 checked, 0 excluded, 0 lost, {bounds}.",
             "Exploration: 50/50 inputs, seed 42, engines evaluator, 0 failures.",
@@ -236,7 +236,7 @@ public sealed class ExplorationCommandTests : IDisposable
         var work = root.GetProperty("modules")[0].GetProperty("work");
         var sources = budget == 4 ? """{"Example":3,"Enumeration":4,"Draw":1}""" : """{"Example":3,"Draw":1}""";
         Assert.Equal($$"""
-            {"target":"Test.Fees.Either","line":3,"column":1,"proofControl":false,"engines":"both","focus":"Routine","stop":"{{stop}}","population":4,"budget":{{budget}},"spent":{{budget}},"independent":1,"inputs":{{budget}},"checked":{{budget}},"excluded":0,"lost":0,"filterDefects":0,"evaluations":{{budget}},"emitted":{{budget}},"reused":0,"agreements":{{budget}},"sharedDefects":0,"disagreements":0,"sources":{{sources}},"generator":4,"seed":42,"withheld":false,"failed":false,"unresolved":{{(unresolved > 0 ? "true" : "false")}}}
+            {"target":"Test.Fees.Either","line":3,"column":1,"proofControl":false,"engines":"both","focus":"Routine","stop":"{{stop}}","population":4,"budget":{{budget}},"spent":{{budget}},"independent":1,"inputs":{{budget}},"checked":{{budget}},"excluded":0,"lost":0,"filterDefects":0,"evaluations":{{budget}},"emitted":{{budget}},"reused":0,"agreements":{{budget}},"sharedDefects":0,"disagreements":0,"sources":{{sources}},"generator":5,"seed":42,"withheld":false,"failed":false,"unresolved":{{(unresolved > 0 ? "true" : "false")}}}
             """, JsonSerializer.Serialize(Assert.Single(work.GetProperty("searches").EnumerateArray())));
         Assert.Equal(JsonSerializer.Serialize(work.GetProperty("totals")), JsonSerializer.Serialize(root.GetProperty("work")));
         var summary = $"- Exploration · questions 1, failures 0, unresolved {unresolved}.";
@@ -246,7 +246,7 @@ public sealed class ExplorationCommandTests : IDisposable
             """;
         var line = $"`Test.Fees.Either` arguments · routine check · {limit}. Population 4 before admission. Distinct inputs {budget} of {budget}, checked {budget}, excluded 0, lost 0. "
             + $"Evaluator calls {budget}. Emitted calls {budget}, agreements {budget}, shared defects 0, disagreements 0. Sources Example 3, "
-            + (budget == 4 ? "Enumeration 4, " : "") + "Draw 1. Independent draws 1. Generator 4, seed 42.";
+            + (budget == 4 ? "Enumeration 4, " : "") + "Draw 1. Independent draws 1. Generator 5, seed 42.";
         Assert.Equal($"""
             - {line}
             {summary}

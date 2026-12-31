@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.82",
+      "const": "0.83",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2820,14 +2820,14 @@
           "items": {
             "type": "string"
           },
-          "description": "States reachable from the declared creation entry through declared transitions."
+          "description": "States reachable from the declared creation entry through declared transitions, without those that a complete search rules out."
         },
         "restorableOnlyStates": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Declared states not reachable from `init` through transitions, but restorable through `DomainRestorer` if they pass current checks."
+          "description": "Declared states that no history from `init` enters, but restorable through `DomainRestorer` if they pass current checks."
         },
         "fieldEffects": {
           "type": "array",
@@ -3866,6 +3866,115 @@
           "items": {
             "$ref": "#/$defs/resultCount"
           }
+        }
+      }
+    },
+    "reach": {
+      "type": "object",
+      "description": "Which states of one machine can occur, by a search from every legal start.",
+      "required": [
+        "search",
+        "states"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "search": {
+          "oneOf": [
+            {
+              "const": "notRun",
+              "description": "The search took no step. The reason says why."
+            },
+            {
+              "const": "sampled",
+              "description": "The search left out an input or a command. The reason names it."
+            },
+            {
+              "const": "bounded",
+              "description": "The search took every history up to `completeSteps` and then stopped at its limit."
+            },
+            {
+              "const": "complete",
+              "description": "The search took every command and fact from every start until no new state appeared."
+            }
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the search does not cover every history. Absent for a complete search and for a protected one."
+        },
+        "visited": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many distinct states the search visited. Two records with one status and different fields count as two. Absent for a protected search."
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many commands and facts the search took. Absent for a protected search."
+        },
+        "completeSteps": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The search took every history of at most this many steps. Present only when it stopped at its limit and is not protected."
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reachedState"
+          },
+          "description": "One entry for each declared state, in declaration order."
+        },
+        "storedInputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Inputs that no rule read in the histories of the search, which counts all values of each as one. Absent for a sample."
+        }
+      }
+    },
+    "reachedState": {
+      "type": "object",
+      "required": [
+        "state",
+        "answer"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "answer": {
+          "oneOf": [
+            {
+              "const": "occurs",
+              "description": "A history enters the state. The build replayed it."
+            },
+            {
+              "const": "cannotOccur",
+              "description": "A complete search found no history that enters the state."
+            },
+            {
+              "const": "notReached",
+              "description": "The search did not reach the state, and it did not cover every history."
+            }
+          ]
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many steps the shortest history that the build found takes. Zero for a start. Absent for a state that the search did not reach and for a protected machine."
+        },
+        "start": {
+          "type": "string",
+          "description": "Where that history starts, when the machine has more than one start."
+        },
+        "route": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/explorationStep"
+          },
+          "description": "The steps of that history. Absent for a long history and for a protected machine."
         }
       }
     },
@@ -5456,6 +5565,10 @@
             "$ref": "#/$defs/commandSignature"
           },
           "description": "State transition signatures in declaration order. The parameters exclude the receiver and include the parameters of a decorated union."
+        },
+        "reach": {
+          "$ref": "#/$defs/reach",
+          "description": "Which states can occur. The arrows alone ignore every guard and check. Absent when no search of histories ran."
         }
       }
     },

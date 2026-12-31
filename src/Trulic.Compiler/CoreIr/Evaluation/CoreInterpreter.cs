@@ -333,7 +333,7 @@ internal sealed partial class CoreInterpreter
             case CoreMapUpdate update:
             {
                 var map = AsMap(Eval(update.Map, frame), update);
-                var key = Eval(update.Key, frame);
+                var key = Inspected(Eval(update.Key, frame));
                 var item = Eval(update.Value, frame);
                 return map.Set(key!, item);
             }
@@ -690,7 +690,7 @@ internal sealed partial class CoreInterpreter
                 var left = EqualityOperand(binary.Left, type, frame);
                 var right = EqualityOperand(binary.Right, type, frame);
                 Compared?.Invoke(frame.Module, binary, left, right);
-                var same = TrulicEquality.AreEqual(left, right);
+                var same = EvaluatedObject.ValuesEqual(left, right);
                 return binary.Operator == CoreBinaryOperator.Equal ? same : !same;
             }
         }
@@ -704,7 +704,7 @@ internal sealed partial class CoreInterpreter
             {
                 var l = UnwrapAlias(Eval(binary.Left, frame), AliasHopsOf(binary.Left.Type, analysis));
                 var r = UnwrapAlias(Eval(binary.Right, frame), AliasHopsOf(binary.Right.Type, analysis));
-                order = TrulicOrdering.Compare(AsOption(l, binary), AsOption(r, binary));
+                order = EvaluatedObject.CompareValues(AsOption(l, binary), AsOption(r, binary));
             }
             else if (leftBase == "String" && rightBase == "String")
             {
@@ -987,7 +987,7 @@ internal sealed partial class CoreInterpreter
         var built = TrulicMap.Empty<object, object?>();
         foreach (var entry in map.Entries)
         {
-            var key = Eval(entry.Key, frame);
+            var key = Inspected(Eval(entry.Key, frame));
             var value = Eval(entry.Value, frame);
             built = built.Set(key!, value);
         }

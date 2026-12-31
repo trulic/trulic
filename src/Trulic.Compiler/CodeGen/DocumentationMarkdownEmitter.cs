@@ -2009,6 +2009,8 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append('\n');
         }
 
+        if (graph.Reach is { } reach) WriteReach(page, reach, anchorBase);
+
         if (graph.StartStates.Count > 0)
             sb.Append("**Starts as:** ").Append(string.Join(", ", graph.StartStates.Select(s => $"`{s}`"))).Append("\n\n");
         if (graph.FinalStates is { Count: > 0 } finals)
@@ -2033,6 +2035,22 @@ public static partial class DocumentationMarkdownEmitter
             }
             sb.Append('\n');
         }
+    }
+
+    private static void WriteReach(Page page, DocReach reach, string anchorBase)
+    {
+        var sb = page.Builder;
+        string Written(IEnumerable<(string Text, bool Code)> parts) =>
+            string.Concat(parts.Select(part => part.Code ? InlineCode(part.Text) : EscapeInline(part.Text)));
+        // The page puts the table next to the diagram, under the first of these headings.
+        var separate = page.Reader is not null && reach.Search != DocReachSearch.NotRun;
+        sb.Append(separate ? "**How far the search went:**\n\n" : "**States that can occur:**\n\n").Append(Written(reach.Summary())).Append("\n\n");
+        if (separate || reach.Search == DocReachSearch.NotRun) return;
+        sb.Append("| State | Shortest history |\n| --- | --- |\n");
+        foreach (var state in reach.States)
+            sb.Append("| <a id=\"").Append(anchorBase).Append("/state/").Append(state.State).Append("\"></a>`").Append(state.State).Append("` | ")
+                .Append(TableCell(Written(state.Phrase()))).Append(" |\n");
+        sb.Append('\n');
     }
 
     internal static string InputBlock(DocAssertion assertion)

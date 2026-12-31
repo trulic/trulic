@@ -284,7 +284,7 @@ internal sealed class RevisionRule
     {
         _evaluator.BeginRun(token);
         var value = _machine is null ? _evaluator.Call(_module.Name, _owner.Name, args, token)
-            : _evaluator.History.Step(_machine, _index, args[0], args[1..], false);
+            : _evaluator.History.Step(_machine, _index, args[0], args[1..], false, ImmutableDictionary<string, object?>.Empty);
         var kind = "returns";
         if (value is Result<object?, object?> result)
         {

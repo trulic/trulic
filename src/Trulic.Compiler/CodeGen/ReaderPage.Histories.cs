@@ -117,6 +117,25 @@ internal sealed partial class ReaderPage
                     failed, step.Observation, null, Enumerable.Range(0, edges.Count).Where(n => edges[n].FailureSteps.Contains(i + 1)));
             }
             histories.Append("</section>");
+            number++;
+        }
+        var states = new StringBuilder();
+        foreach (var state in graph.Reach is { Search: not DocReachSearch.NotRun } reach ? reach.States : [])
+        {
+            states.Append("<tr><td>");
+            if (state.Route.Count > 0)
+            {
+                states.Append($"<button type=\"button\" data-open=\"{number}\" data-at=\"{state.Route.Count}\" data-reached=\"").Append(Attribute(state.State))
+                    .Append("\">").Append(Text(state.State)).Append("</button>");
+                Begin($"How {state.State} occurs" + (state.Start is { } start ? " from " + start : ""));
+                for (var i = 0; i < state.Route.Count; i++)
+                    Step(i + 1, state.Route[i].Input, "Replayed", false, state.Route[i].Observation, null,
+                        Enumerable.Range(0, edges.Count).Where(n => edges[n].ReachSteps.Contains((state.State, i + 1))));
+                histories.Append("</section>");
+                number++;
+            }
+            else states.Append(Text(state.State));
+            states.Append("</td><td>").Append(string.Concat(state.Phrase().Select(part => part.Code ? "<code>" + Text(part.Text) + "</code>" : Text(part.Text)))).Append("</td></tr>");
         }
         if (diagrams.Count == 0 && choices.Length == 0) return;
         HasHistories = true;
@@ -180,6 +199,9 @@ internal sealed partial class ReaderPage
                 .Append("</div><div class=\"walk-controls\"><button type=\"button\" data-prev>Previous</button>")
                 .Append("<button type=\"button\" data-next>Next</button><button type=\"button\" data-first>First failure</button></div></div>");
         html.Append("</div></div>");
+        if (states.Length > 0)
+            html.Append("<table><caption>States that can occur</caption><thead><tr><th>State</th><th>Shortest history</th></tr></thead><tbody>")
+                .Append(states).Append("</tbody></table>");
         if (edges.Count > 0) html.Append(table).Append("</tbody></table>");
         Block(at, at, html.Append("</section>").ToString());
     }

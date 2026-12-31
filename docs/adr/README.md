@@ -101,6 +101,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0100. Choose examples by the gaps still open](0100-example-suggestions.md)
 - [0101. Start each history at a legal entry](0101-transition-histories.md)
 - [0102. Check extra inputs on every build](0102-default-exploration.md)
+- [0132. Search every state of a machine from its legal starts](0132-search-every-state-of-a-machine.md)
 - [0103. Generate each input from its type and its checks](0103-exploration-values.md)
 - [0128. Compare two rules on the same named inputs](0128-compare-two-rules.md)
 - [0131. Separate revision replay from evidence and approval](0131-replay-across-revisions.md)

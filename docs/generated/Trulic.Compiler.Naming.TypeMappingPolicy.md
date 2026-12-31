@@ -29,7 +29,7 @@ _Project: `src/Trulic.Compiler`_
 - host fields · `NeedsBoundaryFieldConverter` · verified
 - time scalars · `IsTimeScalar` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 77 passed ([CsType](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/437354797065) 18, [IsOrderable](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/49734f7264657261626c65) 18, [NeedsFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e656564734669656c64436f6e766572746572) 17, [NeedsBoundaryFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572) 16, [IsTimeScalar](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/497354696d655363616c6172) 8)
@@ -304,13 +304,13 @@ host's own JSON converter does not follow.
 
 ## Verification work
 
-- `Trulic.Compiler.Naming.TypeMappingPolicy.CsType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Trace 1, Boundary 7, Draw 10. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.CsType` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 8, Trace 1, Boundary 7, Draw 9. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 5, failures 0, unresolved 5.
-- Inputs from the budget 80. Evaluator calls 80, emitted calls 0, reused observations 0.
+- Inputs from the budget 75. Evaluator calls 75, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

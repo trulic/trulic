@@ -6,6 +6,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
+using Trulic.Verification.Smt;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -112,6 +113,7 @@ public class DocsSnippetsCompilationTests
         "docs/explanations/TRULIC3017.md#Shop.ConfirmedRates",
         "docs/explanations/TRULIC3020.md#Shop.CappedStock",
         "docs/explanations/TRULIC3020.md#Shop.RefusedStock",
+        "docs/explanations/TRULIC3028.md#Site.SharedLock",
         "docs/guide/getting-started/README.md#Commerce.Orders",
         "docs/guide/language/README.md#Shop.Fees",
         "docs/guide/language/aliases.md#Shop.Seats",
@@ -253,6 +255,7 @@ public class DocsSnippetsCompilationTests
     [
         "docs/explanations/TRULIC3017.md#Shop.Rates",
         "docs/explanations/TRULIC3020.md#Shop.Stock",
+        "docs/explanations/TRULIC3028.md#Site.ClearedLock",
         "docs/language-reference.md#Docs.BareLet",
         "docs/language-reference.md#Docs.CapabilityScope",
         "docs/language-reference.md#Docs.CompoundDivisor",
@@ -276,6 +279,7 @@ public class DocsSnippetsCompilationTests
     /// <summary>
     /// The errors a block raises. A landing proof (TRULIC3020) runs after the
     /// analysis, so a block that analyses clean also goes through the build.
+    /// The warning about a state that cannot occur (TRULIC3028) counts too.
     /// </summary>
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> RaisedErrors(DocSnippet snippet, bool checkChanges = false)
     {
@@ -283,10 +287,10 @@ public class DocsSnippetsCompilationTests
         return analysis.Count > 0
             ? analysis
             : Errors(RunSnippet(DocSnippetChecker.Prepare(snippet.Code),
-                checkChanges || snippet.DemonstratedFailure == DiagnosticCodes.IndistinguishableMutationVariant).Diagnostics);
+                checkChanges || snippet.DemonstratedFailure == DiagnosticCodes.IndistinguishableMutationVariant, explore: true).Diagnostics);
 
         static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(IEnumerable<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics) =>
-            diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+            diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error || d.Code == DiagnosticCodes.StateCannotOccur).ToList();
     }
 
     [Fact]
@@ -307,8 +311,7 @@ public class DocsSnippetsCompilationTests
             var corrections = blocks.Where(b => b != failing).ToList();
             Assert.NotEmpty(corrections);
             Assert.All(corrections, b => Assert.True(b.RequiresEmit, Where(b)));
-            if (code == DiagnosticCodes.IndistinguishableMutationVariant)
-                Assert.All(corrections, b => Assert.Empty(RaisedErrors(b, checkChanges: true)));
+            Assert.All(corrections, b => Assert.Empty(RaisedErrors(b, checkChanges: code == DiagnosticCodes.IndistinguishableMutationVariant)));
         }
     }
 
@@ -472,6 +475,7 @@ public class DocsSnippetsCompilationTests
         ("docs/explanations/TRULIC3017.md#Shop.ConfirmedRates", 3),
         ("docs/explanations/TRULIC3020.md#Shop.CappedStock", 5),
         ("docs/explanations/TRULIC3020.md#Shop.RefusedStock", 4),
+        ("docs/explanations/TRULIC3028.md#Site.SharedLock", 6),
         ("docs/guide/getting-started/README.md#Commerce.Orders", 4),
         ("docs/guide/language/README.md#Shop.Fees", 2),
         ("docs/guide/language/aliases.md#Shop.Seats", 7),
@@ -786,10 +790,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(24, ignored);
-        Assert.Equal(17, demonstratesFailure);
+        Assert.Equal(18, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(8, checkedOnly);
-        Assert.Equal(49, unexecuted.Count);
+        Assert.Equal(50, unexecuted.Count);
     }
 
     /// <summary>
@@ -892,7 +896,7 @@ public class DocsSnippetsCompilationTests
     /// outside folder mode (ADR-0014).
     /// </para>
     /// </summary>
-    private static VerifyRun RunSnippet(string prepared, bool checkChanges = false)
+    private static VerifyRun RunSnippet(string prepared, bool checkChanges = false, bool explore = false)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-doc-snippet-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -901,6 +905,11 @@ public class DocsSnippetsCompilationTests
             var path = Path.Combine(dir, "snippet.trulic");
             File.WriteAllText(path, prepared);
             var run = VerifyRunner.RunFiles([path], cacheRoot: null);
+            if (explore)
+                run = run with
+                {
+                    Diagnostics = [.. run.Diagnostics, .. ProjectExploration.RunProject(run, new(), default).SelectMany(check => check.Diagnostics)],
+                };
             if (!checkChanges) return run;
             var gate = MutationGateRunner.Run(dir, Trulic.Compiler.Config.TrulicProjectConfig.Empty, run,
                 updateBaseline: false, hasErrorDiagnostics: false, hasFailingStates: false);

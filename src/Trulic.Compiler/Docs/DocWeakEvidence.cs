@@ -62,7 +62,7 @@ public sealed record DocWeakEvidence(
         Func<string, bool> isProtected)
     {
         var claims = (work?.Claims ?? []).ToLookup(c => c.Target, StringComparer.Ordinal);
-        var searches = (work?.Searches ?? []).Where(s => !s.ProofControl).ToLookup(s => s.Target, StringComparer.Ordinal);
+        var searches = (work?.Searches.Concat(work.ProtectedHistories) ?? []).Where(s => !s.ProofControl).ToLookup(s => s.Target, StringComparer.Ordinal);
         var survivors = (variants ?? []).Where(v => v.Verdict == DocMutationVerdict.Indistinguishable)
             .ToLookup(v => v.Subject, StringComparer.Ordinal);
         var weak = claims.Select(c => c.Key).Concat(searches.Select(s => s.Key)).Concat(survivors.Select(v => v.Key))

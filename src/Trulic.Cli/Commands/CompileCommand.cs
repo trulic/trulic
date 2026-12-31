@@ -777,9 +777,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         Action<MutationGateOutcome>? suggest = null;
         Action? publish = null;
         IReadOnlyList<DocSearch> searches = [];
+        IReadOnlyList<AttributedDiagnostic> searchErrors = [];
         var explorationErrors = explore
-            ? ExplorationOutput.Run(run, system, settings, reports.Results, preloadedBaseline?.Stored, cancellationToken,
-                out suggest, out searches, out publish)
+            ? ExplorationOutput.Run(run, system, settings, reports.Results, preloadedBaseline?.Stored, displayRoot, cancellationToken,
+                out suggest, out searches, out publish, out searchErrors)
             : 0;
         if (searches.Count > 0) run = run with { Searches = searches };
         if (explorationErrors > 0 && settings.UpdateBaseline)
@@ -793,7 +794,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             : new MutationGateResult(0, null);
         if (verifies && mutation.Evidence is null) MutationResults.RecordSkipped(system.Directory);
         publish?.Invoke();
-        errors += mutation.Errors + explorationErrors;
+        errors += mutation.Errors + explorationErrors + searchErrors.Count;
         reports.Results?.Mutation(mutation, run, system.Directory);
         settings.Output?.Mutation(mutation);
 
@@ -801,6 +802,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             .Where(a => a.Diagnostic.Severity == DiagnosticSeverity.Error)
             .Concat(effectiveFormatErrors)
             .Concat(mutation.ErrorDiagnostics ?? [])
+            .Concat(searchErrors)
             .ToList();
         var postExecStatus = FailedBuildDocs.BuildPostExecutionStatus(
             run, postExecErrorDiags, failed, unverified, refused, sampled,

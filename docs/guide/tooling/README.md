@@ -34,6 +34,7 @@ that an edit makes no difference. Confirm the result with `trulic compile`.
 | A comparison lacks an example on its boundary | Use **Add boundary rows** where the parameter type defines an increment. Supply the expected results for the limit and its neighbors. |
 | A change survives (`TRULIC3017`) | Inspect the [changed rule](../language/mutation.md). Draft a row for the distinguishing input and ask the policy owner for the expected answer. |
 | No input reaches a branch (`TRULIC3022`) | Inspect the earlier conditions. If they express the policy, use **Remove dead outcome** when available. Edit a wrong condition before you remove a branch. |
+| No history enters a state (`TRULIC3028`) | Ask whether the state must occur. Correct the update, guard or check that keeps it out, or remove the state. See [Can this state occur?](../language/exploration.md#can-this-state-occur) |
 | The current examples leave a question open | Place the cursor in the rule and run **Trulic: Explore Current Rule**. Confirm a failure in a build. |
 
 Run `trulic check` for quick feedback on the affected examples.

@@ -29,9 +29,39 @@ internal abstract class EvaluatedObject : IEvaluatedValue, IComparable
     public abstract int CompareTo(object? obj);
 
     /// <summary>The order of two values a field holds, as the emitted <c>CompareTo</c> takes it.</summary>
-    internal static int CompareValues(object? left, object? right) => TrulicOrdering.Compare(left, right);
+    internal static int CompareValues(object? left, object? right) => (left, right) switch
+    {
+        (OpaqueValue, _) or (_, OpaqueValue) => throw OpaqueValue.Read(),
+        (Option<object?> { IsSome: true } a, Option<object?> { IsSome: true } b) => CompareValues(a.Value, b.Value),
+        // The host comparer answers "equal" for one instance and reads no field.
+        (EvaluatedObject a, EvaluatedObject b) => a.CompareTo(b),
+        _ => TrulicOrdering.Compare(Compared(left), Compared(right)),
+    };
 
-    internal static bool ValuesEqual(object? left, object? right) => TrulicEquality.AreEqual(left, right);
+    // A declared value compares its parts through this class. The runtime compares the parts of any other value itself.
+    private static object? Compared(object? value) =>
+        value is not (null or string or long or decimal or bool or EvaluatedObject) && OpaqueValue.Within(value) ? throw OpaqueValue.Read() : value;
+
+    /// <summary>Whether two values are equal, as <see cref="TrulicEquality"/> decides it. A difference before an
+    /// <see cref="OpaqueValue"/> decides the answer; else the comparison reads it.</summary>
+    internal static bool ValuesEqual(object? left, object? right)
+    {
+        switch (left, right)
+        {
+            case (OpaqueValue, _) or (_, OpaqueValue):
+                throw OpaqueValue.Read();
+            case (Option<object?> a, Option<object?> b):
+                return a.IsSome == b.IsSome && (a.IsNone || ValuesEqual(a.Value, b.Value));
+            case (TrulicList<object?> a, TrulicList<object?> b):
+                if (a.Length != b.Length) return false;
+                for (var i = 0L; i < a.Length; i++)
+                    if (!ValuesEqual(a[i], b[i])) return false;
+                return true;
+            case (KeyValuePair<object, object?> a, KeyValuePair<object, object?> b):
+                return ValuesEqual(a.Key, b.Key) && ValuesEqual(a.Value, b.Value);
+        }
+        return TrulicEquality.AreEqual(Compared(left), Compared(right));
+    }
 
     internal static int HashOf(object? value) => TrulicEquality.HashOf(value);
 
@@ -89,8 +119,7 @@ internal sealed class EvaluatedRecord : EvaluatedObject
     {
         if (obj is not EvaluatedRecord other || !string.Equals(Declaration, other.Declaration, StringComparison.Ordinal))
             return false;
-        if (ReferenceEquals(this, other))
-            return true;
+        // No shortcut for one instance: an opaque field must reach ValuesEqual.
         if (Identity is { } identity)
         {
             foreach (var i in identity)

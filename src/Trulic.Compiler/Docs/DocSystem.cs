@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.82";
+    public const string ArtifactVersion = "0.83";
 
     [DocOptional]
     [Description("Business questions and decisions. A restricted entry discloses only its status.")]
@@ -136,10 +136,10 @@ public sealed record DocLifecycle(
     [property: Description("Host choice point separating ordinary creation readers from explicit persistence restoration.")]
     string HostChoicePoint,
     [property: DocOptional]
-    [property: Description("States reachable from the declared creation entry through declared transitions.")]
+    [property: Description("States reachable from the declared creation entry through declared transitions, without those that a complete search rules out.")]
     IReadOnlyList<string> ReachableStates,
     [property: DocOptional]
-    [property: Description("Declared states not reachable from `init` through transitions, but restorable through `DomainRestorer` if they pass current checks.")]
+    [property: Description("Declared states that no history from `init` enters, but restorable through `DomainRestorer` if they pass current checks.")]
     IReadOnlyList<string> RestorableOnlyStates,
     [property: DocOptional]
     [property: Description("For records with transitions: per-action field mutation table showing which fields each action changes and which it preserves (including `=> unchanged` edits).")]

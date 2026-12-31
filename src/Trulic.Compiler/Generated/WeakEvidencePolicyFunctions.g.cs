@@ -59,7 +59,11 @@ public static class WeakEvidencePolicyFunctions
         string @__trulic_match_subject0 = reason;
         {
             if (@__trulic_match_subject0 is "no initial entry")
-                return "Declare `init`, and give a shape or an entity an `example` in that state";
+                return "Declare `init`";
+        }
+        {
+            if (@__trulic_match_subject0 is "no start value found")
+                return "Add an `example` in the state that `init` names";
         }
         {
             if (@__trulic_match_subject0 is "no valid value found")

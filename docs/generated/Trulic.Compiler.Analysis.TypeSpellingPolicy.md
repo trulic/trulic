@@ -25,7 +25,7 @@ _Project: `src/Trulic.Compiler`_
 - closed vocabulary · `ExactRepresentationMember` · verified
 - literal kinds · `DefaultLiteralType` · verified
 
-**Evidence in this build** · source `49bbd2fad1da`
+**Evidence in this build** · source `d32855b5b0b0`
 
 - **Build:** passed
 - **Examples:** 46 passed ([ForeignSpellingAdvice](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/466f726569676e5370656c6c696e67416476696365) 20, [ArticleOf](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) 16, [ExactRepresentationMember](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/4578616374526570726573656e746174696f6e4d656d626572) 3, [DefaultLiteralType](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/44656661756c744c69746572616c54797065) 7)
@@ -201,12 +201,12 @@ The type of an uncaptured literal. Empty means the literal needs a slot.
 
 ## Verification work
 
-- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Boundary 6, Draw 15. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 9, Draw 10. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 3, Boundary 6, Draw 13. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 7, Boundary 9, Draw 9. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 4, failures 0, unresolved 4.
-- Inputs from the budget 64. Evaluator calls 64, emitted calls 0, reused observations 0.
+- Inputs from the budget 60. Evaluator calls 60, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

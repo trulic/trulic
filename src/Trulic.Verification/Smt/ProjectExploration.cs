@@ -1,4 +1,5 @@
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Verification.Mutation;
 using Trulic.Compiler.Hir;
@@ -12,6 +13,9 @@ namespace Trulic.Verification.Smt;
 internal sealed record ExplorationCheck(string Target, SourceLocation Location, int? Assertion, bool Proved,
     Search Search, Finding? Finding, Trial? Witness, int Spent, Focus Focus)
 {
+    /// <summary>What the search establishes about the machine itself, before the severities of <c>trulic.json</c> apply.</summary>
+    internal IReadOnlyList<Diagnostic> Diagnostics { get; init; } = [];
+
     internal string? Reason => Search.Reason ?? Search.Trials.FirstOrDefault(t => t.Lost)?.Engines?.Reason;
     internal bool Failed => Finding is ExplorationPolicy.Finding.ToolchainError or ExplorationPolicy.Finding.Defect
         or ExplorationPolicy.Finding.Violation;

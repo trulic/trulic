@@ -803,6 +803,8 @@ public static partial class DocSystemBuilder
                     queue.Enqueue(edge.To);
             }
         }
+        // An arrow can have a check that no history passes.
+        reachable.RemoveWhere(state => graph.Reach?.Of(state) == DocReachAnswer.CannotOccur);
         var orderedReachable = graph.States.Where(reachable.Contains).ToList();
         var restorableOnly = graph.States.Where(s => !reachable.Contains(s)).ToList();
         return (orderedReachable, restorableOnly);

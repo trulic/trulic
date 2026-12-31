@@ -141,6 +141,14 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
     public void Exploration(string name, string file, int line, int column, string detail, bool toolchain) =>
         Add(new(name, file, line, column, detail, toolchain ? BuildProblemKind.Error : BuildProblemKind.Failure));
 
+    public void Exploration(IReadOnlyList<AttributedDiagnostic> errors, VerifyRun run, string project)
+    {
+        if (errors.Count == 0) return;
+        var redaction = new DocDiagnosticRedaction(run.Modules);
+        foreach (var item in errors)
+            Diagnostic(item, redaction, project);
+    }
+
     public void Mutation(MutationGateResult mutation, VerifyRun run, string project)
     {
         var redaction = new DocDiagnosticRedaction(run.Modules);
