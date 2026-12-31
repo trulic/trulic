@@ -28,6 +28,7 @@ internal static class GovernanceViews
         string Module,
         bool Propagates,
         bool Redacts,
+        IReadOnlyList<string> Blocks,
         string? Doc);
 
     internal sealed record TagApplicationSite(
@@ -90,17 +91,8 @@ internal static class GovernanceViews
             .ToList();
     }
 
-    /// <param name="declaring">The modules whose tag declarations decide which tags propagate, such as the modules
-    /// of referenced projects too; null for <paramref name="modules"/>.</param>
-    internal static IReadOnlyList<TagEntry> BuildTagGovernance(
-        IReadOnlyList<BoundModule> modules, IReadOnlyList<BoundModule>? declaring = null)
+    internal static IReadOnlyList<TagEntry> BuildTagGovernance(IReadOnlyList<BoundModule> modules)
     {
-        var propagates = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var module in declaring ?? modules)
-            foreach (var tag in module.DeclarationsOf<BoundTagDecl>())
-                if (tag.Propagates)
-                    propagates.Add(tag.Name);
-
         var declarations = new Dictionary<string, List<TagDeclaration>>(StringComparer.Ordinal);
         var applications = new Dictionary<string, List<TagApplicationSite>>(StringComparer.Ordinal);
         var propagatesThrough = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
@@ -109,7 +101,7 @@ internal static class GovernanceViews
         {
             foreach (var tag in module.DeclarationsOf<BoundTagDecl>())
                 declarations.GetOrAdd(tag.Name).Add(
-                    new TagDeclaration(module.Name, tag.Propagates, tag.Redacts, tag.Doc));
+                    new TagDeclaration(module.Name, tag.Propagates, tag.Redacts, tag.Blocks, tag.Doc));
 
             foreach (var shape in module.DeclarationsOf<BoundShapeDecl>())
                 CollectShapeOrEntityTagApplications(applications, module.Name, shape.Name, "shape", shape.Tags, shape.Fields);
@@ -132,7 +124,7 @@ internal static class GovernanceViews
                     {
                         applications.GetOrAdd(ta.Name).Add(
                             new TagApplicationSite(module.Name, "param", func.Name, param.Name));
-                        if (propagates.Contains(ta.Name))
+                        if (module.ResolveTag(ta.Name) is { Declaration.Propagates: true })
                         {
                             if (!propagatesThrough.TryGetValue(ta.Name, out var set))
                             {
@@ -151,7 +143,7 @@ internal static class GovernanceViews
                 {
                     applications.GetOrAdd(ta.Name).Add(
                         new TagApplicationSite(module.Name, "return", func.Name, null));
-                    if (propagates.Contains(ta.Name))
+                    if (module.ResolveTag(ta.Name) is { Declaration.Propagates: true })
                     {
                         if (!propagatesThrough.TryGetValue(ta.Name, out var set))
                         {

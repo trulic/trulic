@@ -3031,16 +3031,6 @@ public class TaintAnalyzerTests
         Assert.False(string.IsNullOrEmpty(spelling));
     }
 
-    /// <summary>
-    /// The two spellings answer the same question, so they answer it the same
-    /// way even where the answer is wrong. A tag the module declares without
-    /// <c>propagates</c> draws TRULIC2023 on a shape the module declares, and
-    /// draws nothing on the same shape imported: <see cref="TaintAnalyzer"/>
-    /// seeds the field-tag map of its own shapes before the propagating
-    /// filter runs, and resolves an imported one after it. Both spellings
-    /// inherit both answers. This is a turnstile: it records the disagreement
-    /// and fails when either half moves.
-    /// </summary>
     [Fact]
     public void WithUpdate_AndConstruction_Agree_OnANonPropagatingTag()
     {
@@ -3088,8 +3078,8 @@ public class TaintAnalyzerTests
             {{body}}
             """);
 
-        Assert.Equal(2, local.Count(d => d.Code == DiagnosticCodes.TagPropagationViolation));
-        Assert.DoesNotContain(imported, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Empty(local);
+        Assert.Empty(imported);
     }
 
     /// <summary>

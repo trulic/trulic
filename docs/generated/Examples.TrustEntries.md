@@ -17,7 +17,7 @@ _Project: `examples`_
 - against the run's clock · `IsPastDeadline` · verified
 - the deadline itself is not past · `IsPastDeadline` · verified
 
-**Evidence in this build** · source `d4260b6dd816`
+**Evidence in this build** · source `2275c00c7502`
 
 - **Build:** passed
 - **Examples:** 2 passed ([IsPastDeadline](Examples.TrustEntries.md#/declarations/function/497350617374446561646c696e65) 2)
@@ -55,7 +55,7 @@ Trust section names; the second states it.
 
 ## Verification work
 
-- `Examples.TrustEntries.IsPastDeadline` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 11, Draw 4. Independent draws 1. Generator 5, seed 42.
+- `Examples.TrustEntries.IsPastDeadline` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 11, Draw 4. Independent draws 1. Generator 5, seed withheld.
 - Exploration · questions 1, failures 0, unresolved 1.
 - Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.84",
+      "const": "0.85",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -950,7 +950,7 @@
         },
         "definition": {
           "$ref": "#/$defs/value",
-          "description": "The initializer as canonical source, with each value that a field with a redacting tag holds redacted. Redacted as a whole when the constant carries `@Secret` or a tag with `redacts`, or reads a protected value."
+          "description": "The initializer as canonical source, with each value that a field with a redacting tag holds redacted. Redacted as a whole when the constant carries a tag with `redacts`, or reads a protected value."
         },
         "value": {
           "$ref": "#/$defs/value",
@@ -1862,7 +1862,7 @@
         },
         "value": {
           "$ref": "#/$defs/value",
-          "description": "The value written at the path. At a field that carries `@Secret` or a tag with `redacts` it is `redacted`."
+          "description": "The value written at the path. At a field that carries a tag with `redacts` it is `redacted`."
         },
         "inferredType": {
           "type": "string",
@@ -5156,7 +5156,14 @@
         },
         "redacts": {
           "type": "boolean",
-          "description": "Whether the declaration specifies `redacts`. The guide always hides `@Secret`."
+          "description": "Whether the declaration specifies `redacts`."
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Destination tags that must not receive values with this tag."
         },
         "fields": {
           "type": "array",
@@ -5222,7 +5229,14 @@
         },
         "redacts": {
           "type": "boolean",
-          "description": "Whether the declaration specifies `redacts`. The guide always hides `@Secret`."
+          "description": "Whether the declaration specifies `redacts`."
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Destination tags that must not receive values with this tag."
         },
         "docs": {
           "type": "string",
@@ -6061,7 +6075,7 @@
         },
         {
           "type": "object",
-          "description": "A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or a tag with `redacts`, or the result of a function whose return carries one.",
+          "description": "A value the docs leave out: one bound to a parameter or a field that carries a tag with `redacts`, or the result of a function whose return carries one.",
           "required": [
             "kind"
           ],

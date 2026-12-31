@@ -101,6 +101,13 @@ function recoveryBoundary(end: string): boolean {
   return end.includes("(?=^(?:@|///|") || end.includes("(?=^[ \\t]*@)");
 }
 
+it("marks each destination as a tag across lines", () => {
+  const all = tokens("tag Contact propagates redacts blocks [Public,\n  Analytics]");
+  expect(scopeOf(all, "blocks")).toBe("keyword.other.blocks.trulic");
+  expect(scopeOf(all, "Public")).toBe("entity.name.tag.trulic");
+  expect(scopeOf(all, "Analytics")).toBe("entity.name.tag.trulic");
+});
+
 it("keeps declaration tags separate from a private function and its return tag", () => {
   const all = tokens("@Secret\nprivate pure Fee(n: Integer): @Public Integer { return n }");
   expect(scopeOf(all, "Secret")).toBe("entity.name.tag.trulic");
@@ -1552,6 +1559,7 @@ describe("P15 — the recovery exit every declaration body takes", () => {
       "memberBlock",
       "pureFns",
       "shapeDefs",
+      "tagDefs[0]",
       "traitDefs",
       "transitionEntryBody",
       "transitionFunctions",

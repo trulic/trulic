@@ -115,7 +115,7 @@ Trulic.Runtime.Internal.Verification.IVerificationRunContext.CapturesBindings.ge
 Trulic.Runtime.Internal.Verification.IVerificationRunContext.CauseId.get -> System.Guid
 Trulic.Runtime.Internal.Verification.IVerificationRunContext.Collation.get -> Trulic.Runtime.Collation!
 Trulic.Runtime.Internal.Verification.IVerificationRunContext.Fail(string! actual, string! expected, string? message = null) -> void
-Trulic.Runtime.Internal.Verification.IVerificationRunContext.RecordBinding(int bindingId, string! name, string! renderedValue, bool pii) -> void
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.RecordBinding(int bindingId, string! name, string! renderedValue, string![]! tags) -> void
 Trulic.Runtime.Internal.Verification.IVerificationRunContext.Now.get -> System.DateTimeOffset
 Trulic.Runtime.Internal.Verification.IVerificationRunContext.Pass() -> void
 Trulic.Runtime.Internal.Verification.IVerificationRunContext.RecordBranch(int branchId, int outcomeId) -> void
@@ -141,8 +141,7 @@ Trulic.Runtime.Internal.Verification.VerifyEntry.TargetFunction.get -> string!
 Trulic.Runtime.Internal.Verification.VerifyEntry.TargetFunction.init -> void
 Trulic.Runtime.Internal.Verification.VerifyEntry.VerifyEntry(string! Name, string! SourceFile, int Line, int Column, string! Block, ulong LogicHash, System.Action<Trulic.Runtime.Internal.Verification.IVerificationRunContext!>! Run, string! TargetFunction = "") -> void
 static Trulic.Runtime.Internal.Verification.VerificationContext.Current.get -> Trulic.Runtime.Internal.Verification.IVerificationRunContext?
-static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<T>(int bindingId, string! name, T value) -> void
-static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBindingPii<T>(int bindingId, string! name, T value) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<T>(int bindingId, string! name, T value, string![]? tags = null, bool redacts = false) -> void
 static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(int branchId, int outcomeId) -> void
 static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(int branchId, int outcomeId) -> bool
 static Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value) -> bool
@@ -584,8 +583,6 @@ Trulic.Runtime.Internal.RestorationToken
 static Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(System.Text.Json.JsonSerializerOptions? options) -> Trulic.Runtime.Internal.RestorationToken?
 static Trulic.Runtime.Internal.TrulicJson.IsRestoration(System.Text.Json.JsonSerializerOptions? options) -> bool
 static Trulic.Runtime.Internal.TrulicJson.TryGetRestorationToken(System.Text.Json.JsonSerializerOptions? options, out Trulic.Runtime.Internal.RestorationToken? token) -> bool
-*REMOVED*Trulic.Runtime.TrulicTagAttribute.Blocks.get -> string![]?
-*REMOVED*Trulic.Runtime.TrulicTagAttribute.Blocks.set -> void
 Trulic.Runtime.TrulicTagAttribute.Redacts.get -> bool
 Trulic.Runtime.TrulicTagAttribute.Redacts.set -> void
 Trulic.Runtime.Internal.IHostInput<T>

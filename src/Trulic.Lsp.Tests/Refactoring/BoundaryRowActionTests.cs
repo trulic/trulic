@@ -106,7 +106,7 @@ public class BoundaryRowActionTests
     [Fact]
     public async Task AProtectedImplementationGivesNoBoundaryRows()
     {
-        var source = Shipping("Money").Replace("pure Fee", "tag Secret\n@Secret\npure Fee", StringComparison.Ordinal);
+        var source = Shipping("Money").Replace("pure Fee", "tag Secret redacts\n@Secret\npure Fee", StringComparison.Ordinal);
         Assert.Empty(await ActionsAtAsync(source, ">= FreeShippingFrom"));
     }
 

@@ -1,6 +1,12 @@
 {
   "0.6": [
     {
+      "topic": "governance",
+      "section": "try-two-leaks",
+      "title": "Keep a private name off a public badge",
+      "description": "Mark the public label as a prohibited destination. Trulic stops the build if a rule copies the name, even through a helper."
+    },
+    {
       "topic": "tooling",
       "section": "compare-two-revisions",
       "title": "See which payments a change affects",

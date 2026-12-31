@@ -153,7 +153,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), """
             module Audit.Lib
-            tag Secret
+            tag Secret redacts
             tag Vault redacts
             shape Leaf {
                 @Secret V: Integer
@@ -451,7 +451,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Policy.trulic"), """
             module Shop.Policy
-            tag Secret propagates
+            tag Secret propagates redacts
             tag Level { N: String }
             pure Show(x: String): String
             {
@@ -494,7 +494,7 @@ public sealed class FailedBuildDocsTests : IDisposable
     }
 
     [Fact]
-    public void LegacyTagBlocks_WithholdsTheModuleAndItsConsumers()
+    public void UnknownDestination_WithholdsTheModuleAndItsConsumers()
     {
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Tags.trulic"), """
@@ -518,7 +518,7 @@ public sealed class FailedBuildDocsTests : IDisposable
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
         Assert.Equal(1, exit);
-        Assert.Contains("redacts", output);
+        Assert.Contains("TRULIC2047", output);
         var text = ReadGenerated(root, "docs.json");
         AssertConformsToSchema(text);
         using var docs = JsonDocument.Parse(text);
@@ -850,7 +850,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Gate.trulic"), $$"""
             module Demo.SecretFilter
-            tag Secret propagates
+            tag Secret propagates redacts
             tag Vault propagates redacts
             pure Gate(pin: {{tag}}Integer): Boolean
             {
@@ -893,7 +893,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Gate.trulic"), $$"""
             module Demo.SecretDecision
-            tag Secret propagates
+            tag Secret propagates redacts
             tag Vault propagates redacts
             pure Gate(pin: {{tag}}Integer): Boolean
             {
@@ -1136,7 +1136,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Contact.trulic"), $$"""
             module Audit.Contact
-            tag Secret propagates
+            tag Secret propagates redacts
             tag Vault propagates redacts
             tag Public
             error E {
@@ -1243,7 +1243,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Transitions.trulic"), """
             module Audit.Transitions
-            tag Secret propagates
+            tag Secret propagates redacts
             error GateError { Wrong }
             union Gate {
               Shut
@@ -1308,7 +1308,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Writes.trulic"), """
             module Audit.Writes
-            tag Secret propagates
+            tag Secret propagates redacts
             tag Public
             private pure Replace(_x: Integer): @Public Integer { return 12 }
             shape Counter {
@@ -1353,7 +1353,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Writes.trulic"), """
             module Audit.Writes
-            tag Secret propagates
+            tag Secret propagates redacts
             error E { Wrong(Code: Integer) }
             pure Reject(n: @Secret Integer): Integer
               rejects E
@@ -1405,7 +1405,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         File.WriteAllText(Path.Combine(root, "Help.trulic"), $$"""
             module Probe.Help
 
-            tag Secret
+            tag Secret redacts
 
             union Audit {
                 Stamped(Code: String, Count: Integer)
@@ -1464,7 +1464,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         string Source(string row) => $$"""
             module Probe.Inputs
 
-            tag Secret
+            tag Secret redacts
 
             pure Echo(token: {{tag}}String, code: String): String {
                 return token + code
@@ -1502,7 +1502,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         string Source(string expectation) => $$"""
             module Probe.Retired
 
-            tag Secret
+            tag Secret redacts
 
             pure Echo(token: {{tag}}String): String {
                 return token
@@ -1541,7 +1541,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         File.WriteAllText(Path.Combine(root, "Guards.trulic"), $$"""
             module Probe.Guards
 
-            tag Secret
+            tag Secret redacts
 
             error Refusal { Wrong, Held({{tag}}Code: Integer, Count: Integer) }
 
@@ -1589,7 +1589,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         File.WriteAllText(Path.Combine(root, "Share.trulic"), $$"""
             module Probe.Share
 
-            tag Secret
+            tag Secret redacts
 
             pure Share(pin: {{tag}}Integer, n: Integer): Rational {
                 return n > 1 ? 100 / (pin - 7770001) : Missing(pin)

@@ -287,7 +287,7 @@ public sealed class DecisionCommandTests : IDisposable
     [Fact]
     public void AFreshPreviewCanBeConfirmedWhenARestrictedDecisionSharesTheRow()
     {
-        File.WriteAllText(FileName, Source.Replace("true [#Window]", "true [#Window, #Other]") + "\n@Secret\n" + Settlement.Replace("Window", "Other"));
+        File.WriteAllText(FileName, Source.Replace("true [#Window]", "true [#Window, #Other]") + "\ntag Secret redacts\n@Secret\n" + Settlement.Replace("Window", "Other"));
         Approve("Orders.Window@Orders:5:9");
         var example = Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("targets")[1].GetProperty("example");
         Assert.Equal(("Approved", "returned true"), (example.GetProperty("approval").GetString(), example.GetProperty("outcome").GetString()));
@@ -296,7 +296,7 @@ public sealed class DecisionCommandTests : IDisposable
     [Fact]
     public void ACachedRowStatesItsResultOnceItsDecisionIsPublic()
     {
-        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:"));
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "tag Secret redacts\n@Secret\n[#Window]:"));
         Run(0, "list");
         File.WriteAllText(FileName, Source);
         Assert.Equal("returned true", Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("targets")[1]
@@ -418,7 +418,7 @@ public sealed class DecisionCommandTests : IDisposable
     [Fact]
     public void AnUnreviewedRestrictedFailureAppearsUnderBothFilters()
     {
-        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:").Replace("(14) == true", "(14) == false"));
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "tag Secret redacts\n@Secret\n[#Window]:").Replace("(14) == true", "(14) == false"));
         foreach (var filter in new[] { "--unconfirmed", "--needs-review" })
         {
             var list = Run(0, "list", filter);
@@ -431,7 +431,7 @@ public sealed class DecisionCommandTests : IDisposable
     [Fact]
     public void PrivateRowsDiscloseNeitherDiagnosticMultiplicityNorReuse()
     {
-        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:").Replace("(15) == false", "(15) == false [#Window]"));
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "tag Secret redacts\n@Secret\n[#Window]:").Replace("(15) == false", "(15) == false [#Window]"));
         Run(0, "list");
         var warm = Run(0, "check");
         Assert.Equal(0, warm.GetProperty("reused").GetInt32());
@@ -620,6 +620,7 @@ public sealed class DecisionCommandTests : IDisposable
     {
         var source = Source.Replace("14 [#Window]", "14 [#Window, #Internal]") + """
 
+            tag Secret redacts
             @Secret
             [#Internal]: "Restricted text"
             const Other: Integer = 1
@@ -828,7 +829,7 @@ public sealed class DecisionCommandTests : IDisposable
     [Fact]
     public void TheListSeparatesRestrictedRecordsFromPublicTargetCounts()
     {
-        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:") + "\nconst Price: Integer = 4 [#\"Price?\"]");
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "tag Secret redacts\n@Secret\n[#Window]:") + "\nconst Price: Integer = 4 [#\"Price?\"]");
         var list = Run(0, "list", "--open");
         Assert.Equal(2, list.GetProperty("total").GetProperty("decisions").GetInt32());
         Assert.Equal(1, list.GetProperty("filtered").GetProperty("decisions").GetInt32());

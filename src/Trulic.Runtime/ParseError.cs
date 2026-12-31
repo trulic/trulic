@@ -14,7 +14,7 @@ namespace Trulic.Runtime;
 /// <para>
 /// <see cref="Code"/> is the stable handle a host pattern-matches on;
 /// <see cref="Message"/> is non-contract English text that may change between
-/// versions. Values of <c>@PII</c>-tagged fields are never carried into
+/// versions. Values of fields with a tag that declares <c>redacts</c> are never carried into
 /// <see cref="Message"/> or <see cref="Meta"/> — the generated parsers redact
 /// them per the governance rules.
 /// </para>

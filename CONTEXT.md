@@ -299,7 +299,7 @@ A fold over an event stream that produces a state or stops at the first rejectio
 _Avoid_: reducer, projection, view.
 
 **Typed tag**:
-Governance metadata on a declaration, such as `@PII` or `@Secret`. A marker with `propagates` follows data dependencies. A marker with `redacts` hides sample values in the guide and in the hints, help and counterexamples of a build. Both always hide `@Secret`. On a shape or an entity a redacting tag hides the value of each field. The text of a record, a case or a command hides each tagged field. On a function declaration a redacting tag protects the implementation in the guide. See [§9](docs/language-reference.md#9-typed-tags--governance-metadata).
+Governance metadata on a declaration, such as `@PII` or `@Secret`. A marker with `propagates` follows data dependencies. A marker with `redacts` hides sample values in the guide and in the hints, help and counterexamples of a build. A marker with `propagates blocks [Public]` prohibits a write of that data to a field, parameter or return with `@Public`. Names alone grant no protection. On a shape or an entity a redacting tag hides the value of each field. The text of a record, a case or a command hides each field with a redacting tag. On a function declaration a redacting tag protects the implementation in the guide. See [§9](docs/language-reference.md#9-typed-tags--governance-metadata).
 _Avoid_: annotation, sensitivity label, classification.
 
 ### Architecture vocabulary

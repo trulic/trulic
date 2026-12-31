@@ -1,6 +1,7 @@
 using System.Text;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -256,6 +257,8 @@ internal sealed partial class TreeDocBuilder
             sb.Append(" propagates");
         if (tag.ChildToken(TokenKind.Redacts) is not null)
             sb.Append(" redacts");
+        if (new TagDeclarationSyntax(tag).Destinations is { Count: > 0 } destinations)
+            sb.Append(" blocks [").Append(string.Join(", ", destinations.Select(d => d.Value))).Append(']');
 
         var fields = tag.ChildNodes(SyntaxKind.FieldDeclaration)
             .Select(f => Member(f, () => BuildField(f)))

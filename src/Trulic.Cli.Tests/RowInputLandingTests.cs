@@ -18,7 +18,7 @@ public sealed class RowInputLandingTests : IDisposable
 
         import Billing.Keys as K
 
-        tag Secret
+        tag Secret redacts
 
         error Size {
             Short(Got: String)
@@ -43,7 +43,7 @@ public sealed class RowInputLandingTests : IDisposable
     private const string Keys = """
         module Billing.Keys
 
-        tag Secret
+        tag Secret redacts
 
         @Secret
         const ImportedKey: String = "X7K"

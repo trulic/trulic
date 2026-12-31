@@ -660,7 +660,7 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
             _running.Add((branchId, outcomeId));
     }
 
-    public void RecordBinding(int bindingId, string name, string renderedValue, bool pii)
+    public void RecordBinding(int bindingId, string name, string renderedValue, string[] tags)
     {
     }
 

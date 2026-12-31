@@ -390,7 +390,7 @@ public static ParseResult<OrderForm> Parse(IReadOnlyDictionary<string, object?> 
     if (!input.TryGetValue("Email", out var rawEmail) || rawEmail is null)
         errors.Add(new ParseError("Email", "MissingRequired"));
     else if (rawEmail is not string s || !IsEmail(s))
-        errors.Add(new ParseError("Email", "InvalidEmail"));   // PII field: no value in the error
+        errors.Add(new ParseError("Email", "InvalidEmail"));   // The field has a tag with redacts.
     else
         email = new Email(s);
 
@@ -407,7 +407,8 @@ public static ParseResult<OrderForm> Parse(IReadOnlyDictionary<string, object?> 
 }
 ```
 
-Note the `@PII` discipline: an error for a PII-tagged field never carries the offending value in `Message` or `Meta` — and redaction **propagates through the subtree**, so a malformed value inside a `@PII` nested shape, list, or map is redacted too (its path and code remain, the value does not).
+Declare `tag PII redacts` to keep a rejected `@PII` value out of `Message` and `Meta`.
+The parser also hides malformed values inside a protected shape, list or map. The error keeps the path and code.
 
 #### Partial forms with `Input<T>`
 

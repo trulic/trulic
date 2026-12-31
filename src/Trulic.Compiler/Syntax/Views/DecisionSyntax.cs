@@ -27,7 +27,7 @@ public sealed class DecisionDefinitionSyntax : SyntaxView
 
     public DecisionMarkerSyntax? Marker => Child<DecisionMarkerSyntax>(SyntaxKind.DecisionMarker);
     public string? Question => Token(TokenKind.StringLiteral)?.Value;
-    public bool Secret => Child(SyntaxKind.TagApplication) is not null;
+    public TagApplicationSyntax? Tag => Child<TagApplicationSyntax>(SyntaxKind.TagApplication);
     public IReadOnlyList<DecisionFieldSyntax> Details => Children<DecisionFieldSyntax>(SyntaxKind.DecisionField);
 }
 

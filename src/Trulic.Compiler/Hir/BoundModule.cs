@@ -86,6 +86,9 @@ internal sealed partial class BoundModule
                     yield return (tag, attribute);
             yield break;
         }
+        foreach (var definition in module.Node.ChildNodes(SyntaxKind.DecisionDefinition))
+            if (new DecisionDefinitionSyntax(definition).Tag is { Name: { } name } marker)
+                yield return (new BoundTag(marker.Node, name, []), false);
         foreach (var declaration in module.Declarations)
             foreach (var (syntax, attribute) in SyntaxWalk.DeclarationTags(
                 declaration, Analysis.TransitionFold.Of(declaration) is { Refused: true }))
@@ -105,25 +108,15 @@ internal sealed partial class BoundModule
 
     internal (BoundModule Module, BoundTagDecl Declaration)? ResolveTag(string tagName)
     {
-        if (Declaration<BoundTagDecl>(tagName) is { } own)
-            return (this, own);
-
-        var dot = tagName.LastIndexOf('.');
-        var qualifier = dot > 0 ? tagName.Substring(0, dot) : null;
-        var simple = dot > 0 ? tagName.Substring(dot + 1) : tagName;
-        foreach (var import in Imports)
-        {
-            if (qualifier is not null
-                ? !import.Qualifiers.Contains(qualifier, StringComparer.Ordinal)
-                : !import.Types.IsEmpty && !import.Types.Contains(simple, StringComparer.Ordinal))
-                continue;
-            if (Analysis.ModuleNamed(import.Module) is not { } imported || imported.Name == Name)
-                continue;
-            var owner = Declaring(imported);
-            if (owner.Declaration<BoundTagDecl>(simple) is { } found)
-                return (owner, found);
-        }
-        return null;
+        foreach (var declaration in Declarations)
+            if (declaration is BoundTagDecl local && local.Name == tagName)
+                return (this, local);
+        if (Imports.IsEmpty || SyntaxTree is null || ModuleSyntax.Of(SyntaxTree) is not { } scope ||
+            TagBindings.Resolve(scope, tagName, name => Analysis.ModuleNamed(name) is { } parsed
+                ? VariantDomains.TryModuleSyntax(parsed) : null) is not { } found)
+            return null;
+        var owner = Declaring(Analysis.ModuleNamed(found.Module)!);
+        return owner.Declaration<BoundTagDecl>(found.Tag.Name!) is { } imported ? (owner, imported) : null;
     }
 
     public ParsedModule Syntax { get; }

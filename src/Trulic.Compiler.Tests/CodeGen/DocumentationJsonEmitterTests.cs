@@ -3826,6 +3826,7 @@ public class DocumentationJsonEmitterTests
             """,
             """
             module Demo.Shapes
+            import Demo.Gov
 
             shape Customer {
               @PII
@@ -3834,6 +3835,7 @@ public class DocumentationJsonEmitterTests
             """,
             """
             module Demo.Fns
+            import Demo.Gov
 
             pure Scrub(x: @PII String): String {
               return x

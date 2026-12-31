@@ -249,6 +249,8 @@
 | <a id="trulic2232"></a>TRULIC2232 | UnusedImport |
 | <a id="trulic2233"></a>TRULIC2233 | InvalidDecision |
 | <a id="trulic2234"></a>TRULIC2234 | InvalidDecisionReference |
+| <a id="trulic2235"></a>TRULIC2235 | ProhibitedTagFlow |
+| <a id="trulic2236"></a>TRULIC2236 | UncheckedTagFlow |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.17; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.17",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.18; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.18",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim", "Deliveries"],
   "additionalProperties": false,
@@ -284,7 +284,7 @@
     },
     "bindingValue": {
       "type": "object",
-      "required": ["BindingId", "Name", "RenderedValue", "Pii"],
+      "required": ["BindingId", "Name", "RenderedValue", "Tags"],
       "additionalProperties": false,
       "properties": {
         "BindingId": {
@@ -299,9 +299,10 @@
           "type": "string",
           "description": "The value formatted at capture time."
         },
-        "Pii": {
-          "type": "boolean",
-          "description": "True when the binding's source carries an `@PII` tag. In a verify trace the value is still shown in clear — verify inputs are authored, synthetic data — so this is an awareness annotation, not a redaction trigger."
+        "Tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Tag names on this parameter in declaration order. A local binding has an empty list."
         }
       },
       "description": "A `let` / parameter binding captured during a value-level execution trace (#344)."

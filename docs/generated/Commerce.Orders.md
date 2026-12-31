@@ -21,7 +21,7 @@ _Project: `examples`_
 - a rate is a share of the whole · `Rate` · verified
 - lifecycle · `Order` · verified
 
-**Evidence in this build** · source `d4260b6dd816`
+**Evidence in this build** · source `2275c00c7502`
 
 - **Build:** passed
 - **Examples:** 19 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 8)
@@ -293,10 +293,10 @@ Ask the policy owner for the expected result. Each replay shows what the current
 ## Verification work
 
 - `Commerce.Orders.AmountDue` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Commerce.Orders.Order` arguments · multi-step history · reached the input budget. Reason · depth 3 of 4, 55 steps, 17 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 55. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed 42.
-- `Commerce.Orders.AmountDue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 2, Boundary 23, Draw 5. Independent draws 2. Generator 5, seed 42.
-- `Commerce.Orders.IsOverdue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 4, Boundary 23, Draw 2. Independent draws 2. Generator 5, seed 42.
-- `Commerce.Orders.AmountDue` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 22 of 29, checked 22, excluded 0, lost 0. Evaluator calls 22. Evaluator only. Sources Example 1, Boundary 19, Draw 5. Independent draws 0. Generator 5, seed 42.
+- `Commerce.Orders.Order` arguments · multi-step history · reached the input budget. Reason · depth 3 of 4, 55 steps, 17 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 55. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed withheld.
+- `Commerce.Orders.AmountDue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 2, Boundary 23, Draw 5. Independent draws 2. Generator 5, seed withheld.
+- `Commerce.Orders.IsOverdue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 4, Boundary 23, Draw 2. Independent draws 2. Generator 5, seed withheld.
+- `Commerce.Orders.AmountDue` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 22 of 29, checked 22, excluded 0, lost 0. Evaluator calls 22. Evaluator only. Sources Example 1, Boundary 19, Draw 5. Independent draws 0. Generator 5, seed withheld.
 - Exploration · questions 4, failures 0, unresolved 3.
 - Inputs from the budget 75. Evaluator calls 135, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.84";
+    public const string ArtifactVersion = "0.85";
 
     [DocOptional]
     [Description("Business questions and decisions. A restricted entry discloses only its status.")]
@@ -290,8 +290,11 @@ public enum DocVisibility { Public, Internal, Private }
 public sealed record DocTag(
     string Name,
     bool Propagates,
-    [property: Description("Whether the declaration specifies `redacts`. The guide always hides `@Secret`.")]
+    [property: Description("Whether the declaration specifies `redacts`.")]
     bool Redacts,
+    [property: DocOptional]
+    [property: Description("Destination tags that must not receive values with this tag.")]
+    IReadOnlyList<string> Blocks,
     [property: DocOptional]
     [property: Description("Typed tag parameters.")]
     IReadOnlyList<DocField> Fields);
@@ -361,7 +364,7 @@ public sealed record DocConstant(
     string? Docs,
     [property: Description("The declared type as written.")]
     string Type,
-    [property: Description("The initializer as canonical source, with each value that a field with a redacting tag holds redacted. Redacted as a whole when the constant carries `@Secret` or a tag with `redacts`, or reads a protected value.")]
+    [property: Description("The initializer as canonical source, with each value that a field with a redacting tag holds redacted. Redacted as a whole when the constant carries a tag with `redacts`, or reads a protected value.")]
     DocValue Definition,
     [property: DocOptional]
     [property: Description("The value the build computes, as canonical source. Redacted when `definition` redacts any part. Absent when the value has no literal spelling, such as a record, or when the build cannot compute it.")]
@@ -553,7 +556,7 @@ public sealed record DocExample(
 public sealed record DocExampleAssignment(
     [property: Description("Dot-separated field path.")]
     string Path,
-    [property: Description("The value written at the path. At a field that carries `@Secret` or a tag with `redacts` it is `redacted`.")]
+    [property: Description("The value written at the path. At a field that carries a tag with `redacts` it is `redacted`.")]
     DocValue Value,
     [property: DocOptional]
     [property: Description("The value's type when its text does not name it, which the page shows beside it. Absent for a redacted value.")]
@@ -767,7 +770,7 @@ public abstract record DocValue
         [property: Description("The type the typing pass gives the value, as a program writes it (#1241, D5). Absent when the analysis gives it none.")]
         string? Type) : DocValue;
 
-    [Description("A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or a tag with `redacts`, or the result of a function whose return carries one.")]
+    [Description("A value the docs leave out: one bound to a parameter or a field that carries a tag with `redacts`, or the result of a function whose return carries one.")]
     public sealed record Redacted : DocValue
     {
         internal Redacted() { }
@@ -1158,8 +1161,11 @@ public sealed record DocTagDeclaration(
     string Module,
     [property: Description("Whether the tag propagates from tagged inputs to outputs.")]
     bool Propagates,
-    [property: Description("Whether the declaration specifies `redacts`. The guide always hides `@Secret`.")]
+    [property: Description("Whether the declaration specifies `redacts`.")]
     bool Redacts,
+    [property: DocOptional]
+    [property: Description("Destination tags that must not receive values with this tag.")]
+    IReadOnlyList<string> Blocks,
     [property: DocOptional]
     [property: Description("Documentation from a `///` comment on the declaration.")]
     string? Docs);

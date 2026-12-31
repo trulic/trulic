@@ -42,7 +42,7 @@ internal static class ManifestFixture
             // trace in the rendered failure proves the row went through
             // VerificationExecutor.Run and not RunSingle (#344).
             if (context.CapturesBindings)
-                context.RecordBinding(0, TracedBinding, TracedValue, pii: false);
+                context.RecordBinding(0, TracedBinding, TracedValue, tags: []);
             context.RecordBranch(1, 0);
             context.Fail(FailedActual, FailedExpected);
         }),

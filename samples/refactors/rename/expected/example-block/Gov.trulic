@@ -1,6 +1,6 @@
 module Fix.Gov
 
-tag PII propagates
+tag PII propagates redacts
 tag Audited
 
 @Audited

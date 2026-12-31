@@ -17,8 +17,8 @@ public class LiveDecorationTraceTests
         var trace = new ExecutionTrace(
             new[]
             {
-                new BindingValue(0, "amount", "90", Pii: false),
-                new BindingValue(1, "total", "100", Pii: false),
+                new BindingValue(0, "amount", "90", []),
+                new BindingValue(1, "total", "100", []),
             },
             new List<BranchStep>());
         var result = new VerificationResult(

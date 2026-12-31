@@ -31,10 +31,12 @@ Put `@Restricted` on a parameter to hide its value. Put it on the function
 to hide the rule. A tag with only `propagates` can track sensitive data
 while the documentation still shows the values.
 
-The name `Secret` has special treatment. Replace `tag Restricted redacts`
-with `tag Secret` and use `@Secret` on the function. The implementation
-stays hidden. Declare or import the tag first, or the compiler reports
-`TRULIC2047`. A business decision definition accepts `@Secret` directly.
+Trulic supplies no default tags. Declare or import each tag, including
+`PII` and `Secret`, or the compiler reports `TRULIC2047`. When you upgrade,
+add `redacts` to each tag that must hide values. A plain `tag Secret`
+leaves the rule visible. Declare `tag Secret redacts` to protect a rule with `@Secret`.
+
+A business decision can use the same `@Restricted` tag.
 See `trulic guide decisions`.
 
 Review public comments and examples before you share the output.

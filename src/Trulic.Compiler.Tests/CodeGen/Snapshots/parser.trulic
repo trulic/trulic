@@ -6,7 +6,7 @@ module Snapshot.Parsers
 // check, and a cross-field check. The Instant field is the one coercion
 // that picks its own refusal code (#724), so the corpus carries one.
 
-tag PII
+tag PII redacts
 
 type Code: String
   check value.Length == 3 rejects InvalidCode("Code must be 3 characters")

@@ -39,7 +39,7 @@ public class DocumentationHtmlEmitterTests
 
         import Test.Host
 
-        tag Secret
+        tag Secret redacts
 
         shape Account {
           @Secret
@@ -148,7 +148,7 @@ public class DocumentationHtmlEmitterTests
         List<ParsedModule> modules = [TrulicParser.Parse("""
             module Test.Same
 
-            tag Secret
+            tag Secret redacts
 
             error ItemError { NotPositive }
 

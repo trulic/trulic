@@ -229,14 +229,15 @@ internal sealed partial class ExpressionEmitSession
     private string NextMatchTemp(string role) =>
         $"@__trulic_match_{role}{_matchTempCounter++}";
 
-    public string EmitBindingRecord(CoreLocal local, string csharpName, string csharpType, bool pii, string indent)
+    public string EmitBindingRecord(CoreLocal local, string csharpName, string csharpType, System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags, string indent)
     {
         if (_bindingIds is null || !_bindingIds.TryGetValue(local, out var id)) return string.Empty;
-        var method = pii ? "RecordBindingPii" : "RecordBinding";
+        var metadata = tags.IsEmpty ? "" : ", new string[] { " +
+            string.Join(", ", tags.Select(tag => $"\"{tag.Name}\"")) + " }" + (_session.Hides(tags) ? ", true" : "");
         // A fragment with no typed table leaves the record's type to the host too.
         var typeArgument = csharpType == UntypedFragment ? "" : $"<{csharpType}>";
-        return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}{typeArgument}"
-            + $"({id}, \"{CSharpSpelling.EscapeStringLiteral(local.SourceName)}\", {csharpName});\n";
+        return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.RecordBinding{typeArgument}"
+            + $"({id}, \"{CSharpSpelling.EscapeStringLiteral(local.SourceName)}\", {csharpName}{metadata});\n";
     }
 
     private string? NumericPayloadConversion(

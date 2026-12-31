@@ -23,7 +23,7 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
     private const string Source = """
         module Probe.Events
 
-        tag Secret
+        tag Secret redacts
 
         shape Receipt {
           N: Integer

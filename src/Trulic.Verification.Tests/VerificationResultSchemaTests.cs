@@ -101,7 +101,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_IsTheModelVersionAndHeadsTheChangelog:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.17", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.18", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------
@@ -265,7 +265,7 @@ public class VerificationResultSchemaTests
             });
 
         var trace = new ExecutionTrace(
-            Bindings: new[] { new BindingValue(0, "item", "-1.00", Pii: false) },
+            Bindings: new[] { new BindingValue(0, "item", "-1.00", []) },
             Branches: new[] { new BranchStep(0, 1) });
 
         var result = new VerificationResult(

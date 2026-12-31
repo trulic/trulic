@@ -15,7 +15,7 @@ public sealed class ExampleValueTests : IDisposable
     private const string Common = """
         module Shop.Lines
 
-        tag Secret
+        tag Secret redacts
 
         type Positive: Integer
             check value > 0 rejects NotPositive("a count is positive")
@@ -291,7 +291,7 @@ public sealed class ExampleValueTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Cards.trulic"), """
             module Shop.Cards
 
-            tag Secret
+            tag Secret redacts
 
             type Pin: Integer
                 check value > 0 rejects Bad
@@ -405,7 +405,7 @@ public sealed class ExampleValueTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Cards.trulic"), """
             module Shop.Cards
 
-            tag Secret
+            tag Secret redacts
 
             type Pin: Integer
                 check value > 0 rejects Bad
@@ -612,7 +612,7 @@ public sealed class ExampleValueTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Tokens.trulic"), """
             module Shop.Tokens
 
-            tag Secret
+            tag Secret redacts
 
             type Positive: Integer
                 check value > 0 rejects NotPositive
@@ -655,7 +655,7 @@ public sealed class ExampleValueTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Wallets.trulic"), """
             module Shop.Wallets
 
-            tag Secret
+            tag Secret redacts
 
             type Pin: Integer
                 check value > 0 rejects NotPositive

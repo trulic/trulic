@@ -595,6 +595,9 @@ internal sealed class DocumentSymbolWalker
     private void WalkTagDecl(BoundTagDecl tag)
     {
         AddDefinition(SymbolKind.Tag, "", tag.Name, tag, tag.Location);
+        foreach (var destination in new TagDeclarationSyntax(tag.Syntax).Destinations)
+            if (ResolveTypeKey(destination.Value) is { } key && FindNameSpan(destination.Location, destination.Value) is { } span)
+                _references.Add(new SymbolReference(key, span, UsageKind.TagUse));
         foreach (var field in tag.Fields)
         {
             AddDefinition(SymbolKind.Field, tag.Name, field.Name, field, field.Location);

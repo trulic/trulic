@@ -2,7 +2,22 @@ using System.Collections.Generic;
 
 namespace Trulic.Verification;
 
-public sealed record BindingValue(int BindingId, string Name, string RenderedValue, bool Pii);
+public sealed record BindingValue(int BindingId, string Name, string RenderedValue, IReadOnlyList<string> Tags)
+{
+    public bool Equals(BindingValue? other) =>
+        other is not null && BindingId == other.BindingId && Name == other.Name
+        && RenderedValue == other.RenderedValue && Tags.SequenceEqual(other.Tags);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(BindingId);
+        hash.Add(Name);
+        hash.Add(RenderedValue);
+        foreach (var tag in Tags) hash.Add(tag);
+        return hash.ToHashCode();
+    }
+}
 
 public sealed record BranchStep(int BranchId, int OutcomeId);
 

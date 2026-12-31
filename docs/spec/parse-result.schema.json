@@ -38,12 +38,12 @@
         },
         "Message": {
           "type": ["string", "null"],
-          "description": "Optional human-readable detail. Non-contract text that may change between versions. Values of `@PII`-tagged fields are never carried here — generated parsers redact them."
+          "description": "Optional human-readable detail. Non-contract text that may change between versions. Values of fields with a tag that declares `redacts` are never carried here — generated parsers redact them."
         },
         "Meta": {
           "type": ["object", "null"],
           "additionalProperties": { "type": "string" },
-          "description": "Optional structured payload, a flat string→string map. Recommended (not required) shapes: `{ \"expected\": ..., \"actual\": ... }` for range / format / length errors, `{ \"availableTags\": ... }` for `UnknownUnionTag`, `{ \"availableValues\": ... }` for `UnknownEnumValue`. Values of `@PII`-tagged fields are never carried here."
+          "description": "Optional structured payload, a flat string→string map. Recommended (not required) shapes: `{ \"expected\": ..., \"actual\": ... }` for range / format / length errors, `{ \"availableTags\": ... }` for `UnknownUnionTag`, `{ \"availableValues\": ... }` for `UnknownEnumValue`. Values of fields with a tag that declares `redacts` are never carried here."
         }
       }
     }

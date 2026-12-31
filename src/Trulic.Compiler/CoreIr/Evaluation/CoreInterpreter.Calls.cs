@@ -155,8 +155,9 @@ internal sealed partial class CoreInterpreter
             for (var i = 0; i < core.Parameters.Length; i++)
             {
                 var parameter = function.Declared.Parameters.Length > i ? function.Declared.Parameters[i] : null;
-                var pii = parameter?.Tags.Any(tag => string.Equals(tag.Name, "PII", StringComparison.Ordinal)) == true;
-                RecordBinding(core.Parameters[i], frame.Locals[core.Parameters[i].Id], frame, pii);
+                var tags = parameter?.Tags ?? [];
+                RecordBinding(core.Parameters[i], frame.Locals[core.Parameters[i].Id], frame,
+                    [.. tags.Select(tag => tag.Name)], tags.Any(tag => function.Module.Analysis.RedactingTags.Contains(tag.Site)));
             }
         }
 
@@ -975,7 +976,7 @@ internal sealed partial class CoreInterpreter
 
     private static List<bool>? HiddenOf(CoreProgramModule module, IEnumerable<BoundField> fields, IEnumerable<BoundTag> owner)
     {
-        bool Redacts(IEnumerable<BoundTag> tags) => tags.Any(tag => module.Analysis.RedactingTags.Contains(tag.Name));
+        bool Redacts(IEnumerable<BoundTag> tags) => tags.Any(tag => module.Analysis.RedactingTags.Contains(tag.Site));
         var whole = Redacts(owner);
         var hidden = fields.Select(field => whole || Redacts(field.Tags)).ToList();
         return hidden.Contains(true) ? hidden : null;

@@ -142,7 +142,6 @@ public static partial class DocSystemBuilder
             }
         }
         var events = EventCases(context.Hir, built, documented);
-        var compiled = context.Hir;
         var pages = context.Hir;
         List<DocModule> linked = [];
         if (documented is not null)
@@ -178,7 +177,7 @@ public static partial class DocSystemBuilder
             ReferenceIndex(built),
             [.. GovernanceViews.BuildRequirements(pages, context.Redaction).Select(entry => Requirement(entry, built))],
             // A tag a referenced project declares still propagates through this project's functions.
-            [.. GovernanceViews.BuildTagGovernance(pages, compiled).Select(TagGovernance)],
+            [.. GovernanceViews.BuildTagGovernance(pages).Select(TagGovernance)],
             context.Config.Trackers)
         {
             Build = context.Run.BuildStatus,
@@ -541,7 +540,7 @@ public static partial class DocSystemBuilder
         new(field.Name, field.Type.Spelling, Docs(field.Doc), TagUses(scope, field.Tags));
 
     private static DocTag Tag(ModuleScope scope, BoundTagDecl tag) =>
-        new(tag.Name, tag.Propagates, tag.Redacts, [.. tag.Fields.Select(field => Field(scope, field))]);
+        new(tag.Name, tag.Propagates, tag.Redacts, tag.Blocks, [.. tag.Fields.Select(field => Field(scope, field))]);
 
     private static DocTrait Trait(ModuleScope scope, BoundTraitDecl trait) =>
         new(trait.Name, VisibilityOf(trait.Visibility), Docs(trait.Doc), [.. trait.Fields.Select(field => Field(scope, field))]);
@@ -1044,7 +1043,7 @@ public static partial class DocSystemBuilder
 
     private static DocTagGovernance TagGovernance(GovernanceViews.TagEntry entry) =>
         new(entry.Name,
-            [.. entry.DeclaredIn.Select(d => new DocTagDeclaration(d.Module, d.Propagates, d.Redacts, Docs(d.Doc)))],
+            [.. entry.DeclaredIn.Select(d => new DocTagDeclaration(d.Module, d.Propagates, d.Redacts, d.Blocks, Docs(d.Doc)))],
             [.. entry.AppliedTo.Select(site => new DocTagApplicationSite(
                 site.Module,
                 site.Target switch

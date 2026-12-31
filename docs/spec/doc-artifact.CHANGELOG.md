@@ -18,6 +18,11 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.85 — Prohibited destinations
+
+Tag declarations and the declarations in `tagGovernance` list the destination tags in `blocks` when present.
+Only `redacts` protects a value. The tag name grants no protection.
+
 ## 0.84 — Limits that no claim states (#1845)
 
 A function can list `discoveredLimits`. Each entry gives the `side`, the `value`, the optional named `constant`, the inputs that the proof covers (`bindings`), the proof (`result`) and the number of inputs that a separate run checked (`checkedInputs`).

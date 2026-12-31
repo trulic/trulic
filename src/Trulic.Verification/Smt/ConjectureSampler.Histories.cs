@@ -21,7 +21,7 @@ public sealed partial class ConjectureSampler
         var index = Array.FindIndex(modules, m => m.Name == module.Name);
         return ModuleLinks.Of(modules).WithImports([index]).Select(i => module.Declaring(modules[i]))
             .SelectMany(m => m.Declarations).SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundTag>()
-            .Any(tag => tags.Contains(tag.Name));
+            .Any(tag => tags.Contains(tag.Site));
     }
 
     // A reached state can contain a value that no input generator constructs.

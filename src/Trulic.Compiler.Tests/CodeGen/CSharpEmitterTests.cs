@@ -202,7 +202,7 @@ public class CSharpEmitterTests
         var source = EmitAll("""
             module Secrets.Check
 
-            tag Secret
+            tag Secret redacts
 
             /// Compares a password.
             pure Matches(password: @Secret String): Boolean

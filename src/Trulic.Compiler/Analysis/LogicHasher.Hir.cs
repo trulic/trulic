@@ -136,7 +136,7 @@ public static partial class LogicHasher
                     _out.Open("tag");
                     _out.Text(tag.Name);
                     // A tag edit to `redacts` changes the generated code and the evidence a build shows of the code that uses the tag.
-                    _out.Flag(_analysis?.RedactingTags.Contains(tag.Name) == true);
+                    _out.Flag(_analysis?.RedactingTags.Contains(tag.Site) == true);
                     Nodes(tag.Arguments);
                     break;
                 case BoundField field:
@@ -432,6 +432,7 @@ public static partial class LogicHasher
                     _out.Text(tag.Name);
                     _out.Flag(tag.Propagates);
                     _out.Flag(tag.Redacts);
+                    if (!tag.Blocks.IsEmpty) _out.Texts(tag.Blocks);
                     Nodes(tag.Fields);
                     break;
                 case BoundProjectionDecl projection:

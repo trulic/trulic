@@ -555,6 +555,9 @@ public static class HoverProvider
         if (tag.Redacts)
             sb.Append(" redacts");
 
+        if (tag.Destinations is { Count: > 0 } destinations)
+            sb.Append(" blocks [").Append(string.Join(", ", destinations.Select(d => d.Value))).Append(']');
+
         sb.AppendLine();
         sb.Append("```");
         return sb.ToString();

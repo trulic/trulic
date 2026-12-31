@@ -31,7 +31,7 @@ internal sealed class BusinessDecision(string module, DecisionMarkerSyntax marke
     public List<DecisionTarget> Targets { get; } = [];
     public List<DocLostApproval> LostApprovals { get; } = [];
     public bool Settled => Definition?.Details.Any(f => f.Key == "decision") == true;
-    public bool Restricted => Definition?.Secret == true || RestrictedDuplicate || Targets.Any(t => t.Restricted);
+    public bool Restricted => Definition?.Tag is not null || RestrictedDuplicate || Targets.Any(t => t.Restricted);
     internal bool RestrictedDuplicate { get; set; }
 }
 
@@ -111,11 +111,15 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
                 if (node.Kind != SyntaxKind.DecisionDefinition ||
                     SyntaxView.Of(node) is not DecisionDefinitionSyntax { Marker: { Name: { } id } marker } definition)
                     continue;
+                if (definition.Tag is { Name: { } tag } application && bound[i].ResolveTag(tag) is { Declaration.Redacts: false })
+                    diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(DiagnosticCodes.InvalidDecision,
+                        $"Tag '@{tag}' on a decision must declare `redacts`.", DiagnosticSeverity.Error, application.Location)
+                        { RestrictedDecision = true }));
                 var key = (module.Name, id);
                 if (names.TryGetValue(key, out var previous))
                 {
                     index._bindings.Add(marker.Node, previous);
-                    previous.RestrictedDuplicate |= definition.Secret;
+                    previous.RestrictedDuplicate |= definition.Tag is not null;
                     duplicates.Add((previous, module.Name, marker, "Define each decision only once in the module."));
                     continue;
                 }
@@ -185,7 +189,7 @@ internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundarie
                     Error(entry.Module, definition, "A settled decision needs a decision, a date and a reason with `because`.", entry.Restricted);
             }
 
-            if (entry.Definition is { Secret: false } && entry.Targets.Any(t => t.Restricted) && entry.Targets.Any(t => !t.Restricted))
+            if (entry.Definition is { Tag: null } && entry.Targets.Any(t => t.Restricted) && entry.Targets.Any(t => !t.Restricted))
                 Report(entry.Module, entry.Marker, DiagnosticCodes.RestrictedDecision, DiagnosticSeverity.Warning,
                     "A protected target restricts a shared decision.", restricted: true);
             if (!entry.Settled)

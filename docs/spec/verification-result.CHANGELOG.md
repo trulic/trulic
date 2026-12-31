@@ -24,6 +24,10 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.18 — Parameter tags
+
+A trace binding lists the declared parameter tags in `Tags`. This replaces the `Pii` flag.
+
 ## 0.17 — Transaction histories
 
 `Deliveries` lists each attempt in order, with the sender, event case, recipient and selected key.

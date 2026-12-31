@@ -242,8 +242,8 @@ public sealed partial class Parser
 
         if (StartsDecisions(_pos))
         {
-            if (hasDoc || (hasTags && (TokenAt(tagStart + 1).Value != "Secret" || NextNonNewlineIndex(tagStart + 2) != _pos)))
-                throw Error("Only `@Secret` can precede a decision definition.", Current);
+            if (hasDoc || (hasTags && NextNonNewlineIndex(tagStart + 2) != _pos))
+                throw Error("Only one marker tag can precede a decision definition.", Current);
             ParseDecisionDefinition();
             _cst.AbsorbLeading(start);
             return;
@@ -1141,8 +1141,21 @@ public sealed partial class Parser
         var propagates = MatchContextual("propagates", TokenKind.Propagates);
         var redacts = MatchContextual("redacts", TokenKind.Redacts);
         if (IsContextual("blocks"))
-            throw Error("tags no longer support `blocks`", Current,
-                help: "replace `blocks [...]` with `redacts` to keep values hidden. Keep `propagates` if present");
+        {
+            if (!propagates)
+                throw Error("`blocks` requires `propagates`", Current,
+                    help: "write `tag Name propagates blocks [Destination]`");
+            AdvanceContextual(TokenKind.Blocks);
+            Expect(TokenKind.LBracket, "after `blocks` to list destination tags",
+                help: "write the destination tags in brackets, as in `blocks [Analytics]`");
+            using (Newlines(NewlineMode.Whitespace))
+            {
+                if (Kind == TokenKind.RBracket)
+                    throw Error("Expected at least one destination tag in `blocks`", Current);
+                _ = ParseCommaSep(() => Expect(TokenKind.TypeIdentifier, "for the destination tag"), TokenKind.RBracket);
+            }
+            Expect(TokenKind.RBracket, "to close the destination tag list");
+        }
         ParseDecisions();
         if (propagates || redacts) return;
 

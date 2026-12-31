@@ -597,9 +597,9 @@ public sealed class MutationGateTests : IDisposable
     /// keeps its rows.</summary>
     [Theory]
     [InlineData("if", false, "tag Credential redacts", "tag Credential")]
-    [InlineData("if", false, "tag Secret", "tag Public")]
+    [InlineData("if", false, "tag Secret redacts", "tag Public")]
     [InlineData("if", true, "tag Credential redacts", "tag Credential")]
-    [InlineData("if", true, "tag Secret", "tag Public")]
+    [InlineData("if", true, "tag Secret redacts", "tag Public")]
     [InlineData("conditional", false, "tag Credential redacts", "tag Credential")]
     [InlineData("guard", false, "tag Credential redacts", "tag Credential")]
     [InlineData("table", false, "tag Credential redacts", "tag Credential")]
@@ -966,7 +966,7 @@ public sealed class MutationGateTests : IDisposable
         static string Source(string tag, string repair = "") => $$"""
             module Probe.Mutant
 
-            tag Secret
+            tag Secret redacts
 
             error E { Leak(Code: String) }
 
@@ -1038,7 +1038,7 @@ public sealed class MutationGateTests : IDisposable
         Write("Probe.trulic", $$"""
             module Probe.Mutant
 
-            tag Secret
+            tag Secret redacts
 
             error E { Leak(Code: String) }
 

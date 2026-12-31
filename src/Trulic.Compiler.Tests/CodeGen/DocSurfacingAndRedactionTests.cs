@@ -913,7 +913,7 @@ public class DocSurfacingAndRedactionTests
     {
         const string source = """
             module Test.Reads
-            tag Secret
+            tag Secret redacts
 
             shape Card { @Secret Number: Integer, Level: Integer }
             type Pass: Card
@@ -1145,7 +1145,7 @@ public class DocSurfacingAndRedactionTests
             {
                 var module = TrulicParser.Parse("module Test.Census\ntag Secret propagates redacts\n" + declaration);
                 Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-                Assert.True(DocTaggedFields.Of(HirBinder.Bind([module]), ["Secret"]).Contains("Pin"), kind.Name);
+                Assert.True(DocRedaction.ForBoundModules(HirBinder.Bind([module])).Fields.Contains("Pin"), kind.Name);
                 routes++;
             }
         }

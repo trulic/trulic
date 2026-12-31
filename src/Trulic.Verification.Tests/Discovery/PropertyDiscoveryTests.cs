@@ -601,7 +601,6 @@ public sealed class PropertyDiscoveryTests : IDisposable
     [InlineData("tag Secret propagates redacts", "pure Fee(n: @Secret Integer): Integer { return n > 5 ? 5 : 1 }")]
     [InlineData("tag Secret propagates redacts", "@Secret const Cap: Integer = 5\npure Fee(n: Integer): Integer { return n > 5 ? Cap : 1 }")]
     [InlineData("tag Secret propagates redacts", "@Secret const Cap: Integer = 5\npure Inner(n: Integer): Integer { return n > 5 ? Cap : 1 }\npure Fee(n: Integer): Integer { return n > 9 ? Inner(n) : 0 }")]
-    [InlineData("tag Secret", "@Secret\npure Fee(n: Integer): Integer { return n > 5 ? 5 : 1 }")]
     public void AProtectedRuleHasNoLimits(string tag, string rules)
     {
         var found = Search(Analyze($"module Pay\n{tag}\n{rules}"), wide: true);

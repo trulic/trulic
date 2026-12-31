@@ -154,7 +154,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display, b
             var bindings = !hide && !insideProtectedCall.Contains(true)
                 && row.Trace is { } trace
                 ? trace.Bindings.Select(b => b with { RenderedValue = ShownText.Value(b.RenderedValue) })
-                    .Where(b => !arguments.Contains($"{b.Name} = {b.RenderedValue}")).ToArray() : [];
+                    .Where(b => b.Tags.Count > 0 || !arguments.Contains($"{b.Name} = {b.RenderedValue}")).ToArray() : [];
             examples.Add(row, new FailedExample(title, row with
             {
                 Actual = Show(row.Actual),

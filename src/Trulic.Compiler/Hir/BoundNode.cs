@@ -328,7 +328,10 @@ internal sealed record BoundTypeRef(SyntaxNode Syntax, BoundType? Type) : BoundN
 }
 
 /// <summary>A tag application such as <c>@Sensitive(reason: "pii")</c>.</summary>
-internal sealed record BoundTag(SyntaxNode Syntax, string Name, ImmutableArray<BoundFieldInit> Arguments) : BoundNode(Syntax);
+internal sealed record BoundTag(SyntaxNode Syntax, string Name, ImmutableArray<BoundFieldInit> Arguments) : BoundNode(Syntax)
+{
+    internal string Site => TagBindings.Site(Syntax, Name);
+}
 
 /// <summary>What a name resolves to. The binder decides it once; a consumer reads it and never resolves
 /// the name again.</summary>

@@ -196,7 +196,7 @@ internal static class AliasDefaultClassifier
         var visited = new HashSet<string>(StringComparer.Ordinal);
         return Carries(type, analysis);
 
-        bool Tagged(IEnumerable<BoundTag> tags) => tags.Any(tag => redactingTags.Contains(tag.Name));
+        bool Tagged(IEnumerable<BoundTag> tags) => tags.Any(tag => redactingTags.Contains(tag.Site));
 
         bool Carries(BoundType held, ModuleAnalysis scope)
         {

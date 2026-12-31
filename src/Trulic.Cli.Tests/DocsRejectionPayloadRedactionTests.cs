@@ -21,7 +21,7 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
     private const string Source = """
         module Probe.Rejections
 
-        tag Secret
+        tag Secret redacts
 
         error Bad {
           Leak(Code: String)

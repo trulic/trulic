@@ -477,19 +477,8 @@ public static class CSharpEmitter
     private static bool UsesDateOrTime(Hir.BoundTypeRef type) =>
         type.WrittenNames.Any(name => name is "Date" or "Time");
 
-    internal static HashSet<string> CollectRedactingTags(IReadOnlyList<ParsedModule> modules)
-    {
-        var tags = new HashSet<string>(StringComparer.Ordinal) { "PII", "Secret" };
-        foreach (var module in modules)
-        {
-            if (module.SyntaxTree is not { } tree || Syntax.Views.ModuleSyntax.Of(tree) is not { } syntax)
-                continue;
-            foreach (var decl in syntax.Declarations)
-                if (decl is Syntax.Views.TagDeclarationSyntax { Name: { Length: > 0 } name, Redacts: true })
-                    tags.Add(name);
-        }
-        return tags;
-    }
+    internal static HashSet<string> CollectRedactingTags(IReadOnlyList<ParsedModule> modules) =>
+        TagBindings.RedactingSites(modules);
 
     private static HashSet<string> EmittedMemberNames(
         Hir.BoundModule hir, ParsedModule module, IReadOnlyDictionary<string, IReadOnlyList<TransitionOwnership.Governor>> governors)

@@ -913,7 +913,7 @@ An absent file, directory, glob, path outside the project, unsupported URL schem
 An unmapped tracker ID stays visible as text with `TRULIC4007`.
 
 A decision inherits the strictest protection of its targets. A shared decision with both public and protected targets gives `TRULIC4027`.
-Write `@Secret` before a definition to protect it explicitly. Extract an inline question to a definition first.
+Write one bare tag with `redacts` before a definition to protect it explicitly. For example, declare `tag Restricted redacts` and use `@Restricted`. A tag without `redacts` gives `TRULIC2233`. Extract an inline question to a definition first.
 The guide shows only the status and **Restricted decision**. A public citation to that entry has no link.
 See [ADR-0117](adr/0117-business-decisions.md).
 
@@ -1115,7 +1115,7 @@ without case (Hangul, CJK) yields identifiers, not type names.
 Every other keyword in the grammar — including clause words (`as`, `check`,
 `rejects`, `emits`, `with`, `using`, `because`, `when`, `where`, `on`, `to`,
 `by`, `rounded`, `fulfills`, `impl`, `implement`, `transitions`, `init`,
-`handles`, `never`, `propagates`, `redacts`, `verify`, `example`, `tag`,
+`handles`, `never`, `propagates`, `redacts`, `blocks`, `verify`, `example`, `tag`,
 `rationale`, `is`, `not`, `tagged`, `forall`, `it`, `then`, `and`) and the seven rounding
 modes (`Ceiling`, `Floor`, `HalfUp`, `HalfDown`, `HalfEven`, `Truncate`,
 `Away`) — is **contextual**. Outside its grammatical slot, a contextual word is
@@ -7672,7 +7672,7 @@ returns `ParseResult<T>` and accepts raw input or an `Input<T>`. `ParseInput`
 `Input<T>`, deferring required-field and cross-field checks until `input.Parse()`
 or `T.Parse(input)` as described in the usage guide. Both entry points report
 structured `ParseError`s with dot-and-indexer paths (respecting `boundary.casing`
-in `trulic.json`) and `@PII` / `@Secret` subtree redaction. A field (an
+in `trulic.json`) and subtree redaction for tags with `redacts`. A field (an
 error's too), an alias base or a union's type case (§3.5.3) whose type cannot be
 composed into an element parser fails the build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
 contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the
@@ -8720,7 +8720,7 @@ The generated guide lists each constant with its definition and, for a
 scalar, its computed value. A rule that reads a constant shows the value beside
 the rule and links to the constant.
 [§9.6](#96-generated-documentation-governance-406) applies to the value: a
-constant that carries `@Secret` or a tag with `redacts`, or whose value reads
+constant that carries a tag with `redacts`, or whose value reads
 a protected value, shows `[redacted]`. In a definition, a value that a tagged
 field holds shows `[redacted]`, and the computed value is then hidden too. This redaction applies to the guide
 and to the hints and counterexamples of a build (§9.6). The generated C# holds the value, and a host can read a public constant.
@@ -10387,7 +10387,7 @@ query, its Z3 proof log, and a check result for each proven claim. Only the
 [manifest for this build](guide/tooling/README.md#checked-proof-artifacts) identifies
 the current proofs. This opt-in artifact covers the claim query. It does not cover the separate defect-freedom
 solve and does not strengthen the `Verified` verdict.
-A query states the rule with each literal it reads, also one that `@Secret` hides elsewhere, so keep the folder as private as the source.
+A query states the rule with each literal it reads, even a literal that a tag hides elsewhere, so keep the folder as private as the source.
 [ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) defines the format and trust
 boundary.
 
@@ -10938,7 +10938,9 @@ When a `verify` row fails, the question is *why*. Trulic answers it without a de
 
 The same trace appears in the editor, expanded under the failing row's hover. Capture is paid only on failure: passing rows run uninstrumented. Re-running is deterministic because functions under verification are pure and verify inputs are fixed.
 
-Verify inputs are authored, synthetic data, so values are shown in clear. A binding whose source carries an `@PII` tag is still shown — annotated `@PII` for awareness, not redacted. A record, a case or an alias that hides a tagged value from its text ([Redaction](#redaction)) hides it here too.
+A trace lists the declared tags of a parameter next to its name. The `Tags` array replaces the `Pii` flag.
+A tag with `redacts` hides the value. A protected row can omit the entire trace.
+A local `let` binding does not list inferred tags. See [Redaction](#redaction) for the text of a record, a case or an alias.
 
 **Source mapping.** Emitted code carries `#line` directives back to `.trulic`, so a runtime fault from an `extern` (or a compiler diagnostic on generated code) resolves to the originating `.trulic` line, never to the generated `.g.cs`. (Mapping is line-level — the value trace and verification diagnostics carry the precise line **and** column.)
 
@@ -11503,7 +11505,8 @@ Trulic supports typed tags to encode governance metadata (PII, ownership, securi
 
 ```trulic ignore
 // Marker tags
-tag PII propagates
+tag Public
+tag PII propagates redacts blocks [Public]
 tag Credential propagates redacts
 
 // Structured tags
@@ -11512,6 +11515,11 @@ tag DataOwner {
     Contact: String
 }
 ```
+
+Trulic supplies no default tags. A plain marker records metadata.
+`propagates` follows a value. `redacts` hides it. Use either modifier alone or both in that order.
+When you upgrade, review each declaration of `PII` and `Secret`. Add `redacts` where values must stay hidden.
+This also hides synthetic examples. A rename preserves the modifiers.
 
 ## 9.2 Applying Tags
 
@@ -11584,7 +11592,7 @@ a return tag. The compiler checks the expression without executing the call.
 Tags marked `propagates` flow through transformations:
 
 ```trulic
-tag PII propagates
+tag PII propagates redacts
 tag Secret propagates redacts
 
 type Email: String
@@ -11638,6 +11646,33 @@ The rule reads the declared type of the updated value to name the fields it
 writes. Where no declared type answers, the compiler reports nothing rather
 than name a type it did not resolve.
 
+##### Prohibited destinations
+
+List one or more local or imported tags after `blocks`. Write `propagates` first and any `redacts` before `blocks`.
+Trulic resolves each name in the module that declares the source tag. A duplicate gives `TRULIC2003`.
+An unknown name or a capability gives `TRULIC2047`.
+
+```trulic fails TRULIC2235
+module Shop.Activity
+
+tag Analytics
+tag Contact propagates blocks [Analytics]
+union Metric { Viewed(@Analytics @Contact Label: String) }
+
+pure Track(email: @Contact String): Metric {
+    return Metric.Viewed(email.Trim)
+}
+```
+
+The build fails at the argument. A field, parameter or return with a destination tag cannot receive the data,
+even when it also declares the source tag. Trulic checks explicit data dependencies through calls, updates and nested values.
+A condition alone does not carry the tag to the result. For example, two fixed labels can depend on a test of the email.
+If Trulic cannot check a relevant dependency, such as a result from an untagged `extern`, it reports `TRULIC2236`.
+Trulic trusts the declared result tags of an `extern`. The host controls actual delivery and storage.
+
+An older `blocks` clause that named capabilities has no effect on disclosure. Replace those names with destination tags.
+Add `redacts` separately to hide the data. See [the public badge](guide/language/governance.md).
+
 ##### Redaction
 
 Use `tag Credential redacts` to hide sample values in generated documentation
@@ -11649,24 +11684,19 @@ fields, as the same tag on each field does. `propagates` still follows data
 only from a field, parameter or return that declares the tag.
 
 A type alias hides a tagged value from its text. When the base of the alias
-holds a value with `@PII`, `@Secret` or a tag with `redacts`, the alias reads
+holds a value with a tag that declares `redacts`, the alias reads
 `<redacted Name>`, and the message of a failed check leaves the value out. A
 shape, an entity, a case and a command hide each tagged field in the same way:
 `User { Email = <redacted>, Note = a }`. The generated C# and the editor give
 the same text. A failed row whose two values differ only there says so. The
 host still reads the field itself, and JSON carries its value.
 
-Replace the entire `blocks [...]` clause with `redacts`. Keep `propagates` if
-present. The compiler rejects the old clause with `TRULIC1001` so a missed
-migration cannot expose a sample. Review any policy that relied on a
-capability restriction separately.
-
 ##### Declassification
 
 Return-type tags are a **checked contract**: on every return path, the inferred tags of the returned value must be a subset of the declared tags. Declaring a clean return type does not remove tags by itself — the return paths must actually be clean, or the compiler reports `TRULIC2046`:
 
 ```trulic ignore
-tag PII propagates
+tag PII propagates redacts
 tag Public
 
 pure Anonymize(input: @PII String): @Public String {
@@ -11706,7 +11736,7 @@ compiler check that a result is clean of a tag, declare a return tag
 (§9.3, `TRULIC2046`), and check the value with `==`:
 
 ```trulic
-tag PII propagates
+tag PII propagates redacts
 tag Public
 type Email: String
 
@@ -11749,7 +11779,7 @@ A formula can express the entire business rule. All modes include private declar
 Relative paths can remain in diagnostics, workspace names and host file references.
 Trulic withholds links, listings and whole bodies for modules with protected tags, syntax errors or missing imports, and for their importers.
 
-Put `@Secret` or a tag with `redacts` before a `pure` or `contextual` function to protect its implementation in every mode.
+Put a tag with `redacts` before a `pure` or `contextual` function to protect its implementation in every mode.
 Keep the tag before `private` if present. An extern has no body to protect.
 The guide retains the signature, description and counts by verification result.
 It omits the rule, preconditions, individual examples, claim text, mutation edits and caller quotes that could disclose the implementation.
@@ -11767,7 +11797,7 @@ Review public examples, names, tag arguments and prose for facts readers could i
 The living-documentation emitters treat tagged sample data by a fixed,
 non-configurable policy:
 
-- **`@Secret`** (even without a modifier) and any tag that declares `redacts`: sample values and
+- For a tag with **`redacts`**, sample values and
   verify literals are **always redacted**. A page shows `[redacted]`; `docs.json`
   holds the value as `{ "kind": "redacted" }`, and inside a shown value a tagged
   field reads `[redacted]` without quotes. A row keeps its operator and hides
@@ -11857,14 +11887,8 @@ non-configurable policy:
   assertion and the outcome of the replay in the build output, the annotations
   and the editor, and shows `[redacted]` in place of each input. The
   build output and the reports keep each failure and its location. This is
-  non-configurable and pinned by emitter tests, so a credential in an `example`
-  block never reaches published docs. The redaction follows the whole module
-  graph: an imported `@Secret` still redacts.
-- **`@PII`** without `redacts` stays visible. Example values are authored source, treated as
-  public documentation — the governance stance is that you never paste real
-  personal data into a sample. A failed verify's value trace likewise shows an
-  `@PII` binding in clear, annotated `@PII` for awareness rather than redacted
-  (§6.11).
+  independent of the tag name. An imported tag keeps the protection its declaration specifies.
+- Without `redacts`, a tag alone leaves sample values visible. Use fictional data in all examples.
 
 ## 10. Standard Library Modules
 

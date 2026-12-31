@@ -31,8 +31,8 @@ public sealed class ValueRedactionTests
 
         import Demo.Vault { Key, ImportedChain }
 
-        tag Secret
-        tag PII
+        tag Secret redacts
+        tag PII redacts
         tag Public
 
         error Bad {
@@ -106,6 +106,24 @@ public sealed class ValueRedactionTests
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("vault.trulic", Vault), ("secrets.trulic", Secrets + rule)]);
         return (CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default),
             CoreEvaluatorParity.Compare(modules, paths, config: null));
+    }
+
+    [Fact]
+    public void ParameterTraceKeepsAllNamesAndHidesOnlyProtectedValues()
+    {
+        var (rows, comparison) = Run("""
+            tag Label
+            pure Read(s: @Public @Label Integer, p: @CredentialLocal Integer): Integer {
+              return s
+
+              verify "row" { (17, 9813) == 2 }
+            }
+            tag CredentialLocal redacts
+            """);
+
+        Assert.True(comparison is { Ran: true, Compared: 1, Mismatches.Count: 0, Refusals.Count: 0 }, comparison.Report);
+        var trace = Assert.Single(rows).Result!.Trace;
+        Assert.Equal(["values:", "  s = 17  @Public @Label", "  p = [redacted]  @CredentialLocal"], ExecutionTraceRenderer.Render(trace));
     }
 
     [Theory]

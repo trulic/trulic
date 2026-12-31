@@ -27,7 +27,7 @@ internal static class TransitionFacts
             if (!syntax.TryGetValue(name, out var module) || module is null) continue;
             syntax.Remove(name);
             if (module.Node.DescendantNodes().Any(n => n.Kind == SyntaxKind.TagApplication &&
-                new TagApplicationSyntax(n).Name is { } tag && redacts.Contains(tag))) return true;
+                new TagApplicationSyntax(n).Name is { } tag && redacts.Contains(TagBindings.Site(n, tag)))) return true;
             foreach (var import in module.Imports)
                 if (import.ModulePath is { } path) pending.Enqueue(path);
         }

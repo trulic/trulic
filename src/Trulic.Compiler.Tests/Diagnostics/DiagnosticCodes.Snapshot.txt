@@ -232,6 +232,8 @@ TRULIC2231	ExampleCycle
 TRULIC2232	UnusedImport
 TRULIC2233	InvalidDecision
 TRULIC2234	InvalidDecisionReference
+TRULIC2235	ProhibitedTagFlow
+TRULIC2236	UncheckedTagFlow
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

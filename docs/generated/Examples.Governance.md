@@ -16,7 +16,7 @@ _Project: `examples`_
 - Name redaction returns a placeholder · `RedactName` · verified
 - Sanitize profile · `SanitizeForPublic` · verified
 
-**Evidence in this build** · source `d4260b6dd816`
+**Evidence in this build** · source `2275c00c7502`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ExtractEmailDomain](Examples.Governance.md#/declarations/function/45787472616374456d61696c446f6d61696e) 1, [RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c) 1, [RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65) 1, [SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963) 1)
@@ -31,12 +31,12 @@ _Project: `examples`_
 
 ### `pure ExtractEmailDomain`(email: @PII [Email](Examples.Shared.md#/declarations/alias/456d61696c)): `Option<String>`
 
-**Rule:** `email.split("@").get(1)`
+**Rule:** `[redacted]`
 
 **Verified behaviors:**
 
 - **Extract domain returns the domain** _[verified]_ — listed examples checked
-  - `"alice@example.com"` == Some("example.com") _[verified]_ — returned a value
+  - `[redacted]` == [redacted] _[verified]_ — returned a value
 
 **Evidence:** no branch outcomes to cover · CC 1
 
@@ -55,7 +55,7 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **Redaction masks the email** _[verified]_ — listed examples checked — fulfills [PRIV-14](https://example.com/privacy/14)
-  - `"alice@example.com"` == "\*\*\*" _[verified]_ — returned `"***"`
+  - `[redacted]` == "\*\*\*" _[verified]_ — returned a value
 
 **Evidence:** no branch outcomes to cover · CC 1
 
@@ -72,7 +72,7 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **Name redaction returns a placeholder** _[verified]_ — listed examples checked
-  - `"Alice Smith"` == "Member" _[verified]_ — returned `"Member"`
+  - `[redacted]` == "Member" _[verified]_ — returned a value
 
 **Evidence:** no branch outcomes to cover · CC 1
 
@@ -84,15 +84,7 @@ _Project: `examples`_
 
 **Fulfills:** [PRIV-12](https://example.com/privacy/12)
 
-**Rule:**
-
-```trulic
-PublicProfile {
-    Id: user.Id
-    DisplayName: RedactName(user.FullName)
-    EmailDomain: RedactEmail(user.Email)
-}
-```
+**Rule:** `[redacted]`
 
 **Calls:** [Examples.Governance.RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c), [Examples.Governance.RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65)
 
@@ -108,12 +100,12 @@ PublicProfile {
 
 ## Tags
 
-| Tag | Propagates | Declares `redacts` | Parameters |
-|-----|:---------:|:----------------:|------------|
-| `@PII` | yes | no | — |
-| `@Secret` | yes | yes | — |
-| `@Public` | no | no | — |
-| `@DataOwner` | no | no | `Team: String`, `Contact: String` |
+| Tag | Propagates | Declares `redacts` | Blocks | Parameters |
+|-----|:---------:|:----------------:|--------|------------|
+| `@PII` | yes | yes | `@Public` | — |
+| `@Secret` | yes | yes | — | — |
+| `@Public` | no | no | — | — |
+| `@DataOwner` | no | no | — | `Team: String`, `Contact: String` |
 
 ## Errors
 
@@ -142,8 +134,8 @@ PublicProfile {
 
 ```trulic
 Id: "11111111-1111-1111-1111-111111111111"
-Email: "alice@example.com"
-FullName: "Alice Smith"
+Email: [redacted]
+FullName: [redacted]
 PasswordHash: [redacted]
 ```
 
@@ -159,10 +151,10 @@ PasswordHash: [redacted]
 
 ## Verification work
 
-- `Examples.Governance.ExtractEmailDomain` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Boundary 10, Draw 11. Independent draws 1. Generator 5, seed 42.
-- `Examples.Governance.RedactEmail` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Trace 1, Boundary 10, Draw 10. Independent draws 1. Generator 5, seed 42.
-- `Examples.Governance.RedactName` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Trace 1, Boundary 3, Draw 16. Independent draws 1. Generator 5, seed 42.
-- `Examples.Governance.SanitizeForPublic` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Boundary 16, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Examples.Governance.ExtractEmailDomain` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Input details withheld. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 11, Draw 10. Independent draws 1. Generator 5, seed withheld.
+- `Examples.Governance.RedactEmail` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Input details withheld. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 11, Draw 10. Independent draws 1. Generator 5, seed withheld.
+- `Examples.Governance.RedactName` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Input details withheld. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 3, Draw 16. Independent draws 1. Generator 5, seed withheld.
+- `Examples.Governance.SanitizeForPublic` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Input details withheld. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 16, Draw 1. Independent draws 1. Generator 5, seed withheld.
 - Exploration · questions 4, failures 0, unresolved 4.
 - Inputs from the budget 68. Evaluator calls 68, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

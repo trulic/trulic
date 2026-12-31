@@ -211,18 +211,15 @@ internal sealed partial class CoreInterpreter
         }
         value = Settle(value, let.Local.Type ?? let.Value.Type, frame.Analysis);
         frame.Bind(let.Local, value);
-        RecordBinding(let.Local, value, frame, pii: false);
+        RecordBinding(let.Local, value, frame, [], false);
         return null;
     }
 
-    internal static void RecordBinding(CoreLocal local, object? value, Frame frame, bool pii)
+    internal static void RecordBinding(CoreLocal local, object? value, Frame frame, string[] tags, bool redacts)
     {
         if (frame.Bindings is not { } ids || !ids.TryGetValue(local, out var id) || !VerificationContext.IsActive)
             return;
-        if (pii)
-            VerificationContext.RecordBindingPii(id, local.SourceName, value);
-        else
-            VerificationContext.RecordBinding(id, local.SourceName, value);
+        VerificationContext.RecordBinding(id, local.SourceName, value, tags, redacts);
     }
 
     /// <summary><paramref name="value"/> at the host type of a typed slot, where C# converts a number implicitly.</summary>

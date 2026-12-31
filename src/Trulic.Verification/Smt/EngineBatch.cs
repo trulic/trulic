@@ -59,7 +59,7 @@ internal sealed partial class EngineBatch : IDisposable
         public void Unverified(string reason) => Target?.Unverified(reason);
         public void Refused(string reason) => Target?.Refused(reason);
         public void RecordBranch(int branchId, int outcomeId) => Target?.RecordBranch(branchId, outcomeId);
-        public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) => Target?.RecordBinding(bindingId, name, renderedValue, pii);
+        public void RecordBinding(int bindingId, string name, string renderedValue, string[] tags) => Target?.RecordBinding(bindingId, name, renderedValue, tags);
         public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) =>
             Target is { } t ? t.EnterCall(function, checks, arguments, capabilityNames, capabilities) : -1;
         public void ExitCall(int call, int stage, int line, CallExit exit, object? value) =>

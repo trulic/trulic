@@ -69,7 +69,7 @@ public static partial class DocumentationMarkdownEmitter
         sb.Append("# Tag Governance\n\n");
         sb.Append("The signatures show which functions declare a tag on a parameter or return. ");
         sb.Append("The guide also hides results that depend on protected inputs. ");
-        sb.Append("It always hides values with `@Secret`.\n\n");
+        sb.Append("Use `redacts` to hide values and `blocks` to prohibit destinations.\n\n");
 
         foreach (var entry in docs.TagGovernance)
         {
@@ -88,6 +88,7 @@ public static partial class DocumentationMarkdownEmitter
                     sb.Append("- `").Append(d.Module).Append('`');
                     if (d.Propagates) sb.Append(" — propagates");
                     if (d.Redacts) sb.Append(" — redacts");
+                    if (d.Blocks.Count > 0) sb.Append(" — blocks ").Append(string.Join(", ", d.Blocks.Select(name => $"`@{name}`")));
                     AppendDocSummary(sb, d.Docs);
                     sb.Append('\n');
                 }
@@ -793,12 +794,13 @@ public static partial class DocumentationMarkdownEmitter
     {
         sb.Append("## Tags\n\n");
         WriteTable(sb,
-            [("Tag", "-----", false), ("Propagates", ":---------:", false), ("Declares `redacts`", ":----------------:", false), ("Parameters", "------------", true)],
+            [("Tag", "-----", false), ("Propagates", ":---------:", false), ("Declares `redacts`", ":----------------:", false), ("Blocks", "--------", true), ("Parameters", "------------", true)],
             [.. tags.Select(t => new[]
             {
                 $"`@{t.Name}`",
                 t.Propagates ? "yes" : "no",
                 t.Redacts ? "yes" : "no",
+                t.Blocks.Count == 0 ? null : string.Join(", ", t.Blocks.Select(name => $"`@{name}`")),
                 t.Fields.Count == 0 ? null : string.Join(", ", t.Fields.Select(f => $"`{f.Name}: {f.Type}`")),
             })]);
     }

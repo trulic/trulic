@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - a capture pays only its order and starts one shipment · `Payment` · verified
 
-**Evidence in this build** · source `d4260b6dd816`
+**Evidence in this build** · source `2275c00c7502`
 
 - **Build:** passed
 - **Examples:** 1 passed ([Payment](Commerce.Fulfilment.md#/declarations/entity/5061796d656e74) 1)
@@ -314,9 +314,9 @@ Trulic took only some histories: it does not deliver a fact that creates its rec
 
 ## Verification work
 
-- `Commerce.Fulfilment.Shipment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: facts for absent recipients. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed 42.
-- `Commerce.Fulfilment.Payment` arguments · multi-step history · checked the full admitted domain. Reason · every history, 2 states, 2 steps, 0 missed outcomes not reached. Distinct inputs 1 of 16, checked 1, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Boundary 1. Independent draws 0. Generator 5, seed 42.
-- `Commerce.Fulfilment.Order` arguments · multi-step history · checked the full admitted domain. Reason · every history, 2 states, 2 steps, 0 missed outcomes not reached. Distinct inputs 1 of 16, checked 1, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Boundary 1. Independent draws 0. Generator 5, seed 42.
+- `Commerce.Fulfilment.Shipment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: facts for absent recipients. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed withheld.
+- `Commerce.Fulfilment.Payment` arguments · multi-step history · checked the full admitted domain. Reason · every history, 2 states, 2 steps, 0 missed outcomes not reached. Distinct inputs 1 of 16, checked 1, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Boundary 1. Independent draws 0. Generator 5, seed withheld.
+- `Commerce.Fulfilment.Order` arguments · multi-step history · checked the full admitted domain. Reason · every history, 2 states, 2 steps, 0 missed outcomes not reached. Distinct inputs 1 of 16, checked 1, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Boundary 1. Independent draws 0. Generator 5, seed withheld.
 - Exploration · questions 3, failures 0, unresolved 1.
 - Inputs from the budget 19. Evaluator calls 57, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
