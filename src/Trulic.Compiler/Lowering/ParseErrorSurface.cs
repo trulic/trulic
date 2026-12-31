@@ -212,7 +212,7 @@ internal sealed class ParseErrorSurface
                 .GroupBy(each => each.Name, StringComparer.Ordinal).ToDictionary(each => each.Key, each => each.First().Argument, StringComparer.Ordinal));
             Read? At(BoundTypeRef written) => written.Type is { } bound ? new(bound, reader) : null;
             Step Wire(string field) => new Step.Field(surface._config.BoundaryFor(module.Name).WireName(field));
-            bool IsProtected(BoundField field) => field.Tags.Any(tag => surface.RedactingTags(module).Contains(tag.Name));
+            bool IsProtected(BoundField field) => field.Tags.Any(tag => surface.RedactingTags(module).Contains(tag.Site));
             IEnumerable<Error> Fields(IEnumerable<BoundField> fields, ImmutableArray<Step> at) =>
                 fields.SelectMany(field => Slot(At(field.Type), at.Add(Wire(field.Name)), IsProtected(field)));
 

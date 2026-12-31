@@ -745,8 +745,8 @@ pure FirstPage(products: List<Product>): Page<Product> {
 Tags describe data classification and ownership. Marker tags can also control propagation and redaction.
 
 ```trulic
-tag PII propagates
-tag Secret propagates
+tag PII propagates redacts
+tag Secret propagates redacts blocks [Public]
 tag Credential redacts
 tag Public
 
@@ -757,12 +757,13 @@ tag DataOwner {
 ```
 
 - Use `propagates` to track the tag when a result depends on the input.
-- Use `redacts` to hide values in the guide, in the hints and counterexamples of a build, and in the text of a record, a case or a command. Each always hides `@Secret`.
-- Replace `blocks [...]` with `redacts`. Keep `propagates` before `redacts` if present.
+- Use `redacts` to hide values in the guide, in the hints and counterexamples of a build, and in the text of a record, a case or a command.
+- Use `blocks [Public]` to reject a write of `@Secret` data to a field, parameter or return with `@Public`.
+  See [the public badge](language/governance.md). A restriction requires `propagates` and works without `redacts`.
 - Use constants for structured tag arguments on shape and entity fields and on function and transition parameters. See [§9.2](../language-reference.md#92-applying-tags).
 
-Use `@Secret` or a tag with `redacts` on a function to protect the rule. On a parameter, either protects that value.
-A tag with `propagates` alone can leave values visible. See the [public example of a tagged email](../generated/Examples.Governance.md).
+Use a tag with `redacts` on a function to protect the rule. On a parameter, it protects that value.
+A tag with `propagates` alone can leave values visible. See how [the guide hides an email](../generated/Examples.Governance.md).
 Here the guide shows the result counts for `Review` and hides the threshold, even with embedded source.
 
 ```trulic emit
@@ -782,7 +783,7 @@ pure Review(amount: Integer): Boolean {
 }
 ```
 
-If you declare or import `tag Secret`, you can use `@Secret` in the same position.
+For an existing `PII` or `Secret` tag, add `redacts` wherever you require protection. Neither name has a built-in meaning.
 See [Tags](language/tags.md) for the effect on parameters. Keep the threshold out of prose and public examples.
 See [what the guide retains](../language-reference.md#96-generated-documentation-governance-406).
 
@@ -793,7 +794,7 @@ tag DataOwner {
   Team: String
   Contact: String
 }
-tag PII propagates
+tag PII propagates redacts
 tag Secret propagates redacts
 
 type Email: String

@@ -112,7 +112,7 @@ internal sealed class CodeGenSession
         fields.Any(field => field.Name == name && Hides(field.Tags));
 
     /// <summary>Whether <paramref name="tags"/> keep the value they stand on out of a text.</summary>
-    public bool Hides(IEnumerable<Hir.BoundTag> tags) => tags.Any(tag => RedactingTags.Contains(tag.Name));
+    public bool Hides(IEnumerable<Hir.BoundTag> tags) => tags.Any(tag => RedactingTags.Contains(tag.Site));
 }
 
 internal sealed class CommonEmitContext
@@ -389,6 +389,8 @@ internal sealed class CommonEmitContext
                     trulicArgs.Add("Propagates = true");
                 if (decl.Redacts)
                     trulicArgs.Add("Redacts = true");
+                if (!decl.Blocks.IsEmpty)
+                    trulicArgs.Add("Blocks = " + TagEmitter.Destinations(decl));
             }
             parts.Add($"[{target}: {EmittedTypeNames.TrulicTagAttribute}({string.Join(", ", trulicArgs)})]");
 

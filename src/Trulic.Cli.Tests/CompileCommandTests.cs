@@ -715,15 +715,13 @@ public sealed class CompileCommandTests
         });
     }
 
-    /// <summary>A failed row whose two values differ only in a field that a tag hides says so, because their texts are
-    /// alike.</summary>
     [Fact]
-    public void AFailedRow_WhoseHiddenFieldDiffers_SaysSo()
+    public void AFailedRowHidesBothSidesOfAProtectedComparison()
     {
         InTempWorkspace("""
             module Test.Hidden
 
-            tag PII propagates
+            tag PII propagates redacts
 
             shape Card {
               @PII
@@ -743,10 +741,9 @@ public sealed class CompileCommandTests
 
             Assert.Equal(1, exit);
             Assert.Contains(
-                "  FAIL Module.trulic(15,18) Issue \"row\" row 1 (pin = a)\n"
-                + "       expected Card { Pin = <redacted>, Owner = \"own\" }\n"
-                + "       actual   Card { Pin = <redacted>, Owner = \"own\" }\n"
-                + "       The two differ in a value that a tag hides from their text\n",
+                "  FAIL Module.trulic(15,18) Issue \"row\" row 1 ([redacted])\n"
+                + "       expected [redacted]\n"
+                + "       actual   [redacted]\n",
                 output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         });
     }

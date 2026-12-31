@@ -12,12 +12,17 @@ namespace Trulic.Compiler.Hir;
 
 internal sealed partial class HirBinder
 {
-    /// <summary>The node under any <see cref="BoundLanding"/> and <see cref="BoundConversion"/> wrapped around it.</summary>
-    internal static BoundExpr Unwrap(BoundExpr expression) => expression switch
+    internal static BoundExpr Unwrap(BoundExpr expression)
     {
-        BoundLanding landing => Unwrap(landing.Operand),
-        BoundConversion conversion => Unwrap(conversion.Operand),
-        BoundPresentRead read => Unwrap(read.Operand),
+        var value = UnwrapConversions(expression);
+        return value is BoundPresentRead read ? Unwrap(read.Operand) : value;
+    }
+
+    /// <summary>Keep the <see cref="BoundPresentRead"/> when a consumer needs the path into the option.</summary>
+    internal static BoundExpr UnwrapConversions(BoundExpr expression) => expression switch
+    {
+        BoundLanding landing => UnwrapConversions(landing.Operand),
+        BoundConversion conversion => UnwrapConversions(conversion.Operand),
         _ => expression,
     };
 

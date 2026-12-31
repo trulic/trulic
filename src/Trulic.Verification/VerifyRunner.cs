@@ -799,7 +799,7 @@ public static class VerifyRunner
             return null;
         var (value, found) = failing[0];
         var redacting = hir.Analysis.RedactingTags;
-        var hidden = found.Tags.Any(tag => redacting.Contains(tag.Name))
+        var hidden = found.Tags.Any(tag => redacting.Contains(tag.Site))
             || TaintAnalyzer.ProtectedResults.FlowInto(hir)(value);
         return (value, found.Name, hidden, subject);
     }

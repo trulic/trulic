@@ -779,6 +779,20 @@ internal static class SurfaceRulesAnalyzer
 
     internal static IEnumerable<Diagnostic> RecursiveGenericGrowth(BoundModule hir)
     {
+        foreach (var edge in GrowingEdges(hir))
+            yield return new Diagnostic(
+                DiagnosticCodes.RecursiveGenericGrowth,
+                $"{edge.Site.Label} of '{edge.Site.Owner}' passes '{edge.Argument.Name.Format()}' for '{edge.To.Name}' " +
+                $"in '{edge.Instance.Name.Format()}', and the recursion comes back to it, so the type argument grows " +
+                "at every level and the boundary writer cannot be generated. Pass a type parameter unchanged or a fixed type.",
+                DiagnosticSeverity.Error, edge.Site.Type.Location);
+    }
+
+    internal static IEnumerable<string> GrowingGenericTypes(BoundModule hir) =>
+        GrowingEdges(hir).Select(edge => edge.Site.Owner);
+
+    private static IEnumerable<GrowthEdge> GrowingEdges(BoundModule hir)
+    {
         var analysis = hir.Analysis;
         var declarations = new List<(string Module, BoundDecl Declaration)>();
         var seenDecls = new HashSet<(string Module, string Name)>();
@@ -878,14 +892,9 @@ internal static class SurfaceRulesAnalyzer
         {
             if (edge.Argument.Identity is BoundTypeIdentity.TypeParameter
                 || !string.Equals(edge.Site.Module, hir.Name, StringComparison.Ordinal)
-                || !reported.Add(edge.Site)
-                || comp[edge.From] != comp[edge.To]) continue;
-            yield return new Diagnostic(
-                DiagnosticCodes.RecursiveGenericGrowth,
-                $"{edge.Site.Label} of '{edge.Site.Owner}' passes '{edge.Argument.Name.Format()}' for '{edge.To.Name}' " +
-                $"in '{edge.Instance.Name.Format()}', and the recursion comes back to it, so the type argument grows " +
-                "at every level and the boundary writer cannot be generated. Pass a type parameter unchanged or a fixed type.",
-                DiagnosticSeverity.Error, edge.Site.Type.Location);
+                || comp[edge.From] != comp[edge.To]
+                || !reported.Add(edge.Site)) continue;
+            yield return edge;
         }
     }
 

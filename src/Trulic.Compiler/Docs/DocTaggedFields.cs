@@ -100,7 +100,7 @@ internal sealed class DocTaggedFields
     private static IReadOnlyList<VariantField>? PayloadOf(BoundModule module, BoundType union, string caseName) =>
         module.Analysis.VariantDomainOf(union, module.Analysis.VariantInjectionScope())?.PayloadOf(caseName);
 
-    private bool IsRedacted(VariantField field) => field.TagNames.Any(tag => tag.Length == 0 || _redacting.Contains(tag));
+    private bool IsRedacted(VariantField field) => field.Tags.Any(tag => tag.Name is null || _redacting.Contains(TagBindings.Site(tag.Node, tag.Name)));
 
     /// <summary>The positions that a page hides in the payload of the case <paramref name="variant"/>. A case that did not
     /// bind takes the positions of each case with its name.</summary>

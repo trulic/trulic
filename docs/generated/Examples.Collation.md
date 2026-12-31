@@ -16,7 +16,7 @@ _Project: `examples`_
 - Swedish differs from ordinal · `SortNames` · verified
 - English differs from ordinal · `SortNames` · verified
 
-**Evidence in this build** · source `d4260b6dd816`
+**Evidence in this build** · source `2275c00c7502`
 
 - **Build:** passed
 - **Examples:** 3 passed ([SortNames](Examples.Collation.md#/declarations/function/536f72744e616d6573) 3)
@@ -54,7 +54,7 @@ Sorts names through the order supplied for this invocation.
 
 ## Verification work
 
-- `Examples.Collation.SortNames` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Boundary 7, Draw 18. Independent draws 1. Generator 5, seed 42.
+- `Examples.Collation.SortNames` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Boundary 7, Draw 18. Independent draws 1. Generator 5, seed withheld.
 - Exploration · questions 1, failures 0, unresolved 1.
 - Inputs from the budget 18. Evaluator calls 18, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

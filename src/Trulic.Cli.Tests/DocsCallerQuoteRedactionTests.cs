@@ -163,7 +163,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root, "Probe.trulic"), $$"""
             module Probe.Quotes
-            tag Secret
+            tag Secret redacts
             @Secret
             const Key: String = "KEY5550001"
 
@@ -236,7 +236,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root, "Probe.trulic"), """
             module Probe.Quotes
-            tag Secret
+            tag Secret redacts
 
             trait Identified { Id: Integer }
             shape Pass : Identified {

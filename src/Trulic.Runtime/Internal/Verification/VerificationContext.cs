@@ -234,11 +234,11 @@ public static class VerificationContext
     /// (<c>ToString</c>) when <see cref="IVerificationRunContext.CapturesBindings"/>
     /// is true — normal verify runs pay nothing beyond a null/flag check.
     /// </summary>
-    public static void RecordBinding<T>(int bindingId, string name, T value)
+    public static void RecordBinding<T>(int bindingId, string name, T value, string[]? tags = null, bool redacts = false)
     {
         var ctx = Active;
         if (ctx is null || !ctx.CapturesBindings) return;
-        ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
+        ctx.RecordBinding(bindingId, name, redacts ? "[redacted]" : FormatValue(value), tags ?? []);
     }
 
     /// <summary>
@@ -250,20 +250,8 @@ public static class VerificationContext
     {
         var ctx = Active;
         if (ctx is not null && ctx.CapturesBindings)
-            ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
+            ctx.RecordBinding(bindingId, name, FormatValue(value), tags: []);
         return value;
-    }
-
-    /// <summary>
-    /// Records an <c>@PII</c>-tagged binding (#344). The value is still rendered
-    /// in clear — verify inputs are synthetic — but flagged so the trace can
-    /// annotate it as governed data.
-    /// </summary>
-    public static void RecordBindingPii<T>(int bindingId, string name, T value)
-    {
-        var ctx = Active;
-        if (ctx is null || !ctx.CapturesBindings) return;
-        ctx.RecordBinding(bindingId, name, FormatValue(value), pii: true);
     }
 
     /// <summary>

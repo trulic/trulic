@@ -74,8 +74,8 @@ internal sealed class RecordingRunContext : IVerificationRunContext
     public void Unverified(string reason) { Outcome = VerifyOutcome.Unverified; Message = reason; }
     public void Refused(string reason) { Outcome = VerifyOutcome.Refused; Message = reason; }
     public void RecordBranch(int branchId, int outcomeId) { }
-    public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) =>
-        Bindings.Add(new BindingValue(bindingId, name, renderedValue, pii));
+    public void RecordBinding(int bindingId, string name, string renderedValue, string[] tags) =>
+        Bindings.Add(new BindingValue(bindingId, name, renderedValue, tags));
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) => -1;
     public void ExitCall(int call, int stage, int line, CallExit exit, object? value) { }
 

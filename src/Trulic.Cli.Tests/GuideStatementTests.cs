@@ -119,11 +119,11 @@ public sealed partial class GuideStatementTests : IDisposable
     }
 
     [Theory]
-    [InlineData("tag PII propagates", "\"Ada\"")]
-    [InlineData("tag PII propagates redacts", "[redacted]")]
+    [InlineData("tag Contact propagates", "\"Ada\"")]
+    [InlineData("tag Contact propagates redacts", "[redacted]")]
     public void TheBadgeExamplesHideNamesOnlyWithRedaction(string tag, string shown)
     {
-        var source = Printed("governance", "Shop.Badges").Replace("tag PII propagates", tag, StringComparison.Ordinal);
+        var source = Printed("governance", "Shop.Badges").Replace("tag Contact propagates", tag, StringComparison.Ordinal);
         var (exit, output) = Compile([source]);
         Assert.True(exit == 0, output);
         var page = File.ReadAllText(Path.Combine(_root, "docs", "generated", "Shop.Badges.md"));
@@ -133,15 +133,20 @@ public sealed partial class GuideStatementTests : IDisposable
     }
 
     [Fact]
-    public void BadgeWarnsAtTheFieldAndRejectsAnIncorrectReturnContract()
+    public void BadgeBlocksBothTheFieldAndTheReturn()
     {
         var source = Printed("governance", "Shop.Badges");
         var (exit, output) = Compile([source.Replace("DisplayName(name)", "name.Trim", StringComparison.Ordinal)]);
         Assert.Equal(1, exit);
-        Assert.Contains("WRN TRULIC2023", output, StringComparison.Ordinal);
-        Assert.Contains("actual   mismatch at Label", output, StringComparison.Ordinal);
+        Assert.Contains("ERR TRULIC2235", output, StringComparison.Ordinal);
+        Assert.Contains("Tag '@Contact' blocks flow to '@Public' on 'Badge.Label'.", output, StringComparison.Ordinal);
 
-        (exit, output) = Compile([source.Replace("return \"Member\"", "return _name.Trim", StringComparison.Ordinal)]);
+        var leaking = source.Replace("return \"Member\"", "return _name.Trim", StringComparison.Ordinal);
+        (exit, output) = Compile([leaking]);
+        Assert.Equal(1, exit);
+        Assert.Contains("Tag '@Contact' blocks flow to '@Public' on 'DisplayName.return'.", output, StringComparison.Ordinal);
+
+        (exit, output) = Compile([leaking.Replace(" blocks [Public]", "", StringComparison.Ordinal)]);
         Assert.Equal(1, exit);
         Assert.Contains("ERR TRULIC2046", output, StringComparison.Ordinal);
         Assert.Contains("violates the declassification contract of function 'DisplayName'", output, StringComparison.Ordinal);
@@ -196,7 +201,7 @@ public sealed partial class GuideStatementTests : IDisposable
 
     [Theory]
     [InlineData("tag Restricted redacts", "@Restricted")]
-    [InlineData("tag Secret", "@Secret")]
+    [InlineData("tag Secret redacts", "@Secret")]
     public void ReviewThresholdStaysPrivateWithEmbeddedSource(string declaration, string tag)
     {
         var source = Printed("tags", "Shop.Review")

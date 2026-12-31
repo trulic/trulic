@@ -533,6 +533,9 @@ public static class DiagnosticCodes
 
     public const string InvalidDecisionReference = "TRULIC2234";
 
+    public const string ProhibitedTagFlow = "TRULIC2235";
+    public const string UncheckedTagFlow = "TRULIC2236";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

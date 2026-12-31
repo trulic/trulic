@@ -111,12 +111,10 @@ public interface IVerificationRunContext
     /// <para>
     /// <paramref name="bindingId"/> is assigned in AST order; <paramref name="name"/>
     /// is the source binding name; <paramref name="renderedValue"/> is the value
-    /// formatted at capture time. <paramref name="pii"/> is true when the binding
-    /// carries an <c>@PII</c> tag — an awareness annotation only; verify inputs
-    /// are synthetic, so the value is still rendered in clear.
+    /// formatted at capture time. <paramref name="tags"/> gives the declared parameter tags in source order.
     /// </para>
     /// </summary>
-    void RecordBinding(int bindingId, string name, string renderedValue, bool pii);
+    void RecordBinding(int bindingId, string name, string renderedValue, string[] tags);
 
     /// <summary>
     /// Records that a call of an instrumented function began (#1281): the

@@ -885,6 +885,15 @@ public class SymbolGraphTests
     }
 
     [Fact]
+    public void References_ImportedDestinationIncludesTheBareName()
+    {
+        var graph = BuildGraph(("file:///policy.trulic", "module Policy\ntag Public"),
+            ("file:///app.trulic", "module App\nimport Policy\ntag Contact propagates blocks [Public]"));
+        var use = Assert.Single(graph.GetReferences(new SymbolKey(SymbolKind.Tag, "Policy", "", "Public")));
+        Assert.Equal((UsageKind.TagUse, 3, 32), (use.Usage, use.Span.Line, use.Span.Column));
+    }
+
+    [Fact]
     public void References_Tag_OnReturnTypeAndVariantField_Found()
     {
         // #117: tags applied on a function's return type and on union/error

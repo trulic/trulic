@@ -18,7 +18,7 @@ public static class ExecutionTraceRenderer
             foreach (var b in trace.Bindings)
             {
                 var valueLines = b.RenderedValue.ReplaceLineEndings("\n").Split('\n');
-                var suffix = b.Pii ? "  @PII" : string.Empty;
+                var suffix = b.Tags.Count > 0 ? "  @" + string.Join(" @", b.Tags) : string.Empty;
                 var head = $"  {b.Name} = ";
                 lines.Add(head + valueLines[0] + (valueLines.Length == 1 ? suffix : string.Empty));
                 var pad = new string(' ', head.Length);

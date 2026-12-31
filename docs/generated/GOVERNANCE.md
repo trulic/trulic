@@ -1,6 +1,6 @@
 # Tag Governance
 
-The signatures show which functions declare a tag on a parameter or return. The guide also hides results that depend on protected inputs. It always hides values with `@Secret`.
+The signatures show which functions declare a tag on a parameter or return. The guide also hides results that depend on protected inputs. Use `redacts` to hide values and `blocks` to prohibit destinations.
 
 ## @DataOwner
 
@@ -15,7 +15,7 @@ The signatures show which functions declare a tag on a parameter or return. The 
 ## @PII
 
 **Declared in:**
-- `Examples.Governance` — propagates
+- `Examples.Governance` — propagates — redacts — blocks `@Public`
 
 **Applied to:**
 - `Examples.Governance` — field `User` (`Email`)

@@ -716,7 +716,7 @@ public sealed class Basket : global::System.IEquatable<Basket>, global::System.I
         global::Trulic.Runtime.Internal.HostInput.Require(this.Pay, parameter);
     }
 
-    [property: global::Trulic.Runtime.TrulicTagAttribute("PII")] [property: PIIAttribute]
+    [property: global::Trulic.Runtime.TrulicTagAttribute("PII", Redacts = true)] [property: PIIAttribute]
     public string Owner { get; }
     public global::Trulic.Runtime.TrulicList<Line> Lines { get; }
     public global::Trulic.Runtime.TrulicMap<string, string> Labels { get; }
@@ -1350,6 +1350,7 @@ namespace Snapshot.Parsers;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public sealed class PIIAttribute : global::System.Attribute
 {
+    public bool Redacts => true;
 }
 
 // ==========================================================================

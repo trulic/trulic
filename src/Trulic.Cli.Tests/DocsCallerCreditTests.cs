@@ -65,7 +65,7 @@ public sealed class DocsCallerCreditTests : IDisposable
     {
         CliCommandHarness.MakeRoot(_dir);
         File.WriteAllText(Path.Combine(_dir, "Module.trulic"),
-            Source.Replace("pure Price", "tag Secret\n@Secret\npure Price", StringComparison.Ordinal)
+            Source.Replace("pure Price", "tag Secret redacts\n@Secret\npure Price", StringComparison.Ordinal)
                 .Replace("verify \"Price\"", "verify \"ProtectedRow329\"", StringComparison.Ordinal));
         File.WriteAllText(Path.Combine(_dir, "trulic.json"), """{"docs":{"formats":["markdown","html","json"]}}""");
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");

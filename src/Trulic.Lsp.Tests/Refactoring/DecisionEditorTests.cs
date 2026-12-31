@@ -92,12 +92,12 @@ public class DecisionEditorTests
     public void AHiddenCitationCannotDiscloseItsLocationOrBecomeADanglingReference()
     {
         var workspace = Shared();
-        workspace.UpdateDocument(Other, "module Other\nconst X: Integer = 1 [#Note]\n@Secret\n"
+        workspace.UpdateDocument(Other, "module Other\nconst X: Integer = 1 [#Note]\ntag Secret redacts\n@Secret\n"
             + "[#Note]: \"Which rate?\" { reference [#pricing.Policy.Terms] }");
         Assert.Empty(workspace.GetDiagnostics(Other).Where(d => d.Severity == DiagnosticSeverity.Error));
         var uses = ReferencesResolver.Resolve(workspace, Policy, 2, 4, false);
         Assert.Equal(new[] { Orders, Orders, Orders }, uses.Select(r => r.Uri));
-        Assert.Null(DefinitionResolver.Resolve(workspace, Other, 4, 54));
+        Assert.Null(DefinitionResolver.Resolve(workspace, Other, 5, 54));
         Assert.Equal(DiagnosticCodes.RenameConflict, RenameEngine.Rename(workspace, Policy, 2, 4, "Price").Refusal?.Code);
     }
 

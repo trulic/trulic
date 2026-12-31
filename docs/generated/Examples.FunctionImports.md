@@ -21,7 +21,7 @@ _Project: `examples`_
 - qualified call below range · `BoundedValueQualified` · verified
 - qualified call above range · `BoundedValueQualified` · verified
 
-**Evidence in this build** · source `d4260b6dd816`
+**Evidence in this build** · source `2275c00c7502`
 
 - **Build:** passed
 - **Examples:** 9 passed ([BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565) 5, [BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564) 4)
@@ -98,8 +98,8 @@ Same semantics using the qualified call form (module alias prefix).
 
 ## Verification work
 
-- `Examples.FunctionImports.BoundedValue` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 12, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Examples.FunctionImports.BoundedValueQualified` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 4, Boundary 13, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Examples.FunctionImports.BoundedValue` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 12, Draw 1. Independent draws 1. Generator 5, seed withheld.
+- `Examples.FunctionImports.BoundedValueQualified` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 4, Boundary 13, Draw 1. Independent draws 1. Generator 5, seed withheld.
 - Exploration · questions 2, failures 0, unresolved 2.
 - Inputs from the budget 34. Evaluator calls 34, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

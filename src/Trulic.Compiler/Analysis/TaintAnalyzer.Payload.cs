@@ -87,7 +87,7 @@ public static partial class TaintAnalyzer
         var key = PayloadCaseKey(domain, variant);
         foreach (var field in payload)
         {
-            var tags = fields[field.Name] = new(field.TagNames.Where(owner.IsPropagating));
+            var tags = fields[field.Name] = new(owner.Tracked(field));
             foreach (var pair in flow)
                 if (key is null || pair.Key == AnyPayload || pair.Key == union + "|*"
                     || pair.Key == key + ".*" || pair.Key == key + "." + field.Name)

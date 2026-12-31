@@ -438,7 +438,7 @@ public sealed partial class ConjectureSampler
         {
         }
 
-        public void RecordBinding(int bindingId, string name, string renderedValue, bool pii)
+        public void RecordBinding(int bindingId, string name, string renderedValue, string[] tags)
         {
         }
 

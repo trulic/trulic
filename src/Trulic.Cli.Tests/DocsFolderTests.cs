@@ -162,7 +162,7 @@ public sealed class DocsFolderTests : IDisposable
         var root = Workspace("""{"docs":{"formats":["markdown","html","json"],"source":"embedded"}}""");
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), """
             module Policy.Fraud
-            tag Secret
+            tag Secret redacts
             @Secret
             pure Review(n: Integer): Boolean {
               return n > 77123
@@ -235,7 +235,7 @@ public sealed class DocsFolderTests : IDisposable
         var root = Workspace("""{"docs":{"formats":["markdown","html","json"]}}""");
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), """
             module Policy.Fraud
-            tag Secret
+            tag Secret redacts
             private pure Above(n: Integer, threshold: Integer): Boolean {
               if (n > threshold) { return true }
               return false
@@ -284,7 +284,7 @@ public sealed class DocsFolderTests : IDisposable
         var root = Workspace("""{"docs":{"formats":["markdown","html","json"]}}""");
         File.WriteAllText(Path.Combine(root, "Review.trulic"), """
             module Gate.Policy
-            tag Secret
+            tag Secret redacts
             @Secret
             pure Review(n: Integer): Boolean {
               return n < 0
@@ -306,7 +306,7 @@ public sealed class DocsFolderTests : IDisposable
         void Price(bool protect, string row) => File.WriteAllText(Path.Combine(root, "Price.trulic"), $$"""
             module Gate.App
             import Gate.Lib { Clamp }
-            tag Secret
+            tag Secret redacts
             {{(protect ? "@Secret" : "")}}
             pure Price(n: Integer): Integer {
               return Clamp(n)
@@ -334,7 +334,7 @@ public sealed class DocsFolderTests : IDisposable
         var root = Workspace("""{"docs":{"formats":["markdown","html","json"]}}""");
         File.WriteAllText(Path.Combine(root, "M.trulic"), """
             module Policy.Fraud
-            tag Secret
+            tag Secret redacts
             @Secret
             pure IsPin(n: Integer): Boolean {
               return n == 917333 + 5

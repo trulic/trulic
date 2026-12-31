@@ -130,7 +130,7 @@ the figures and links the generated pages display.
   helper with no outcomes or own rows also quotes its callers' verified
   subject calls that returned or rejected. A quote
   redacts as each page redacts its own rows (ADR-0017): an argument at the
-  callee's `@Secret` parameter and an input at the caller's read `[redacted]`,
+  callee's protected parameter and an input at the caller's read `[redacted]`,
   and so does any argument whose expression at its call site reads a secret:
   a parameter that holds one, a local bound from one, a tagged field or a
   tagged return, through any untagged function between.

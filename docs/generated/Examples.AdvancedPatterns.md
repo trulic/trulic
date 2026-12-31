@@ -19,7 +19,7 @@ _Project: `examples`_
 - First page envelope · `FirstPage` · verified
 - not empty · `UserId` · verified
 
-**Evidence in this build** · source `d4260b6dd816`
+**Evidence in this build** · source `2275c00c7502`
 
 - **Build:** passed
 - **Examples:** 8 passed ([AttachmentSize](Examples.AdvancedPatterns.md#/declarations/function/4174746163686d656e7453697a65) 1, [DiscountTier](Examples.AdvancedPatterns.md#/declarations/function/446973636f756e7454696572) 3, [CreateAuditStamp](Examples.AdvancedPatterns.md#/declarations/function/43726561746541756469745374616d70) 1, [FirstPage](Examples.AdvancedPatterns.md#/declarations/function/466972737450616765) 1, [UserId](Examples.AdvancedPatterns.md#/declarations/alias/557365724964) 2)
@@ -221,10 +221,10 @@ Name: "Widget"
 
 ## Verification work
 
-- `Examples.AdvancedPatterns.AttachmentSize` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 6, Draw 16. Independent draws 1. Generator 5, seed 42.
-- `Examples.AdvancedPatterns.DiscountTier` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 11, Draw 10. Independent draws 1. Generator 5, seed 42.
-- `Examples.AdvancedPatterns.CreateAuditStamp` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 15, Draw 2. Independent draws 1. Generator 5, seed 42.
-- `Examples.AdvancedPatterns.FirstPage` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 6. Independent draws 1. Generator 5, seed 42.
+- `Examples.AdvancedPatterns.AttachmentSize` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 6, Draw 16. Independent draws 1. Generator 5, seed withheld.
+- `Examples.AdvancedPatterns.DiscountTier` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 11, Draw 10. Independent draws 1. Generator 5, seed withheld.
+- `Examples.AdvancedPatterns.CreateAuditStamp` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 15, Draw 2. Independent draws 1. Generator 5, seed withheld.
+- `Examples.AdvancedPatterns.FirstPage` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 6. Independent draws 1. Generator 5, seed withheld.
 - Exploration · questions 4, failures 0, unresolved 4.
 - Inputs from the budget 72. Evaluator calls 72, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

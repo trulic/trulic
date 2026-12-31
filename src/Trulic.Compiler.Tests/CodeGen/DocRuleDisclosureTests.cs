@@ -564,7 +564,7 @@ public partial class DocRuleDisclosureTests
     {
         var module = TrulicParser.Parse($$"""
             module Probe.Codes
-            tag Secret
+            tag Secret redacts
             tag PII redacts
 
             pure Accept(code: {{tag}}Integer): Boolean {

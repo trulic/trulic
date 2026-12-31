@@ -496,6 +496,8 @@ public sealed class TagDeclarationSyntax : DeclarationSyntax
 
     public bool Redacts => Token(TokenKind.Redacts) is not null;
 
+    public IReadOnlyList<SyntaxToken> Destinations => [.. Node.ChildTokens(TokenKind.TypeIdentifier).Skip(1)];
+
     public IReadOnlyList<FieldDeclarationSyntax> Fields => _fields ??= Children<FieldDeclarationSyntax>(SyntaxKind.FieldDeclaration);
 }
 

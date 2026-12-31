@@ -1592,6 +1592,20 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
+    public void ImportedTagKeepsDestinationsAndDisclosureInBothAttributes()
+    {
+        var assembly = CompileModulesToAssembly(
+            "module Policy\ntag Public\ntag Export\ntag Contact propagates blocks [Public, Export]",
+            "module Shop\nimport Policy { Contact }\nshape Card { @Contact Name: String }");
+        var name = assembly.GetType("Shop.Card")!.GetProperty("Name")!;
+        var marker = name.GetCustomAttribute<TrulicTagAttribute>()!;
+        Assert.Equal(("Contact", true, false), (marker.Name, marker.Propagates, marker.Redacts));
+        Assert.Equal(["Public", "Export"], Assert.IsType<string[]>(marker.Blocks));
+        var typed = name.GetCustomAttribute(assembly.GetType("Policy.ContactAttribute")!)!;
+        Assert.Equal(marker.Blocks, Assert.IsType<string[]>(typed.GetType().GetProperty("Blocks")!.GetValue(typed)));
+    }
+
+    [Fact]
     public void ACommand_HidesATaggedParameterFromItsText()
     {
         var assembly = CompileModulesToAssembly("""

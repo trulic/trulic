@@ -7,7 +7,7 @@ using Trulic.Compiler.Syntax.Tree;
 namespace Trulic.Compiler.Docs;
 
 /// <summary>Redacts diagnostic text before it enters generated documentation so values bound to
-/// <c>@Secret</c> or any tag with <c>redacts</c> never appear in failed-build pages or <c>docs.json</c>.</summary>
+/// a tag with <c>redacts</c> never appear in failed-build pages or <c>docs.json</c>.</summary>
 public sealed class DocDiagnosticRedaction
 {
     private readonly HashSet<string> _implementations = new(StringComparer.Ordinal);

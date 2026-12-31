@@ -26,7 +26,7 @@ internal static class DocListing
                 tree.Root.DescendantNodesAndSelf().Any(node =>
                 node.Kind == SyntaxKind.DecisionMarker && decisions?.Resolve(node) is not { Restricted: false } ||
                 node.Kind == SyntaxKind.TagApplication &&
-                (node.ChildToken(TokenKind.TypeIdentifier) is not { } name || redaction.Tags.Contains(name.Value))))
+                (node.ChildToken(TokenKind.TypeIdentifier) is not { } name || redaction.Tags.Contains(TagBindings.Site(node, name.Value)))))
                 pending.Enqueue(module.Name);
         }
         while (pending.Count > 0)

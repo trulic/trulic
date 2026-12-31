@@ -37,11 +37,16 @@ public static class TagEmitter
                     writer.WriteLine("public bool Propagates => true;");
                 if (decl.Redacts)
                     writer.WriteLine("public bool Redacts => true;");
+                if (!decl.Blocks.IsEmpty)
+                    writer.WriteLine($"public string[] Blocks => {Destinations(decl)};");
             }
         }
 
         return writer.ToString();
     }
+
+    internal static string Destinations(BoundTagDecl tag) =>
+        "new string[] { " + string.Join(", ", tag.Blocks.Select(name => $"\"{name}\"")) + " }";
 
     private static string ParameterOf(string field) => CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(field));
 }

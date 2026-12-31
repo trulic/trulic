@@ -1184,7 +1184,7 @@
     },
     "tagDefs": {
       "name": "meta.tag.trulic",
-      "begin": "\\b(tag)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:\\s+(propagates))?(?:\\s+(redacts)\\b)?",
+      "begin": "\\b(tag)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:\\s+(propagates))?(?:\\s+(redacts)\\b)?(?:\\s+(blocks)\\b)?",
       "beginCaptures": {
         "1": {
           "name": "storage.type.tag.trulic"
@@ -1197,6 +1197,9 @@
         },
         "4": {
           "name": "keyword.other.redacts.trulic"
+        },
+        "5": {
+          "name": "keyword.other.blocks.trulic"
         }
       },
       "end": "(?:\\}|$)",
@@ -1206,6 +1209,23 @@
         }
       },
       "patterns": [
+        {
+          "begin": "\\[",
+          "end": "\\]|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag|const)\\b))",
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "entity.name.tag.trulic",
+              "match": "[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*"
+            },
+            {
+              "name": "punctuation.separator.comma.trulic",
+              "match": ","
+            }
+          ]
+        },
         {
           "include": "#docComments"
         },

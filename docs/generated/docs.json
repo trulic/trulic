@@ -1,5 +1,5 @@
 {
-  "version": "0.84",
+  "version": "0.85",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 1141,
@@ -430795,7 +430795,6 @@
               "Draw": 16
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -430828,7 +430827,6 @@
               "Draw": 10
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -430861,7 +430859,6 @@
               "Draw": 2
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -430894,7 +430891,6 @@
               "Draw": 6
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -433398,7 +433394,6 @@
               "Draw": 16
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -433431,7 +433426,6 @@
               "Draw": 17
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -433464,7 +433458,6 @@
               "Draw": 17
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -433497,7 +433490,6 @@
               "Draw": 17
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -433530,7 +433522,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -433563,7 +433554,6 @@
               "Draw": 6
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -434300,7 +434290,6 @@
               "Draw": 18
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -444042,7 +444031,7 @@
             "entry": "CompletionRatio_Integer_division_returns_Rational_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should CompletionRatio do when planned is 1?",
           "input": "CompletionRatio(1, 1)",
           "execution": "returned",
@@ -444067,7 +444056,7 @@
             "entry": "CompletionRatio_Integer_division_returns_Rational_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should CompletionRatio return a value when planned is -1?",
           "input": "CompletionRatio(1, -1)",
           "execution": "returned",
@@ -444092,7 +444081,7 @@
             "entry": "PageCount_Decorated_division_with_Ceiling_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should PageCount do when itemsPerPage is 1?",
           "input": "PageCount(105, 1)",
           "execution": "returned",
@@ -444117,7 +444106,7 @@
             "entry": "PageCount_Decorated_division_with_Ceiling_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should PageCount return a value when itemsPerPage is -1?",
           "input": "PageCount(105, -1)",
           "execution": "returned",
@@ -444142,7 +444131,7 @@
             "entry": "PageCount_Decorated_division_with_Ceiling_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should PageCount do when itemsPerPage is 0?",
           "input": "PageCount(105, 0)",
           "execution": "rejected",
@@ -444167,7 +444156,7 @@
             "entry": "PageCount_Decorated_division_with_Ceiling_Case2",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should PageCount do when itemsPerPage is 1?",
           "input": "PageCount(100, 1)",
           "execution": "returned",
@@ -444192,7 +444181,7 @@
             "entry": "PageCount_Decorated_division_with_Ceiling_Case2",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should PageCount return a value when itemsPerPage is -1?",
           "input": "PageCount(100, -1)",
           "execution": "returned",
@@ -444968,7 +444957,6 @@
               "Boundary": 4
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -445000,7 +444988,6 @@
               "Boundary": 17
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -445033,7 +445020,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -445063,7 +445049,6 @@
             "disagreements": 0,
             "sources": {},
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -445096,7 +445081,6 @@
               "Draw": 10
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -445129,7 +445113,6 @@
               "Draw": 8
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -445162,7 +445145,6 @@
               "Draw": 6
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -445195,7 +445177,6 @@
               "Draw": 8
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -445228,7 +445209,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -449964,7 +449944,7 @@
             "entry": "RoomLeftKg_every_parcel_fits",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should RoomLeftKg do when capacityKg is 0?",
           "input": "RoomLeftKg(0, [3, 4])",
           "execution": "returned",
@@ -449989,7 +449969,7 @@
             "entry": "RoomLeftKg_every_parcel_fits",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should RoomLeftKg return a value when capacityKg is -1?",
           "input": "RoomLeftKg(-1, [3, 4])",
           "execution": "rejected",
@@ -450014,7 +449994,7 @@
             "entry": "RoomLeftKg_every_parcel_fits",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should RoomLeftKg do when capacityKg is 1?",
           "input": "RoomLeftKg(1, [3, 4])",
           "execution": "returned",
@@ -450039,7 +450019,7 @@
             "entry": "RoomLeftKg_capacity_and_weights_cannot_be_negative_Case2",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should RoomLeftKg return a value when capacityKg is -1?",
           "input": "RoomLeftKg(-1, [0])",
           "execution": "rejected",
@@ -450064,7 +450044,7 @@
             "entry": "RoomLeftKg_capacity_and_weights_cannot_be_negative_Case2",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should RoomLeftKg do when capacityKg is 1?",
           "input": "RoomLeftKg(1, [0])",
           "execution": "returned",
@@ -450540,7 +450520,6 @@
               "Draw": 8
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -450573,7 +450552,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -450606,7 +450584,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -450639,7 +450616,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -450672,7 +450648,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -450705,7 +450680,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -450738,7 +450712,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -454205,7 +454178,6 @@
               "Boundary": 17
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -454237,7 +454209,6 @@
               "Boundary": 17
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -454270,7 +454241,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -454300,7 +454270,6 @@
             "disagreements": 0,
             "sources": {},
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -456322,7 +456291,6 @@
               "Boundary": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -456354,7 +456322,6 @@
               "Boundary": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -456386,7 +456353,6 @@
               "Boundary": 17
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -458341,7 +458307,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -458374,7 +458339,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -458670,7 +458634,10 @@
         {
           "name": "PII",
           "propagates": true,
-          "redacts": false
+          "redacts": true,
+          "blocks": [
+            "Public"
+          ]
         },
         {
           "name": "Secret",
@@ -458780,17 +458747,13 @@
                 {
                   "path": "Email",
                   "value": {
-                    "kind": "shown",
-                    "text": "\"alice@example.com\"",
-                    "type": "String"
+                    "kind": "redacted"
                   }
                 },
                 {
                   "path": "FullName",
                   "value": {
-                    "kind": "shown",
-                    "text": "\"Alice Smith\"",
-                    "type": "String"
+                    "kind": "redacted"
                   }
                 },
                 {
@@ -458866,8 +458829,7 @@
           "rule": {
             "kind": "formula",
             "text": {
-              "kind": "shown",
-              "text": "email.split(\"@\").get(1)"
+              "kind": "redacted"
             }
           },
           "verifications": [
@@ -458881,9 +458843,7 @@
                   "inputs": [
                     {
                       "value": {
-                        "kind": "shown",
-                        "text": "\"alice@example.com\"",
-                        "type": "String"
+                        "kind": "redacted"
                       }
                     }
                   ],
@@ -458894,9 +458854,7 @@
                     "kind": "compares",
                     "op": "==",
                     "value": {
-                      "kind": "shown",
-                      "text": "Some(\"example.com\")",
-                      "type": "Option<String>"
+                      "kind": "redacted"
                     }
                   },
                   "taken": [],
@@ -458918,9 +458876,6 @@
                       "path": "result",
                       "by": "value"
                     }
-                  ],
-                  "inputUses": [
-                    "Examples.Shared.Email"
                   ]
                 }
               ]
@@ -458978,9 +458933,7 @@
                   "inputs": [
                     {
                       "value": {
-                        "kind": "shown",
-                        "text": "\"alice@example.com\"",
-                        "type": "String"
+                        "kind": "redacted"
                       }
                     }
                   ],
@@ -459003,25 +458956,18 @@
                       "entry": "RedactEmail_Redaction_masks_the_email",
                       "kind": "row"
                     },
-                    "line": 87,
+                    "line": 84,
                     "column": 60,
                     "result": {
                       "kind": "verified"
                     },
-                    "execution": "returned",
-                    "observed": {
-                      "kind": "shown",
-                      "text": "\"***\""
-                    }
+                    "execution": "returned"
                   },
                   "checks": [
                     {
                       "path": "result",
                       "by": "value"
                     }
-                  ],
-                  "inputUses": [
-                    "Examples.Shared.Email"
                   ]
                 }
               ],
@@ -459079,9 +459025,7 @@
                   "inputs": [
                     {
                       "value": {
-                        "kind": "shown",
-                        "text": "\"Alice Smith\"",
-                        "type": "String"
+                        "kind": "redacted"
                       }
                     }
                   ],
@@ -459104,16 +459048,12 @@
                       "entry": "RedactName_Name_redaction_returns_a_placeholder",
                       "kind": "row"
                     },
-                    "line": 93,
+                    "line": 90,
                     "column": 51,
                     "result": {
                       "kind": "verified"
                     },
-                    "execution": "returned",
-                    "observed": {
-                      "kind": "shown",
-                      "text": "\"Member\""
-                    }
+                    "execution": "returned"
                   },
                   "checks": [
                     {
@@ -459150,8 +459090,7 @@
           "rule": {
             "kind": "formula",
             "text": {
-              "kind": "shown",
-              "text": "PublicProfile {\n    Id: user.Id\n    DisplayName: RedactName(user.FullName)\n    EmailDomain: RedactEmail(user.Email)\n}"
+              "kind": "redacted"
             }
           },
           "verifications": [
@@ -459204,7 +459143,7 @@
                       "entry": "SanitizeForPublic_Sanitize_profile",
                       "kind": "row"
                     },
-                    "line": 106,
+                    "line": 103,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -459338,18 +459277,18 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Boundary": 10,
-              "Draw": 11
+              "Example": 1,
+              "Boundary": 11,
+              "Draw": 10
             },
             "generator": 5,
-            "seed": 42,
-            "withheld": false,
+            "withheld": true,
             "failed": false,
             "unresolved": true
           },
           {
             "target": "Examples.Governance.RedactEmail",
-            "line": 84,
+            "line": 81,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -459370,19 +459309,18 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Trace": 1,
-              "Boundary": 10,
+              "Example": 1,
+              "Boundary": 11,
               "Draw": 10
             },
             "generator": 5,
-            "seed": 42,
-            "withheld": false,
+            "withheld": true,
             "failed": false,
             "unresolved": true
           },
           {
             "target": "Examples.Governance.RedactName",
-            "line": 90,
+            "line": 87,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -459403,19 +459341,18 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Trace": 1,
+              "Example": 1,
               "Boundary": 3,
               "Draw": 16
             },
             "generator": 5,
-            "seed": 42,
-            "withheld": false,
+            "withheld": true,
             "failed": false,
             "unresolved": true
           },
           {
             "target": "Examples.Governance.SanitizeForPublic",
-            "line": 96,
+            "line": 93,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -459436,12 +459373,12 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
+              "Example": 1,
               "Boundary": 16,
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
-            "withheld": false,
+            "withheld": true,
             "failed": false,
             "unresolved": true
           }
@@ -462054,7 +461991,6 @@
               "Draw": 8
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -462088,7 +462024,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -462122,7 +462057,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -462156,7 +462090,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -462190,7 +462123,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -462224,7 +462156,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -462257,7 +462188,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -463291,7 +463221,7 @@
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should ParcelFee return a value when weightKg is -1?",
           "input": "ParcelFee(-1)",
           "execution": "returned",
@@ -463316,7 +463246,7 @@
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should ParcelFee do when weightKg is 0?",
           "input": "ParcelFee(0)",
           "execution": "returned",
@@ -463341,7 +463271,7 @@
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should ParcelFee do when weightKg is 1?",
           "input": "ParcelFee(1)",
           "execution": "returned",
@@ -463366,7 +463296,7 @@
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should ParcelFee do when weightKg is 21?",
           "input": "ParcelFee(21)",
           "execution": "returned",
@@ -463391,7 +463321,7 @@
             "entry": "ParcelFee_Bulk_and_standard_rates_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should ParcelFee do when weightKg is 19?",
           "input": "ParcelFee(19)",
           "execution": "returned",
@@ -463490,7 +463420,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -467435,7 +467364,7 @@
             "entry": "Order_lifecycle_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Pay accept 20.01 on Order.Draft when Total is 20.00?",
           "input": "Pay(Order.Draft, 20.01)",
           "execution": "rejected",
@@ -467461,7 +467390,7 @@
             "entry": "Order_lifecycle_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Pay accept 0.00 on Order.Draft when Total is 20.00?",
           "input": "Pay(Order.Draft, 0.00)",
           "execution": "rejected",
@@ -467487,7 +467416,7 @@
             "entry": "Order_lifecycle_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Pay accept 0.01 on Order.Draft when Total is 20.00?",
           "input": "Pay(Order.Draft, 0.01)",
           "execution": "rejected",
@@ -467906,7 +467835,6 @@
               "Boundary": 17
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -467939,7 +467867,6 @@
               "Draw": 5
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -467973,7 +467900,6 @@
               "Draw": 5
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -468006,7 +467932,6 @@
               "Draw": 2
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -471658,7 +471583,7 @@
             "entry": "Double_limits_of_a_doubled_integer_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Double return a value when n is -1?",
           "input": "Double(-1)",
           "execution": "returned",
@@ -471683,7 +471608,7 @@
             "entry": "Double_limits_of_a_doubled_integer_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Double do when n is 0?",
           "input": "Double(0)",
           "execution": "returned",
@@ -471708,7 +471633,7 @@
             "entry": "Double_limits_of_a_doubled_integer_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Double do when n is 1?",
           "input": "Double(1)",
           "execution": "returned",
@@ -471733,7 +471658,7 @@
             "entry": "Double_limits_of_a_doubled_integer_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Double return a value when n is -4611686018427387903?",
           "input": "Double(-4611686018427387903)",
           "execution": "returned",
@@ -471758,7 +471683,7 @@
             "entry": "Abs_only_the_smallest_integer_has_no_positive_counterpart_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Abs return a value when n is -1?",
           "input": "Abs(-1)",
           "execution": "returned",
@@ -471783,7 +471708,7 @@
             "entry": "Abs_only_the_smallest_integer_has_no_positive_counterpart_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Abs do when n is 0?",
           "input": "Abs(0)",
           "execution": "returned",
@@ -471808,7 +471733,7 @@
             "entry": "Abs_only_the_smallest_integer_has_no_positive_counterpart_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Abs do when n is 1?",
           "input": "Abs(1)",
           "execution": "returned",
@@ -472335,7 +472260,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -472369,7 +472293,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -472402,7 +472325,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -472436,7 +472358,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -472470,7 +472391,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -472503,7 +472423,6 @@
               "Draw": 11
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -472537,7 +472456,6 @@
               "Draw": 11
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -472570,7 +472488,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -472604,7 +472521,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -472638,7 +472554,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -477295,7 +477210,7 @@
             "entry": "Clamp_equal_bounds_give_that_bound",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Clamp return a value when min is -1?",
           "input": "Clamp(0, -1, 0)",
           "execution": "returned",
@@ -477320,7 +477235,7 @@
             "entry": "Clamp_equal_bounds_give_that_bound",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Clamp do when min is 1?",
           "input": "Clamp(0, 1, 0)",
           "execution": "rejected",
@@ -477345,7 +477260,7 @@
             "entry": "Clamp_crossed_bounds_are_rejected",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Clamp do when min is 0?",
           "input": "Clamp(1, 0, 0)",
           "execution": "returned",
@@ -477370,7 +477285,7 @@
             "entry": "Clamp_crossed_bounds_are_rejected",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Clamp return a value when min is -1?",
           "input": "Clamp(1, -1, 0)",
           "execution": "returned",
@@ -477764,7 +477679,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -479054,7 +478968,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -479607,7 +479520,6 @@
               "Draw": 4
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -485876,7 +485788,7 @@
             "entry": "Entitlement_exact_variable_divisor_Case2",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Entitlement do when weight is 0.00?",
           "input": "Entitlement(0.0, 0.00, 1000003.0)",
           "execution": "returned",
@@ -485901,7 +485813,7 @@
             "entry": "Entitlement_exact_variable_divisor_Case2",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Entitlement return a value when weight is -0.01?",
           "input": "Entitlement(0.0, -0.01, 1000003.0)",
           "execution": "rejected",
@@ -485926,7 +485838,7 @@
             "entry": "Entitlement_exact_variable_divisor_Case2",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Entitlement do when weight is 0.01?",
           "input": "Entitlement(0.0, 0.01, 1000003.0)",
           "execution": "returned",
@@ -485951,7 +485863,7 @@
             "entry": "Entitlement_exact_variable_divisor_Case5",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Entitlement do when weight is 0.00?",
           "input": "Entitlement(10.0, 0.00, 0.0)",
           "execution": "rejected",
@@ -485976,7 +485888,7 @@
             "entry": "Entitlement_exact_variable_divisor_Case5",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Entitlement return a value when weight is -0.01?",
           "input": "Entitlement(10.0, -0.01, 0.0)",
           "execution": "rejected",
@@ -486001,7 +485913,7 @@
             "entry": "Entitlement_exact_variable_divisor_Case5",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Entitlement do when weight is 0.01?",
           "input": "Entitlement(10.0, 0.01, 0.0)",
           "execution": "rejected",
@@ -486026,7 +485938,7 @@
             "entry": "Allocate_weighted_settlement_and_final_balance_Case1",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Allocate return a value when firstWeight is -0.01?",
           "input": "Allocate(10.0, -0.01, 2.0)",
           "execution": "rejected",
@@ -486051,7 +485963,7 @@
             "entry": "Allocate_weighted_settlement_and_final_balance_Case4",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Allocate return a value when firstWeight is -0.01?",
           "input": "Allocate(10.0, -0.01, 1.0)",
           "execution": "rejected",
@@ -486076,7 +485988,7 @@
             "entry": "Allocate_weighted_settlement_and_final_balance_Case7",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Allocate do when firstWeight is 0.00?",
           "input": "Allocate(10.0, 0.00, -1.0)",
           "execution": "rejected",
@@ -486101,7 +486013,7 @@
             "entry": "Allocate_weighted_settlement_and_final_balance_Case7",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "Should Allocate return a value when firstWeight is -0.01?",
           "input": "Allocate(10.0, -0.01, -1.0)",
           "execution": "rejected",
@@ -486126,7 +486038,7 @@
             "entry": "Allocate_weighted_settlement_and_final_balance_Case7",
             "kind": "row"
           },
-          "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d",
+          "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a",
           "question": "What should Allocate do when firstWeight is 0.01?",
           "input": "Allocate(10.0, 0.01, -1.0)",
           "execution": "rejected",
@@ -486756,7 +486668,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -486791,7 +486702,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -486825,7 +486735,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -486860,7 +486769,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -486894,7 +486802,6 @@
               "Draw": 14
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -486929,7 +486836,6 @@
               "Draw": 14
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": false
@@ -486962,7 +486868,6 @@
               "Draw": 1
             },
             "generator": 5,
-            "seed": 42,
             "withheld": false,
             "failed": false,
             "unresolved": true
@@ -487581,7 +487486,10 @@
         {
           "module": "Examples.Governance",
           "propagates": true,
-          "redacts": false
+          "redacts": true,
+          "blocks": [
+            "Public"
+          ]
         }
       ],
       "appliedTo": [
@@ -488877,10 +488785,10 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "d4260b6dd8162c763da99809f779082c43fa6f43e1829d3dd3c528ecf8ddb8d8",
+    "sourceDigest": "2275c00c7502811a08b426c597a85f3a66677d6583da43f7ff848c473ff7b2d3",
     "logicDigest": "8e8f1afe46ec8d8aa11ea9e1c6c034266cccd41f57644d04381acdbb0d9a5d88",
-    "toolchain": "0.6.0-alpha.0.9",
-    "evidenceRevision": "d4260b6dd8162c763da99809f779082c43fa6f43e1829d3dd3c528ecf8ddb8d8",
+    "toolchain": "0.6.0-alpha.0.10",
+    "evidenceRevision": "2275c00c7502811a08b426c597a85f3a66677d6583da43f7ff848c473ff7b2d3",
     "reviewDigest": "02ee7bf1ede937523ab3e24700a6d88b4d1751fc130a33e865f41ea66151080c",
     "settings": [
       {
@@ -488981,7 +488889,7 @@
       },
       {
         "project": "examples",
-        "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d"
+        "sourceDigest": "b5c8e48f284c730e8a446a2f9324e782e1d34bc9e815d393a9e064439ca4595a"
       }
     ]
   },
@@ -490077,7 +489985,6 @@
     {
       "name": "Examples.Governance.ExtractEmailDomain",
       "kind": "function",
-      "digest": "5473a163ad6588ba6d77067f376de54b96b0304a6e1e04e71c20e583bcf45b35",
       "uses": [
         "Examples.Shared.Email"
       ],
@@ -490093,20 +490000,17 @@
     {
       "name": "Examples.Governance.RedactEmail",
       "kind": "function",
-      "digest": "648d84d7aa8339565149cb4d38720ec89b12c57ce55948339d91fe32f181d727",
       "signature": [
         "Examples.Shared.Email"
       ]
     },
     {
       "name": "Examples.Governance.RedactName",
-      "kind": "function",
-      "digest": "bf6b4c31355743338a506e7cb1096bb0a1a76c7192914bb388d32ed79adfb01a"
+      "kind": "function"
     },
     {
       "name": "Examples.Governance.SanitizeForPublic",
       "kind": "function",
-      "digest": "acaa120419687ffd7dc66622abfe1b6d579ddbfdc1a8d89e7cb1316599b5a127",
       "uses": [
         "Examples.Governance.PublicProfile",
         "Examples.Governance.RedactEmail",
@@ -493230,15 +493134,15 @@
   "files": [
     {
       "name": "Commerce.Fulfilment.md",
-      "sha256": "61cfa3ad7ca0951900e4034c2cce43674792d8d1b7e42f32f93cf6d981ae59ea"
+      "sha256": "52dfab09cdb277d313e25d3d50542bd72739f40faa2bda391ec778a3d564e34a"
     },
     {
       "name": "Commerce.Orders.md",
-      "sha256": "202a8412a402377203f93d59baad4c11e1ae230f49107e68f4e43f3dce1a9725"
+      "sha256": "e519bb71fd670b00d893993327a7558f5fbab6836f5272f85f2056404ae580d7"
     },
     {
       "name": "Commerce.Shipping.md",
-      "sha256": "ce071ab32db8331a27aeea0e10ea5cb489c6b8df643f3fe807fa3b55d9f8c7c4"
+      "sha256": "bf2ab8ab2b4f205f94e9817e424168d61daded05381dc6e19b17fca40a27e6ec"
     },
     {
       "name": "EVENT-FLOW.md",
@@ -493246,63 +493150,63 @@
     },
     {
       "name": "Examples.AdvancedPatterns.md",
-      "sha256": "d44e430e583a5be577cc893b946658e3dfe90a41a23e57077b39de72f30ed223"
+      "sha256": "e79067d0bda222b25439e80d5d9af6e55ba86b39f11c81160bd6abc472840d21"
     },
     {
       "name": "Examples.AliasVerification.md",
-      "sha256": "564cf9130792bd920b78cf48c0537d791624af70568c561204e1709afccf37e7"
+      "sha256": "c40aa0935074624227b8d495936662b5bdeb63c480fe2312673a2e7e4265ba6a"
     },
     {
       "name": "Examples.CodedDispatch.md",
-      "sha256": "1e4556401a6188074f3e1861925cdb6584861baeefa7023df24c27f8d5fd846f"
+      "sha256": "1aa454c6a455518c84d8f43dadf1ce94710ab9aa3fa66bef8c5133cefc7aa1db"
     },
     {
       "name": "Examples.Collation.md",
-      "sha256": "e007a2161efa0d0c4b11d43c248464a1d23a2d70e772a99e39ce91fd24127cb2"
+      "sha256": "4e2a90c1fc813ae0a74eb43f4629f0e0595d41830b8218312f486b33d83feace"
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "6088ce8a210c4fbee5fcf64d796da9f30eb85cb74e23537079dcd980b2540df9"
+      "sha256": "9d4e5f18f296f6cd049776780abe7ce16bcd9c4b8204220a1450c91bdd8a7715"
     },
     {
       "name": "Examples.CourierDispatch.md",
-      "sha256": "f99c202c1c640fd13b6f251402b0f2a3820436c649370b1475c7cc009a4dc36c"
+      "sha256": "092aebfffb9e3af44556e4fc3b89b9e5078f02f70006843df6745e3982adc903"
     },
     {
       "name": "Examples.EventsAndProjections.md",
-      "sha256": "62c694d62327dfd0ebd6e7337514fd099957c7cff49e21f6346ee61381ac7c09"
+      "sha256": "0c818b8d228a8690900945afe82d7318f0e4140862b59ff39a6ab5e2715ca0a2"
     },
     {
       "name": "Examples.FunctionImports.md",
-      "sha256": "6a64001c072c61f1139f551e31cb604605aee883bf581be9dfae670699ff15e5"
+      "sha256": "a455b0b160439060194948b215c4765f24f62751a7bf1417b5cfae01fa72a404"
     },
     {
       "name": "Examples.Governance.md",
-      "sha256": "b64f2215efc560922836582c6d3768f6504e9afc94a1670d33ee71ef639fab8b"
+      "sha256": "b8c15725f28821f1168cf42d307288c6fd80d80355cb112b2f2c95303da00238"
     },
     {
       "name": "Examples.GroupAndRank.md",
-      "sha256": "8b540e030e490c66978ed52857cf9d16873cc1fbe6b61b13f73e31f85fb64a50"
+      "sha256": "6ab5f1c6b42ae91134ec86a04d1945abdaf0422da5cf83e5efb0d4cbd22b6a1f"
     },
     {
       "name": "Examples.MutationStrengthened.md",
-      "sha256": "8dabf519f47ef7c61df5d742dd20d67589ad5019bb474c8be921279596f9a815"
+      "sha256": "9c03d8179bd2c79b68d48e7c3d53e4b336f91eceb99d2cdd438c5c41d0a3c58c"
     },
     {
       "name": "Examples.PropertyVerification.md",
-      "sha256": "406510c82ca017d9bb24dfda9d1ae82d1dacae977296c08852172e75dfb670c6"
+      "sha256": "ad49b8d173ad48b0b6c151df32f3d1d13d3cd850dde62051e53d02d42ca51b94"
     },
     {
       "name": "Examples.Shared.md",
-      "sha256": "da278db9a4920e25ead3f7d0a757f75d893014bda4dc972cf9f51d4a494e539a"
+      "sha256": "32c8338e8e447bd8a77a71610f61e6c4e0312fa3a9866503db59347045f9b26e"
     },
     {
       "name": "Examples.TrustEntries.md",
-      "sha256": "f3071b39410e3a414b44a19bded6d1e66edd8f8bfd7eead6c95ac7e95e2bae9b"
+      "sha256": "652bf3e6d0fa1c3e571439eba9453d517861e486a001d7ba5993bd937927b155"
     },
     {
       "name": "Examples.WeightedSettlement.md",
-      "sha256": "c56873536cfa995f4afb1babe1e3e40e5d1785054ad9286d28bbfee4b26615a0"
+      "sha256": "eafed6b91cf76b6fe663cdcc83b3a024b4c99110e9d84d7abf352b021279d0b6"
     },
     {
       "name": "FLOWS.md",
@@ -493314,15 +493218,15 @@
     },
     {
       "name": "GOVERNANCE.md",
-      "sha256": "901971a34233d02a6b69b6b71b7186db64d4a8a7bc21394b30241a91b17a7cac"
+      "sha256": "6caf084104361f1160d87029a8eddfa1dc9ea4652714ff9e4a55378d91eea825"
     },
     {
       "name": "Patterns.Money.md",
-      "sha256": "6e87ab046504a4b6c440e15be8271fdfeefb02a1768e0b9400d4a6092919e59c"
+      "sha256": "22580d330924a200c4bf4385ce2cbed15b6cb5cdda865f22d4e8985c4d758b4f"
     },
     {
       "name": "README.md",
-      "sha256": "6b5703743df39d8decd5a4c5740e1975b6123fcc8693e8c833ca26f8f3779dcd"
+      "sha256": "d23e12f0ba633cd5c34f8998bfd8f21f7b2bfb4f2a270747b5d086ac7c546069"
     },
     {
       "name": "REQUIREMENTS.md",
@@ -493330,159 +493234,159 @@
     },
     {
       "name": "Standard.Digests.md",
-      "sha256": "b05dff29f7f0db610bbed98c144b7c0014e5e09e965edc30dcf5e39e64f2b2f2"
+      "sha256": "69e08271ca57d645ec4c2a99f3f152d0f45a633da5e1514aa2c33053cab19e74"
     },
     {
       "name": "Standard.Encoding.md",
-      "sha256": "679bac84b34b7e10f75624a3227a747953308d511eac7c4ec1c2443109d9088f"
+      "sha256": "d8ff9620ed924481e0805f958b4096d4c7cb608130f3db0c9087b344a966fa11"
     },
     {
       "name": "Standard.Security.md",
-      "sha256": "6ff216b27bce7f0100aa659f6a2a0a12eecf8754194aa2e59837e5b18ca60c21"
+      "sha256": "19ca3fc632e78ba4f8c53a438181d0e621d24f777466807cf0a0477935703f8d"
     },
     {
       "name": "Trulic.Cli.CheckPolicy.md",
-      "sha256": "5dbaf7d00de4e084d640cc237c4b00d120975dadec59505fe7023ea05ed58618"
+      "sha256": "1ac825bd532c1de08eca1cd128d9dc917a0f142cd03591ca60339f1552a42a28"
     },
     {
       "name": "Trulic.Cli.CliPolicy.md",
-      "sha256": "4968608f35b518256af8a5a0e196fe61fa4561737846225cca75e747d93b4386"
+      "sha256": "694184be71359f8da0be78d8bf27eea2308b821f33ab09933042ed985f9c100a"
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "6e6e5d3b6163345ca780de9e58ba0a1fc3a7b928afe7b50b8b94c9fb6145ff8f"
+      "sha256": "3ccf367104abd62ca4988d469fe8c8b4b64cd9b0e15c281797909c477d4f88ca"
     },
     {
       "name": "Trulic.Cli.InspectionPolicy.md",
-      "sha256": "4a08f02a735377f8acd7269818b7ae0b4199b0b2d9abc2ea08af3e210c1d0ec6"
+      "sha256": "c1220ed319ff34fffd9c1ac9e249562f6531e4503d2d3ffd5df20fbab3e6cd65"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
-      "sha256": "1855c5cbc602461fbf875233549e662f05b9cc8035f966e1bf214415458868d6"
+      "sha256": "9b31d64ab31884817ef846a465d1f357aecc0d0a601b4a67c9a6331682444736"
     },
     {
       "name": "Trulic.Cli.ReleasePolicy.md",
-      "sha256": "c9da85502bd9c96c60a7d311ed1989572afeab56b0544f26e2c61c923f0e4c8a"
+      "sha256": "2d3aff975b0190fd368a8984545b61d7ede20ec591839fcc2b30db7e38f74a40"
     },
     {
       "name": "Trulic.Compiler.Analysis.AliasHelpPolicy.md",
-      "sha256": "6cde66b8da46f0914914ed9ed3b86c35721cf7f97d5d62606132f7f5af85a2b7"
+      "sha256": "3dcdad31661bc2064785c1139b780229ddf638289ea45e7935340d8ea75cfb52"
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy.md",
-      "sha256": "8bf6898817a5d7e79aa9ec36b4de562e380721a7127ca84d2bd0577a8f84a2e4"
+      "sha256": "74667d870c3798be3c3aa20fb597580066e3979578bdcba04df05b67b63b52d4"
     },
     {
       "name": "Trulic.Compiler.Analysis.ComplexityPolicy.md",
-      "sha256": "2f251f481f1a897dfcf808a5b0bd6738fc7fe225457e708872e3410568aed7d5"
+      "sha256": "f5d712210170b6ae429363b04e6218e9466164c1fa5a8f62fb4889107eea69c3"
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
-      "sha256": "ba1c0cab4f8e383059370e14586b244f747b0d9336361c07dd63c3be1ff44414"
+      "sha256": "21c2ff7706ff97222efbe92c0f64f5a191d187c53f5a5aa4aa05e2256743ec1d"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy.md",
-      "sha256": "7ab3b1bc37cc2efd3ffcc996055de3cdd34299ec8948db79471e529fe415786e"
+      "sha256": "64305e2e506e406ee3f35cc1f36819ff986a9999b56d28b78afb0bb08deef757"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.md",
-      "sha256": "9b923876dccdc23ff147479e964606960709b1773d206db06be914f7d2cf0fb6"
+      "sha256": "bb58183eecdb357d004fe8a2b225db183c79fa19ee2cca5c3357fd35f356ce62"
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy.md",
-      "sha256": "452a4f873b3d8f8d327b61bc158aa26fdea6fb8964bc2593bd99908f314d3fb8"
+      "sha256": "737dd3ae9aceef63f9514fb031faae53ccbca256caf60b6ba2df85b88997ca64"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy.md",
-      "sha256": "315cb61aad43ef614e78370d8fdf5a09f34a18fe4737fe72c78fd34c2403c252"
+      "sha256": "2ffc492a1c5d4aff1ff417c029cc70679d81d4df594645bafc835bfaedade7cf"
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
-      "sha256": "ed26f680835cca2d6656f4c7a4c4f06f7229cca31d025fd71c6c71fcd7b7ca70"
+      "sha256": "9201211a5de24ced84899fa18d9487b798c7c502007477bc45182f1b1cba8bd8"
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy.md",
-      "sha256": "e4a8d10edf0683b9475a51f411ecc37c47cdd97caba1930977104d4f578e144f"
+      "sha256": "7ad2561694b7056ee331c3995de9ffc1ba251fa58784a8c5f20b0b08b473bde9"
     },
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy.md",
-      "sha256": "dd4f9e992e7d3a58999b2ace25e5bd6d97447f381bbb2db1ae6fb3803bad8d54"
+      "sha256": "77d62ee9e733434265c695b9165865aff9ac74a8930d3eb7383773f8c6f5e5b9"
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy.md",
-      "sha256": "4dc91f02fac631f8e17264c5b443ac5f7ca087da7397b2b4a53ee5c18fdb0c9e"
+      "sha256": "18e164410a09ed289bb9e8fce180af1742ee4dd3bc02a3d7a03fed1bc9127c7b"
     },
     {
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy.md",
-      "sha256": "a2f9f1c7c05bea9f99aaee5b4950c9afb4fa2bc4c3fa0fb6a7501b4eb459856a"
+      "sha256": "71595a522d25ff68c4ed23024c2b2d5f86c6493695aa77c3a39017ce5906c5af"
     },
     {
       "name": "Trulic.Compiler.Docs.ReachabilityPolicy.md",
-      "sha256": "8937f8c4a8d217e7f449077a1058a4f9f01c7acaefd7d7be79990c9d0993e508"
+      "sha256": "c77dfb7907cf7f7464549ce859453dfea88b1e1d8bb42e8ff19fafb5d34635ac"
     },
     {
       "name": "Trulic.Compiler.Docs.WeakEvidencePolicy.md",
-      "sha256": "a53be7d2cfe47d919262208d2473b55ca47ee27e4eb7207827586520abf7112c"
+      "sha256": "0f59decb3559ac0726357dff0db615bbde9b7bd26921fe0e0fef5873cafaf2af"
     },
     {
       "name": "Trulic.Compiler.Naming.TypeMappingPolicy.md",
-      "sha256": "931dc47eca54a95d906bf0625777b14b588756ffe12b69b5999a81758a5e6dc4"
+      "sha256": "e9dc82a8e5010a30f54878e58fb877a69625530be0d92a5cd91906df7bfbf1c2"
     },
     {
       "name": "Trulic.Compiler.TemporalRejectionPolicy.md",
-      "sha256": "1631e554bbc7ffe5876fce314ebeac0a4e135e872f208279f4d57e360c0654ce"
+      "sha256": "b7085e354b24374cd7cf03cdd373e42ec19562f82405810458eb902f308cb111"
     },
     {
       "name": "Trulic.Lsp.LspPolicy.md",
-      "sha256": "ab339baea6b2dfcce71f99fe1d9489be79bc30a158e8c90bfa2f0146ae4a341d"
+      "sha256": "cf718d250b3062a5ee855c8512524e03586e57819a733d4a06afda24ac1bfc39"
     },
     {
       "name": "Trulic.Lsp.MutationFeedbackPolicy.md",
-      "sha256": "9817699c02e904ff5758b47e8954f18e6ef76b7976f8ae037f2ade424e5b62bb"
+      "sha256": "9d0e3eae49e0b93a54fabeddba07d764ee63c69e7f9b5a80ac4b1c657faa5920"
     },
     {
       "name": "Trulic.Lsp.ProgressPolicy.md",
-      "sha256": "9eda029e817f73ef8e7b773866704e5aa3555e0a75a5d026533a471e71544602"
+      "sha256": "26aaad8d399731f7279e4eba1b30a0b55e87fb5ef6ea0f89c4412f028eeafc12"
     },
     {
       "name": "Trulic.Verification.CoveragePolicy.md",
-      "sha256": "ea2ad3d41842708bdbac6fd0bc6202cd0092dfd233f84948c5e134f2557bc023"
+      "sha256": "aa314b193c186680c84828f0b119cedbb23b539f189c7ff6a869d6c4e38ae207"
     },
     {
       "name": "Trulic.Verification.DecisionPolicy.md",
-      "sha256": "30149dfb30043f5470e8e0821c2b3a50389672e180ac4a1e74d275294e2afd07"
+      "sha256": "0e4c826a03aa5c754506bca61026b966b380da3f7b5967ff5e2a4d995c019b34"
     },
     {
       "name": "Trulic.Verification.DiscoveryPolicy.md",
-      "sha256": "36ff284585a2cd2033042d67e972ec4bae246f3c98f55c7dec3f51a449c043d3"
+      "sha256": "1f9a890d14394dcda403b42ee30865a00d5ceb15e6fd90590fe3fc96685d7d99"
     },
     {
       "name": "Trulic.Verification.ExplorationPolicy.md",
-      "sha256": "92deb07148a53675d24b09245ea759aa34cb32050394f78b96ee9f7ab732f7b5"
+      "sha256": "34ead6f81f1902b195fa26c0133c8fb4a2ad666716088f28091260cf4f82226b"
     },
     {
       "name": "Trulic.Verification.MutationDisclosurePolicy.md",
-      "sha256": "856cd411c507c487c238f7dbf1e9b99d348ce521df87ac4e14a7daac605b3af2"
+      "sha256": "c672dc81259da25d4ae63303e843da62fa36e93e473c0c84777a59aa0e024668"
     },
     {
       "name": "Trulic.Verification.MutationPolicy.md",
-      "sha256": "a6707397ef7df9468e1b2f2a2a8607609cea2a537047dfddd60b5037741e76ad"
+      "sha256": "0fe322d4756b817362cb8ec3ebe818cf81f70624b554b76be705f298d3e69dcf"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy.md",
-      "sha256": "c9cd97c708e041624e51e38929173dd22a94ca8e3fad52b05e2bfeee4c83198d"
+      "sha256": "61aba5f5448a3a16f2428e5605f4af42e56683bcf52608df602b3ed2713f2115"
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy.md",
-      "sha256": "fa16135dba9652f42cb084909939f094edee6f5480ecbcc5cdc0ff1574b68019"
+      "sha256": "ef5b98dceb332626c0f034dee920ea81c14faac33ff2beae257527a44899e861"
     },
     {
       "name": "Trulic.Verification.VerificationPolicy.md",
-      "sha256": "136b6ad4ad91cbc8678eace3763217ad956f907f69b4b8c5c271cc6dd47851a6"
+      "sha256": "3ecd6c23edad27e02a2ad616e5c4412e84a4e4f78c1887f9b1fea708aa53a130"
     },
     {
       "name": "index.html",
-      "sha256": "d503377e70848f916138c7eea49bea98d52bd8916faeb5092b7e97cd6d74155b"
+      "sha256": "7b4811a8dd2faf39cf7019e1c9d701251e7c7c173e2a406be3909d9379c0d4f0"
     }
   ]
 }

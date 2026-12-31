@@ -204,7 +204,7 @@ public sealed class BoundaryParserCoercionTests
         public void Unverified(string reason) => Assert.Fail(reason);
         public void Refused(string reason) => Assert.Fail(reason);
         public void RecordBranch(int branchId, int outcomeId) => Path.Add((Stack[^1], branchId, outcomeId));
-        public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+        public void RecordBinding(int bindingId, string name, string renderedValue, string[] tags) { }
         public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
         { Entered.Add(function); Stack.Add(function); return Entered.Count - 1; }
         public void ExitCall(int call, int stage, int line, Trulic.Runtime.Internal.Verification.CallExit exit, object? value)

@@ -356,9 +356,8 @@ public static class FunctionEmitter
         foreach (var (p, local) in decl.Parameters.Zip(core.Parameters, (declared, local) => (declared, local)))
         {
             var csharpName = CSharpSpelling.EscapeCSharpIdentifier(p.Name);
-            var pii = p.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
             writer.WriteRendered(session.Expressions.EmitBindingRecord(
-                local, csharpName, session.Common.ResolveType(p.Type, context), pii, writer.CurrentIndent));
+                local, csharpName, session.Common.ResolveType(p.Type, context), p.Tags, writer.CurrentIndent));
         }
     }
 

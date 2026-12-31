@@ -598,7 +598,7 @@ public class LandingGateTests
                 File.WriteAllText(Path.Combine(sources, "Limits.trulic"), $$"""
                     module Gate.Limits
 
-                    tag Secret
+                    tag Secret redacts
 
                     pure Above(n: Integer, limit: {{tag}}Integer): Boolean {
                       return n > limit

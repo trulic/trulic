@@ -298,7 +298,7 @@ internal static class CoreEvaluatorParity
         trace is null
             ? null
             : string.Join("; ", trace.Bindings.Select(binding =>
-                string.Create(CultureInfo.InvariantCulture, $"{binding.BindingId}:{binding.Name}={binding.RenderedValue}{(binding.Pii ? " pii" : "")}")));
+                string.Create(CultureInfo.InvariantCulture, $"{binding.BindingId}:{binding.Name}={binding.RenderedValue} {string.Join(" ", binding.Tags)}")));
 
     private static string? Calls(IReadOnlyList<CallRecord>? calls) =>
         calls is null

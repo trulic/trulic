@@ -198,7 +198,7 @@ public class ParserEmitterTests
     {
         var files = EmitAll("""
             module Test.Pii
-            tag PII propagates
+            tag PII propagates redacts
             shape Inner { Phone: String }
             shape Outer {
               @PII

@@ -44,7 +44,7 @@ internal sealed class TraitProtection
         [.. record.ProtectedFields().Select(field => _given.TryGetValue((declaring.Name, record.Name, field.Name), out var tags)
             ? field with { Tags = field.Tags.AddRange(tags) } : field)];
 
-    private bool Protects(ImmutableArray<BoundTag> tags) => tags.Any(tag => _protectedTags.Contains(tag.Name));
+    private bool Protects(ImmutableArray<BoundTag> tags) => tags.Any(tag => _protectedTags.Contains(tag.Site));
 
     /// <summary>The fields that <paramref name="source"/> reads, each with the record that holds it.</summary>
     private static IEnumerable<(BoundModule Module, BoundRecordDecl Record, string Field)> Along(

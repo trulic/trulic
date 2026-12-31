@@ -165,8 +165,8 @@ internal sealed class CapturingRunContext
         _branchPath.Add(new BranchStep(branchId, outcomeId));
     }
 
-    public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) =>
-        _bindings?.Add(new BindingValue(bindingId, name, renderedValue, pii));
+    public void RecordBinding(int bindingId, string name, string renderedValue, string[] tags) =>
+        _bindings?.Add(new BindingValue(bindingId, name, renderedValue, tags));
 
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {

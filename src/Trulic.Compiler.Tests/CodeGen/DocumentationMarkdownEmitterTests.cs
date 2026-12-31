@@ -1645,6 +1645,7 @@ public class DocumentationMarkdownEmitterTests
             "module Demo.Decl\ntag PII propagates",
             """
             module Demo.App
+            import Demo.Decl
 
             shape Customer {
               @PII
@@ -1653,6 +1654,7 @@ public class DocumentationMarkdownEmitterTests
             """,
             """
             module Demo.Fns
+            import Demo.Decl
 
             pure Scrub(x: @PII String): String { return x }
             """);

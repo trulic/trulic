@@ -167,7 +167,8 @@ This retires the old review. A new answer needs its own review.
 
 A shared decision inherits the strongest protection of its targets.
 Mixing public and protected targets gives `TRULIC4027`. To protect the
-definition directly, put `@Secret` before it. The generated decision log
+definition directly, declare `tag Restricted redacts` and put `@Restricted`
+before the definition. The generated decision log
 shows the status and **Restricted decision**. Use the source to identify
 the target for review. See `trulic guide tags` before you share the log.
 

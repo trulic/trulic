@@ -722,7 +722,7 @@ public class LiveVerificationEndToEndTests
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync("lib.trulic", Parse("""
             module Audit.Lib
-            tag Secret
+            tag Secret redacts
             shape Item {
                 @Secret V: Integer
                 example One { V: 93847162 }
@@ -752,8 +752,6 @@ public class LiveVerificationEndToEndTests
         ], failures.OrderBy(d => d.Location.Line).Select(d => d.Message));
     }
 
-    /// <summary>The Problems panel and the decorations show no value of a shape with a tag: an alias over it reads as
-    /// its name, and a redacting tag hides the input.</summary>
     [Fact]
     public async Task AFailedExampleOverATaggedShape_ShowsNoValue()
     {
@@ -761,14 +759,14 @@ public class LiveVerificationEndToEndTests
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync("alias.trulic", Parse("""
             module Audit.Alias
-            tag PII
+            tag PII redacts
             tag Secret redacts
             @PII
             shape Card { Pin: Integer }
             type CardView: Card
             @Secret
             shape Key { Code: Integer }
-            shape Open { Pin: Integer }
+            shape Open { Amount: Integer }
             type OpenView: Open
             pure Read(card: CardView): Integer
             {
@@ -786,15 +784,15 @@ public class LiveVerificationEndToEndTests
             {
                 return 1
 
-                verify "show" { (Open { Pin: 24 }) == 2 }
+                verify "show" { (Open { Amount: 24 }) == 2 }
             }
             """));
         await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
         var failures = VerifyDiagnosticsConverter.Convert(coordinator.States.SnapshotForFile("alias.trulic"));
         Assert.Equal([
-            "Read \"read\" row 1 (card = <redacted CardView>): expected: 2 — actual:   1",
+            "Read \"read\" row 1 ([redacted]): expected: [redacted] — actual:   [redacted]",
             "Turn \"turn\" row 1 ([redacted]): expected: [redacted] — actual:   [redacted]",
-            "Show \"show\" row 1 (open = Open { Pin = 24 }): expected: 2 — actual:   1",
+            "Show \"show\" row 1 (open = Open { Amount = 24 }): expected: 2 — actual:   1",
         ], failures.OrderBy(d => d.Location.Line).Select(d => d.Message));
         Assert.DoesNotContain("93847162", System.Text.Json.JsonSerializer.Serialize(publisher.Notifications), StringComparison.Ordinal);
     }
@@ -855,7 +853,7 @@ public class LiveVerificationEndToEndTests
         const string uri = "probe.trulic";
         const string source = """
             module Probe.Guard
-            tag Secret
+            tag Secret redacts
             @Secret
             const Key: String = "KEY5550001"
             error Fault { Leak(Code: String) }

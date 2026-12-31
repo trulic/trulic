@@ -654,7 +654,7 @@ public sealed class DecisionReviewTests : IDisposable
             Assert.Equal(["No review for this target.", "The review sample failed (counter-example at case 10: n = -913)."],
                 Assert.Single(Reviews(run)).Reasons);
         }
-        var hidden = Run(source.Replace("[#Window]:", "@Secret\n[#Window]:"));
+        var hidden = Run(source.Replace("[#Window]:", "tag Secret redacts\n@Secret\n[#Window]:"));
         Assert.Equal(["No review for this target.", "The review sample found a counterexample."],
             Assert.Single(Reviews(hidden)).Reasons);
         Assert.Equal("Restricted decision. Unconfirmed.", Assert.Single(hidden.Diagnostics, d => d.Code == "TRULIC4029").Message);
@@ -1100,7 +1100,7 @@ public sealed class DecisionReviewTests : IDisposable
     {
         foreach (var secret in new[] { false, true })
         {
-            var run = Run(secret ? Refund.Replace("[#Window]:", "@Secret\n[#Window]:") : Refund);
+            var run = Run(secret ? Refund.Replace("[#Window]:", "tag Secret redacts\n@Secret\n[#Window]:") : Refund);
             var system = DocSystemBuilder.Build(run.Modules, run.Analysis).System;
             var decision = Assert.Single(system.Decisions);
             Assert.Equal(NeedsReview, decision.Review!.Status);

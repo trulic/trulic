@@ -66,7 +66,7 @@ internal sealed class ProtectedValues(BoundModule hir)
     private static HashSet<BoundNode> Collect(BoundModule hir, TaintAnalyzer.ProtectedResults results)
     {
         var redacting = hir.Analysis.RedactingTags;
-        bool Tagged(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Name));
+        bool Tagged(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Site));
         var hidden = new HashSet<BoundNode>(SameSyntax.Instance);
         var followed = new HashSet<BoundLet>(SameSyntax.Instance);
         foreach (var declaration in hir.TargetDeclarations)

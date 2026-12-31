@@ -590,7 +590,7 @@ public sealed class ExplorationTests
     public void ProtectSeedsFromAHelperEvenWhenItsResultDoesNotDecideABranch(string helper, string call)
     {
         var (hir, fn) = Bind($$"""
-            tag Secret
+            tag Secret redacts
             {{helper}}
             pure Rate(n: Integer): Integer {
               let _unused = {{call}}
@@ -611,7 +611,7 @@ public sealed class ExplorationTests
     {
         var (hir, fn) = Bind($$"""
             error E { Bad }
-            tag Secret
+            tag Secret redacts
             {{declaration}}
             type Big: Integer
               check value >= {{threshold}} rejects E.Bad

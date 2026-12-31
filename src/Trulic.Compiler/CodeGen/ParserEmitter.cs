@@ -86,7 +86,7 @@ public static class ParserEmitter
         internal string WireName(string? moduleName, string fieldName) => BoundaryFor(moduleName).WireName(fieldName);
 
         internal bool ShouldRedact(IEnumerable<BoundTag> tags) =>
-            tags.Any(tag => RedactingTags.Contains(tag.Name));
+            tags.Any(tag => RedactingTags.Contains(tag.Site));
 
         internal ModuleAnalysis Analysis => _analysis;
 
@@ -616,7 +616,7 @@ public static class ParserEmitter
             && ParserSurface.TryScalarSupport(type.Head, out var tryMethod, out var scalarCs))
         {
             var failMeta = redact
-                ? ""  // PII: never carry the offending value into the error.
+                ? ""
                 : $", null, {EmittedTypeNames.ParseSupportClass}.MetaActual({rawExpr})";
             if (tryMethod == InstantTryMethod)
             {

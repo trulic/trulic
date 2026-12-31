@@ -275,6 +275,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.TwoTraits",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
         "docs/language-reference.md#Docs.UnreadBinder",
+        "docs/language-reference.md#Shop.Activity",
     ];
 
     /// <summary>

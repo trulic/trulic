@@ -206,8 +206,8 @@ public class CapturingRunContextTests
 
         Assert.NotNull(result.Trace);
         Assert.Collection(result.Trace!.Bindings,
-            b => { Assert.Equal("amount", b.Name); Assert.Equal("100", b.RenderedValue); Assert.False(b.Pii); },
-            b => { Assert.Equal("discount", b.Name); Assert.Equal("0", b.RenderedValue); Assert.False(b.Pii); });
+            b => { Assert.Equal("amount", b.Name); Assert.Equal("100", b.RenderedValue); Assert.Empty(b.Tags); },
+            b => { Assert.Equal("discount", b.Name); Assert.Equal("0", b.RenderedValue); Assert.Empty(b.Tags); });
         Assert.Single(result.Trace.Branches);
         Assert.Equal(new BranchStep(0, 0), result.Trace.Branches[0]);
         // The #42 trace hash is still produced alongside the captured path.
@@ -215,7 +215,7 @@ public class CapturingRunContextTests
     }
 
     [Fact]
-    public void Pii_Binding_Is_Flagged_But_Shown_In_Clear_For_Synthetic_Data()
+    public void TracePreservesDeclaredTags()
     {
         var ctx = new Internal.CapturingRunContext(
             DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None,
@@ -224,7 +224,7 @@ public class CapturingRunContextTests
         VerificationContext.SetCurrent(ctx);
         try
         {
-            VerificationContext.RecordBindingPii(0, "email", "ada@example.com");
+            VerificationContext.RecordBinding(0, "email", "ada@example.com", ["Contact", "Owner"]);
             ctx.Pass();
         }
         finally
@@ -236,7 +236,7 @@ public class CapturingRunContextTests
 
         var binding = Assert.Single(result.Trace!.Bindings);
         Assert.Equal("email", binding.Name);
-        Assert.True(binding.Pii);
+        Assert.Equal(["Contact", "Owner"], binding.Tags);
         // Verify inputs are synthetic, so the value is shown in clear.
         Assert.Equal("ada@example.com", binding.RenderedValue);
     }
@@ -409,7 +409,7 @@ public class CapturingRunContextTests
             {
                 var call = ctx.EnterCall("M.F", 0, [argument], [], []);
                 ctx.RecordBranch(0, 1);
-                ctx.RecordBinding(0, "n", "7", pii: false);
+                ctx.RecordBinding(0, "n", "7", tags: []);
                 ctx.ExitCall(call, 0, 3, Trulic.Runtime.Internal.Verification.CallExit.Returned, 7L);
                 ctx.Fail("7", "8");
             }),
@@ -417,7 +417,7 @@ public class CapturingRunContextTests
 
         Assert.Equal(VerificationState.Failed, failed.State);
         Assert.Equal(["M.F(arg) Returned 7"], failed.Calls!.Select(c => $"{c.Function}({string.Join(", ", c.Arguments)}) {c.Exit} {c.Result}"));
-        Assert.Equal([new BindingValue(0, "n", "7", false)], failed.Trace!.Bindings);
+        Assert.Equal([new BindingValue(0, "n", "7", [])], failed.Trace!.Bindings);
         Assert.Equal([new BranchStep(0, 1)], failed.Trace.Branches);
         Assert.Equal(1, argument.Renders);
     }

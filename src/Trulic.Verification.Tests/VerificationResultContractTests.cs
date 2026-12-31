@@ -18,7 +18,7 @@ public class VerificationResultContractTests
             Message: "mismatch",
             TargetFunction: "Domain.Compute",
             BranchPath: [new BranchStep(1, 0)],
-            Trace: new ExecutionTrace([new BindingValue(1, "x", "42", false)], [new BranchStep(1, 0)]),
+            Trace: new ExecutionTrace([new BindingValue(1, "x", "42", ["Public", "Owner"])], [new BranchStep(1, 0)]),
             Calls: [new CallRecord("Domain.Compute", ["42"], [], 1, true, 12, CallExit.Returned, "0", 0, 1)],
             Subject: new CallSpan(0, 1),
             Help: "adjust input",
@@ -35,7 +35,7 @@ public class VerificationResultContractTests
             Message: "mismatch",
             TargetFunction: "Domain.Compute",
             BranchPath: [new BranchStep(1, 0)],
-            Trace: new ExecutionTrace([new BindingValue(1, "x", "42", false)], [new BranchStep(1, 0)]),
+            Trace: new ExecutionTrace([new BindingValue(1, "x", "42", ["Public", "Owner"])], [new BranchStep(1, 0)]),
             Calls: [new CallRecord("Domain.Compute", ["42"], [], 1, true, 12, CallExit.Returned, "0", 0, 1)],
             Subject: new CallSpan(0, 1),
             Help: "adjust input",
@@ -47,7 +47,8 @@ public class VerificationResultContractTests
         Assert.Equal(baseline.GetHashCode(), identical.GetHashCode());
 
         Assert.NotEqual(baseline, baseline with { BranchPath = [new BranchStep(1, 1)] });
-        Assert.NotEqual(baseline, baseline with { Trace = new ExecutionTrace([new BindingValue(1, "x", "99", false)], [new BranchStep(1, 0)]) });
+        Assert.NotEqual(baseline, baseline with { Trace = new ExecutionTrace([new BindingValue(1, "x", "99", ["Public", "Owner"])], [new BranchStep(1, 0)]) });
+        Assert.NotEqual(baseline, baseline with { Trace = new ExecutionTrace([new BindingValue(1, "x", "42", ["Public"])], [new BranchStep(1, 0)]) });
         Assert.NotEqual(baseline, baseline with { Calls = [new CallRecord("Domain.Compute", ["99"], [], 1, true, 12, CallExit.Returned, "0", 0, 1)] });
         Assert.NotEqual(baseline, baseline with { Subject = new CallSpan(0, 2) });
         Assert.NotEqual(baseline, baseline with { Help = "different help" });

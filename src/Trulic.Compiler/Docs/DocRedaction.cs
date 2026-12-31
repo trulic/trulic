@@ -506,7 +506,7 @@ internal sealed class DocRedaction
             && declaration.Syntax.DescendantNodesAndSelf().Any(HasProtectedTag));
 
     public bool HasProtectedTag(SyntaxNode node) => node.ChildNodes(SyntaxKind.TagApplication).Any(n =>
-        n.ChildToken(TokenKind.TypeIdentifier) is { } tag && Tags.Contains(tag.Value));
+        n.ChildToken(TokenKind.TypeIdentifier) is { } tag && Tags.Contains(TagBindings.Site(n, tag.Value)));
 
     private readonly ConcurrentDictionary<SyntaxNode, bool> _protectedInputs = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
@@ -637,17 +637,9 @@ internal sealed class DocRedaction
         _ => false,
     };
 
-    /// <summary>The tags whose values a page hides: <c>Secret</c> and each tag with <c>redacts</c>.</summary>
-    private static HashSet<string> CollectRedactingTagNames(IEnumerable<BoundModule> modules)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal) { "Secret" };
-        foreach (var module in modules)
-            foreach (var tag in module.DeclarationsOf<BoundTagDecl>())
-                if (tag.Redacts)
-                    names.Add(tag.Name);
-        return names;
-    }
+    private static HashSet<string> CollectRedactingTagNames(IEnumerable<BoundModule> modules) =>
+        TagBindings.RedactingSites(modules.Select(module => module.Syntax));
 
     public static bool ShouldRedact(IEnumerable<BoundTag> tags, IReadOnlyCollection<string> redactingTagNames) =>
-        tags.Any(tag => redactingTagNames.Contains(tag.Name));
+        tags.Any(tag => redactingTagNames.Contains(tag.Site));
 }
