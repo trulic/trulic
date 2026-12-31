@@ -398,21 +398,37 @@ public static partial class TaintAnalyzer
             : Project(expression, tail, caller, context, scope);
     }
 
+    private static bool RepeatsStep(BoundType? owner, string path, TaintContext context)
+    {
+        var visited = new HashSet<(BoundTypeIdentity, string)>();
+        foreach (var step in path.Split('|'))
+        {
+            if (owner is null) return true;
+            if (!visited.Add((owner.Identity, step))) return true;
+            owner = StepType(owner, step, context);
+        }
+        return false;
+    }
+
+    private static BoundType? StepType(BoundType owner, string step, TaintContext context)
+    {
+        var resolved = context.Analysis.ResolveBaseType(owner)?.Base ?? owner;
+        if (step == Entry && resolved.TypeArguments.Count == 2)
+            return MapEntry.Of(resolved.TypeArguments[0], resolved.TypeArguments[1], resolved.Location, context.Analysis);
+        if (step == Element)
+            return LandingSites.ElementOf(resolved, context.Analysis) ?? (resolved.TypeArguments.Count == 1 ? resolved.TypeArguments[0] : null);
+        return context.Analysis.MemberTypeOf(owner, step.Substring(step.IndexOf('/') + 1));
+    }
+
     private static HashSet<string> PathTags(BoundType? owner, string path, TaintContext context)
     {
         var tags = new HashSet<string>();
         foreach (var step in path.Split('|'))
         {
             if (owner is null) break;
-            if (step == Entry && context.Analysis.ResolveBaseType(owner)?.Base is { TypeArguments.Count: 2 } map)
+            if (step is Entry or Element)
             {
-                owner = MapEntry.Of(map.TypeArguments[0], map.TypeArguments[1], map.Location, context.Analysis);
-                continue;
-            }
-            if (step == Element)
-            {
-                var resolved = context.Analysis.ResolveBaseType(owner)?.Base ?? owner;
-                owner = LandingSites.ElementOf(resolved, context.Analysis) ?? (resolved.TypeArguments.Count == 1 ? resolved.TypeArguments[0] : null);
+                owner = StepType(owner, step, context);
                 continue;
             }
             var slash = step.IndexOf('/');

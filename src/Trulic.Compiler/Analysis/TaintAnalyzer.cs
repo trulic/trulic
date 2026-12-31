@@ -457,11 +457,14 @@ public static partial class TaintAnalyzer
                     }
                 else if (home.VariantDomainOf(held) is { } domain)
                     foreach (var variant in domain.EffectiveVariants)
+                    {
+                        if (variant.TypeCase is { } member) Visit(home.Bind(member));
                         foreach (var field in variant.Fields)
                         {
                             tags.UnionWith(home.Tracked(field));
                             Visit(home.Bind(field.Type));
                         }
+                    }
             }
         }
 
@@ -1111,13 +1114,50 @@ public static partial class TaintAnalyzer
             return LambdaScope(lambda, elements, locals, ctx, select: select);
 
         var seed = operation.SeedArgumentIndex;
-        var accumulator = seed >= 0 && seed < call.Arguments.Length
-            ? InferExpressionTags(call.Arguments[seed], func, ctx, locals)
-            : new HashSet<string>(elements);
-        // Each result can reach the next invocation's accumulator. The element stays independent.
-        var first = LambdaScope(lambda, elements, locals, ctx, accumulator, select);
-        accumulator.UnionWith(LambdaResult(lambda, func, ctx, first));
-        return LambdaScope(lambda, elements, locals, ctx, accumulator, select);
+        var initial = seed >= 0 && seed < call.Arguments.Length ? call.Arguments[seed] : null;
+        var whole = initial is null ? new HashSet<string>(elements) : InferExpressionTags(initial, func, ctx, locals);
+        var fields = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var solving = false;
+
+        // A callback can move data between accumulator fields over several iterations. Follow only
+        // the paths it reads, starting each path at the seed (or the first element for reduce).
+        HashSet<string> Read(string path)
+        {
+            if (fields.TryGetValue(path, out var known)) return new(known);
+            if (solving && lambda.Parameters.Length > 0 && RepeatsStep(lambda.Parameters[0].Type, path, ctx))
+                return [.. whole.Concat(elements).Select(Uncertain)];
+
+            var tags = initial is null ? select?.Invoke(path) ?? new(elements) : Project(initial, path, func, ctx, locals);
+            fields.Add(path, tags);
+            if (!solving) Solve();
+            return new(tags);
+        }
+
+        void Solve()
+        {
+            solving = true;
+            bool changed;
+            do
+            {
+                var count = fields.Count;
+                var iteration = LambdaScope(lambda, elements, locals, ctx, whole, select, Read);
+                changed = Include(whole, LambdaResult(lambda, func, ctx, iteration));
+                foreach (var field in fields.ToArray())
+                    changed |= Include(field.Value, LambdaResult(lambda, func, ctx, iteration, field.Key));
+                changed |= count != fields.Count;
+            } while (changed);
+            solving = false;
+        }
+
+        static bool Include(HashSet<string> current, HashSet<string> next)
+        {
+            var count = current.Count;
+            current.UnionWith(next);
+            return current.Count != count;
+        }
+
+        Solve();
+        return LambdaScope(lambda, elements, locals, ctx, whole, select, Read);
     }
 
     private static HashSet<string> LambdaResult(BoundLambda lambda, BoundFunctionDecl? func, TaintContext ctx, LocalScope scope,
@@ -1137,7 +1177,8 @@ public static partial class TaintAnalyzer
     }
 
     private static LocalScope LambdaScope(BoundLambda lambda, HashSet<string> elements, LocalScope locals,
-        TaintContext ctx, HashSet<string>? accumulator = null, Func<string, HashSet<string>>? select = null)
+        TaintContext ctx, HashSet<string>? accumulator = null, Func<string, HashSet<string>>? select = null,
+        Func<string, HashSet<string>>? selectAccumulator = null)
     {
         var scope = new LocalScope(locals);
         for (var i = 0; i < lambda.Parameters.Length; i++)
@@ -1145,7 +1186,7 @@ public static partial class TaintAnalyzer
             var parameter = lambda.Parameters[i];
             var direct = i == 0 && accumulator is not null ? accumulator : elements;
             var whole = ctx.Policy is null ? direct : new HashSet<string>(direct.Concat(ctx.Contents(parameter.Type)));
-            scope.Bind(parameter.Name, whole, direct, parameter.Type, select: i == 0 && accumulator is not null ? null : select);
+            scope.Bind(parameter.Name, whole, direct, parameter.Type, select: i == 0 && accumulator is not null ? selectAccumulator : select);
         }
         return scope;
     }
@@ -1396,6 +1437,8 @@ public static partial class TaintAnalyzer
                     var summary = InferCalleeOutputSummary(applied.Callee, applied.Context);
                     tags.UnionWith(ExpandSummaryAtCallSite(summary, applied.Arguments, func, ctx, locals));
                 }
+                else if (ctx.Policy is not null && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "get" })
+                    tags.UnionWith(Project(call, Element, func, ctx, locals));
                 else if (ctx.Policy is not null && Operation(call)?.ResultKind is CollectionResultKind.Walk or CollectionResultKind.ElementOption
                     && HirBinder.Unwrap(call.Callee) is BoundMemberAccess walk)
                     tags.UnionWith(InferExpressionTags(walk.Object, func, ctx, locals));

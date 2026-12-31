@@ -663,6 +663,102 @@ public class TagPolicyTests
         Assert.Equal(("TRULIC2038", 6), (failure.Code, failure.Location.Line));
     }
 
+    [Fact]
+    public void AccumulatorFieldsCanTransferValuesOnLaterIterations()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            pure Send(x: @Analytics String): String { return x }
+            shape Box { Value: String }
+            shape Row { Left: Box, Middle: Box, Right: Box }
+            pure Shift(ps: List<Row>): String {
+                let b = Box { Value: "" }
+                let v = ps.fold(Row { Left: b, Middle: b, Right: b },
+                    (a, p) => Row { Left: p.Left, Middle: a.Left, Right: a.Middle })
+                return Send(v.Right.Value)
+            }
+            pure Pass(x: @Contact String): String {
+                let b = Box { Value: "" }
+                let p = Row { Left: Box { Value: x }, Middle: b, Right: b }
+                return Shift([p, p, p])
+            }
+            pure Safe(x: @Contact String): String {
+                let b = Box { Value: "" }
+                let p = Row { Left: Box { Value: x }, Middle: b, Right: b }
+                return Send([p, p].reduce((a, _p) => a).Right.Value)
+            }
+            """, (16, "Send.x"));
+    }
+
+    [Fact]
+    public void AMapLookupReadsTheValueIndependentlyOfTheKey()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Bag { Named: Map<String, String> }
+            pure Safe(b: Bag, x: @Contact String): @Analytics Option<String> {
+                let v = b with { Named[x]: "ok" }
+                return v.Named.get("a")
+            }
+            pure Leak(b: Bag, x: @Contact String): @Analytics Option<String> {
+                let v = b with { Named["a"]: x }
+                return v.Named.get("a")
+            }
+            """, (11, "Leak.return"));
+    }
+
+    [Fact]
+    public void AccumulatorReadsPreserveIndependentFields()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { @Contact Email: String, Name: String }
+            shape Pair { Left: String, Right: String }
+            pure Send(x: @Analytics String): String { return x }
+            pure Fix(cs: List<Customer>): Pair {
+                return cs.fold(Pair { Left: "", Right: "fixed" }, (a, c) => a with { Left: a.Left + c.Email })
+            }
+            pure Public(cs: List<Customer>): String { return Send(Fix(cs).Right) }
+            pure Leak(cs: List<Customer>): String { return Send(Fix(cs).Left) }
+            pure Inside(cs: List<Customer>): Pair {
+                return cs.fold(Pair { Left: "", Right: "" }, (a, c) => Pair { Left: c.Email, Right: Send(a.Right) })
+            }
+            pure Names(cs: List<Customer>): @Analytics List<String> {
+                return cs.fold(Map<String, String> {}, (a, c) => a.set(c.Name, c.Email)).Keys
+            }
+            """, (11, "Send.x"));
+    }
+
+    [Theory]
+    [InlineData("union Person(Customer, Guest)")]
+    [InlineData("union Person { Member(Value: Customer), Visitor(Value: Guest) }")]
+    public void WholeUnionsCarryTheContentsOfTheirCases(string declaration)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { @Contact Email: String, Name: String }
+            shape Guest { Name: String }
+            {{declaration}}
+            shape Holder { Who: Person }
+            pure Send(p: @Analytics Person): Person { return p }
+            pure Direct(p: Person): Person { return Send(p) }
+            pure Read(h: Holder): Person { return Send(h.Who) }
+            pure Each(ps: List<Person>): List<Person> { return ps.map(p => Send(p)) }
+            pure Maybe(m: Option<Person>): Option<Person> {
+                return match m { Some(p) => Some(Send(p)), None => None }
+            }
+            pure Find(m: Map<String, Person>): List<Person> { return m.map(e => Send(e.Value)) }
+            """, (9, "Send.p"), (10, "Send.p"), (11, "Send.p"), (13, "Send.p"), (15, "Send.p"));
+    }
+
     private static void AssertProhibited(string source, params (int Line, string Path)[] writes)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
