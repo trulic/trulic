@@ -70,6 +70,9 @@ public sealed class PropertyDiscoveryTests : IDisposable
     [InlineData("""verify "a law by name with a named input" forall (n: Integer) { assert 12 >= Points(orders: n) }""")]
     [InlineData("""verify "a pattern" forall (orders) { (orders) is { value <= 12 } }""")]
     [InlineData("""verify "a pattern from the right" forall (orders) { (orders) is { 13 > value } }""")]
+    [InlineData("""verify "a pattern with a law" forall (orders) { (orders) is { it(orders) <= 12 } }""")]
+    [InlineData("""verify "a pattern with a law by name" forall (orders) { (orders) is { Points(orders) <= 12 } }""")]
+    [InlineData("""verify "a pattern with a law on any row" forall (orders) { (9) is { it(orders) <= 12 } }""")]
     [InlineData("""verify "a pattern with two parts" forall (orders) { (orders) is { value <= orders && value <= 12 } }""")]
     [InlineData("""verify "a pattern with two items" forall (orders) { (orders) is { value <= orders, value < 13 } }""")]
     public void ALimitThatTheAuthorStatesIsNotReported(string claim) =>
@@ -83,6 +86,8 @@ public sealed class PropertyDiscoveryTests : IDisposable
     [InlineData("""verify "discovery 0" forall (orders) { assert it(orders) <= 12 || orders > 5 }""")]
     [InlineData("""verify "discovery 0" forall (orders) { (orders) is { value <= 12 || value <= orders } }""")]
     [InlineData("""verify "discovery 0" forall (orders) { assert Points(orders - 1) <= 12 }""")]
+    [InlineData("""verify "discovery 0" forall (orders) { (9) is { value <= 12 } }""")]
+    [InlineData("""verify "discovery 0" forall (value: Integer) { (value) is { it(value) <= 12 } }""")]
     public void AWeakerOrNarrowerClaimLeavesTheLimitToReport(string claim) =>
         Assert.Equal(["Loyalty.Points <= 12"], Confirmed(Search(Analyze(Points(claim)))));
 
@@ -93,6 +98,13 @@ public sealed class PropertyDiscoveryTests : IDisposable
     [InlineData("assert Off(tier) <= Most")]
     [InlineData("(tier) is { value <= 40 }")]
     [InlineData("(tier) is { value <= Most }")]
+    [InlineData("assert it(tier).Value <= 40")]
+    [InlineData("assert it(tier).Value <= Most.Value")]
+    [InlineData("(tier) <= Most.Value")]
+    [InlineData("(tier) is { value.Value <= 40 }")]
+    [InlineData("(tier) is { Value <= 40 }")]
+    [InlineData("(tier) is { Value: <= 40 }")]
+    [InlineData("(tier) is { it(tier).Value <= 40 }")]
     public void ALimitOnAnAliasIsStatedTheSameWay(string claim)
     {
         var found = Search(Analyze($$"""
@@ -109,6 +121,22 @@ public sealed class PropertyDiscoveryTests : IDisposable
 
         Assert.Equal(["Discounts.Off >= 10"], Confirmed(found));
     }
+
+    [Theory]
+    [InlineData("(tier) == 40")]
+    [InlineData("(tier) is { Value: 40 }")]
+    [InlineData("(tier) is { value.Value == 40 }")]
+    [InlineData("assert 40 == it(tier).Value")]
+    public void AStatedResultIsBothLimits(string claim) => Assert.Empty(Search(Analyze($$"""
+        module Discounts
+        type Percent: Integer
+          check value >= 0 && value <= 100 rejects OutOfRange
+
+        pure Off(tier: Integer): Percent {
+          return 40
+          verify "always" forall (tier) { {{claim}} }
+        }
+        """)).Properties);
 
     [Theory]
     [InlineData("(a, b) <= b")]
@@ -431,7 +459,7 @@ public sealed class PropertyDiscoveryTests : IDisposable
 
         var found = Build(steps: 1);
         Assert.Contains("Undecided Hard.Cubes <= 9", Answered(found));
-        Assert.All(found.Properties.Where(p => p.Answer == Answer.Undecided), p => Assert.Equal("the solver reached its limit", p.Detail));
+        Assert.All(Search(run, steps: 1).Properties.Where(p => p.Answer == Answer.Undecided), p => Assert.Equal("the solver reached its limit", p.Detail));
         Assert.Equal(["Easy.Half <= 5", "Easy.Half >= 1"], Confirmed(found));
         Assert.Equal(0, Build(steps: 1).Checked);
         Assert.Equal(4, Build(steps: 2).Checked);
@@ -455,7 +483,7 @@ public sealed class PropertyDiscoveryTests : IDisposable
     {
         // The rule does not read the field, so the tag leaves the rule itself open to the search.
         var name = tag.Split(' ')[1];
-        var found = Search(Analyze($$"""
+        var run = Analyze($$"""
             module Pay
             {{tag}}
             shape Card {
@@ -464,11 +492,14 @@ public sealed class PropertyDiscoveryTests : IDisposable
               Uses: Integer
             }
             pure Fee(card: Card): Integer { return card.Uses > 5 ? card.Uses : 1 }
-            """), wide: true, DiscoveryCache.ForRoot(_root));
+            """);
 
+        var found = Search(run, wide: true);
         Assert.Equal(["Disproved Pay.Fee <= 1", "Confirmed Pay.Fee >= 1"], Answered(found));
         Assert.Equal(shown, found.Properties[0].Detail!.Contains("Code", StringComparison.Ordinal));
         if (!shown) Assert.Equal("counter-example: [redacted]", found.Properties[0].Detail);
+
+        Assert.All(Search(run, cache: DiscoveryCache.ForRoot(_root)).Properties, p => Assert.Null(p.Detail));
         Assert.DoesNotContain("Code", File.ReadAllText(Assert.Single(SavedFiles())), StringComparison.Ordinal);
     }
 

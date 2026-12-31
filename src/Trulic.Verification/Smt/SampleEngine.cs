@@ -267,7 +267,7 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
     internal IVerificationRunContext? BeginDirectRun()
     {
         var previous = VerificationContext.Current;
-        VerificationContext.SetCurrent(this);
+        if (!ReferenceEquals(previous, this)) VerificationContext.SetCurrent(this);
         Evaluator.Observer = this;
         Evaluator.BeginRun(CancellationToken);
         return previous;
@@ -275,8 +275,12 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
 
     internal void EndDirectRun(IVerificationRunContext? previous)
     {
-        Evaluator.Observer = null;
-        VerificationContext.SetCurrent(previous);
+        // A session that is open keeps its context and its observer.
+        if (!ReferenceEquals(previous, this))
+        {
+            Evaluator.Observer = null;
+            VerificationContext.SetCurrent(previous);
+        }
         if (_calls.Count > 0) _calls.Clear();
     }
 

@@ -199,7 +199,8 @@ internal static class DiscoveryCandidates
         // Most limits are literals, and the judge of constants reads the whole project first.
         if (Digits(value) is not null && DivisionGuardAnalyzer.AsNumericLiteral(value) is { } literal) return (literal, literal);
         object? found = null;
-        var known = value is BoundConstReference { Symbol: BoundDeclarationSymbol constant }
+        var symbol = value is BoundPath { Parts: [_, "Value"] } path ? path.Head : (value as BoundConstReference)?.Symbol;
+        var known = symbol is BoundDeclarationSymbol constant
             ? module.TryConstantValue(constant, out found)
             : value is BoundLiteral or BoundUnary or BoundBinary && CoreJudge.For(module.Analysis).TryConstant(value, module, out found);
         while (found is EvaluatedAlias alias) found = alias.Value;
@@ -244,12 +245,19 @@ internal static class DiscoveryCandidates
                     continue;
                 }
                 var inputs = row.InputsBySlot().ToDictionary(input => input.Slot!.Name, input => input.Value, StringComparer.Ordinal);
-                if (!Covers(claim, inputs, out var binders)) continue;
-                if (row.Expectation.Equality is { } value) yield return Read(row.Expectation.Comparison, value, binders);
+                var covers = Covers(claim, inputs, out var binders);
+                if (covers && row.Expectation.Equality is { } value) yield return Read(row.Expectation.Comparison, value, binders);
                 foreach (var item in row.Expectation.PatternItems ?? [])
+                {
+                    if (covers && item.Field is { Path: ["Value"] } field) yield return Read("==", field.Value, binders);
                     if (item.Predicate is { } predicate)
-                        foreach (var found in Comparisons(predicate, part => HirBinder.Unwrap(part) is BoundReference { Name: "value" } ? binders : null))
-                            yield return found;
+                        foreach (var found in Comparisons(predicate, InPattern)) yield return found;
+                }
+
+                // Inside a pattern, value is the result and hides an input of that name.
+                Dictionary<string, string>? InPattern(BoundExpr part) =>
+                    NameOf(part) == "value" || Bare(part) is BoundFieldReference { Name: "Value" } ? covers ? binders : null
+                    : Applied(claim, part) is { } applied && !applied.ContainsKey("value") ? applied : null;
             }
         }
 
@@ -275,7 +283,7 @@ internal static class DiscoveryCandidates
 
         Dictionary<string, string>? Applied(BoundForall claim, BoundExpr value)
         {
-            if (HirBinder.Unwrap(value) is not BoundCall call || call.Arguments.Length != function.Parameters.Length
+            if (Bare(value) is not BoundCall call || call.Arguments.Length != function.Parameters.Length
                 || HirBinder.Unwrap(call.Callee) is not BoundIt && !(call.Target is BoundDeclarationSymbol target
                     && target.Module == module.Name && target.Name == function.Name)) return null;
             var inputs = function.Parameters.Zip(call.Arguments).ToDictionary(pair => pair.First.Name, pair => pair.Second, StringComparer.Ordinal);
@@ -299,7 +307,6 @@ internal static class DiscoveryCandidates
 
         Requirement Read(string comparison, BoundExpr value, Dictionary<string, string> binders)
         {
-            var bare = HirBinder.Unwrap(value);
             return new(comparison switch
             {
                 "<" => Comparison.Less,
@@ -308,9 +315,24 @@ internal static class DiscoveryCandidates
                 ">=" => Comparison.GreaterOrEqual,
                 "==" => Comparison.Equal,
                 _ => null,
-            }, NumberOf(module, bare)?.Number, bare is BoundReference binder ? binders.GetValueOrDefault(binder.Name) : null);
+            }, NumberOf(module, Bare(value))?.Number, NameOf(value) is { } binder ? binders.GetValueOrDefault(binder) : null);
         }
     }
+
+    /// <summary>The expression without the <c>.Value</c> that reads the number of an alias.</summary>
+    private static BoundExpr Bare(BoundExpr value)
+    {
+        var bare = HirBinder.Unwrap(value);
+        while (bare is BoundMemberAccess { Member: "Value" } read) bare = HirBinder.Unwrap(read.Object);
+        return bare;
+    }
+
+    private static string? NameOf(BoundExpr value) => Bare(value) switch
+    {
+        BoundReference reference => reference.Name,
+        BoundPath { Parts: [var name, "Value"] } => name,
+        _ => null,
+    };
 
     private static string Turned(string comparison) => comparison switch
     {

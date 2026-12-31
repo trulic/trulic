@@ -11,8 +11,8 @@ using Trulic.Verification.Smt;
 namespace Trulic.Verification.Discovery;
 
 /// <summary>What the two engines answered about a candidate. <paramref name="Cases"/> counts the inputs that the
-/// interpreter ran for a confirmed one. <paramref name="Detail"/> says why another one is not confirmed. It is ready to
-/// print, and a saved answer has none.</summary>
+/// interpreter ran for a confirmed one. <paramref name="Detail"/> says why another one is not confirmed, without the
+/// values that a tag protects. An answer that a build saves has none.</summary>
 internal sealed record DiscoveredProperty(DiscoveryCandidate Candidate, Answer Answer, int Cases, string? Detail)
 {
     /// <summary>The result type alone gives the confirmed limit, so it says nothing about the rule.</summary>
@@ -127,12 +127,14 @@ internal static class PropertyDiscovery
         var answers = new DiscoveredProperty?[chosen.Count];
         var work = new List<Question>();
         var solver = LogicHasher.Combine(SolverBounds.EffectiveRlimit(), (ulong)SolverBounds.EffectiveSolverMode);
+        var parallelism = SmtParallelism.Resolve(run.Config?.Verify?.MaxParallelSmt);
+        var keys = new ulong[chosen.Count];
+        SmtWorkScheduler.For(chosen.Count, parallelism, i => keys[i] = LogicHasher.Combine(
+            ProofClaimKeys.For(chosen[i].Module.Name, chosen[i].Function, chosen[i].Claim(), hashes).Key, solver), token);
         for (var i = 0; i < chosen.Count; i++)
         {
-            token.ThrowIfCancellationRequested();
-            var key = LogicHasher.Combine(ProofClaimKeys.For(chosen[i].Module.Name, chosen[i].Function, chosen[i].Claim(), hashes).Key, solver);
-            if (cache is not null && cache.TryGet(chosen[i], key, out var saved)) answers[i] = saved;
-            else work.Add(new(chosen[i], i, key));
+            if (cache is not null && cache.TryGet(chosen[i], keys[i], out var saved)) answers[i] = saved;
+            else work.Add(new(chosen[i], i, keys[i]));
         }
         fresh = work.Count;
 
@@ -144,7 +146,7 @@ internal static class PropertyDiscovery
         var rules = work.GroupBy(question => question.Candidate.Target, StringComparer.Ordinal).Select(rule => rule.ToList()).ToList();
         var results = new DiscoveredProperty[rules.Count][];
         using (SolverBounds.UseExecutionCancellation(token))
-            SmtWorkScheduler.For(rules.Count, SmtParallelism.Resolve(run.Config?.Verify?.MaxParallelSmt), n =>
+            SmtWorkScheduler.For(rules.Count, parallelism, n =>
             {
                 var limits = rules[n].Select(question => question.Candidate).ToList();
                 try
@@ -160,12 +162,18 @@ internal static class PropertyDiscovery
                 catch (Exception) { }
                 token.ThrowIfCancellationRequested();
             }, token);
+        DocDiagnosticRedaction? redaction = null;
         for (var n = 0; n < rules.Count; n++)
             for (var i = 0; i < results[n].Length; i++)
             {
-                var (question, property) = (rules[n][i], Printable(results[n][i]));
-                answers[question.Index] = property;
-                if (DiscoveryPolicyFunctions.Saves(property.Answer, property.Interrupted)) cache?.Put(property, question.Key);
+                var (question, property) = (rules[n][i], results[n][i]);
+                if (cache is not null && DiscoveryPolicyFunctions.Saves(property.Answer, property.Interrupted))
+                {
+                    // The next build reads this answer without a detail, so this build does too.
+                    property = property with { Detail = null };
+                    cache.Put(property, question.Key);
+                }
+                answers[question.Index] = Printable(property);
             }
         cache?.Commit();
 
@@ -175,7 +183,7 @@ internal static class PropertyDiscovery
         DiscoveredProperty Printable(DiscoveredProperty property)
         {
             var (limit, detail) = (property.Candidate, property.Detail);
-            if (detail is null || !DocDiagnosticRedaction.ForBoundModules(run.Analysis!.Bound!)
+            if (detail is null || !(redaction ??= DocDiagnosticRedaction.ForBoundModules(run.Analysis!.Bound!))
                 .ProtectsResult(limit.Module.Name, limit.Function.Location, detail, null, null, generated: true)) return property;
             return property with { Detail = (property.Answer == Answer.Disproved ? "counter-example: " : "") + DocRedaction.Placeholder };
         }
