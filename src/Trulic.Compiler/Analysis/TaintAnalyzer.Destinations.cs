@@ -16,8 +16,7 @@ public static partial class TaintAnalyzer
     {
         private readonly Dictionary<string, HashSet<string>> _blocked = new(StringComparer.Ordinal);
         private readonly Dictionary<(string Module, string Function, int Parameter), HashSet<(Destination Target, string Dependency)>> _writes = [];
-        private bool _changed;
-        private int _remainingPasses;
+        private readonly Dictionary<(string Module, string Function), bool> _complete = [];
         public bool Summarizing { get; private set; }
 
         public static Destinations? Bind(BoundModule hir, TaintContext root, List<Diagnostic> diagnostics)
@@ -52,25 +51,26 @@ public static partial class TaintAnalyzer
                 }
             if (policy._blocked.Count == 0) return null;
 
-            // A helper can write an argument without returning it. Close parameter-to-write dependencies
-            // over the call graph, including cycles, before checking concrete arguments.
-            root.Policy = policy;
+            // A helper can write an argument without returning it. Summarize each callee before its callers.
+            foreach (var module in modules)
+                root.ContextForModule(module.Name).Policy = policy;
             policy.Summarizing = true;
-            policy._remainingPasses = modules.Sum(module => module.DeclarationsOf<BoundFunctionDecl>().Sum(f => f.Parameters.Length));
-            do
-            {
-                policy._remainingPasses--;
-                policy._changed = false;
-                foreach (var module in modules)
-                {
-                    var context = root.ContextForModule(module.Name);
-                    context.Policy = policy;
-                    foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
-                        AnalyzeFunction(function, context, []);
-                }
-            } while (policy._changed);
+            foreach (var module in modules)
+                foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
+                    policy.Summarize(function, root.ContextForModule(module.Name));
             policy.Summarizing = false;
             return policy;
+        }
+
+        private bool Summarize(BoundFunctionDecl function, TaintContext context)
+        {
+            var key = (context.ModuleName, function.Name);
+            // TRULIC2038 rejects cycles. Do not expand an incomplete summary back into itself.
+            if (_complete.TryGetValue(key, out var ready)) return ready;
+            _complete[key] = false;
+            AnalyzeFunction(function, context, []);
+            _complete[key] = true;
+            return true;
         }
 
         public bool Check(string input, Destination target, SourceLocation at, BoundFunctionDecl? caller,
@@ -85,10 +85,7 @@ public static partial class TaintAnalyzer
                     var key = (ctx.ModuleName, caller.Name, slot);
                     if (!_writes.TryGetValue(key, out var writes))
                         _writes[key] = writes = [];
-                    // A new path after one pass per parameter must cross a cycle in the call graph.
-                    if (_remainingPasses < 0 && !writes.Contains((target, input)))
-                        input = Uncertain(ParamMarker(slot));
-                    _changed |= writes.Add((target, input));
+                    writes.Add((target, input));
                 }
                 return true;
             }
@@ -110,6 +107,7 @@ public static partial class TaintAnalyzer
         {
             if (AppliedCallee(call, ctx) is not { } applied) return;
             var (callee, home, arguments) = applied;
+            if (Summarizing && !Summarize(callee, home)) return;
             for (var i = 0; i < Math.Min(arguments.Length, callee.Parameters.Length); i++)
             {
                 var parameter = callee.Parameters[i];
@@ -122,41 +120,55 @@ public static partial class TaintAnalyzer
                         Check(input, new Destination(home.Key(tag), callee.Name + "." + parameter.Name),
                             argument.Location, caller, ctx, diagnostics);
                 if (!transfers) continue;
-                foreach (var (target, dependency) in writes!.ToArray())
+                foreach (var (target, dependency) in writes!)
                     foreach (var input in ExpandSummaryAtCallSite([dependency], arguments, caller, ctx, locals))
                         if (!parameter.Tags.Any(tag => home.Key(tag) == input))
                             Check(input, target, argument.Location, caller, ctx, diagnostics);
             }
         }
 
-        public static IEnumerable<Destination> Fields(BoundType? type, BoundExpr write, TaintContext context, string fallback)
+        public readonly record struct Write(string Path, BoundExpr Value, ImmutableArray<Destination> Targets);
+
+        public static IEnumerable<Write> Writes(BoundType? owner, BoundExpr assignment, TaintContext context)
         {
-            var steps = write switch
+            if (AssignedField(assignment) is not { } target) yield break;
+            var steps = assignment switch
             {
-                BoundFieldInit field => field.Path.Select(name => (Field: name, Item: false)),
-                BoundIndexedFieldUpdate update => update.Segments.Select(s => (s.Field, Item: s.Index is not null)),
+                BoundFieldInit field => field.Path.Select(name => (Field: name, Index: (BoundExpr?)null)),
+                BoundIndexedFieldUpdate update => update.Segments.Select(s => (s.Field, s.Index)),
                 _ => [],
             };
-            var owner = type ?? context.Analysis.BindType(WrittenType.Simple(fallback));
-            foreach (var (name, item) in steps)
+            var path = new List<string>();
+            var targets = new List<Destination>();
+            foreach (var (name, index) in steps)
             {
-                if (owner is null) yield break;
+                path.Add(name);
+                if (owner is null) continue;
                 if (owner.Identity is BoundTypeIdentity.Case variant && context.Analysis.UnionOfCase(owner) is { } union)
                 {
                     if (context.VariantDomainOf(union)?.PayloadOf(variant.CaseName)?.FirstOrDefault(f => f.Name == name) is { } payload)
                         foreach (var tag in payload.Tags)
-                            yield return new Destination(context.Key(tag), variant.UnionName + "." + variant.CaseName + "." + name);
+                            targets.Add(new Destination(context.Key(tag), variant.UnionName + "." + variant.CaseName + "." + name));
                 }
                 else if (context.Analysis.ResolvedDeclarationOf(context.Analysis.ResolveBaseType(owner)?.Base ?? owner) is { } declared)
                 {
                     var home = context.ContextForModule(declared.Module.Name);
                     if (home.Record(declared.Name)?.Fields.FirstOrDefault(field => field.Name == name) is { } field)
                         foreach (var tag in field.Tags)
-                            yield return new Destination(home.Key(tag), declared.Name + "." + name);
+                            targets.Add(new Destination(home.Key(tag), declared.Name + "." + name));
                 }
-                var held = context.Analysis.MemberTypeOf(owner, name);
-                owner = item && held is not null ? LandingSites.ElementOf(held, context.Analysis) : held;
+                owner = context.Analysis.MemberTypeOf(owner, name);
+                if (index is null) continue;
+                if (IsMap(owner, context))
+                {
+                    path.Add(Entry);
+                    yield return new Write(string.Join("|", path) + "|Key", index, [.. targets]);
+                    path.Add("Value");
+                }
+                else path.Add(Element);
+                owner = owner is null ? null : LandingSites.ElementOf(owner, context.Analysis);
             }
+            yield return new Write(string.Join("|", path), target.Value, [.. targets]);
         }
     }
 
@@ -165,18 +177,26 @@ public static partial class TaintAnalyzer
 
     // A map callback receives an entry. A lookup returns only the value of that entry.
     private static string CallbackElement(BoundExpr receiver, BoundFunctionDecl? caller, TaintContext context, LocalScope scope) =>
-        ResolveSubjectType(receiver, caller, context, scope) is { } type
-        && context.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Map" } ? Entry : Element;
+        IsMap(ResolveSubjectType(receiver, caller, context, scope), context) ? Entry : Element;
+
+    private static bool IsMap(BoundType? type, TaintContext context) =>
+        type is not null && context.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Map" };
 
     private const string Unknown = "\u0001unknown:";
     private static string KnownSource(string input) => input.StartsWith(Unknown, StringComparison.Ordinal) ? input.Substring(Unknown.Length) : input;
     private static string Uncertain(string input) => input.StartsWith(Unknown, StringComparison.Ordinal) ? input : Unknown + input;
 
+    private static string Qualify(BoundType? type, string path, TaintContext context) =>
+        type is not null && context.Analysis.ResolvedDeclarationOf(type) is { Declaration: TraitDeclarationSyntax } trait
+            ? trait.Module.Name + "." + trait.Name + "/" + path : path;
+
     // A parameter dependency keeps the path selected by the helper. A trait step also names
     // the trait so the caller can replace it with the path in the concrete implementation.
-    private static HashSet<string> Project(BoundExpr value, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
+    private static HashSet<string> Project(BoundExpr value, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope) =>
+        scope.Projected(HirBinder.Unwrap(value), path, caller, context);
+
+    private static HashSet<string> ProjectCore(BoundExpr source, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
     {
-        var source = HirBinder.Unwrap(value);
         var owner = ResolveSubjectType(source, caller, context, scope);
         var declared = owner is null ? null : context.Analysis.ResolvedDeclarationOf(owner);
         var step = path.IndexOf('|');
@@ -206,8 +226,7 @@ public static partial class TaintAnalyzer
         }
 
         var selected = PathTags(owner, path, context);
-        var selection = declared is { Declaration: TraitDeclarationSyntax } contract && separator < 0
-            ? contract.Module.Name + "." + contract.Name + "/" + path : path;
+        var selection = separator < 0 ? Qualify(owner, path, context) : path;
         if (source is BoundReference binding && scope.Selector(binding.Name) is { } select)
         {
             selected.UnionWith(select(selection));
@@ -225,8 +244,15 @@ public static partial class TaintAnalyzer
                 var mapped = Entry + (member.Member == "Keys" ? "|Key" : "|Value");
                 return Project(member.Object, mapped + (tail is null ? "" : "|" + tail), caller, context, scope);
             }
-            var prefix = member.Member is "FirstOrNone" or "LastOrNone" or "Reverse" or "Distinct"
-                && name == Element ? "" : member.Member + "|";
+            var prefix = member.Member + "|";
+            if (name == Element && ResolveSubjectType(member.Object, caller, context, scope) is { } receiver
+                && !context.Analysis.DeclaresMember(receiver, member.Member))
+                prefix = member.Member switch
+                {
+                    "FirstOrNone" or "LastOrNone" or "Reverse" or "Distinct" => "",
+                    "Flatten" => Element + "|",
+                    _ => prefix,
+                };
             selected.UnionWith(Project(member.Object, prefix + selection, caller, context, scope));
             return selected;
         }
@@ -234,6 +260,21 @@ public static partial class TaintAnalyzer
         {
             var dependencies = InferCalleeOutputSummary(applied.Callee, applied.Context, selection);
             selected.UnionWith(ExpandSummaryAtCallSite(dependencies, applied.Arguments, caller, context, scope));
+            return selected;
+        }
+        if (source is BoundCall aggregate && Operation(aggregate) is
+            { CallbackKind: CollectionCallbackKind.Fold or CollectionCallbackKind.Reduce, CallbackArgumentIndex: var index } contract
+            && index >= 0 && index < aggregate.Arguments.Length
+            && HirBinder.Unwrap(aggregate.Arguments[index]) is BoundLambda combine
+            && HirBinder.Unwrap(aggregate.Callee) is BoundMemberAccess reduction)
+        {
+            if (contract.SeedArgumentIndex >= 0 && contract.SeedArgumentIndex < aggregate.Arguments.Length)
+                selected.UnionWith(Project(aggregate.Arguments[contract.SeedArgumentIndex], selection, caller, context, scope));
+            else
+                selected.UnionWith(Project(reduction.Object, CallbackElement(reduction.Object, caller, context, scope)
+                    + "|" + selection, caller, context, scope));
+            var callbackScope = CallbackScope(aggregate, combine, caller, context, scope);
+            selected.UnionWith(LambdaResult(combine, caller, context, callbackScope, selection));
             return selected;
         }
         if (name is Element or Entry)
@@ -244,23 +285,30 @@ public static partial class TaintAnalyzer
             if (source is BoundMap map)
             {
                 if (name == Element) return [.. map.Entries.SelectMany(entry => AssignedTags(entry.Value))];
-                if (tail is null) return InferExpressionTags(map, caller, context, scope);
-                var next = tail.IndexOf('|');
-                var field = next < 0 ? tail : tail.Substring(0, next);
                 foreach (var entry in map.Entries)
-                    if ((field == "Key" ? entry.Key : entry.Value) is { } part)
-                        selected.UnionWith(next < 0 ? InferExpressionTags(part, caller, context, scope)
-                            : Project(part, tail.Substring(next + 1), caller, context, scope));
+                    AddEntry(entry.Key, entry.Value);
                 return selected;
             }
             if (source is BoundCall operation && HirBinder.Unwrap(operation.Callee) is BoundMemberAccess access)
             {
                 var behavior = Operation(operation);
-                if (behavior is { ResultKind: CollectionResultKind.LambdaList, CallbackArgumentIndex: var index }
-                    && index >= 0 && index < operation.Arguments.Length && HirBinder.Unwrap(operation.Arguments[index]) is BoundLambda callback)
+                if (behavior is { ResultKind: CollectionResultKind.LambdaList, CallbackArgumentIndex: var position }
+                    && position >= 0 && position < operation.Arguments.Length && HirBinder.Unwrap(operation.Arguments[position]) is BoundLambda callback)
                     return LambdaResult(callback, caller, context, CallbackScope(operation, callback, caller, context, scope), tail);
+                if (behavior?.ResultKind == CollectionResultKind.Receiver && access.Member is "add" or "set"
+                    && operation.Arguments.Length > 0)
+                {
+                    selected.UnionWith(Project(access.Object, selection, caller, context, scope));
+                    if (name == Entry && operation.Arguments.Length == 2)
+                        AddEntry(operation.Arguments[0], operation.Arguments[1]);
+                    else selected.UnionWith(AssignedTags(operation.Arguments[^1]));
+                    return selected;
+                }
                 if (access.Member == "get")
-                    return Project(access.Object, selection, caller, context, scope);
+                {
+                    var lookup = CallbackElement(access.Object, caller, context, scope) == Entry ? Entry + "|Value" : Element;
+                    return Project(access.Object, lookup + (tail is null ? "" : "|" + tail), caller, context, scope);
+                }
                 if (behavior?.ResultKind is CollectionResultKind.Walk or CollectionResultKind.ElementOption)
                     return Project(access.Object, CallbackElement(access.Object, caller, context, scope)
                         + (tail is null ? "" : "|" + tail), caller, context, scope);
@@ -309,22 +357,15 @@ public static partial class TaintAnalyzer
         {
             var replaced = false;
             foreach (var part in update.Updates)
-            {
-                if (AssignedField(part) is not { } write || write.Field != name) continue;
-                var assigned = part switch
+                foreach (var write in Destinations.Writes(owner, part, context))
                 {
-                    BoundFieldInit field => string.Join("|", field.Path),
-                    BoundIndexedFieldUpdate indexed => string.Join("|", indexed.Segments.Select(segment =>
-                        segment.Field + (segment.Index is null ? "" : "|" + Element))),
-                    _ => name,
-                };
-                if (assigned == path || assigned.StartsWith(path + "|", StringComparison.Ordinal))
-                    selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
-                else if (path.StartsWith(assigned + "|", StringComparison.Ordinal))
-                    selected.UnionWith(Project(write.Value, path.Substring(assigned.Length + 1), caller, context, scope));
-                else continue;
-                replaced |= part is BoundFieldInit && assigned.Length <= path.Length;
-            }
+                    if (write.Path == path || write.Path.StartsWith(path + "|", StringComparison.Ordinal))
+                        selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
+                    else if (path.StartsWith(write.Path + "|", StringComparison.Ordinal))
+                        selected.UnionWith(Project(write.Value, path.Substring(write.Path.Length + 1), caller, context, scope));
+                    else continue;
+                    replaced |= part is BoundFieldInit && write.Path.Length <= path.Length;
+                }
             if (!replaced) selected.UnionWith(Project(update.Base, selection, caller, context, scope));
             return selected;
         }
@@ -336,6 +377,21 @@ public static partial class TaintAnalyzer
                 selected.Add(input);
         }
         return selected;
+
+        void AddEntry(BoundExpr? key, BoundExpr value)
+        {
+            if (tail is null)
+            {
+                if (key is not null) selected.UnionWith(InferExpressionTags(key, caller, context, scope));
+                selected.UnionWith(InferExpressionTags(value, caller, context, scope));
+                return;
+            }
+            var next = tail.IndexOf('|');
+            var field = next < 0 ? tail : tail.Substring(0, next);
+            if ((field == "Key" ? key : value) is { } part)
+                selected.UnionWith(next < 0 ? InferExpressionTags(part, caller, context, scope)
+                    : Project(part, tail.Substring(next + 1), caller, context, scope));
+        }
 
         HashSet<string> AssignedTags(BoundExpr expression) => tail is null
             ? InferExpressionTags(expression, caller, context, scope)
@@ -355,7 +411,8 @@ public static partial class TaintAnalyzer
             }
             if (step == Element)
             {
-                owner = LandingSites.ElementOf(owner, context.Analysis) ?? (owner.TypeArguments.Count == 1 ? owner.TypeArguments[0] : null);
+                var resolved = context.Analysis.ResolveBaseType(owner)?.Base ?? owner;
+                owner = LandingSites.ElementOf(resolved, context.Analysis) ?? (resolved.TypeArguments.Count == 1 ? resolved.TypeArguments[0] : null);
                 continue;
             }
             var slash = step.IndexOf('/');
@@ -373,6 +430,7 @@ public static partial class TaintAnalyzer
                 tags.UnionWith(own);
             owner = context.Analysis.MemberTypeOf(owner, name);
         }
+        if (owner is not null) tags.UnionWith(context.Contents(owner));
         return tags;
     }
 

@@ -992,16 +992,18 @@ public static partial class TaintAnalyzer
             case BoundRecordPattern { Scalar: null } record
                 when (record.Head is { } head ? head.Type : record.Slot ?? subjectType) is { } read:
                 var owner = read.Identity is BoundTypeIdentity.Case ? read : ctx.Analysis.ResolveBaseType(read)?.Base ?? read;
-                var fieldTags = ctx.GetFieldTags(owner);
                 foreach (var field in record.Fields)
                 {
-                    var path = string.Join("|", field.Path);
-                    var tags = select?.Invoke(path) ?? new HashSet<string>(subjectTags);
-                    if (fieldTags?.TryGetValue(field.Path[0], out var own) == true)
-                        tags.UnionWith(own);
                     BoundType? held = owner;
+                    var steps = new List<string>();
                     foreach (var name in field.Path)
+                    {
+                        steps.Add(select is null ? name : Qualify(held, name, ctx));
                         held = held is null ? null : ctx.Analysis.MemberTypeOf(held, name);
+                    }
+                    var path = string.Join("|", steps);
+                    var tags = select?.Invoke(path) ?? new HashSet<string>(subjectTags);
+                    tags.UnionWith(FieldTags(owner, field.Path, ctx));
                     BindArmPattern(field.Pattern, tags, tags, held, ctx, scope,
                         select is null ? null : name => select(path + "|" + name));
                 }
@@ -1197,24 +1199,29 @@ public static partial class TaintAnalyzer
         {
             if (AssignedField(assignment) is not { } target) continue;
 
-            // Infer tags on the value being assigned
-            var valueTags = InferExpressionTags(target.Value, func, ctx, locals);
-            if (valueTags.Count == 0) continue;
-
-            foreach (var tag in valueTags.OrderBy(t => t, StringComparer.Ordinal))
+            if (ctx.Policy is null)
+                Check(target.Value, []);
+            else
             {
-                if (ctx.Policy is { } policy)
+                var home = targetContext ?? ctx;
+                var owner = targetType ?? home.Analysis.BindType(WrittenType.Simple(targetTypeName));
+                foreach (var write in Destinations.Writes(owner, assignment, home))
+                    Check(write.Value, write.Targets);
+            }
+
+            void Check(BoundExpr value, ImmutableArray<Destination> destinations)
+            {
+                foreach (var tag in InferExpressionTags(value, func, ctx, locals).OrderBy(t => t, StringComparer.Ordinal))
                 {
-                    var blocked = false;
-                    foreach (var destination in Destinations.Fields(targetType, assignment, targetContext ?? ctx, targetTypeName))
-                        blocked |= policy.Check(tag, destination, target.Value.Location, func, ctx, diagnostics);
-                    if (blocked || policy.Summarizing) continue;
-                }
-                var fieldIsTagged = targetFieldTags is not null &&
-                                    targetFieldTags.TryGetValue(target.Field, out var targetTags) &&
-                                    targetTags.Contains(KnownSource(tag));
-                if (!fieldIsTagged)
-                {
+                    if (ctx.Policy is { } policy)
+                    {
+                        var blocked = false;
+                        foreach (var destination in destinations)
+                            blocked |= policy.Check(tag, destination, value.Location, func, ctx, diagnostics);
+                        if (blocked || policy.Summarizing) continue;
+                    }
+                    if (targetFieldTags?.TryGetValue(target.Field, out var tags) == true && tags.Contains(KnownSource(tag)))
+                        continue;
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TagPropagationViolation,
                         $"Propagating tag '@{TagName(tag)}' on data flows into field '{target.Field}' " +
@@ -1461,14 +1468,13 @@ public static partial class TaintAnalyzer
                 tags.UnionWith(InferExpressionTags(with.Base, func, ctx, locals));
                 foreach (var update in with.Updates)
                 {
-                    var value = HirBinder.Unwrap(update) switch
+                    if (ctx.Policy is not null)
                     {
-                        BoundFieldInit fa => fa.Value,
-                        BoundIndexedFieldUpdate ifa => ifa.Value,
-                        _ => null,
-                    };
-                    if (value is not null)
-                        tags.UnionWith(InferExpressionTags(value, func, ctx, locals));
+                        foreach (var write in Destinations.Writes(with.Base.Type ?? with.Type, update, ctx))
+                            tags.UnionWith(InferExpressionTags(write.Value, func, ctx, locals));
+                    }
+                    else if (AssignedField(update) is { } field)
+                        tags.UnionWith(InferExpressionTags(field.Value, func, ctx, locals));
                 }
                 break;
 
@@ -1571,17 +1577,11 @@ public static partial class TaintAnalyzer
         Dictionary<string, HashSet<string>>? fields = null;
         var type = LetType(let, func, ctx, locals);
         Func<string, HashSet<string>>? select = null;
-        if (ctx.Policy is not null && type is not null && (ctx.Analysis.ResolvedDeclarationOf(type) is not null || type.TypeArguments.Count > 0))
+        if (ctx.Policy is not null && type is not null && (ctx.Analysis.ResolvedDeclarationOf(type) is not null
+            || (ctx.Analysis.ResolveBaseType(type)?.Base ?? type).TypeArguments.Count > 0))
         {
-            // Each path can occur in both fields of the next binding, which would double the work at each step.
             var before = new LocalScope(locals);
-            var cache = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            select = path =>
-            {
-                if (!cache.TryGetValue(path, out var tags))
-                    cache[path] = tags = Project(let.Value, path, func, ctx, before);
-                return new(tags);
-            };
+            select = path => Project(let.Value, path, func, ctx, before);
         }
         // An annotation can name a trait, whose field can read another field of the record.
         else if (ctx.HidesValues && let.Annotation is null && HirBinder.Unwrap(let.Value) is BoundRecord { Type: { } built } record)
@@ -2342,6 +2342,7 @@ public static partial class TaintAnalyzer
         private readonly Dictionary<string, BoundType> _types;
         private Dictionary<string, Dictionary<string, HashSet<string>>>? _fields;
         private Dictionary<string, Func<string, HashSet<string>>>? _selectors;
+        private Dictionary<BoundExpr, Dictionary<string, HashSet<string>>>? _projected;
         public (string Binding, Dictionary<string, HashSet<string>> Fields)? FactPayload { get; set; }
 
         public LocalScope()
@@ -2367,12 +2368,25 @@ public static partial class TaintAnalyzer
         public HashSet<string>? FieldTags(string name, string field) =>
             _fields?.TryGetValue(name, out var fields) == true && fields.TryGetValue(field, out var tags) ? tags : null;
 
+        // Adjacent callbacks can each read both fields of the previous result. Cache the shared paths
+        // in the scope of the receiver, before the next callback binds its parameters.
+        public HashSet<string> Projected(BoundExpr source, string path, BoundFunctionDecl? caller, TaintContext context)
+        {
+            _projected ??= new(SameSyntax.Instance);
+            if (!_projected.TryGetValue(source, out var fields))
+                _projected[source] = fields = new(StringComparer.Ordinal);
+            if (!fields.TryGetValue(path, out var tags))
+                fields[path] = tags = ProjectCore(source, path, caller, context, this);
+            return new(tags);
+        }
+
         public Func<string, HashSet<string>>? Selector(string name) =>
             _selectors?.TryGetValue(name, out var select) == true ? select : null;
 
         public void Bind(string name, HashSet<string> tags, HashSet<string> directTags, BoundType? declaredType,
             Dictionary<string, HashSet<string>>? fields = null, Func<string, HashSet<string>>? select = null)
         {
+            _projected = null;
             if (select is null)
                 _selectors?.Remove(name);
             else

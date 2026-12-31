@@ -444,7 +444,15 @@ public class TagPolicyTests
             pure Pick(c: Customer, h: HasEmail, flag: Boolean): String {
                 return Send((match flag { true => c, false => h }).Address)
             }
-            """, (12, "Send.x"), (14, "Send.x"), (18, "Send.x"), (20, "Send.x"), (22, "Send.x"), (25, "Send.x"));
+            pure PostWhole(c: @Analytics HasEmail): String { return c.Address }
+            pure ListWhole(cs: List<HasEmail>): List<String> { return cs.map(c => PostWhole(c)) }
+            pure Mail(cs: List<Customer>): List<String> { return ListWhole(cs) }
+            pure OptionWhole(cs: Option<HasEmail>): String {
+                return match cs { Some(c) => PostWhole(c), None => "" }
+            }
+            pure Forward(cs: Option<Customer>): String { return OptionWhole(cs) }
+            """, (12, "Send.x"), (14, "Send.x"), (18, "Send.x"), (20, "Send.x"), (22, "Send.x"), (25, "Send.x"),
+                (29, "PostWhole.c"), (33, "PostWhole.c"));
     }
 
     [Fact]
@@ -500,7 +508,159 @@ public class TagPolicyTests
                 let m = Map<String, String> { "key": x }
                 return m.fold("", (acc, e) => acc + e.Value)
             }
-            """, (7, "Send.x"), (15, "Send.x"), (19, "Combine.return"));
+            pure Insert(m: Map<String, String>, x: @Contact String): List<String> {
+                return m.set("key", x).map(e => Send(e.Value))
+            }
+            pure Public(m: Map<String, String>, x: @Contact String): List<String> {
+                return m.set("key", x).map(e => Send(e.Key))
+            }
+            """, (7, "Send.x"), (15, "Send.x"), (19, "Combine.return"), (22, "Send.x"));
+    }
+
+    [Theory]
+    [InlineData("Reverse")]
+    [InlineData("Distinct")]
+    [InlineData("FirstOrNone")]
+    [InlineData("LastOrNone")]
+    public void DeclaredFieldsCanShareANameWithAListOperation(string name)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Bag { @Contact {{name}}: List<String> }
+            pure Send(x: @Analytics String): String { return x }
+            pure Read(b: Bag): List<String> { return b.{{name}}.map(e => Send(e)) }
+            """, (6, "Send.x"));
+    }
+
+    [Fact]
+    public void IndexedMapWritesKeepKeysAndValuesSeparate()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Bag { Named: Map<String, String> }
+            shape Target { @Analytics Named: Map<String, String> }
+            pure Send(x: @Analytics String): String { return x }
+            pure Update(b: Bag, x: @Contact String): List<String> {
+                let v = b with { Named["a"]: x }
+                return v.Named.map(e => Send(e.Value))
+            }
+            pure Index(b: Bag, x: @Contact String): List<String> {
+                let v = b with { Named[x]: "ok" }
+                return v.Named.map(e => Send(e.Key))
+            }
+            pure Names(b: Bag, x: @Contact String): List<String> {
+                let v = b with { Named["a"]: x }
+                return v.Named.Values.map(e => Send(e))
+            }
+            pure Safe(b: Bag, x: @Contact String): List<String> {
+                let v = b with { Named[x]: "ok" }
+                return v.Named.Values.map(e => Send(e))
+            }
+            pure Direct(b: Target, x: @Contact String): Target { return b with { Named[x]: "ok" } }
+            """, (9, "Send.x"), (13, "Send.x"), (17, "Send.x"), (23, "Target.Named"));
+    }
+
+    [Fact]
+    public void PatternsFollowTraitPathsThroughRecordsAndContainers()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            trait HasEmail { Address: String }
+            shape Customer : HasEmail { @Contact Email: String, implement HasEmail { Address = Email } }
+            shape Pack { Owner: HasEmail }
+            union Wrapped { Hold(Owner: HasEmail) }
+            type MaybeCustomer: Option<Customer>
+            pure Send(x: @Analytics String): String { return x }
+            pure Nest(p: Pack): String { return match p { { Owner: { Address: a } } => Send(a), _ => "" } }
+            pure Dotted(p: Pack): String { return match p { { Owner.Address: a } => Send(a), _ => "" } }
+            pure Opt(m: Option<HasEmail>): String { return match m { Some({ Address: a }) => Send(a), _ => "" } }
+            pure Box(u: Wrapped): String { return match u { Wrapped.Hold({ Address: a }) => Send(a), _ => "" } }
+            pure Try(m: Option<HasEmail>): String { return match m { Some(c) => Send(c.Address), None => "" } }
+            pure Track(c: Customer): String { return Nest(Pack { Owner: c }) }
+            pure Path(c: Customer): String { return Dotted(Pack { Owner: c }) }
+            pure Read(m: Option<Customer>): String { return Opt(m) }
+            pure Inspect(c: Customer): String { return Box(Wrapped.Hold(c)) }
+            pure Relay(m: MaybeCustomer): String { return Try(m) }
+            """, (15, "Send.x"), (16, "Send.x"), (17, "Send.x"), (18, "Send.x"), (19, "Send.x"));
+    }
+
+    [Fact]
+    public void AliasedContainersKeepTheirElementSelectors()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Pair { Left: String, Right: String }
+            type Pairs: List<Pair>
+            type MaybePair: Option<Pair>
+            type Lookup: Map<String, Pair>
+            pure Send(x: @Analytics String): String { return x }
+            pure Names(x: @Contact String): List<String> {
+                let cs: Pairs = [Pair { Left: x, Right: "ok" }]
+                return cs.map(c => Send(c.Right))
+            }
+            pure TryName(x: @Contact String): String {
+                let item: MaybePair = Some(Pair { Left: x, Right: "ok" })
+                return match item { Some(c) => Send(c.Right), None => "" }
+            }
+            pure Find(x: @Contact String): String {
+                let items: Lookup = Map<String, Pair> { "key": Pair { Left: x, Right: "ok" } }
+                return match items.get("key") { Some(c) => Send(c.Left), None => "" }
+            }
+            """, (19, "Send.x"));
+    }
+
+    [Fact]
+    public void CollectionTransformsKeepTheSelectedField()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { @Contact Email: String, Name: String }
+            shape Organization { People: List<Customer> }
+            shape Pair { Left: String, Right: String }
+            pure Send(x: @Analytics String): String { return x }
+            pure Names(os: List<Organization>): List<String> { return os.map(o => o.People).Flatten.map(c => Send(c.Name)) }
+            pure Emails(os: List<Organization>): List<String> { return os.map(o => o.People).Flatten.map(c => Send(c.Email)) }
+            pure Added(xs: List<Pair>, p: Pair): List<String> { return xs.add(p).map(c => Send(c.Right)) }
+            pure Safe(x: @Contact String): List<String> { return Added([], Pair { Left: x, Right: "" }) }
+            pure Bad(x: @Contact String): List<String> { return Added([], Pair { Left: "", Right: x }) }
+            pure Last(cs: List<Customer>): Pair {
+                return cs.fold(Pair { Left: "", Right: "" }, (_a, c) => Pair { Left: c.Email, Right: c.Name })
+            }
+            pure Name(cs: List<Customer>): String { return Send(Last(cs).Right) }
+            pure Mail(cs: List<Customer>): String { return Send(Last(cs).Left) }
+            pure Select(cs: List<Customer>): String { return Send(cs.reduce((_a, b) => b).Name) }
+            pure Track(cs: List<Customer>): String { return Send(cs.reduce((_a, b) => b).Email) }
+            """, (9, "Send.x"), (12, "Send.x"), (17, "Send.x"), (19, "Send.x"));
+    }
+
+    [Fact]
+    public void RecursiveCallsStopAtTheRecursionDiagnostic()
+    {
+        var module = TrulicParser.Parse("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            pure Send(x: @Analytics String): String { return x }
+            shape Tree { Label: String, Left: Option<Tree>, Right: Option<Tree> }
+            pure Walk(t: Tree): String {
+                let l = match t.Left { Some(a) => Walk(a), None => "" }
+                let r = match t.Right { Some(b) => Walk(b), None => "" }
+                return Send(t.Label) + l + r
+            }
+            """ + string.Concat(Enumerable.Range(0, 12).Select(i => $"\npure Other{i}(x: String): String {{ return x }}")));
+        var result = SemanticAnalyzer.Analyze([module]);
+        var failure = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001");
+        Assert.Equal(("TRULIC2038", 6), (failure.Code, failure.Location.Line));
     }
 
     private static void AssertProhibited(string source, params (int Line, string Path)[] writes)
