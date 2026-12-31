@@ -65,6 +65,13 @@ public sealed class PropertyDiscoveryTests : IDisposable
     [InlineData("""verify "a named limit" forall (n: Integer) { (n) <= Most }""")]
     [InlineData("""verify "a law" forall (orders) { assert it(orders) <= 12 }""")]
     [InlineData("""verify "a law from the right" forall (orders) { assert 13 > it(orders) && it(orders) <= orders }""")]
+    [InlineData("""verify "a law by name" forall (orders) { assert Points(orders) <= 12 }""")]
+    [InlineData("""verify "a named input" forall (n: Integer) { (orders: n) <= 12 }""")]
+    [InlineData("""verify "a law by name with a named input" forall (n: Integer) { assert 12 >= Points(orders: n) }""")]
+    [InlineData("""verify "a pattern" forall (orders) { (orders) is { value <= 12 } }""")]
+    [InlineData("""verify "a pattern from the right" forall (orders) { (orders) is { 13 > value } }""")]
+    [InlineData("""verify "a pattern with two parts" forall (orders) { (orders) is { value <= orders && value <= 12 } }""")]
+    [InlineData("""verify "a pattern with two items" forall (orders) { (orders) is { value <= orders, value < 13 } }""")]
     public void ALimitThatTheAuthorStatesIsNotReported(string claim) =>
         Assert.Empty(Confirmed(Search(Analyze(Points(claim)))));
 
@@ -74,8 +81,70 @@ public sealed class PropertyDiscoveryTests : IDisposable
     [InlineData("""verify "discovery 0" forall (orders) where orders > 0 { (orders) <= 12 }""")]
     [InlineData("""verify "discovery 0" forall (few: Small) { (few) <= 12 }""")]
     [InlineData("""verify "discovery 0" forall (orders) { assert it(orders) <= 12 || orders > 5 }""")]
+    [InlineData("""verify "discovery 0" forall (orders) { (orders) is { value <= 12 || value <= orders } }""")]
+    [InlineData("""verify "discovery 0" forall (orders) { assert Points(orders - 1) <= 12 }""")]
     public void AWeakerOrNarrowerClaimLeavesTheLimitToReport(string claim) =>
         Assert.Equal(["Loyalty.Points <= 12"], Confirmed(Search(Analyze(Points(claim)))));
+
+    [Theory]
+    [InlineData("(tier) <= 40")]
+    [InlineData("(tier) <= Most")]
+    [InlineData("assert it(tier) <= 40")]
+    [InlineData("assert Off(tier) <= Most")]
+    [InlineData("(tier) is { value <= 40 }")]
+    [InlineData("(tier) is { value <= Most }")]
+    public void ALimitOnAnAliasIsStatedTheSameWay(string claim)
+    {
+        var found = Search(Analyze($$"""
+            module Discounts
+            type Percent: Integer
+              check value >= 0 && value <= 100 rejects OutOfRange
+            const Most: Percent = 40
+
+            pure Off(tier: Integer): Percent {
+              return tier > 3 ? 40 : 10
+              verify "most" forall (tier) { {{claim}} }
+            }
+            """));
+
+        Assert.Equal(["Discounts.Off >= 10"], Confirmed(found));
+    }
+
+    [Theory]
+    [InlineData("(a, b) <= b")]
+    [InlineData("(b: b, a: a) <= b")]
+    [InlineData("(b: a, a: b) <= a")]
+    [InlineData("assert Least(b: b, a: a) <= b")]
+    [InlineData("assert Least(b: a, a: b) <= a")]
+    [InlineData("(a, b) is { value <= b }")]
+    public void AStatedComparisonWithAnInputFollowsTheInputAndNotItsPlace(string claim)
+    {
+        var run = Analyze($$"""
+            module Pairs
+            pure Least(a: Integer, b: Integer): Integer {
+              return a < b ? a : b
+              verify "least" forall (a: Integer, b: Integer) { {{claim}} }
+            }
+            """);
+
+        Assert.Equal(["Confirmed Pairs.Least <= a", "Disproved Pairs.Least >= a", "Disproved Pairs.Least >= b", "Disproved Pairs.Least >= 0"],
+            Answered(Search(run, wide: true)));
+    }
+
+    [Theory]
+    [InlineData("Integer", "9223372036854775807", "-9223372036854775807", "Next.R >= -9223372036854775807")]
+    [InlineData("Integer", "9223372036854775806", "-9223372036854775808", "Next.R <= 9223372036854775806")]
+    [InlineData("Decimal", "79228162514264337593543950335.0", "-79228162514264337593543950334.0", "Next.R >= -79228162514264337593543950334.0")]
+    [InlineData("Decimal", "79228162514264337593543950334.0", "-79228162514264337593543950335.0", "Next.R <= 79228162514264337593543950334.0")]
+    public void TheEndsOfABuiltInTypeAreNoLimit(string type, string most, string least, string kept)
+    {
+        var found = Search(Analyze($$"""
+            module Next
+            pure R(n: Integer): {{type}} { return n > 5 ? {{most}} : {{least}} }
+            """));
+
+        Assert.Equal([kept], found.Properties.Select(Told));
+    }
 
     [Fact]
     public void ALimitNamesItsNumberAsTheAuthorWroteItAndCountsItsRun()
@@ -366,6 +435,41 @@ public sealed class PropertyDiscoveryTests : IDisposable
         Assert.Equal(["Easy.Half <= 5", "Easy.Half >= 1"], Confirmed(found));
         Assert.Equal(0, Build(steps: 1).Checked);
         Assert.Equal(4, Build(steps: 2).Checked);
+    }
+
+    [Fact]
+    public void AnotherSolverChecksASavedAnswerAgain()
+    {
+        Saved(Priced);
+        using (SolverBounds.UseInternalSolverDisabledForTests())
+        {
+            Assert.Equal(4, Saved(Priced).Checked);
+            Assert.Equal(0, Saved(Priced).Checked);
+        }
+    }
+
+    [Theory]
+    [InlineData("tag Secret redacts", false)]
+    [InlineData("tag Internal", true)]
+    public void AnInputWithAProtectedFieldIsNotShown(string tag, bool shown)
+    {
+        // The rule does not read the field, so the tag leaves the rule itself open to the search.
+        var name = tag.Split(' ')[1];
+        var found = Search(Analyze($$"""
+            module Pay
+            {{tag}}
+            shape Card {
+              @{{name}}
+              Code: Integer
+              Uses: Integer
+            }
+            pure Fee(card: Card): Integer { return card.Uses > 5 ? card.Uses : 1 }
+            """), wide: true, DiscoveryCache.ForRoot(_root));
+
+        Assert.Equal(["Disproved Pay.Fee <= 1", "Confirmed Pay.Fee >= 1"], Answered(found));
+        Assert.Equal(shown, found.Properties[0].Detail!.Contains("Code", StringComparison.Ordinal));
+        if (!shown) Assert.Equal("counter-example: [redacted]", found.Properties[0].Detail);
+        Assert.DoesNotContain("Code", File.ReadAllText(Assert.Single(SavedFiles())), StringComparison.Ordinal);
     }
 
     [Fact]

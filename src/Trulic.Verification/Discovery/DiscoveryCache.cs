@@ -10,7 +10,7 @@ namespace Trulic.Verification.Discovery;
 /// the answers to the claims that authors write.</summary>
 internal sealed class DiscoveryCache
 {
-    internal sealed record Saved(string Rule, string Limit, string Answer, int Cases, string? Detail, bool OfType);
+    internal sealed record Saved(string Rule, string Limit, string Answer, int Cases, bool OfType);
 
     internal sealed record Store(string Version, Dictionary<string, Saved> Answers);
 
@@ -34,14 +34,14 @@ internal sealed class DiscoveryCache
         _current.Add(name);
         property = null!;
         if (!_answers.TryGetValue(name, out var saved) || !Enum.TryParse(saved.Answer, out Answer answer)) return false;
-        property = new(candidate, answer, saved.Cases, saved.Detail) { OfType = saved.OfType };
+        property = new(candidate, answer, saved.Cases, null) { OfType = saved.OfType };
         return true;
     }
 
     internal void Put(DiscoveredProperty property, ulong key)
     {
         var candidate = property.Candidate;
-        _answers[Name(key)] = new(candidate.Target, candidate.Operator + " " + candidate.Shown, property.Answer.ToString(), property.Cases, property.Detail, property.OfType);
+        _answers[Name(key)] = new(candidate.Target, candidate.Operator + " " + candidate.Shown, property.Answer.ToString(), property.Cases, property.OfType);
         _changed = true;
     }
 

@@ -218,46 +218,67 @@ internal static class DiscoveryCandidates
             || input.BaseTypeName(module.Analysis) == result.BaseTypeName(module.Analysis)
                 && (left.Identity is BoundTypeIdentity.BuiltIn || right.Identity is BoundTypeIdentity.BuiltIn));
 
-    /// <summary>What the author requires of each result, for every input: a comparison with a number or with an input.</summary>
+    /// <summary>What a claim of the rule or its built-in type already says about each result, for every input: a
+    /// comparison with a number or with an input.</summary>
     private static IEnumerable<Requirement> Stated(BoundModule module, BoundFunctionDecl function)
     {
+        (Rational Least, Rational Most)? range = function.ReturnType.BaseTypeName(module.Analysis) switch
+        {
+            "Integer" => (long.MinValue, long.MaxValue),
+            "Decimal" => (decimal.MinValue, decimal.MaxValue),
+            _ => null,
+        };
+        if (range is { } ends)
+        {
+            yield return new(Comparison.GreaterOrEqual, ends.Least, null);
+            yield return new(Comparison.LessOrEqual, ends.Most, null);
+        }
+
         foreach (var claim in function.Forall.Where(claim => claim.Where is null))
         {
             foreach (var row in claim.Rows)
             {
                 if (row.Expectation.Law is { } law)
                 {
-                    foreach (var found in Laws(claim, law)) yield return found;
+                    foreach (var found in Comparisons(law, value => Applied(claim, value))) yield return found;
                     continue;
                 }
                 var inputs = row.InputsBySlot().ToDictionary(input => input.Slot!.Name, input => input.Value, StringComparer.Ordinal);
-                if (row.Expectation.Equality is { } value && Covers(claim, inputs, out var binders))
-                    yield return Read(row.Expectation.Comparison, value, binders);
+                if (!Covers(claim, inputs, out var binders)) continue;
+                if (row.Expectation.Equality is { } value) yield return Read(row.Expectation.Comparison, value, binders);
+                foreach (var item in row.Expectation.PatternItems ?? [])
+                    if (item.Predicate is { } predicate)
+                        foreach (var found in Comparisons(predicate, part => HirBinder.Unwrap(part) is BoundReference { Name: "value" } ? binders : null))
+                            yield return found;
             }
         }
 
-        IEnumerable<Requirement> Laws(BoundForall claim, BoundExpr law)
+        // The callback gives the binders behind the inputs when the operand is the result of the rule.
+        IEnumerable<Requirement> Comparisons(BoundExpr condition, Func<BoundExpr, Dictionary<string, string>?> result)
         {
-            if (HirBinder.Unwrap(law) is not BoundBinary binary) yield break;
+            if (HirBinder.Unwrap(condition) is not BoundBinary binary) yield break;
             if (binary.Operator == "&&")
             {
-                foreach (var part in Laws(claim, binary.Left).Concat(Laws(claim, binary.Right))) yield return part;
+                foreach (var part in Comparisons(binary.Left, result).Concat(Comparisons(binary.Right, result))) yield return part;
                 yield break;
             }
-            if (Applied(claim, binary.Left) is { } left) yield return Read(binary.Operator, binary.Right, left);
-            else if (Applied(claim, binary.Right) is { } right) yield return Read(Turned(binary.Operator), binary.Left, right);
+            switch (result(binary.Left), result(binary.Right))
+            {
+                case ({ } left, null):
+                    yield return Read(binary.Operator, binary.Right, left);
+                    break;
+                case (null, { } right):
+                    yield return Read(Turned(binary.Operator), binary.Left, right);
+                    break;
+            }
         }
 
         Dictionary<string, string>? Applied(BoundForall claim, BoundExpr value)
         {
-            if (HirBinder.Unwrap(value) is not BoundCall call || HirBinder.Unwrap(call.Callee) is not BoundIt
-                || call.Arguments.Length != function.Parameters.Length) return null;
-            var inputs = new Dictionary<string, BoundExpr>(StringComparer.Ordinal);
-            for (var i = 0; i < call.Arguments.Length; i++)
-            {
-                var named = HirBinder.Unwrap(call.Arguments[i]) as BoundFieldInit;
-                inputs[named is { Path.Length: 1 } ? named.Path[0] : function.Parameters[i].Name] = named?.Value ?? call.Arguments[i];
-            }
+            if (HirBinder.Unwrap(value) is not BoundCall call || call.Arguments.Length != function.Parameters.Length
+                || HirBinder.Unwrap(call.Callee) is not BoundIt && !(call.Target is BoundDeclarationSymbol target
+                    && target.Module == module.Name && target.Name == function.Name)) return null;
+            var inputs = function.Parameters.Zip(call.Arguments).ToDictionary(pair => pair.First.Name, pair => pair.Second, StringComparer.Ordinal);
             return Covers(claim, inputs, out var binders) ? binders : null;
         }
 
@@ -267,7 +288,8 @@ internal static class DiscoveryCandidates
             binders = new(StringComparer.Ordinal);
             foreach (var parameter in function.Parameters)
             {
-                if (!inputs.TryGetValue(parameter.Name, out var value) || HirBinder.Unwrap(value) is not BoundReference binder
+                if (!inputs.TryGetValue(parameter.Name, out var value)
+                    || HirBinder.Unwrap(value is BoundFieldInit named ? named.Value : value) is not BoundReference binder
                     || claim.Bindings.FirstOrDefault(b => b.Name == binder.Name)?.Type is not { } range
                     || parameter.Type.Type is not { } slot || !ModuleAnalysis.SameType(range, slot)
                     || !binders.TryAdd(binder.Name, parameter.Name)) return false;

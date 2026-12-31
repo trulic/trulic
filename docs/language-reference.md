@@ -10883,7 +10883,8 @@ A **discovered limit** describes the current code. The author does not require i
 
 The search takes each pure rule in the project's own modules that has an input, returns a number and gives a number or a named constant as a result.
 It asks whether every result is at most the largest of those numbers, and at least the smallest.
-It skips a limit that a claim without a filter already states, and it leaves out a limit that the result type alone gives.
+A claim without a filter states a limit when it compares the result with a number for every input, as in `(kg) <= 9`, `assert Fee(kg) <= 9` or `(kg) is { value <= 9 }`.
+The search skips such a limit, and it leaves out a limit that the result type alone gives.
 It does not search an external module, a rule that emits events or a rule that reaches host code.
 
 A limit needs two answers. The solver proves it for every input that the rule accepts.
@@ -10900,7 +10901,7 @@ The build prints a count, and `-v` lists each limit. The guide shows them below 
 Each project has a limit of 1,000 candidates. Each module gets its first candidate before any module gets a second. The build says when it stops at the limit.
 A candidate gets a tenth of the solver steps of a claim. An answer that needs more stays unconfirmed.
 The build saves the answers under `.trulic/`. It checks a rule again after an edit to the rule or its example inputs, or to a rule, type or constant that it uses.
-A new label or comment does not repeat a check.
+Another step limit or another solver also repeats the checks. A new label or comment does not.
 
 Use `--no-discover` to skip the search for one build. Set `"discover": false` under `verify` in `trulic.json` to skip it for the project.
 The guide of such a build shows no limits, so run an ordinary build before you commit the guide.
@@ -10908,7 +10909,8 @@ The guide of such a build shows no limits, so run an ordinary build before you c
 **The wider search.** Run `trulic discover` for the project or `trulic discover Postage.Fee` for one rule.
 It reads the current source and changes no file. It also compares each result with zero and with each input of the same numeric type.
 Each candidate gets the full solver steps. The command lists what it confirmed, what it disproved with an input, and what it could not decide.
-It names no protected rule and gives their count.
+A search of the project gives the number of protected rules and does not name them. A search for one protected rule says that a tag protects it.
+If an input holds a value that a redacting tag protects, the command prints `[redacted]` instead of the input.
 
 | Exit | What the search did |
 |---|---|

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Runtime;
 using Trulic.Verification.DiscoveryPolicy;
@@ -10,7 +11,8 @@ using Trulic.Verification.Smt;
 namespace Trulic.Verification.Discovery;
 
 /// <summary>What the two engines answered about a candidate. <paramref name="Cases"/> counts the inputs that the
-/// interpreter ran for a confirmed one. <paramref name="Detail"/> says what decided or stopped the check.</summary>
+/// interpreter ran for a confirmed one. <paramref name="Detail"/> says why another one is not confirmed. It is ready to
+/// print, and a saved answer has none.</summary>
 internal sealed record DiscoveredProperty(DiscoveryCandidate Candidate, Answer Answer, int Cases, string? Detail)
 {
     /// <summary>The result type alone gives the confirmed limit, so it says nothing about the rule.</summary>
@@ -124,11 +126,11 @@ internal static class PropertyDiscovery
         var hashes = LogicHasher.ComputeTargetHashes(run.Modules, run.Analysis!.Analyses);
         var answers = new DiscoveredProperty?[chosen.Count];
         var work = new List<Question>();
-        var ceiling = SolverBounds.EffectiveRlimit();
+        var solver = LogicHasher.Combine(SolverBounds.EffectiveRlimit(), (ulong)SolverBounds.EffectiveSolverMode);
         for (var i = 0; i < chosen.Count; i++)
         {
             token.ThrowIfCancellationRequested();
-            var key = LogicHasher.Combine(ProofClaimKeys.For(chosen[i].Module.Name, chosen[i].Function, chosen[i].Claim(), hashes).Key, ceiling);
+            var key = LogicHasher.Combine(ProofClaimKeys.For(chosen[i].Module.Name, chosen[i].Function, chosen[i].Claim(), hashes).Key, solver);
             if (cache is not null && cache.TryGet(chosen[i], key, out var saved)) answers[i] = saved;
             else work.Add(new(chosen[i], i, key));
         }
@@ -161,13 +163,22 @@ internal static class PropertyDiscovery
         for (var n = 0; n < rules.Count; n++)
             for (var i = 0; i < results[n].Length; i++)
             {
-                var (question, property) = (rules[n][i], results[n][i]);
+                var (question, property) = (rules[n][i], Printable(results[n][i]));
                 answers[question.Index] = property;
                 if (DiscoveryPolicyFunctions.Saves(property.Answer, property.Interrupted)) cache?.Put(property, question.Key);
             }
         cache?.Commit();
 
         return [.. answers.OfType<DiscoveredProperty>()];
+
+        // An input of an open rule can hold a field that a tag protects.
+        DiscoveredProperty Printable(DiscoveredProperty property)
+        {
+            var (limit, detail) = (property.Candidate, property.Detail);
+            if (detail is null || !DocDiagnosticRedaction.ForBoundModules(run.Analysis!.Bound!)
+                .ProtectsResult(limit.Module.Name, limit.Function.Location, detail, null, null, generated: true)) return property;
+            return property with { Detail = (property.Answer == Answer.Disproved ? "counter-example: " : "") + DocRedaction.Placeholder };
+        }
     }
 
     private static DiscoveredProperty Stopped(DiscoveryCandidate limit, Exception failure) =>
@@ -257,12 +268,13 @@ internal static class PropertyDiscovery
         if (answer == Answer.Undecided && reason == VerificationFailureReason.TimeoutInDischarge) detail = "the solver reached its limit";
         // The text of a claim names a row of the source, and a candidate has none.
         if (answer == Answer.Disproved && detail?.IndexOf("counter-example", StringComparison.Ordinal) is > 0 and var at) detail = detail[at..];
-        var property = new DiscoveredProperty(candidate, answer, answer == Answer.Confirmed ? check?.Cases ?? 0 : 0, detail)
+        var confirmed = answer == Answer.Confirmed;
+        var property = new DiscoveredProperty(candidate, answer, confirmed ? check?.Cases ?? 0 : 0, confirmed ? null : detail)
         {
             Interrupted = Interrupted(reason),
         };
-        // An unaliased number has no limit of its own.
-        if (answer != Answer.Confirmed || candidate.Number is null || function.ReturnType.Type?.Identity is BoundTypeIdentity.BuiltIn)
+        // The candidates already leave out the ends of a built-in type.
+        if (!confirmed || candidate.Number is null || function.ReturnType.Type?.Identity is BoundTypeIdentity.BuiltIn)
             return property;
 
         var typeClaim = candidate.TypeClaim();

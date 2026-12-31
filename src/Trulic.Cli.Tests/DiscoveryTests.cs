@@ -140,6 +140,48 @@ public sealed class DiscoveryTests : IDisposable
     }
 
     [Fact]
+    public void TheWiderSearchHidesAProtectedField()
+    {
+        Write("""
+            module Pay
+
+            tag Secret redacts
+
+            shape Card {
+              @Secret
+              Code: Integer
+              Uses: Integer
+
+              example Worn {
+                Code: 4711
+                Uses: 6
+              }
+              example Unused {
+                Code: 4711
+                Uses: 5
+              }
+            }
+
+            pure Fee(card: Card): Integer {
+              return card.Uses > 5 ? card.Uses : 1
+
+              verify "fee" {
+                (Card.Worn) == 6
+                (Card.Unused) == 1
+              }
+            }
+
+            """);
+        Assert.Equal([
+            "Pay.Fee",
+            "  confirmed    at least 1, proven and checked on 200 inputs",
+            "  disproved    at most 1, counter-example: [redacted]",
+            "Confirmed 1, disproved 1, not decided 0.",
+            "These describe the current code. They are not requirements.",
+        ], Run(0, "discover"));
+    }
+
+    [Fact]
     public void ABuildSaysWhenItStopsAtTheProjectLimit()
     {
         Assert.Equal("", DiscoveryOutput.Stopped(new DiscoveryRun([], 1000, 0, 0)));
