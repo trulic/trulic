@@ -1450,8 +1450,9 @@ public static partial class TaintAnalyzer
                 }
                 else if (ctx.Policy is not null && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "get" })
                     tags.UnionWith(Project(call, Element, func, ctx, locals));
-                else if (ctx.Policy is not null && Operation(call)?.ResultKind is CollectionResultKind.Walk or CollectionResultKind.ElementOption
-                    && HirBinder.Unwrap(call.Callee) is BoundMemberAccess walk)
+                else if (ctx.Policy is not null && HirBinder.Unwrap(call.Callee) is BoundMemberAccess walk
+                    && (walk.Member == "remove" || Operation(call)?.ResultKind is CollectionResultKind.Walk
+                        or CollectionResultKind.ElementOption or CollectionResultKind.StringList))
                     tags.UnionWith(InferExpressionTags(walk.Object, func, ctx, locals));
                 else if (ctx.Policy is not null && Operation(call) is
                     { ResultKind: CollectionResultKind.LambdaList or CollectionResultKind.NumericSelector

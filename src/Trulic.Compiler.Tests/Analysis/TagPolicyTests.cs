@@ -795,6 +795,106 @@ public class TagPolicyTests
         Assert.Empty(result.Diagnostics.Where(d => d.Code != "TRULIC3001"));
     }
 
+    [Theory]
+    [InlineData("book.ByCode.remove(\"a\").map(e => e.Value.Name)")]
+    [InlineData("book.ByCode.remove(\"a\").Values.map(c => c.Name)")]
+    [InlineData("match book.ByCode.remove(\"a\").get(\"b\") { Some(c) => [c.Name], None => [] }")]
+    public void MapRemovalKeepsTheSelectedField(string read)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { Email: String, Name: String }
+            shape Book { ByCode: Map<String, Customer> }
+            pure Names(book: Book): @Analytics List<String> { return {{read}} }
+            pure Safe(x: @Contact String): List<String> {
+                return Names(Book { ByCode: Map<String, Customer> { "b": Customer { Email: x, Name: "ok" } } })
+            }
+            pure Leak(x: @Contact String): List<String> {
+                return Names(Book { ByCode: Map<String, Customer> { "b": Customer { Email: "ok", Name: x } } })
+            }
+            """, (11, "Names.return"));
+    }
+
+    [Fact]
+    public void RemovalKeysAndSeparatorsDoNotBecomeResultValues()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            pure Remove(m: Map<String, String>, k: @Contact String): @Analytics Map<String, String> {
+                return m.remove(k)
+            }
+            pure Split(x: @Contact String): @Analytics List<String> { return "fixed".split(x) }
+            pure Keep(x: @Contact String): @Analytics List<String> { return x.split(",") }
+            """, (8, "Keep.return"));
+    }
+
+    [Fact]
+    public void SplitElementsCarryTheInputText()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Row { Labels: String }
+            pure Labels(r: Row): @Analytics List<String> { return r.Labels.split(",").map(s => s) }
+            pure First(r: Row): @Analytics Option<String> { return r.Labels.split(",").get(0) }
+            pure All(x: @Contact String): List<String> { return Labels(Row { Labels: x }) }
+            pure One(x: @Contact String): Option<String> { return First(Row { Labels: x }) }
+            """, (7, "Labels.return"), (8, "First.return"));
+    }
+
+    [Theory]
+    [InlineData("g.Maybe.Value.Name")]
+    [InlineData("g.Maybe.Name")]
+    public void GuardedOptionReadsKeepTheSelectedField(string read)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { Email: String, Name: String }
+            shape Group { Maybe: Option<Customer> }
+            pure Label(g: Group): @Analytics Option<String> {
+                if (g.Maybe == None) { return None }
+                return Some({{read}})
+            }
+            pure Safe(x: @Contact String): Option<String> {
+                return Label(Group { Maybe: Some(Customer { Email: x, Name: "ok" }) })
+            }
+            pure Leak(x: @Contact String): Option<String> {
+                return Label(Group { Maybe: Some(Customer { Email: "ok", Name: x }) })
+            }
+            """, (14, "Label.return"));
+    }
+
+    [Fact]
+    public void AGuardedOptionCanSupplyATraitParameter()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            trait HasEmail { Address: String, Name: String }
+            shape Customer : HasEmail { @Contact Email: String, Name: String, implement HasEmail { Address = Email } }
+            shape Group { Maybe: Option<Customer> }
+            pure Name(c: HasEmail): String { return c.Name }
+            pure Email(c: HasEmail): String { return c.Address }
+            pure Public(g: Group): @Analytics String {
+                if (g.Maybe == None) { return "" }
+                return Name(g.Maybe)
+            }
+            pure Leak(g: Group): @Analytics String {
+                if (g.Maybe == None) { return "" }
+                return Email(g.Maybe)
+            }
+            pure Track(c: Customer): String { return Public(Group { Maybe: Some(c) }) }
+            """, (15, "Leak.return"));
+    }
+
     [Fact]
     public void AMapLookupReadsTheValueIndependentlyOfTheKey()
     {

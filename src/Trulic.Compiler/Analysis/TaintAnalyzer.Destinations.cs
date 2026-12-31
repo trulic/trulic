@@ -186,18 +186,37 @@ public static partial class TaintAnalyzer
     private static string KnownSource(string input) => input.StartsWith(Unknown, StringComparison.Ordinal) ? input.Substring(Unknown.Length) : input;
     private static string Uncertain(string input) => input.StartsWith(Unknown, StringComparison.Ordinal) ? input : Unknown + input;
 
-    private static string Qualify(BoundType? type, string path, TaintContext context) =>
-        type is not null && context.Analysis.ResolvedDeclarationOf(type) is { Declaration: TraitDeclarationSyntax } trait
-            ? trait.Module.Name + "." + trait.Name + "/" + path : path;
+    private static string Qualify(BoundType? type, string path, TaintContext context)
+    {
+        if (type is null || context.Analysis.ResolvedDeclarationOf(type) is not { Declaration: TraitDeclarationSyntax } trait)
+            return path;
+        var slash = path.IndexOf('/');
+        var end = path.IndexOf('|');
+        if (slash >= 0 && (end < 0 || slash < end)) return path;
+        return trait.Module.Name + "." + trait.Name + "/" + path;
+    }
 
     // A parameter dependency keeps the path selected by the helper. A trait step also names
     // the trait so the caller can replace it with the path in the concrete implementation.
     private static HashSet<string> Project(BoundExpr value, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope) =>
-        scope.Projected(HirBinder.Unwrap(value), path, caller, context);
+        scope.Projected(HirBinder.UnwrapConversions(value), path, caller, context);
 
     private static HashSet<string> ProjectCore(BoundExpr source, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
     {
-        var owner = ResolveSubjectType(source, caller, context, scope);
+        BoundType? owner;
+        if (source is BoundPresentRead present)
+        {
+            owner = present.OptionType;
+            source = present.Operand;
+            path = Element + "|" + Qualify(present.Type, path, context);
+        }
+        else
+        {
+            owner = ResolveSubjectType(source, caller, context, scope);
+            if ((path == "Value" || path.StartsWith("Value|", StringComparison.Ordinal))
+                && OptionOrdering.IsOption(owner, context.Analysis))
+                path = Element + path.Substring("Value".Length);
+        }
         var declared = owner is null ? null : context.Analysis.ResolvedDeclarationOf(owner);
         var step = path.IndexOf('|');
         var name = step < 0 ? path : path.Substring(0, step);
@@ -226,7 +245,7 @@ public static partial class TaintAnalyzer
         }
 
         var selected = PathTags(owner, path, context);
-        var selection = separator < 0 ? Qualify(owner, path, context) : path;
+        var selection = Qualify(owner, path, context);
         if (source is BoundReference binding && scope.Selector(binding.Name) is { } select)
         {
             selected.UnionWith(select(selection));
@@ -305,6 +324,10 @@ public static partial class TaintAnalyzer
                     else selected.UnionWith(AssignedTags(operation.Arguments[^1]));
                     return selected;
                 }
+                if (access.Member == "remove")
+                    return Project(access.Object, selection, caller, context, scope);
+                if (behavior?.ResultKind == CollectionResultKind.StringList)
+                    return InferExpressionTags(access.Object, caller, context, scope);
                 if (access.Member == "get")
                 {
                     var lookup = CallbackElement(access.Object, caller, context, scope) == Entry ? Entry + "|Value" : Element;
