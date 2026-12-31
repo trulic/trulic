@@ -6,7 +6,7 @@ The [verification surfaces](../../CONTEXT.md#compiler-and-runtime) ask different
 
 | Surface | What runs | What the result establishes |
 | --- | --- | --- |
-| `trulic compile` | Generated C# runs the project's rows. The build checks claims, outcomes, module obligations and mutations. It also explores extra inputs. | The [build verdict](../guide/getting-started/README.md#ci-reports) applies to the whole system. |
+| `trulic compile` | Generated C# runs the project's rows. The build checks claims, outcomes, module obligations and mutations. It also explores extra inputs and [looks for limits](../language-reference.md#6108-discover-limits) that no claim states. | The [build verdict](../guide/getting-started/README.md#ci-reports) applies to the whole system. |
 | `trulic check` | Checks parse and semantic errors (`--errors-only`) and runs affected or named `verify` examples on the evaluator (with compiled fallback for `extern` or refused rows), reusing unchanged results from `.trulic/check-cache/`. | Quick edit-loop feedback only; omits proofs, exploration, mutation analysis, and docs ([ADR-0118](../adr/0118-focused-cli-checks.md)). |
 | Editor | Live verification uses the evaluator for supported pure rows. Idle [mutation checks](../adr/0046-live-editor-mutation-evidence.md) run affected rows in memory. | Local evidence can change after an edit. Only current build evidence can report a survivor. |
 | [.NET tests](../adr/0025-test-surface-on-microsoft-testing-platform.md) | The shared executor runs selected compiled rows and marks universal claims as skipped. | Each row answers its own expectation. |

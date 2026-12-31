@@ -928,6 +928,30 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Theory]
+    [InlineData("{ }", true)]
+    [InlineData("""{ "discover": true }""", true)]
+    [InlineData("""{ "discover": false }""", false)]
+    public void DiscoveryIsOnUntilTheProjectTurnsItOff(string verify, bool expected)
+    {
+        using var tmp = TempJson($$"""{ "verify": {{verify}} }""");
+        var (config, diagnostics) = TrulicProjectConfigLoader.Load(tmp.Path);
+        Assert.Empty(diagnostics);
+        Assert.Equal(expected, config.Verify!.Discover);
+        Assert.Equal(expected ? [] : new[] { new EffectiveSetting("verify.discover", "false") }, EffectiveSetting.Of(config));
+    }
+
+    [Fact]
+    public void DiscoveryRejectsAValueThatIsNoBoolean()
+    {
+        using var tmp = TempJson("""{ "verify": { "discover": "no" } }""");
+        var (config, diagnostics) = TrulicProjectConfigLoader.Load(tmp.Path);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCodes.ConfigJsonParseError, DiagnosticSeverity.Error), (error.Code, error.Severity));
+        Assert.Equal($"'verify.discover' in '{tmp.Path}' must be a Boolean.", error.Message);
+        Assert.True(config.Verify!.Discover);
+    }
+
+    [Theory]
     [InlineData("budget", "0")]
     [InlineData("budget", "100001")]
     [InlineData("seed", "-1")]

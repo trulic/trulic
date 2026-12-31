@@ -20,7 +20,7 @@ _Project: `src/Trulic.Cli`_
 - global invalidation reasons · `ClassifyGlobalInvalidation` · verified
 - per-entry invalidation reasons · `ClassifyEntryInvalidation` · verified
 
-**Evidence in this build** · source `d32855b5b0b0`
+**Evidence in this build** · source `d4260b6dd816`
 
 - **Build:** passed
 - **Examples:** 74 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8, [InvalidationReasonText](Trulic.Cli.CheckPolicy.md#/declarations/function/496e76616c69646174696f6e526561736f6e54657874) 8, [ClassifyGlobalInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679476c6f62616c496e76616c69646174696f6e) 11, [ClassifyEntryInvalidation](Trulic.Cli.CheckPolicy.md#/declarations/function/436c617373696679456e747279496e76616c69646174696f6e) 14)
@@ -243,6 +243,15 @@ Ask the policy owner for the expected result. Each replay shows what the current
   `CheckExitCode(false, false, -1, 0, 1, false)` returned `0`. Based on ["exit codes", row 8](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/8).
 - <a id="/declarations/function/436865636b45786974436f6465/questions/C5064FC05C3ACEE6E3EE139C7EC241F5BB5A09C3B545EA9C99FEA36F1B685ADD"></a>**What should CheckExitCode do when failed is 1?**
   `CheckExitCode(false, false, 1, 0, 1, false)` returned `1`. Based on ["exit codes", row 8](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/8).
+
+**Discovered limits**
+
+Trulic found these limits in the current code. The author does not require them.
+
+- Every result is at most 1.
+- Every result is at least 0.
+
+_Proven for every input that the rule accepts, and checked by running 200 inputs. This does not show that any input reaches 1 or 0._
 
 **Evidence:** 16 outcomes · 16 by rows · CC 7
 

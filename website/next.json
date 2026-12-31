@@ -17,6 +17,12 @@
       "section": "compare-two-rules",
       "title": "Find where two rules disagree",
       "description": "Both rules pass their examples. At exactly 100 units, one charges 10 and the other charges 5. Trulic finds the input and shows both fees."
+    },
+    {
+      "topic": "tooling",
+      "section": "find-limits-that-no-claim-states",
+      "title": "See a limit that nobody wrote down",
+      "description": "Every shipping fee is at most 490 cents. Trulic proves it for the current rule and asks no one to keep it. You decide whether it is a requirement."
     }
   ]
 }

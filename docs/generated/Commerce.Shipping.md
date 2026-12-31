@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - the fee follows the amount due · `ShippingFee` · verified
 
-**Evidence in this build** · source `d32855b5b0b0`
+**Evidence in this build** · source `d4260b6dd816`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 4)
@@ -54,6 +54,15 @@ The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at
   - <a id="/functions/ShippingFee/verify/1/row/2"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)` == 0.00 _[verified]_ — returned a value
   - <a id="/functions/ShippingFee/verify/1/row/3"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)` == 0.00 _[verified]_ — returned a value
   - <a id="/functions/ShippingFee/verify/1/row/4"></a>`(Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 120.00 }, 0.00)` rejects ShippingError.NotShippable _[verified]_ — rejected
+
+**Discovered limits**
+
+Trulic found these limits in the current code. The author does not require them.
+
+- Every result is at most 4.90.
+- Every result is at least 0.00.
+
+_Proven for every input that the rule accepts, and checked by running 1 input. This does not show that any input reaches 4.90 or 0.00._
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 

@@ -27,7 +27,7 @@ _Project: `src/Trulic.Compiler`_
 - Value rejection boundary · `CarriesRejectionValue` · verified
 - Function check member values · `FunctionCheckReadsMemberValue` · verified
 
-**Evidence in this build** · source `d32855b5b0b0`
+**Evidence in this build** · source `d4260b6dd816`
 
 - **Build:** passed
 - **Examples:** 26 passed ([OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564) 2, [JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773) 5, [JudgeRun](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a7564676552756e) 3, [RefuseForeignOwnedRow](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/526566757365466f726569676e4f776e6564526f77) 8, [CarriesRejectionValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4361727269657352656a656374696f6e56616c7565) 4, [FunctionCheckReadsMemberValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565) 4)
@@ -59,6 +59,15 @@ none for a private one.
 - **Own rows per visibility** _[verified]_ — listed examples checked
   - <a id="/functions/OwnRowsOwed/verify/1/row/1"></a>`true` == 1 _[verified]_ — returned `1`
   - <a id="/functions/OwnRowsOwed/verify/1/row/2"></a>`false` == 0 _[verified]_ — returned `0`
+
+**Discovered limits**
+
+Trulic found these limits in the current code. The author does not require them.
+
+- Every result is at most 1.
+- Every result is at least 0.
+
+_Proven for every input that the rule accepts, and checked by running 200 inputs. This does not show that any input reaches 1 or 0._
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

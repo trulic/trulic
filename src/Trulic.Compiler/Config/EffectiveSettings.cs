@@ -38,6 +38,7 @@ public sealed record EffectiveSetting(string Name, string Value)
         Add("verify.explore.seed", explore.Seed, standard.Seed);
         Add("verify.explore.engines", explore.Engines, standard.Engines);
         Add("verify.explore.claims", explore.Claims, standard.Claims, _ => "false");
+        Add("verify.discover", config.Verify?.Discover ?? true, true, _ => "false");
         foreach (var (code, severity) in config.Diagnostics.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => (entry.Key, entry.Value)))
             settings.Add(new($"diagnostics.{code}", severity.ToString().ToLowerInvariant()));
         return settings;

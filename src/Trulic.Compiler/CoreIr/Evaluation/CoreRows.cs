@@ -690,9 +690,9 @@ internal sealed partial class CoreInterpreter
                 {
                     if (mismatch is not null)
                         continue;
-                    var label = writtenItem?.PredicateSpelling ?? string.Join(".", item.Path);
+                    // A sampled claim passes here on each input, so only a mismatch spells its item.
                     if (!AsBool(Eval(predicate, frame), predicate))
-                        mismatch = label;
+                        mismatch = writtenItem?.PredicateSpelling ?? string.Join(".", item.Path);
                 }
             }
             if (mismatch is not null)

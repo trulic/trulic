@@ -166,6 +166,11 @@
             "claims": { "type": "boolean", "default": true }
           }
         },
+        "discover": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let `trulic compile` look for limits on numeric results that no claim states. The guide lists the confirmed limits. They are not requirements and never fail a build."
+        },
         "maxParallelSmt": {
           "type": "integer",
           "minimum": 1,

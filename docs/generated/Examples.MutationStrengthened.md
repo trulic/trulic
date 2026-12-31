@@ -17,7 +17,7 @@ _Project: `examples`_
 
 - Bulk and standard rates · `ParcelFee` · verified
 
-**Evidence in this build** · source `d32855b5b0b0`
+**Evidence in this build** · source `d4260b6dd816`
 
 - **Build:** passed
 - **Examples:** 3 passed ([ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 3)
@@ -62,6 +62,15 @@ Ask the policy owner for the expected result. Each replay shows what the current
   `ParcelFee(21)` returned `12`. Based on ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1).
 - <a id="/declarations/function/50617263656c466565/questions/E4FEE81CB0A218FB611BD2F83FA9A93624AC06CCAB853ED2C629009B8C46D8A3"></a>**What should ParcelFee do when weightKg is 19?**
   `ParcelFee(19)` returned `5`. Based on ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1).
+
+**Discovered limits**
+
+Trulic found these limits in the current code. The author does not require them.
+
+- Every result is at most 12.
+- Every result is at least 5.
+
+_Proven for every input that the rule accepts, and checked by running 200 inputs. This does not show that any input reaches 12 or 5._
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

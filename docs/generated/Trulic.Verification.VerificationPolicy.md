@@ -43,7 +43,7 @@ _Project: `src/Trulic.Verification.Execution`_
 - a refusal can satisfy an example without a move · `RouteEvidence` · verified
 - limits of a result count · `ResultCount` · verified
 
-**Evidence in this build** · source `d32855b5b0b0`
+**Evidence in this build** · source `d4260b6dd816`
 
 - **Build:** passed
 - **Examples:** 161 passed ([RefusalOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5265667573616c4f7574636f6d65) 3, [DefectLabel](Trulic.Verification.VerificationPolicy.md#/declarations/function/4465666563744c6162656c) 4, [TrxOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5472784f7574636f6d65) 4, [JUnitOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4a556e69744f7574636f6d65) 4, [TestNodeOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/546573744e6f64654f7574636f6d65) 4, [CountsAsFailure](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e747341734661696c757265) 4, [CountsAsSkipped](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e74734173536b6970706564) 4, [DocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/446f634261646765) 4, [ForallDocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f72616c6c446f634261646765) 8, [SeverityRank](Trulic.Verification.VerificationPolicy.md#/declarations/function/536576657269747952616e6b) 4, [WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66) 4, [FoldWithUnanswered](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f6c6457697468556e616e737765726564) 8, [ProofOutcomeState](Trulic.Verification.VerificationPolicy.md#/declarations/function/50726f6f664f7574636f6d655374617465) 5, [SampledForallState](Trulic.Verification.VerificationPolicy.md#/declarations/function/53616d706c6564466f72616c6c5374617465) 6, [StateAfterResourceLoss](Trulic.Verification.VerificationPolicy.md#/declarations/function/537461746541667465725265736f757263654c6f7373) 8, [IsCacheable](Trulic.Verification.VerificationPolicy.md#/declarations/function/4973436163686561626c65) 4, [DiagnosticFor](Trulic.Verification.VerificationPolicy.md#/declarations/function/446961676e6f73746963466f72) 25, [RejectionVerdict](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e56657264696374) 10, [RejectionState](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e5374617465) 6, [FailingCount](Trulic.Verification.VerificationPolicy.md#/declarations/function/4661696c696e67436f756e74) 9, [VerifyExitCode](Trulic.Verification.VerificationPolicy.md#/declarations/function/56657269667945786974436f6465) 8, [BuildOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4275696c644f7574636f6d65) 4, [RouteEvidence](Trulic.Verification.VerificationPolicy.md#/declarations/function/526f75746545766964656e6365) 16, [ResultCount](Trulic.Verification.VerificationPolicy.md#/declarations/alias/526573756c74436f756e74) 5)
@@ -354,6 +354,15 @@ block-level status: failed > unverified > refused > verified.
   - <a id="/functions/SeverityRank/verify/1/row/2"></a>`VerificationState.Unverified` == 2 _[verified]_ — returned `2`
   - <a id="/functions/SeverityRank/verify/1/row/3"></a>`VerificationState.Refused` == 1 _[verified]_ — returned `1`
   - <a id="/functions/SeverityRank/verify/1/row/4"></a>`VerificationState.Verified` == 0 _[verified]_ — returned `0`
+
+**Discovered limits**
+
+Trulic found these limits in the current code. The author does not require them.
+
+- Every result is at most 3.
+- Every result is at least 0.
+
+_Proven for every input that the rule accepts, and checked by running 1 input. This does not show that any input reaches 3 or 0._
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -823,6 +832,15 @@ Error diagnostics, mutation checks and output failures also stop the build (ADR-
   - <a id="/functions/VerifyExitCode/verify/1/row/6"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)` == 1 _[verified]_ — returned `1`
   - <a id="/functions/VerifyExitCode/verify/1/row/7"></a>`(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0 _[verified]_ — returned `0`
   - <a id="/functions/VerifyExitCode/verify/1/row/8"></a>`(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1 _[verified]_ — returned `1`
+
+**Discovered limits**
+
+Trulic found these limits in the current code. The author does not require them.
+
+- Every result is at most 1.
+- Every result is at least 0.
+
+_Proven for every input that the rule accepts, and checked by running 200 inputs. This does not show that any input reaches 1 or 0._
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

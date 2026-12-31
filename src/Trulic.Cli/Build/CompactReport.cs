@@ -233,6 +233,12 @@ internal sealed class CompactReport : IDisposable
             Unavailable: hidden ? "The case is protected." : file is null ? "No replay case was saved." : null));
     }
 
+    internal void Discovery(IEnumerable<string> faults)
+    {
+        foreach (var fault in faults)
+            _findings.Add(new("command", "warning", fault, Unavailable: "Report the fault with the source of the rule."));
+    }
+
     internal int Write(int exit)
     {
         var repeat = _command != "check" ? FullBuild : _executed

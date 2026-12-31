@@ -1,0 +1,122 @@
+module Trulic.Verification.DiscoveryPolicy
+
+/// The solver's answer about a candidate, for every input that the rule accepts.
+enum ProofAnswer {
+  Holds = 0
+  Fails = 1
+  Open = 2
+}
+
+/// What the interpreter showed about the solver's answer. A check that did not run is silent.
+enum RunAnswer {
+  Supports = 0
+  Contradicts = 1
+  Silent = 2
+}
+
+enum Answer {
+  Confirmed = 0
+  Disproved = 1
+  Undecided = 2
+  Contradicted = 3
+}
+
+/// Only two engines together settle a candidate. A contradiction points to a fault in Trulic.
+pure Judge(proof: ProofAnswer, run: RunAnswer): Answer {
+  return match (proof, run) {
+    (_, Contradicts) => Answer.Contradicted
+    (Holds, Supports) => Answer.Confirmed
+    (Fails, Supports) => Answer.Disproved
+    (_, _) => Answer.Undecided
+  }
+
+  verify "both engines agree" {
+    (ProofAnswer.Holds, RunAnswer.Supports) == Answer.Confirmed
+    (ProofAnswer.Fails, RunAnswer.Supports) == Answer.Disproved
+  }
+  verify "a missing answer settles nothing" {
+    (ProofAnswer.Holds, RunAnswer.Silent) == Answer.Undecided
+    (ProofAnswer.Fails, RunAnswer.Silent) == Answer.Undecided
+    (ProofAnswer.Open, RunAnswer.Supports) == Answer.Undecided
+    (ProofAnswer.Open, RunAnswer.Silent) == Answer.Undecided
+  }
+  verify "a contradiction is never a finding about the rule" {
+    (ProofAnswer.Holds, RunAnswer.Contradicts) == Answer.Contradicted
+    (ProofAnswer.Fails, RunAnswer.Contradicts) == Answer.Contradicted
+    (ProofAnswer.Open, RunAnswer.Contradicts) == Answer.Contradicted
+  }
+}
+
+/// A saved answer must be the one that the same source gets again. A clock, a lost worker or an engine that stops can change the answer.
+pure Saves(answer: Answer, interrupted: Boolean): Boolean {
+  return !interrupted && answer != Answer.Contradicted
+
+  verify "a repeatable answer" {
+    (Answer.Confirmed, false) == true
+    (Answer.Disproved, false) == true
+    (Answer.Undecided, false) == true
+    (Answer.Contradicted, false) == false
+    (Answer.Undecided, true) == false
+  }
+}
+
+enum Side {
+  AtMost = 0
+  AtLeast = 1
+}
+
+enum Comparison {
+  Less = 0
+  LessOrEqual = 1
+  Greater = 2
+  GreaterOrEqual = 3
+  Equal = 4
+}
+
+/// Whether the author's comparison with `stated` already gives the limit. A whole number below 13 is at most 12.
+pure AlreadyStated(
+  side: Side,
+  comparison: Comparison,
+  stated: Rational,
+  limit: Rational,
+  whole: Boolean
+): Boolean {
+  return match (side, comparison) {
+    (AtMost, LessOrEqual) => stated <= limit
+    (AtMost, Equal) => stated <= limit
+    (AtMost, Less) => stated <= limit || whole && stated <= limit + 1
+    (AtLeast, GreaterOrEqual) => stated >= limit
+    (AtLeast, Equal) => stated >= limit
+    (AtLeast, Greater) => stated >= limit || whole && stated >= limit - 1
+    (_, _) => false
+  }
+
+  verify "an upper limit" {
+    (side: Side.AtMost, comparison: Comparison.LessOrEqual, stated: 12, limit: 12, whole: true) == true
+    (side: Side.AtMost, comparison: Comparison.LessOrEqual, stated: 13, limit: 12, whole: true) == false
+    (side: Side.AtMost, comparison: Comparison.Equal, stated: 12, limit: 12, whole: false) == true
+    (side: Side.AtMost, comparison: Comparison.Equal, stated: 13, limit: 12, whole: false) == false
+    (side: Side.AtMost, comparison: Comparison.GreaterOrEqual, stated: 12, limit: 12, whole: true) == false
+    (side: Side.AtMost, comparison: Comparison.Greater, stated: 12, limit: 12, whole: true) == false
+  }
+  verify "a strict upper limit" {
+    (side: Side.AtMost, comparison: Comparison.Less, stated: 12, limit: 12, whole: false) == true
+    (side: Side.AtMost, comparison: Comparison.Less, stated: 13, limit: 12, whole: false) == false
+    (side: Side.AtMost, comparison: Comparison.Less, stated: 13, limit: 12, whole: true) == true
+    (side: Side.AtMost, comparison: Comparison.Less, stated: 14, limit: 12, whole: true) == false
+  }
+  verify "a lower limit" {
+    (side: Side.AtLeast, comparison: Comparison.GreaterOrEqual, stated: 5, limit: 5, whole: true) == true
+    (side: Side.AtLeast, comparison: Comparison.GreaterOrEqual, stated: 4, limit: 5, whole: true) == false
+    (side: Side.AtLeast, comparison: Comparison.Equal, stated: 5, limit: 5, whole: false) == true
+    (side: Side.AtLeast, comparison: Comparison.Equal, stated: 4, limit: 5, whole: false) == false
+    (side: Side.AtLeast, comparison: Comparison.LessOrEqual, stated: 5, limit: 5, whole: true) == false
+    (side: Side.AtLeast, comparison: Comparison.Less, stated: 5, limit: 5, whole: true) == false
+  }
+  verify "a strict lower limit" {
+    (side: Side.AtLeast, comparison: Comparison.Greater, stated: 5, limit: 5, whole: false) == true
+    (side: Side.AtLeast, comparison: Comparison.Greater, stated: 4, limit: 5, whole: false) == false
+    (side: Side.AtLeast, comparison: Comparison.Greater, stated: 4, limit: 5, whole: true) == true
+    (side: Side.AtLeast, comparison: Comparison.Greater, stated: 3, limit: 5, whole: true) == false
+  }
+}

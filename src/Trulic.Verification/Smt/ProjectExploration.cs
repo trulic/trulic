@@ -72,24 +72,13 @@ internal static partial class ProjectExploration
         }
     }
 
-    private static (CoreProgram? Program, CoreBranchSites? Sites) TryBuildSharedProgram(VerifyRun run)
-    {
-        if (run.Modules.Count == 0 || run.Modules.Any(m => m.IsExtern))
-            return (null, null);
-        var allBound = run.Analysis?.Bound is { Count: > 0 } existingBound && existingBound.Count == run.Modules.Count
-            ? existingBound
-            : HirBinder.Bind(run.Modules);
-        var program = CoreProgram.Build(allBound, extraFunctions: null, run.ModulePaths, run.Config);
-        return (program, CoreBranchSites.Of(program));
-    }
-
     internal static IReadOnlyList<ExplorationCheck> Run(VerifyRun run, ExplorationConfig config, CancellationToken token,
         MutationRatchet.Stored? baseline = null)
     {
         var questions = Questions(run, config).ToArray();
-        var (sharedProgram, sharedSites) = questions.Length > 0 ? TryBuildSharedProgram(run) : (null, null);
-        using var sharedScope = SampleProgram.UseShared(
-            sharedProgram is not null ? SampleProgram.FromCoreProgram(sharedProgram, sharedSites) : null);
+        var shared = questions.Length > 0 ? SampleProgram.OfRun(run) : null;
+        var (sharedProgram, sharedSites) = (shared?.Program, shared?.Sites);
+        using var sharedScope = SampleProgram.UseShared(shared);
         var open = PrepareQuestions(questions, run, baseline, sharedProgram, current: null, token);
         DistributeBudget(open, config);
         return RunPrepared(questions, run, config, sharedProgram, sharedSites, token);

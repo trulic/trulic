@@ -409,6 +409,7 @@ internal static class DocsOutput
                 ModuleBadges = moduleBadges,
                 BuildTrust = buildTrust,
                 CallerCredit = callerCredit,
+                Limits = DocDiscoveryEntries.From(run),
                 OwnerFigures = coverage is not null
                     ? coverage
                         .Where(owner => !owner.IsMetadataOnly)

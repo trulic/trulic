@@ -18,6 +18,7 @@ internal static class SolverBounds
     private static readonly AsyncLocal<SolverExperiment?> Experiment = new();
     private static readonly AsyncLocal<CancellationToken> ExecutionCancellation = new();
     private static readonly AsyncLocal<TimeSpan?> WatchdogOverride = new();
+    private static readonly AsyncLocal<uint> RlimitCeiling = new();
     private static readonly AsyncLocal<int> WorkerDelayOverride = new();
     private static readonly AsyncLocal<Action?> WorkerStartObserver = new();
     private static readonly AsyncLocal<bool> InternalSolverDisabled = new();
@@ -59,8 +60,20 @@ internal static class SolverBounds
         }
     }
 
-    public static uint EffectiveRlimit(uint rlimitOverride = 0) =>
-        ResolveRlimit(rlimitOverride, Environment.GetEnvironmentVariable(RlimitOverrideVariable));
+    public static uint EffectiveRlimit(uint rlimitOverride = 0)
+    {
+        var resolved = ResolveRlimit(rlimitOverride, Environment.GetEnvironmentVariable(RlimitOverrideVariable));
+        return RlimitCeiling.Value is > 0 and var ceiling && ceiling < resolved ? ceiling : resolved;
+    }
+
+    /// <summary>Bounds each solver request in the scope to <paramref name="ceiling"/> steps, or to the configured limit
+    /// when that is lower.</summary>
+    internal static IDisposable UseRlimitCeiling(uint ceiling)
+    {
+        var previous = RlimitCeiling.Value;
+        RlimitCeiling.Value = ceiling;
+        return new CallbackScope(() => RlimitCeiling.Value = previous);
+    }
 
     internal static uint ResolveRlimit(uint rlimitOverride, string? configured)
     {

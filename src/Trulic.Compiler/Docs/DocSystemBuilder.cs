@@ -31,6 +31,9 @@ public sealed record DocRunFacts
 
     public IReadOnlyDictionary<string, DocOwnerFigures>? OwnerFigures { get; init; }
 
+    /// <summary>The limits that the build found, by the full name of the rule.</summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<DocDiscoveredLimit>> Limits { get; init; } = new Dictionary<string, IReadOnlyList<DocDiscoveredLimit>>();
+
     public IReadOnlyDictionary<string, DocVerificationWork>? Work { get; init; }
     public DocEvidenceReport? Evidence { get; init; }
 
@@ -991,6 +994,7 @@ public static partial class DocSystemBuilder
             protect || credit is null ? null : new DocCallerRows(credit.Summary, credit.Quotes.ToList()))
         {
             Tags = TagUses(scope, function.Tags),
+            DiscoveredLimits = run.Limits.TryGetValue(target, out var limits) && !scope.Context.Redaction.Restricts(scope.Hir, function) ? limits : [],
             Protected = protect ? new DocProtectedImplementation(
                 Counts(verifications.SelectMany(v => v.Assertions).Select(a => a.Example!.Result)),
                 Counts(foralls.Select(f => f.Result))) : null,

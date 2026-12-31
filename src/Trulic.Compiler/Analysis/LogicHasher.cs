@@ -399,7 +399,7 @@ public static partial class LogicHasher
                     written[i], analyses.For(written[i]), includeLogic: true, includeSpecified: false);
         }
         var (ownHash, refs) = AssembleReferenceGraph(perModule, specified: false);
-        return (new SourceHashes(TransitiveHashes(ownHash, refs), written), perModule);
+        return (new SourceHashes(TransitiveHashes(ownHash, refs), written, analyses), perModule);
     }
 
     internal static (IReadOnlyDictionary<string, ulong> TargetHashes, DeclContribution[][] PerModule)
@@ -414,7 +414,7 @@ public static partial class LogicHasher
         perModule[changedIndex] = ComputeModuleContributions(
             written[changedIndex], changedAnalysis, includeLogic: true, includeSpecified: false);
         var (ownHash, refs) = AssembleReferenceGraph(perModule, specified: false);
-        return (new SourceHashes(TransitiveHashes(ownHash, refs), written), perModule);
+        return (new SourceHashes(TransitiveHashes(ownHash, refs), written, changedAnalysis.OwnerSet), perModule);
     }
 
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
@@ -450,7 +450,7 @@ public static partial class LogicHasher
             var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false, precomputedAnalyses);
             computedOwn = ownHash;
             computedRefs = refs;
-            return new SourceHashes(TransitiveHashes(ownHash, refs), written);
+            return new SourceHashes(TransitiveHashes(ownHash, refs), written, precomputedAnalyses);
         });
         if (precomputedAnalyses is not null && precomputedAnalyses.CoversExactModuleSet(modules))
         {

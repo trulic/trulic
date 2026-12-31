@@ -23,6 +23,7 @@ internal sealed class SampleProgram
     private static readonly LinkedList<(ParsedModule[] Modules, SampleProgram Program)> Recent = new();
     private static readonly LinkedList<(ParsedModule[] Modules, BoundFunctionDecl Extra, SampleProgram Program)> RecentExtra = new();
     private static readonly ConditionalWeakTable<BoundModule, SampleProgram> BoundProgramCache = new();
+    private static readonly ConditionalWeakTable<IReadOnlyList<BoundModule>, SampleProgram> OfRuns = new();
 
     private SampleProgram(CoreProgram program, CoreBranchSites? sites = null)
     {
@@ -67,6 +68,17 @@ internal sealed class SampleProgram
                 Recent.RemoveLast();
         }
         return built;
+    }
+
+    /// <summary>The program of a verified project, lowered once for all the searches that follow the verification, or null
+    /// when an external module takes part.</summary>
+    internal static SampleProgram? OfRun(VerifyRun run)
+    {
+        if (run.Modules.Count == 0 || run.Modules.Any(module => module.IsExtern)) return null;
+        return run.Analysis?.Bound is { } bound && bound.Count == run.Modules.Count ? OfRuns.GetValue(bound, Build) : Build(HirBinder.Bind(run.Modules));
+
+        SampleProgram Build(IReadOnlyList<BoundModule> modules) =>
+            new(CoreProgram.Build(modules, extraFunctions: null, run.ModulePaths, run.Config));
     }
 
     /// <summary>The program a claim of <paramref name="hir"/> runs over, lowering <paramref name="function"/> directly
@@ -255,7 +267,7 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
     internal IVerificationRunContext? BeginDirectRun()
     {
         var previous = VerificationContext.Current;
-        VerificationContext.SetCurrent(this);
+        if (!ReferenceEquals(previous, this)) VerificationContext.SetCurrent(this);
         Evaluator.Observer = this;
         Evaluator.BeginRun(CancellationToken);
         return previous;
@@ -263,8 +275,12 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
 
     internal void EndDirectRun(IVerificationRunContext? previous)
     {
-        Evaluator.Observer = null;
-        VerificationContext.SetCurrent(previous);
+        // A session that is open keeps its context and its observer.
+        if (!ReferenceEquals(previous, this))
+        {
+            Evaluator.Observer = null;
+            VerificationContext.SetCurrent(previous);
+        }
         if (_calls.Count > 0) _calls.Clear();
     }
 

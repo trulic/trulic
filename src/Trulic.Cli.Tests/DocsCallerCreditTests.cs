@@ -281,6 +281,14 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             - `Clamp(100) → 100 (via Price "Price": (100) == 1000)`
 
+            **Discovered limits**
+
+            Trulic found this limit in the current code. The author does not require it.
+
+            - Every result is at least 0.
+
+            _Proven for every input that the rule accepts, and checked by running 112 inputs. This does not show that any input reaches 0._
+
             **Evidence:** 4 outcomes · 4 by rows · CC 3
 
             **Mutation:** 4 changes · 3 caught by examples · 1 proved equivalent

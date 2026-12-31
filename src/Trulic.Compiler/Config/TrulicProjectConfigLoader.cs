@@ -844,6 +844,7 @@ public static class TrulicProjectConfigLoader
         var collectProofEvidence = false;
         List<string>? failOn = null;
         ExplorationConfig? explore = null;
+        var discover = true;
         foreach (var prop in element.EnumerateObject())
         {
             switch (prop.Name)
@@ -883,6 +884,19 @@ public static class TrulicProjectConfigLoader
                     collectProofEvidence = prop.Value.GetBoolean();
                     break;
 
+                case "discover":
+                    if (prop.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.ConfigJsonParseError,
+                            $"'verify.discover' in '{configPath}' must be a Boolean.",
+                            DiagnosticSeverity.Error,
+                            FileLocation));
+                        continue;
+                    }
+                    discover = prop.Value.GetBoolean();
+                    break;
+
                 default:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConfigUnknownField,
@@ -893,7 +907,7 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new VerifyConfig(maxParallelSmt, collectProofEvidence, failOn) { Explore = explore };
+        return new VerifyConfig(maxParallelSmt, collectProofEvidence, failOn) { Explore = explore, Discover = discover };
     }
 
     private static ExplorationConfig? ParseExploration(JsonElement element, string path, List<Diagnostic> diagnostics)
