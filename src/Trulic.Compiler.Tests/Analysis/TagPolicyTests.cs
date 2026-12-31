@@ -109,6 +109,235 @@ public class TagPolicyTests
             }).Order());
     }
 
+    [Theory]
+    [InlineData("let q = _c with { Email: x }", "q")]
+    [InlineData("let q = Build(x)", "q")]
+    [InlineData("", "Build(x)")]
+    [InlineData("let q = match x == \"\" { true => _c, false => Build(x) }", "q")]
+    public void ProjectedRecordsKeepIndependentFieldsApart(string setup, string value)
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { @Contact Email: String, Name: String }
+            union Metric { Viewed(@Analytics Label: String) }
+            pure Build(x: @Contact String): Customer { return Customer { Name: "label", Email: x } }
+            pure Track(x: @Contact String, _c: Customer): Metric {
+                {{setup}}
+                return Metric.Viewed({{value}}.Email)
+            }
+            pure Safe(x: @Contact String, _c: Customer): Metric {
+                {{setup}}
+                return Metric.Viewed({{value}}.Name)
+            }
+            """)]);
+        var failure = Assert.Single(result.Diagnostics, d => d.Code.StartsWith("TRULIC2", StringComparison.Ordinal));
+        Assert.Equal(("TRULIC2235", 9, "Tag '@Contact' blocks flow to '@Analytics' on 'Metric.Viewed.Label'."),
+            (failure.Code, failure.Location.Line, failure.Message));
+    }
+
+    [Fact]
+    public void AListElementKeepsItsOwnFieldTags()
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { @Contact Email: String, Name: String }
+            union Metric { Viewed(@Analytics Label: String) }
+            pure Track(cs: List<Customer>): List<Metric> { return cs.map(c => Metric.Viewed(c.Email)) }
+            pure Safe(cs: List<Customer>): List<Metric> { return cs.map(c => Metric.Viewed(c.Name)) }
+            pure ListNames(cs: List<Customer>): @Analytics List<String> { return cs.map(c => c.Name) }
+            pure ListMail(cs: List<Customer>): @Analytics List<String> { return cs.map(c => c.Email) }
+            """)]);
+        Assert.Equal([("TRULIC2235", 6), ("TRULIC2235", 9)], result.Diagnostics
+            .Where(d => d.Code.StartsWith("TRULIC2", StringComparison.Ordinal)).Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Theory]
+    [InlineData("Mail(x)")]
+    [InlineData("Mail { Address: x }")]
+    public void FactPayloadReachesTheReadModelAndTheEvent(string pattern)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            union Seen { Mail(@Contact Address: String) }
+            union Metric { Viewed(@Analytics Label: String) }
+            shape Board {
+                @Analytics Label: String
+                transitions {
+                    init { Label: "" }
+                    Seen {
+                        {{pattern}}: _ => with { Label: x }
+                            emits Metric.Viewed(x)
+                    }
+                }
+            }
+            """, (11, "Board.Label"), (12, "Metric.Viewed.Label"));
+    }
+
+    [Fact]
+    public void CommandsCheckTheGovernedFieldAndFallbackRejection()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            union Status { Draft, Published(@Contact Label: String), Done }
+            error Reason { Bad(@Analytics Label: String) }
+            shape Report {
+                @Analytics State: Status
+                transitions on State {
+                    init Draft
+                    Publish(x: @Contact String): Draft => Published(x)
+                    Finish(x: @Contact String) {
+                        Draft => Done when x == ""
+                        otherwise rejects Reason.Bad(x)
+                    }
+                }
+            }
+            """, (10, "Report.State"), (13, "Reason.Bad.Label"));
+    }
+
+    [Fact]
+    public void TraitReadsAndTextFollowTheFieldsTheyUse()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            trait HasEmail { Address: String }
+            trait Tagged { @Contact Email: String }
+            shape Customer : HasEmail {
+                @Contact Email: String
+                Name: String
+                implement HasEmail { Address = Email }
+            }
+            shape Person : Tagged { @Contact Email: String }
+            pure Send(x: @Analytics String): String { return x }
+            pure Read(c: HasEmail): String { return Send(c.Address) }
+            pure Post(c: Customer): String { return Read(c) }
+            pure Safe(c: Customer): String { return Send(c.Name) }
+            pure FromTrait(c: Tagged): String { return Send(c.Email) }
+            pure Show(c: Customer): String { return Send(c.Text) }
+            pure Alias(c: Customer): String {
+                let x: HasEmail = c
+                return Read(x)
+            }
+            """, (14, "Send.x"), (16, "Send.x"), (17, "Send.x"), (20, "Send.x"));
+    }
+
+    [Fact]
+    public void AliasesAndIndexedWritesKeepTheSourceField()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Pair { Left: String, Right: String }
+            shape Batch { Items: List<String> }
+            pure Send(x: @Analytics String): String { return x }
+            pure Post(x: @Analytics List<String>): List<String> { return x }
+            pure Relay(x: @Contact String): String {
+                let a: Pair = Pair { Left: x, Right: "ok" }
+                let b = a
+                return Send(b.Left)
+            }
+            pure Copy(b: Batch, x: @Contact String): List<String> {
+                return Post((b with { Items[0]: x }).Items)
+            }
+            """, (11, "Send.x"), (14, "Post.x"));
+    }
+
+    [Fact]
+    public void MatchBindingsAndNestedReadsDependOnTheSelectedField()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Pair { Left: String, Right: String }
+            shape Pack { Item: Pair }
+            union Profile { Read(@Contact Email: String, Name: String) }
+            pure Send(x: @Analytics String): String { return x }
+            pure Select(p: Pair): String {
+                match p { { Left: name } => return Send(name) }
+            }
+            pure Name(c: Profile): String {
+                match c { Profile.Read { Email: _, Name: name } => return Send(name) }
+            }
+            pure Mail(c: Profile): String {
+                match c { Profile.Read { Email: email, Name: _ } => return Send(email) }
+            }
+            pure Read(p: Pack): String { return p.Item.Left }
+            pure Track(x: @Contact String): String { return Select(Pair { Left: x, Right: "" }) }
+            pure Safe(x: @Contact String): String { return Select(Pair { Left: "", Right: x }) }
+            pure Post(x: @Contact String): String { return Send(Read(Pack { Item: Pair { Left: x, Right: "" } })) }
+            pure Skip(x: @Contact String): String {
+                let pack = Pack { Item: Pair { Left: "", Right: x } }
+                return Send(Read(pack))
+            }
+            """, (15, "Send.x"), (18, "Send.x"), (20, "Send.x"));
+    }
+
+    [Fact]
+    public void CollectionReadsKeepTheElementAndTheAccumulatorSeparate()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Customer { @Contact Email: String }
+            pure Send(x: @Analytics String): String { return x }
+            pure Post(xs: @Analytics Option<Customer>): Option<Customer> { return xs }
+            pure Head(xs: List<Customer>): Option<Customer> { return xs.get(0) }
+            pure Track(xs: List<Customer>): Option<Customer> { return Post(Head(xs)) }
+            pure Read(x: @Contact String): String {
+                let m = Map<String, String> { "a": x }
+                return match m.get("a") { Some(v) => Send(v), None => "" }
+            }
+            pure Seed(xs: List<String>, x: @Contact String): String {
+                return xs.fold(x, (acc, _n) => Send(acc))
+            }
+            pure Later(xs: List<String>, x: @Contact String): String {
+                return xs.fold("", (acc, _n) => Send(acc) + x)
+            }
+            pure Safe(xs: List<String>, x: @Contact String): String {
+                return xs.fold(x, (acc, n) => Send(n) + acc)
+            }
+            """, (8, "Post.xs"), (11, "Send.x"), (14, "Send.x"), (17, "Send.x"));
+    }
+
+    [Fact]
+    public void ChecksAndTraitParametersCarryTheWholeValue()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            trait HasEmail { @Contact Email: String }
+            shape Customer { @Contact Email: String, Name: String }
+            pure Send(c: @Analytics HasEmail): HasEmail { return c }
+            pure Track(c: HasEmail): HasEmail { return Send(c) }
+            pure Check(x: @Analytics Customer): Boolean { return x.Name != "" }
+            type Full: Customer
+                check Check(value) rejects Empty
+            """, (7, "Send.c"), (10, "Check.x"));
+    }
+
+    private static void AssertProhibited(string source, params (int Line, string Path)[] writes)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var failures = analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error
+            && d.Code.StartsWith("TRULIC2", StringComparison.Ordinal)).OrderBy(d => d.Location.Line);
+        Assert.Equal(writes.Select(write => ("TRULIC2235", write.Line,
+            $"Tag '@Contact' blocks flow to '@Analytics' on '{write.Path}'.")),
+            failures.Select(d => (d.Code, d.Location.Line, d.Message)));
+    }
+
     [Fact]
     public void DestinationContractAppliesInsideHelpersAndAtACall()
     {
@@ -140,7 +369,7 @@ public class TagPolicyTests
                 import Tags { Analytics }
                 tag Contact propagates redacts blocks [Analytics]
                 shape Customer { @Contact Email: String, Name: String }
-                shape Envelope { Customers: List<Customer> }
+                shape Envelope { Names: List<String>, Customers: List<Customer> }
                 shape Log { @Analytics @Contact Label: String }
                 union Metric { Viewed(@Analytics Label: String) }
                 pure Send(data: @Analytics Envelope): Envelope { return data }

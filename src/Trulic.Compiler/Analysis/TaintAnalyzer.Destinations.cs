@@ -158,43 +158,129 @@ public static partial class TaintAnalyzer
     private static string KnownSource(string input) => input.StartsWith(Unknown, StringComparison.Ordinal) ? input.Substring(Unknown.Length) : input;
     private static string Uncertain(string input) => input.StartsWith(Unknown, StringComparison.Ordinal) ? input : Unknown + input;
 
-    // A helper that selects p.Left must inspect the caller's Left initializer, even when the
-    // slot itself declares no tags. Repeated projections on a cycle keep the dependency finite.
-    private static HashSet<string> Project(BoundExpr value, string name, BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
+    // A parameter dependency keeps the path selected by the helper. A trait step also names
+    // the trait so the caller can replace it with the path in the concrete implementation.
+    private static HashSet<string> Project(BoundExpr value, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
     {
         var source = HirBinder.Unwrap(value);
-        if (source is BoundReference read && scope.FieldTags(read.Name, name) is { } local)
-            return [.. local];
         var owner = ResolveSubjectType(source, caller, context, scope);
+        var declared = owner is null ? null : context.Analysis.ResolvedDeclarationOf(owner);
+        var step = path.IndexOf('|');
+        var name = step < 0 ? path : path.Substring(0, step);
+        var tail = step < 0 ? null : path.Substring(step + 1);
+        var separator = name.IndexOf('/');
+        if (separator >= 0)
+        {
+            var trait = name.Substring(0, separator);
+            name = name.Substring(separator + 1);
+            if (declared is { } concrete && context.ContextForModule(concrete.Module.Name) is { } home
+                && home.Record(concrete.Name) is { } implementation)
+            {
+                var mapped = home.SourceOf(implementation, trait, name);
+                if (mapped.IsEmpty) return [.. InferExpressionTags(source, caller, context, scope).Select(Uncertain)];
+                return Project(source, string.Join("|", mapped) + (tail is null ? "" : "|" + tail), caller, context, scope);
+            }
+        }
+        if (IntrinsicMemberCalls.IsReserved(name) && owner is not null && !context.Analysis.DeclaresMember(owner, name))
+            return InferExpressionTags(source, caller, context, scope);
+
         var selected = new HashSet<string>();
         if (owner is not null && context.GetFieldTags(owner)?.TryGetValue(name, out var own) == true)
             selected.UnionWith(own);
+        var selection = declared is { Declaration: TraitDeclarationSyntax } contract && separator < 0
+            ? contract.Module.Name + "." + contract.Name + "/" + path : path;
+        if (source is BoundReference binding && scope.Selector(binding.Name) is { } select)
+        {
+            selected.UnionWith(select(selection));
+            return selected;
+        }
+        if (source is BoundReference read && scope.FieldTags(read.Name, name) is { } local)
+        {
+            selected.UnionWith(local);
+            return selected;
+        }
+        if (source is BoundMemberAccess member && declared?.Declaration is RecordDeclarationSyntax or TraitDeclarationSyntax)
+        {
+            selected.UnionWith(Project(member.Object, member.Member + "|" + path, caller, context, scope));
+            return selected;
+        }
+        if (source is BoundCall call && AppliedCallee(call, context) is { } applied)
+        {
+            var dependencies = InferCalleeOutputSummary(applied.Callee, applied.Context, path);
+            selected.UnionWith(ExpandSummaryAtCallSite(dependencies, applied.Arguments, caller, context, scope));
+            return selected;
+        }
+        if (source is BoundConditional conditional)
+        {
+            selected.UnionWith(Project(conditional.Then, path, caller, context, scope));
+            selected.UnionWith(Project(conditional.Else, path, caller, context, scope));
+            return selected;
+        }
+        if (source is BoundMatch match)
+        {
+            var subject = InferMatchSubject(match, caller, context, scope);
+            foreach (var arm in match.Arms)
+            {
+                var body = HirBinder.Unwrap(arm.Body);
+                if (body is BoundBlock { Form: BoundBlockForm.Block }) continue;
+                var result = body is BoundBlock { Result: { } inner } ? inner : body;
+                selected.UnionWith(Project(result, path, caller, context, ArmScope(subject, arm, context, scope)));
+            }
+            return selected;
+        }
+        if (source is BoundTable table)
+        {
+            var columns = InferTableColumns(table, caller, context, scope);
+            foreach (var row in table.Rows)
+                selected.UnionWith(Project(row.Result, path, caller, context, RowScope(columns, row, context, scope)));
+            return selected;
+        }
         if (source is BoundRecord record)
         {
             foreach (var part in record.Fields.Where(field => field.Path[0] == name))
-                selected.UnionWith(InferExpressionTags(part.Value, caller, context, scope));
+                selected.UnionWith(AssignedTags(part.Value));
+            return selected;
+        }
+        if (source is BoundCall { Target: BoundVariantSymbol variant } construct
+            && context.VariantDomainOf(variant.Owner)?.PayloadOf(variant.Name) is { } fields)
+        {
+            for (var i = 0; i < Math.Min(fields.Count, construct.Arguments.Length); i++)
+                if (fields[i].Name == name)
+                    selected.UnionWith(AssignedTags(construct.Arguments[i]));
             return selected;
         }
         if (source is BoundWith update)
         {
             var replaced = false;
-            foreach (var part in update.Updates.OfType<BoundFieldInit>().Where(field => field.Path[0] == name))
-            {
-                selected.UnionWith(InferExpressionTags(part.Value, caller, context, scope));
-                replaced |= part.Path.Length == 1;
-            }
-            if (!replaced) selected.UnionWith(Project(update.Base, name, caller, context, scope));
+            foreach (var part in update.Updates)
+                if (AssignedField(part) is { } write && write.Field == name)
+                {
+                    selected.UnionWith(part is BoundFieldInit { Path.Length: 1 } ? AssignedTags(write.Value)
+                        : InferExpressionTags(write.Value, caller, context, scope));
+                    replaced |= part is BoundFieldInit { Path.Length: 1 };
+                }
+            if (!replaced) selected.UnionWith(Project(update.Base, path, caller, context, scope));
             return selected;
         }
-        var recordField = owner is not null && context.Analysis.ResolvedDeclarationOf(owner)?.Declaration is RecordDeclarationSyntax;
         foreach (var input in InferDirectTags(source, caller, context, scope))
         {
-            if (recordField && TryParseParamMarker(input, out _, out var direct) && direct)
-                selected.Add(input.IndexOf('.') < 0 ? input + "." + name : input);
+            if (declared is not null && TryParseParamMarker(input, out var slot, out var direct) && direct)
+            {
+                // A recursive call can prepend the same path on each pass through the call graph.
+                var dot = input.IndexOf('.');
+                var combined = dot < 0 ? selection : input.Substring(dot + 1) + "|" + selection;
+                var steps = combined.Split('|');
+                selected.Add(steps.Distinct().Count() == steps.Length ? ParamMarker(slot, true) + "." + combined
+                    : Uncertain(ParamMarker(slot)));
+            }
             else
                 selected.Add(input);
         }
         return selected;
+
+        HashSet<string> AssignedTags(BoundExpr expression) => tail is null
+            ? InferExpressionTags(expression, caller, context, scope)
+            : Project(expression, tail, caller, context, scope);
     }
 
     private static void WalkChecks(ImmutableArray<BoundCheck> checks, BoundFunctionDecl? function, TaintContext context,
@@ -207,12 +293,22 @@ public static partial class TaintAnalyzer
         }
     }
 
+    private static void CheckFieldValue(BoundRecordDecl record, BoundField field, BoundExpr value, TaintContext context,
+        LocalScope scope, List<Diagnostic> diagnostics)
+    {
+        foreach (var tag in field.Tags)
+            foreach (var input in InferExpressionTags(value, null, context, scope))
+                context.Policy!.Check(input, new Destination(context.Key(tag), record.Name + "." + field.Name),
+                    value.Location, null, context, diagnostics);
+    }
+
     private static void CheckInitializers(BoundModule module, TaintContext context, List<Diagnostic> diagnostics)
     {
         foreach (var owner in BoundCheckOwner.Of(module))
             if (owner.IsCheckedType)
-                WalkChecks(owner.Checks, null, context,
-                    ArrowScope(context, [], owner.Declaration as BoundRecordDecl, null, null, null, [], null), diagnostics);
+                WalkChecks(owner.Checks, null, context, ArrowScope(context,
+                    owner.Declaration is BoundTypeAliasDecl ? owner.AsBoundFunction().Parameters : [],
+                    owner.Declaration as BoundRecordDecl, null, null, null, [], null), diagnostics);
         foreach (var record in module.DeclarationsOf<BoundRecordDecl>())
         {
             var scope = ArrowScope(context, [], record, null, null, null, [], null);
@@ -225,19 +321,10 @@ public static partial class TaintAnalyzer
                 if (field.Default is { } value)
                 {
                     WalkExpression(value, null, context, scope, null, diagnostics);
-                    foreach (var tag in field.Tags)
-                        foreach (var input in InferExpressionTags(value, null, context, scope))
-                            context.Policy!.Check(input, new Destination(context.Key(tag), record.Name + "." + field.Name),
-                                value.Location, null, context, diagnostics);
+                    CheckFieldValue(record, field, value, context, scope, diagnostics);
                 }
         }
         foreach (var constant in module.DeclarationsOf<BoundConstDecl>())
             WalkExpression(constant.Value, null, context, new LocalScope(), null, diagnostics);
-        foreach (var projection in module.DeclarationsOf<BoundProjectionDecl>())
-        {
-            WalkBlock(projection.Init, false, null, context, new LocalScope(), null, diagnostics);
-            foreach (var handler in projection.Handlers)
-                WalkBlock(handler.Body, false, null, context, new LocalScope(), null, diagnostics);
-        }
     }
 }
