@@ -405,6 +405,7 @@ jobs:
     if: needs.build.outputs.website == 'true'
     permissions:
       contents: read
+      actions: read
     uses: ./.github/workflows/stable-website.yml
     with:
       pages: ${{ needs.build.outputs.deploy_website == 'true' }}
@@ -414,11 +415,13 @@ jobs:
     if: needs.build.outputs.deploy_website == 'true'
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     uses: ./.github/workflows/deploy-website.yml
     with:
       tag: ${{ needs.stable-website.outputs.tag }}
+      nightly: ${{ needs.stable-website.outputs.nightly }}
 
   main-gates:
     if: github.event_name != 'pull_request'

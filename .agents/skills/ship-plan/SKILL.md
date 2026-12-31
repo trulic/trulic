@@ -120,7 +120,7 @@ Review the whole plan from a Trulic author's perspective, even when each PR has 
 
 Check that the website leads readers to the right section under Learn Trulic, Verify Trulic, Integrate Trulic or Reference. Keep the stable site usable with the guides and CLI from its release.
 
-For the [What’s next](../../../website/next.template.html) section, ask what would persuade a Trulic author to try the next release.
+For the [What’s next](../../../website/next.json) section, ask what would persuade a Trulic author to try the next release.
 
 - Select only the most valuable new capabilities available in a preview or nightly. Skip bug fixes, internal changes and PR lists. Leave the section unchanged if nothing qualifies.
 - Lead with what the reader can now do. Show why it matters with a concrete outcome and link to an example or guide.

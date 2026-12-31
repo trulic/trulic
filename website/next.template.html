@@ -1,23 +1,12 @@
 <div class="intro">
   <p class="eyebrow">Development build</p>
-  <h2>What’s next in <em>v0.6</em></h2>
-  <p>Try these examples with a build that includes <code>trulic discover</code>.</p>
+  <h2>What’s next in <em>v{{line}}</em></h2>
+  <p>These features need a nightly build. They can change before release.</p>
 </div>
 <div class="packages">
-  <a class="card" href="guide/tooling/index.html#compare-two-revisions">
-    <strong>See which payments a change affects</strong>
-    <span>Replay a payment of 20.01 on a draft for 20.00. See why one revision rejects it and the other marks the order paid.</span>
-  </a>
-  <a class="card" href="guide/exploration/index.html#can-this-state-occur">
-    <strong>Find a state that no history can enter</strong>
-    <span>A door needs two approvals, and each approval clears the other. Every example passes. Trulic warns that the door never opens.</span>
-  </a>
-  <a class="card" href="guide/tooling/index.html#compare-two-rules">
-    <strong>Find where two rules disagree</strong>
-    <span>Both rules pass their examples. At exactly 100 units, one charges 10 and the other charges 5. Trulic finds the input and shows both fees.</span>
-  </a>
-  <a class="card" href="guide/tooling/index.html#find-limits-that-no-claim-states">
-    <strong>See a limit that nobody wrote down</strong>
-    <span>Every shipping fee is at most 490 cents. Trulic proves it for the current rule and asks no one to keep it. You decide whether it is a requirement.</span>
-  </a>
+  {{cards}}
 </div>
+<p class="caption resource-links centered">
+  <a href="{{prefix}}guide/index.html">Browse the development guides</a>
+  <a href="{{prefix}}guide/setup/index.html#install-a-nightly">Install the nightly build</a>
+</p>

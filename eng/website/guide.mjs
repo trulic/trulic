@@ -43,20 +43,30 @@ const articles = [
   ...projectGuides,
 ].map(([slug, label, description, file]) => ({ slug, directory: "guide/" + slug + "/", file, label, description }));
 
-async function articlePage(article, downloads, renderTemplate, source) {
-  const routes = new Map([
-    ...[...articles, ...topics].map(page => [page.file, page.directory]),
-    ["docs/guide/getting-started/first-rule.md", "get-started/"],
-    ["docs/guide/worked-examples/README.md", "examples/"],
-  ]);
-  routes.set("docs/guide/README.md", "guide/");
-  const tokens = marked.lexer(read(article.file));
+const nightly = version.includes("-nightly.");
+
+function guideRenderer() {
   const slugger = new GithubSlugger();
   const renderer = new Renderer();
   renderer.heading = token => {
     const id = slugger.slug(token.text.replaceAll("`", ""));
     return `<h${token.depth} id="${id}">${renderer.parser.parseInline(token.tokens)}</h${token.depth}>`;
   };
+  renderer.table = table;
+  return renderer;
+}
+
+async function articlePage(article, downloads, render, source) {
+  const routes = new Map([
+    ...[...articles, ...topics].map(page => [page.file, page.directory]),
+    ["docs/guide/README.md", "guide/"],
+  ]);
+  if (!nightly) {
+    routes.set("docs/guide/getting-started/first-rule.md", "get-started/");
+    routes.set("docs/guide/worked-examples/README.md", "examples/");
+  }
+  const tokens = marked.lexer(read(article.file));
+  const renderer = guideRenderer();
   renderer.link = token => {
     let href = token.href;
     if (!/^(?:#|\w+:|\/)/.test(href)) {
@@ -67,7 +77,6 @@ async function articlePage(article, downloads, renderTemplate, source) {
     }
     return Renderer.prototype.link.call(renderer, { ...token, href });
   };
-  renderer.table = table;
   for (const token of tokens.filter(t => t.type === "code" && t.lang === "trulic emit")) {
     const file = moduleName(token.text) + ".trulic";
     const checked = await checkedDownload(file, token.text + "\n", []);
@@ -88,7 +97,7 @@ async function articlePage(article, downloads, renderTemplate, source) {
   const content = marked.parser(tokens, { renderer });
   return {
     ...article, title: article.label + " · Trulic guides",
-    render: metadata => renderTemplate("article.template.html", metadata, { content }),
+    body: render("article.template.html", { content }),
   };
 }
 
@@ -104,7 +113,9 @@ function moduleName(text) {
 
 function moduleCard(name, text, results) {
   const file = name + ".trulic";
-  const setup = localBuild
+  const setup = nightly
+    ? '<p>Follow the <a href="../setup/index.html#install-a-nightly">nightly setup instructions</a>. Open the new domain project.</p>'
+    : localBuild
     ? '<p>Use the <a href="../setup/index.html#build-from-source">local package instructions</a> to create a domain project with this development build.</p>'
     : `<p>Start in an empty directory with the .NET 11 SDK. Skip the first command if you have this CLI version.</p>
       <div data-copy="Copy setup commands">
@@ -146,7 +157,7 @@ async function lesson(topic, downloads, base) {
   }
   assert.ok(results.size, "No runnable example for " + topic.label);
 
-  const renderer = new Renderer();
+  const renderer = guideRenderer();
   renderer.code = token => {
     if (token.lang === "trulic emit") {
       const name = moduleName(token.text);
@@ -163,11 +174,10 @@ async function lesson(topic, downloads, base) {
     if (!link) return code;
     return `<a href="${base}${link.directory}index.html">${code}</a>`;
   };
-  renderer.table = table;
   return { heading: escape(heading), content: marked.parser(tokens, { renderer }) };
 }
 
-export async function guidePages(downloads, renderTemplate, source) {
+export async function guidePages(downloads, render, source) {
   const groups = new Map([
     ["Learn Trulic", []],
     ["Verify Trulic", []],
@@ -197,9 +207,14 @@ export async function guidePages(downloads, renderTemplate, source) {
     directory: "guide/",
     title: "Guides · Trulic",
     description: "Learn Trulic with working examples of decisions, state changes, verification and calls from C#.",
-    render: metadata => renderTemplate("topics.template.html", metadata, { groups: sections, offlineCount: languageTopics.size }),
+    body: render("topics.template.html", {
+      groups: sections, offlineCount: languageTopics.size,
+      start: nightly
+        ? 'Start with the <a class="link" href="setup/index.html#install-a-nightly">nightly build</a> and <a class="link" href="first-rule/index.html">your first rule</a>.'
+        : 'Start with <a class="link" href="../get-started/index.html">your first shipping rule</a> or try a <a class="link" href="../examples/index.html">worked example</a>.',
+    }),
   }];
-  for (const article of articles) pages.push(await articlePage(article, downloads, renderTemplate, source));
+  for (const article of articles) pages.push(await articlePage(article, downloads, render, source));
   for (const [index, topic] of topics.entries()) {
     const base = "../../";
     const { heading, content } = await lesson(topic, downloads, base);
@@ -210,13 +225,14 @@ export async function guidePages(downloads, renderTemplate, source) {
       topics: topics.map(t => `<a href="${base}${t.directory}index.html"${t === topic ? ' aria-current="page"' : ""}>${t.label}</a>`).join("\n"),
       continue: next
         ? `<a href="${base}${next.directory}index.html"><strong>Next · ${next.label} →</strong><span>${next.description}</span></a>`
-        : '<a href="../../examples/index.html"><strong>Try a worked example →</strong></a>',
+        : nightly ? '<a href="../index.html"><strong>All guides →</strong></a>'
+          : '<a href="../../examples/index.html"><strong>Try a worked example →</strong></a>',
     };
     pages.push({
-      directory: topic.directory,
+      directory: topic.directory, file: topic.file,
       title: `${topic.label} · Trulic language guide`,
       description: topic.description,
-      render: metadata => renderTemplate("guide.template.html", metadata, fields),
+      body: render("guide.template.html", fields),
     });
   }
   return pages;
