@@ -3,6 +3,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
@@ -199,7 +200,7 @@ internal static class DiscoveryCandidates
         // Most limits are literals, and the judge of constants reads the whole project first.
         if (Digits(value) is not null && DivisionGuardAnalyzer.AsNumericLiteral(value) is { } literal) return (literal, literal);
         object? found = null;
-        var symbol = value is BoundPath { Parts: [_, "Value"] } path ? path.Head : (value as BoundConstReference)?.Symbol;
+        var symbol = value is BoundPath path && ReadsNumber(path.Parts.Skip(1)) ? path.Head : (value as BoundConstReference)?.Symbol;
         var known = symbol is BoundDeclarationSymbol constant
             ? module.TryConstantValue(constant, out found)
             : value is BoundLiteral or BoundUnary or BoundBinary && CoreJudge.For(module.Analysis).TryConstant(value, module, out found);
@@ -239,46 +240,44 @@ internal static class DiscoveryCandidates
         {
             foreach (var row in claim.Rows)
             {
-                if (row.Expectation.Law is { } law)
-                {
-                    foreach (var found in Comparisons(law, value => Applied(claim, value))) yield return found;
-                    continue;
-                }
                 var inputs = row.InputsBySlot().ToDictionary(input => input.Slot!.Name, input => input.Value, StringComparer.Ordinal);
-                var covers = Covers(claim, inputs, out var binders);
-                if (covers && row.Expectation.Equality is { } value) yield return Read(row.Expectation.Comparison, value, binders);
-                foreach (var item in row.Expectation.PatternItems ?? [])
-                {
-                    if (covers && item.Field is { Path: ["Value"] } field) yield return Read("==", field.Value, binders);
-                    if (item.Predicate is { } predicate)
-                        foreach (var found in Comparisons(predicate, InPattern)) yield return found;
-                }
-
-                // Inside a pattern, value is the result and hides an input of that name.
-                Dictionary<string, string>? InPattern(BoundExpr part) =>
-                    NameOf(part) == "value" || Bare(part) is BoundFieldReference { Name: "Value" } ? covers ? binders : null
-                    : Applied(claim, part) is { } applied && !applied.ContainsKey("value") ? applied : null;
+                var subject = !row.IsLaw && Covers(claim, inputs, out var binders) ? binders : null;
+                // A call that rejects takes its inputs out of the claim, so it must be the rule on the inputs of the limit.
+                var narrowing = ClaimDomain.Narrowing(module, row, module.Name + "." + function.Name, function)
+                    .Select(call => call.Node is BoundExpr other ? Applied(claim, other) : subject);
+                foreach (var (comparison, value, about) in Said(claim, row, subject))
+                    if (narrowing.All(other => other is not null && about.All(input => other.GetValueOrDefault(input.Key) == input.Value)))
+                        yield return Read(comparison, value, about);
             }
         }
 
-        // The callback gives the binders behind the inputs when the operand is the result of the rule.
-        IEnumerable<Requirement> Comparisons(BoundExpr condition, Func<BoundExpr, Dictionary<string, string>?> result)
+        // Each comparison of a result with a value, with the binders behind the inputs of that result.
+        IEnumerable<(string Comparison, BoundExpr Value, Dictionary<string, string> About)> Said(
+            BoundForall claim, BoundVerifyRow row, Dictionary<string, string>? subject)
         {
-            if (HirBinder.Unwrap(condition) is not BoundBinary binary) yield break;
-            if (binary.Operator == "&&")
+            if (row.Expectation.Law is { } law) return Comparisons(law, value => Applied(claim, value));
+            // Inside a pattern, value is the result and hides an input of that name.
+            var said = (row.Expectation.PatternItems ?? []).Where(item => item.Predicate is not null)
+                .SelectMany(item => Comparisons(item.Predicate!, part =>
+                    NameOf(part) == "value" || ReadsNumber(Bare(part)) ? subject
+                    : Applied(claim, part) is { } applied && !applied.ContainsKey("value") ? applied : null));
+            if (subject is null) return said;
+            if (row.Expectation.Equality is { } equal) said = said.Append((row.Expectation.Comparison, equal, subject));
+            return said.Concat((row.Expectation.PatternItems ?? [])
+                .Where(item => item.Field is { } field && ReadsNumber(field.Path)).Select(item => ("==", item.Field!.Value, subject)));
+        }
+
+        IEnumerable<(string Comparison, BoundExpr Value, Dictionary<string, string> About)> Comparisons(
+            BoundExpr condition, Func<BoundExpr, Dictionary<string, string>?> result)
+        {
+            if (HirBinder.Unwrap(condition) is not BoundBinary binary) return [];
+            if (binary.Operator == "&&") return Comparisons(binary.Left, result).Concat(Comparisons(binary.Right, result));
+            return (result(binary.Left), result(binary.Right)) switch
             {
-                foreach (var part in Comparisons(binary.Left, result).Concat(Comparisons(binary.Right, result))) yield return part;
-                yield break;
-            }
-            switch (result(binary.Left), result(binary.Right))
-            {
-                case ({ } left, null):
-                    yield return Read(binary.Operator, binary.Right, left);
-                    break;
-                case (null, { } right):
-                    yield return Read(Turned(binary.Operator), binary.Left, right);
-                    break;
-            }
+                ({ } left, null) => [(binary.Operator, binary.Right, left)],
+                (null, { } right) => [(Turned(binary.Operator), binary.Left, right)],
+                _ => [],
+            };
         }
 
         Dictionary<string, string>? Applied(BoundForall claim, BoundExpr value)
@@ -319,6 +318,12 @@ internal static class DiscoveryCandidates
         }
     }
 
+    /// <summary>Whether the path reads the number of an alias: one <c>Value</c> for each alias in the chain.</summary>
+    private static bool ReadsNumber(IEnumerable<string> path) => path.Any() && path.All(part => part == "Value");
+
+    private static bool ReadsNumber(BoundExpr field) => field is BoundFieldReference { Name: "Value" }
+        || field is BoundPath { Head: BoundFieldSymbol } path && ReadsNumber(path.Parts);
+
     /// <summary>The expression without the <c>.Value</c> that reads the number of an alias.</summary>
     private static BoundExpr Bare(BoundExpr value)
     {
@@ -330,7 +335,7 @@ internal static class DiscoveryCandidates
     private static string? NameOf(BoundExpr value) => Bare(value) switch
     {
         BoundReference reference => reference.Name,
-        BoundPath { Parts: [var name, "Value"] } => name,
+        BoundPath path when ReadsNumber(path.Parts.Skip(1)) => path.Parts[0],
         _ => null,
     };
 

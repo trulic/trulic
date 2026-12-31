@@ -123,6 +123,66 @@ public sealed class PropertyDiscoveryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("(tier) <= 40")]
+    [InlineData("(tier) <= Most")]
+    [InlineData("(tier) <= Most.Value.Value")]
+    [InlineData("assert it(tier).Value.Value <= 40")]
+    [InlineData("(tier) is { value.Value.Value <= Most }")]
+    [InlineData("(tier) is { Value.Value <= 40 }")]
+    [InlineData("(tier) is { Value.Value: <= 40 }")]
+    [InlineData("(tier) is { Value.Value: 40 }", "tier > 3 ? 40 : 40")]
+    public void ALimitOnAnAliasOfAnAliasIsStatedTheSameWay(string claim, string result = "tier > 3 ? 40 : 10")
+    {
+        var found = Search(Analyze($$"""
+            module Discounts
+            type Percent: Integer
+            type Discount: Percent
+            const Most: Discount = 40
+
+            pure Off(tier: Integer): Discount {
+              return {{result}}
+              verify "most" forall (tier) { {{claim}} }
+            }
+            """));
+
+        Assert.Equal(result.EndsWith("10", StringComparison.Ordinal) ? ["Discounts.Off >= 10"] : [], Confirmed(found));
+    }
+
+    [Theory]
+    [InlineData("(units) <= 9", true)]
+    [InlineData("(units) is { value <= 9 }", true)]
+    [InlineData("(units) is { it(units) <= 9 }", true)]
+    [InlineData("assert it(units) <= 9", true)]
+    [InlineData("(units > 10 ? units : 0) is { it(units) <= 2 }", false)]
+    [InlineData("(Bulk(units)) is { it(units) <= 2 }", false)]
+    [InlineData("(units) is { value <= 2, value < Bulk(units) }", false)]
+    [InlineData("(units) is { it(units) <= 2 && Bulk(units) > 10 }", false)]
+    [InlineData("assert it(units) <= 2 && Bulk(units) > 10", false)]
+    public void AClaimThatACallNarrowsIsNotAboutEachResult(string claim, bool stated)
+    {
+        var found = Search(Analyze($$"""
+            module Orders
+            error OrderError { Empty, Small }
+
+            pure Bulk(units: Integer): Integer rejects OrderError
+              check units > 10 rejects OrderError.Small
+            {
+              return units
+            }
+
+            pure Fee(units: Integer): Integer rejects OrderError
+              check units > 0 rejects OrderError.Empty
+            {
+              return units > 9 ? 2 : (units > 5 ? 9 : 2)
+              verify "fee" forall (units) { {{claim}} }
+            }
+            """));
+
+        Assert.Equal(stated ? ["Orders.Fee >= 2"] : ["Orders.Fee <= 9", "Orders.Fee >= 2"],
+            Confirmed(found).Where(limit => limit.StartsWith("Orders.Fee", StringComparison.Ordinal)));
+    }
+
+    [Theory]
     [InlineData("(tier) == 40")]
     [InlineData("(tier) is { Value: 40 }")]
     [InlineData("(tier) is { value.Value == 40 }")]

@@ -10884,7 +10884,8 @@ A **discovered limit** describes the current code. The author does not require i
 The search takes each pure rule in the project's own modules that has an input, returns a number and gives a number or a named constant as a result.
 It asks whether every result is at most the largest of those numbers, and at least the smallest.
 A claim without a filter states a limit when it compares the result with a number for every input, as in `(kg) <= 9`, `assert Fee(kg) <= 9` or `(kg) is { value <= 9 }`.
-The search skips such a limit, and it leaves out a limit that the result type alone gives.
+A claim states no limit for the whole rule if another call in it rejects some of the inputs.
+The search skips a limit that a claim states, and it leaves out a limit that the result type alone gives.
 It does not search an external module, a rule that emits events or a rule that reaches host code.
 
 A limit needs two answers. The solver proves it for every input that the rule accepts.
