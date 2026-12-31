@@ -10,15 +10,19 @@ on:
     outputs:
       tag:
         value: ${{ jobs.build.outputs.tag }}
+      nightly:
+        value: ${{ jobs.build.outputs.nightly }}
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.release.outputs.tag }}
+      nightly: ${{ steps.guides.outputs.nightly }}
     steps:
       - name: Restrict deployment to main in a public repository
         if: inputs.pages
@@ -44,6 +48,16 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           filter: blob:none
+
+      - name: Select the latest verified nightly guides
+        id: guides
+        if: inputs.pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          nightly=$(python3 eng/website/nightly.py "$TAG")
+          echo "nightly=$nightly" >> "$GITHUB_OUTPUT"
 
       - name: Use the released workspace with the proposed website
         env:

@@ -2,12 +2,22 @@ name: Deploy website
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [Nightly, Publish]
+    types: [completed]
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.repository.visibility == 'public' && !github.event.repository.fork &&
+       ((github.event.workflow_run.name == 'Nightly' && github.event.workflow_run.head_branch == 'main') ||
+        (github.event.workflow_run.event == 'release' && !contains(github.event.workflow_run.head_branch, '-'))))
     uses: ./.github/workflows/stable-website.yml
     with:
       pages: true
@@ -16,8 +26,10 @@ jobs:
     needs: build
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     uses: ./.github/workflows/deploy-website.yml
     with:
       tag: ${{ needs.build.outputs.tag }}
+      nightly: ${{ needs.build.outputs.nightly }}

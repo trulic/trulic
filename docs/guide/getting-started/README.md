@@ -4,7 +4,7 @@
 
 [CLI](#standalone-cli) · [Editor](#ide-integration) · [CI](#ci-pattern) · [Project instructions](#project-instructions-for-coding-agents)
 
-Start with the [stable installation](../../../README.md#try-it). To try the development version, [build from source](#build-from-source).
+Start with the [stable installation](../../../README.md#try-it). To try the development version, [install a nightly](#install-a-nightly) or [build from source](#build-from-source).
 For 0.4.0, use the [0.4.0 guide](https://github.com/trulic/trulic/blob/v0.4.0/docs/getting-started.md) or [plan the upgrade to 0.5](../tooling/README.md#upgrade-from-04-to-05).
 
 ## What is Trulic?
@@ -466,8 +466,13 @@ Replace `VERSION` with its exact version without the `v` prefix in
 In VS Code, select **Switch to Pre-Release Version** for Trulic to follow the latest preview.
 Set `trulic.lspPath` to the absolute path of the matching CLI. On Windows, select `trulic.cmd` if the SDK installs that launcher in the tool folder.
 
-For a **nightly**, sign in to GitHub and open the newest [successful Nightly run](https://github.com/trulic/trulic/actions/workflows/nightly.yml?query=branch%3Amain+is%3Asuccess).
-Select **Download the latest nightly** in the summary. Extract the archive into an empty `nightly` folder outside the Trulic repository.
+#### Install a nightly
+
+Sign in to GitHub. On the website, select **Download nightly** above the development guide for the build that matches it.
+For the latest build, open the newest [successful Nightly run](https://github.com/trulic/trulic/actions/workflows/nightly.yml?query=branch%3Amain+is%3Asuccess).
+Select **Download the latest nightly** in the summary.
+
+Extract the archive into an empty `nightly` folder outside the Trulic repository.
 Run these commands from its parent to try the build in a new project.
 
 ```bash

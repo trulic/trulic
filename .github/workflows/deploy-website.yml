@@ -7,6 +7,10 @@ on:
         description: Stable release used to build the Pages artifact
         required: true
         type: string
+      nightly:
+        description: Nightly guide artifact available at build time
+        required: true
+        type: string
 
 jobs:
   deploy:
@@ -16,6 +20,7 @@ jobs:
       queue: max
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -23,7 +28,6 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-        if: github.event_name == 'push'
         with:
           persist-credentials: false
 
@@ -32,24 +36,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          NIGHTLY: ${{ inputs.nightly }}
         run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public
-          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [[ "$main" != "$GITHUB_SHA" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" != push ]]; then
-              echo "::error::main changed. Start a new deployment."
-              exit 1
-            fi
-            git fetch --depth=1 origin "$main"
-            changed=$(python3 .github/ci/select-changes.py --website-changed "$GITHUB_SHA..$main")
+          require_same_website() {
+            if [[ "$1" == "$GITHUB_SHA" ]]; then return; fi
+            git fetch --depth=1 origin "$1"
+            local changed
+            changed=$(python3 .github/ci/select-changes.py --website-changed "$GITHUB_SHA..$1")
             if [[ "$changed" == true ]]; then
-              echo "::notice::A newer website change on main supersedes this deployment."
+              echo "::notice::$2"
               exit 0
             fi
+          }
+
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            checked=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/dotnet-tests.yml/runs?event=push&branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha')
+            require_same_website "$checked" "Leave the website update to the push that checks it."
           fi
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$main" != "$GITHUB_SHA" && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "::error::main changed. Start a new deployment."
+            exit 1
+          fi
+          require_same_website "$main" "A newer website change on main supersedes this deployment."
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" != "$TAG" ]]; then
             echo "::error::The latest release changed. Start a new deployment."
             exit 1
+          fi
+          current=$(python3 eng/website/nightly.py)
+          if [[ "$current" != "$NIGHTLY" ]]; then
+            echo "::notice::The nightly changed. A newer deployment must select the guides."
+            exit 0
           fi
           echo "publish=true" >> "$GITHUB_OUTPUT"
 

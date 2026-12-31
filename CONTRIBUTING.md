@@ -401,6 +401,7 @@ Record the commit, package versions, results and any checks that could not run.
 
 Support the latest stable line until the next stable minor or major ships.
 For the first patch to `X.Y`, create `release/X.Y` from `vX.Y.0`.
+For a later patch, start from the last patch on that branch. Check that the [upgrade baseline](eng/upgrade/baseline.json) names that patch.
 Keep work on the next release on `main`.
 Fix the defect on `main` first when practical. Backport the fix and its regression test, then tag the patch on the maintenance branch.
 Follow the [security policy](SECURITY.md) for private fixes.
@@ -420,19 +421,20 @@ Copy the .NET and VS Code branch filters from `main` when you create `release/0.
 
 ### Website
 
-The [public website describes the latest stable release](docs/adr/0093-stable-website.md).
-The README and guides on `main` describe the development version.
+The [website matches each guide to its build](docs/adr/0134-match-each-guide-to-its-build.md).
+The default guide at `/guide/` and the installed CLI use the same stable tag.
+Select **Development** to read the guide at `/next/guide/` and download its nightly. The guides on `main` can be newer.
 
 - Check the homepage claims, examples, installation commands and reference links against the stable release. Include page descriptions and social cards in the review.
 - Prepare site changes with the feature. Show a new claim or example only when the build supplies the capability it describes.
   Use evidence from that build's generated documentation when possible. Keep the stable content until the release includes the feature.
-- Keep [previews and nightlies](docs/guide/getting-started/README.md#previews-and-nightlies) separate from the default installation. Link to their instructions on `main`.
-  Name a feature there only with an available build that includes it. Omit release dates and promises about future versions.
+- Add a card to [What’s next](website/next.json) under the target major and minor version. Give the topic and section of its guide.
+  The nightly checks the destination. Omit release dates and promises about future versions.
+  A version without cards keeps the [previews and nightlies](docs/guide/getting-started/README.md#previews-and-nightlies) link.
 
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
 Edit the [usage guides](docs/guide/README.md) in Markdown. The website renders those files and adds downloads and results.
-The [stable website](docs/adr/0093-stable-website.md) and its CLI use the guides from the same release tag.
-Keep guide edits on `main` until a release includes them. Use a patch for material corrections to the released guides.
+Use a patch for material corrections to the released guides.
 Website layout and navigation can ship independently. Check the stable site with the published CLI.
 The build runs each complete module (marked `trulic emit`) in a fresh project. The language topics show results from the generated Markdown.
 For each worked example, it changes a copy of the module and checks which row or diagnostic catches the change.
@@ -466,14 +468,20 @@ Allow `main` and release tags to deploy to the `github-pages` environment.
 
 When a website change reaches `main`, [GitHub Actions](.github/workflows/dotnet-tests.yml) publishes the stable build after both website checks pass.
 Private repositories and forks skip automatic deployment.
-The site uses the templates, assets, generator, first tutorial and worked examples from `main`. Its examples, generated documentation and default install commands match the latest stable release.
+The site uses the templates, assets and generator from `main`. Its tutorial, examples, generated documentation and default install commands match the latest stable release.
+
+[Deploy website](.github/workflows/website.yml) also runs after a successful nightly or release publication.
+It pairs the guides and download from the same successful Nightly run. A run can reuse an earlier build.
+The selector appears only for a newer release line with guide changes on `main` and an available download.
+A stable patch can keep the next minor’s guides. After a minor or major release, the site waits for new guide changes.
+Only stable pages appear in the sitemap. Development pages tell search engines to skip them.
 
 If another website change reaches `main` first, its run takes over. Unrelated commits do not interrupt automatic deployment.
 The [deployment](.github/workflows/deploy-website.yml) stops if the latest release changes. A manual deployment also stops if `main` changes.
-To retry or publish manually, run [Deploy website](.github/workflows/website.yml) on `main`. It rebuilds and publishes the stable site.
+To retry or publish manually, run **Deploy website** on `main`. It selects the guides again.
 
 To restore the original site archive, run **Publish** with the latest stable tag and select **pages-only**.
-This replaces any later website changes. Website deployments leave packages and the extension unchanged.
+This restores the stable site alone until the next deployment. Website deployments leave packages and the extension unchanged.
 
 ### Trusted publishing
 
