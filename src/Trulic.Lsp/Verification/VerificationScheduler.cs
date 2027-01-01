@@ -1,3 +1,4 @@
+using Trulic.Lsp.SchedulerPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
@@ -186,32 +187,33 @@ public sealed class VerificationScheduler : IDisposable
                 previousEntryHashes[EntryKeyOf(previous)] = previous.LogicHash;
             // The dead-outcome entries include decision locations. A helper can move without a change to its Logic Hash.
             var refreshFailures = _failedTargets.Count != 0 && (affected.Count != 0 || !previousEntries.SequenceEqual(entries));
-            var dirty = entries
-                .Where(e => affected.Contains(e.TargetFunction)
-                    || !previousEntryHashes.TryGetValue(EntryKeyOf(e), out var priorHash)
-                    || priorHash != e.LogicHash
-                    || refreshFailures && e.Kind == EntryKind.Verify && _failedTargets.Contains(e.TargetFunction)
-                    || _stoppedRows.Contains(EntryKeyOf(e)))
-                .ToList();
-
-            var salvaged = CancelIntersectingCycles(affected);
-
-            var dirtyKeys = dirty.Select(EntryKeyOf).ToHashSet(StringComparer.Ordinal);
+            var dirty = new List<EntryDescriptor>();
             var currentByKey = new Dictionary<string, EntryDescriptor>(entries.Count, StringComparer.Ordinal);
             foreach (var entry in entries)
-                currentByKey[EntryKeyOf(entry)] = entry;
+            {
+                var key = EntryKeyOf(entry);
+                currentByKey[key] = entry;
+                if (SchedulerPolicyFunctions.NeedsCheck(
+                    affected.Contains(entry.TargetFunction),
+                    previousEntryHashes.TryGetValue(key, out var hash) && hash == entry.LogicHash,
+                    refreshFailures, entry.Kind == EntryKind.Verify, _failedTargets.Contains(entry.TargetFunction),
+                    _stoppedRows.Contains(key)))
+                    dirty.Add(entry);
+            }
+
+            var cancelled = CancelIntersectingCycles(affected);
+            var dirtyKeys = dirty.Select(EntryKeyOf).ToHashSet(StringComparer.Ordinal);
             foreach (var key in _stoppedProofs.Keys.Where(key => !currentByKey.ContainsKey(key)).ToList())
                 _stoppedProofs.Remove(key);
             _stoppedDeadOutcomes.RemoveWhere(key => !currentByKey.ContainsKey(key));
             _stoppedRows.RemoveWhere(key => !currentByKey.ContainsKey(key));
-            var preemptedSalvage = new List<EntryDescriptor>();
-            foreach (var descriptor in preempted)
+            var salvaged = new List<EntryDescriptor>();
+            foreach (var descriptor in cancelled.Concat(preempted))
             {
                 var key = EntryKeyOf(descriptor);
-                if (affected.Contains(descriptor.TargetFunction) || dirtyKeys.Contains(key))
-                    continue;
-                if (currentByKey.TryGetValue(key, out var current))
-                    preemptedSalvage.Add(current);
+                if (SchedulerPolicyFunctions.Salvage(affected.Contains(descriptor.TargetFunction), dirtyKeys.Contains(key))
+                    && currentByKey.TryGetValue(key, out var current))
+                    salvaged.Add(current);
             }
 
             var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
@@ -224,7 +226,6 @@ public sealed class VerificationScheduler : IDisposable
             }
             var async = dirty.Where(e => e.Tier != VcTier.Instant)
                 .Concat(salvaged)
-                .Concat(preemptedSalvage)
                 .ToList();
             foreach (var entry in async)
             {
@@ -438,12 +439,21 @@ public sealed class VerificationScheduler : IDisposable
 
         foreach (var entry in descriptors)
         {
-            if (entry.Kind == EntryKind.DeadOutcomes)
+            var work = entry.Kind switch
+            {
+                EntryKind.Verify => Work.Verify,
+                EntryKind.Forall => Work.Forall,
+                EntryKind.ModuleVc => Work.ModuleVc,
+                EntryKind.DeadOutcomes => Work.DeadOutcomes,
+                _ => throw new ArgumentOutOfRangeException(nameof(descriptors)),
+            };
+            var recovery = SchedulerPolicyFunctions.OnStop(work, produced.Contains((entry.Name, entry.TargetFunction)));
+            if (recovery == Recovery.Complete) continue;
+            if (recovery == Recovery.RetryDeadOutcomes)
             {
                 _stoppedDeadOutcomes.Add(EntryKeyOf(entry));
                 continue;
             }
-            if (produced.Contains((entry.Name, entry.TargetFunction))) continue;
             var stuck = new VerificationResult(
                 EntryName: entry.Name,
                 SourceFile: entry.SourceFile,
@@ -452,7 +462,7 @@ public sealed class VerificationScheduler : IDisposable
                 State: VerificationState.Unverified,
                 Message: $"verification could not run: {reason}",
                 TargetFunction: entry.TargetFunction);
-            if (entry.Kind is EntryKind.Forall or EntryKind.ModuleVc)
+            if (recovery == Recovery.RetryProof)
                 _stoppedProofs[EntryKeyOf(entry)] = stuck;
             else
                 _stoppedRows.Add(EntryKeyOf(entry));
@@ -596,18 +606,18 @@ public sealed class VerificationScheduler : IDisposable
         if (affected.Count == 0)
             return Array.Empty<EntryDescriptor>();
 
-        var salvaged = new List<EntryDescriptor>();
+        var cancelled = new List<EntryDescriptor>();
         lock (_cyclesLock)
         {
             foreach (var cycle in _cycles.ToArray())
             {
                 if (!cycle.Targets.Overlaps(affected)) continue;
-                salvaged.AddRange(cycle.Descriptors.Where(d => !affected.Contains(d.TargetFunction)));
+                cancelled.AddRange(cycle.Descriptors);
                 try { cycle.Cts.Cancel(); } catch (ObjectDisposedException) { }
                 _cycles.Remove(cycle);
             }
         }
-        return salvaged;
+        return cancelled;
     }
 
     private List<EntryDescriptor> CancelCyclesTouchingFile(string filePath)

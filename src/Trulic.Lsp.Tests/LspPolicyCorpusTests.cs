@@ -6,15 +6,6 @@ using Xunit;
 
 namespace Trulic.Lsp.Tests;
 
-/// <summary>
-/// The dogfooded <c>LspPolicy.trulic</c> module — the source of truth the
-/// completion and document-symbol handlers render through — must itself
-/// verify cleanly through the runtime it ships with, with every assertion
-/// Verified and no error diagnostic (the same bar the <c>dogfood</c> CI job
-/// sets for the verification policy).
-/// An outcome no row takes is a TRULIC3005 error (#302), so the separate
-/// source-coverage test this class held is retired (#1275).
-/// </summary>
 public class LspPolicyCorpusTests
 {
     private static string[] DogfoodFiles()

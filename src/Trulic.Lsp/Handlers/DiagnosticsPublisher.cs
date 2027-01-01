@@ -1,3 +1,4 @@
+using Trulic.Lsp.ResultPolicy;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
@@ -140,11 +141,12 @@ public static class DiagnosticsPublisher
             };
         })];
 
-    private static LspSeverity MapSeverity(TrulicSeverity severity) => severity switch
-    {
-        TrulicSeverity.Error => LspSeverity.Error,
-        TrulicSeverity.Warning => LspSeverity.Warning,
-        TrulicSeverity.Info => LspSeverity.Information,
-        _ => LspSeverity.Information,
-    };
+    private static LspSeverity MapSeverity(TrulicSeverity severity) =>
+        (LspSeverity)ResultPolicyFunctions.DiagnosticLevel(severity switch
+        {
+            TrulicSeverity.Error => CompilerLevel.Error,
+            TrulicSeverity.Warning => CompilerLevel.Warning,
+            TrulicSeverity.Info => CompilerLevel.Info,
+            _ => CompilerLevel.Unknown,
+        });
 }

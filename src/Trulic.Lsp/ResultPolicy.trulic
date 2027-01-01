@@ -1,0 +1,68 @@
+module Trulic.Lsp.ResultPolicy
+
+private enum CompilerLevel {
+  Error
+  Warning
+  Info
+  Unknown
+}
+
+/// DiagnosticSeverity numbers in the Language Server Protocol.
+private enum ProtocolLevel {
+  Error = 1
+  Warning = 2
+  Information = 3
+}
+
+private pure DiagnosticLevel(level: CompilerLevel): ProtocolLevel {
+  return match level {
+    Error => ProtocolLevel.Error
+    Warning => ProtocolLevel.Warning
+    Info => ProtocolLevel.Information
+    Unknown => ProtocolLevel.Information
+  }
+
+  verify "editor severity" {
+    (CompilerLevel.Error) == ProtocolLevel.Error
+    (CompilerLevel.Warning) == ProtocolLevel.Warning
+    (CompilerLevel.Info) == ProtocolLevel.Information
+    (CompilerLevel.Unknown) == ProtocolLevel.Information
+  }
+}
+
+private enum LensTitle {
+  Running
+  Problems
+  Verified
+  Refused
+}
+
+/// Wait for every result. A refusal alone supplies no evidence of success.
+private pure Summary(
+  pending: Boolean,
+  failed: Boolean,
+  unverified: Boolean,
+  verified: Boolean,
+  refused: Boolean
+): LensTitle {
+  if (pending) {
+    return LensTitle.Running
+  }
+  if (failed || unverified) {
+    return LensTitle.Problems
+  }
+  if (verified) {
+    return LensTitle.Verified
+  }
+  return refused ? LensTitle.Refused : LensTitle.Running
+
+  verify "a refusal can accompany another result" {
+    (pending: true, failed: true, unverified: true, verified: true, refused: true) == LensTitle.Running
+    (pending: false, failed: true, unverified: false, verified: true, refused: true) == LensTitle.Problems
+    (pending: false, failed: false, unverified: true, verified: true, refused: true) == LensTitle.Problems
+    (pending: false, failed: false, unverified: false, verified: true, refused: true) == LensTitle.Verified
+    (pending: false, failed: false, unverified: false, verified: true, refused: false) == LensTitle.Verified
+    (pending: false, failed: false, unverified: false, verified: false, refused: true) == LensTitle.Refused
+    (pending: false, failed: false, unverified: false, verified: false, refused: false) == LensTitle.Running
+  }
+}

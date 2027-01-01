@@ -36,15 +36,6 @@ union FeedbackDisplay {
   UnavailableCheckFailed
 }
 
-/// Whether a declaration is admitted to live mutation or explicitly unavailable.
-union AdmissionKind {
-  Admit
-  UnavailableNoRoot
-  UnavailableFolderModuleNames
-  UnavailableClosureErrors
-  UnavailableOwnRowsFailed
-}
-
 /// Scheduling priority lane for admitted live mutation declarations.
 union SchedulePriority {
   EditedPure
@@ -102,40 +93,6 @@ pure ResolveFeedback(
     (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.InputsChanged) == FeedbackDisplay.InputsChanged
     (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.InputsChanged
     (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.Absent
-  }
-}
-
-/// Admission check for a declaration before scheduling live mutation.
-/// Workspace-level blockers take precedence over closure and row blockers.
-pure DecideAdmission(
-  hasRoot: Boolean,
-  folderModuleNames: Boolean,
-  hasClosureErrors: Boolean,
-  ownRowsFailed: Boolean
-): AdmissionKind {
-  if (!hasRoot) {
-    return AdmissionKind.UnavailableNoRoot
-  }
-  if (folderModuleNames) {
-    return AdmissionKind.UnavailableFolderModuleNames
-  }
-  if (hasClosureErrors) {
-    return AdmissionKind.UnavailableClosureErrors
-  }
-  if (ownRowsFailed) {
-    return AdmissionKind.UnavailableOwnRowsFailed
-  }
-  return AdmissionKind.Admit
-
-  verify "admission priority" {
-    (hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.UnavailableNoRoot
-    (hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableNoRoot
-    (hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.UnavailableFolderModuleNames
-    (hasRoot: true, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableFolderModuleNames
-    (hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: false) == AdmissionKind.UnavailableClosureErrors
-    (hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableClosureErrors
-    (hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: true) == AdmissionKind.UnavailableOwnRowsFailed
-    (hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.Admit
   }
 }
 
@@ -218,5 +175,156 @@ pure DisplayState(state: LiveEvidenceState, hasCounts: Boolean): LiveEvidenceSta
     (LiveEvidenceState.Current, true) == LiveEvidenceState.Current
     (LiveEvidenceState.Pending, false) == LiveEvidenceState.Pending
     (LiveEvidenceState.Checking, true) == LiveEvidenceState.Checking
+  }
+}
+
+/// Each change starts a new measurement. Cancellation preserves the retry budget.
+/// Only a worker that started a check can supply a result.
+private union Measurement {
+  New
+  Pending
+  Checking
+  RetryPending
+  Retrying
+  Current
+  NoRoot
+  FolderNames
+  ClosureErrors
+  RowsFailed
+  CheckFailed
+
+  transitions {
+    init New
+
+    Admit(hasRoot: Boolean, folderNames: Boolean, closureErrors: Boolean, ownRowsFailed: Boolean) {
+      New => NoRoot when !hasRoot
+      New => FolderNames when folderNames
+      New => ClosureErrors when closureErrors
+      New => RowsFailed when ownRowsFailed
+      New => Pending
+    }
+    Start {
+      Pending => Checking
+      RetryPending => Retrying
+    }
+    Requeue {
+      [Pending, Checking] => Pending
+      [RetryPending, Retrying] => RetryPending
+    }
+    Fault {
+      Checking => RetryPending
+      Retrying => CheckFailed
+    }
+    Publish(baselineUnavailable: Boolean, skipped: Boolean, measured: Boolean) {
+      [Checking, Retrying] => ClosureErrors when baselineUnavailable
+      [Checking, Retrying] => RowsFailed when skipped
+      [Checking, Retrying] => Current when measured
+      Checking => Pending
+      Retrying => RetryPending
+    }
+
+    never Pending => Current because "An edit needs a check before the editor can show a result"
+    never ever CheckFailed => Current because "A second fault ends this measurement"
+
+    verify "only an admitted check can publish" {
+      Admit(New, true, false, false, false) == Pending
+      then Publish(false, false, true) rejects NotAllowed
+      then Requeue() == Pending
+      then Start() == Checking
+      then Requeue() == Pending
+      then Start() == Checking
+      then Publish(false, false, false) == Pending
+      then Start() == Checking
+      then Publish(false, false, true) == Current
+      then Requeue() rejects NotAllowed
+      then Fault() rejects NotAllowed
+    }
+    verify "one retry even after cancellation" {
+      Admit(New, true, false, false, false) == Pending
+      then Start() == Checking
+      then Fault() == RetryPending
+      then Requeue() == RetryPending
+      then Start() == Retrying
+      then Requeue() == RetryPending
+      then Start() == Retrying
+      then Publish(false, false, false) == RetryPending
+      then Start() == Retrying
+      then Fault() == CheckFailed
+      then Start() rejects NotAllowed
+    }
+    verify "failed prerequisites take precedence over counts" {
+      Publish(Checking, true, true, true) == ClosureErrors
+      Publish(Checking, false, true, true) == RowsFailed
+      Publish(Retrying, true, false, false) == ClosureErrors
+      Publish(Retrying, false, true, false) == RowsFailed
+      Publish(Retrying, false, false, true) == Current
+    }
+    verify "admission blockers" {
+      Admit(New, false, true, true, true) == NoRoot
+      Admit(New, false, false, false, false) == NoRoot
+      Admit(New, true, true, true, true) == FolderNames
+      Admit(New, true, true, false, false) == FolderNames
+      Admit(New, true, false, true, true) == ClosureErrors
+      Admit(New, true, false, true, false) == ClosureErrors
+      Admit(New, true, false, false, true) == RowsFailed
+    }
+  }
+}
+
+/// The editor shows the same progress for a retry as for a first attempt.
+private pure Evidence(measurement: Measurement): LiveEvidenceState {
+  return match measurement {
+    New => LiveEvidenceState.Unmeasured
+    Pending => LiveEvidenceState.Pending
+    RetryPending => LiveEvidenceState.Pending
+    Checking => LiveEvidenceState.Checking
+    Retrying => LiveEvidenceState.Checking
+    Current => LiveEvidenceState.Current
+    NoRoot => LiveEvidenceState.UnavailableNoRoot
+    FolderNames => LiveEvidenceState.UnavailableFolderModuleNames
+    ClosureErrors => LiveEvidenceState.UnavailableClosureErrors
+    RowsFailed => LiveEvidenceState.UnavailableOwnRowsFailed
+    CheckFailed => LiveEvidenceState.UnavailableCheckFailed
+  }
+
+  verify "every measurement state" {
+    (Measurement.New) == LiveEvidenceState.Unmeasured
+    (Measurement.Pending) == LiveEvidenceState.Pending
+    (Measurement.RetryPending) == LiveEvidenceState.Pending
+    (Measurement.Checking) == LiveEvidenceState.Checking
+    (Measurement.Retrying) == LiveEvidenceState.Checking
+    (Measurement.Current) == LiveEvidenceState.Current
+    (Measurement.NoRoot) == LiveEvidenceState.UnavailableNoRoot
+    (Measurement.FolderNames) == LiveEvidenceState.UnavailableFolderModuleNames
+    (Measurement.ClosureErrors) == LiveEvidenceState.UnavailableClosureErrors
+    (Measurement.RowsFailed) == LiveEvidenceState.UnavailableOwnRowsFailed
+    (Measurement.CheckFailed) == LiveEvidenceState.UnavailableCheckFailed
+  }
+}
+
+private enum Publication {
+  Publish
+  Ignore
+  Wait
+  RetryHost
+}
+
+/// A host edit can reach the worker before the file watcher reports it.
+/// Schedule that check again, but leave a newer snapshot alone.
+private pure OnResult(fresh: Boolean, sameSnapshot: Boolean, hostMatches: Boolean): Publication {
+  if (fresh) {
+    return Publication.Publish
+  }
+  if (!sameSnapshot) {
+    return Publication.Ignore
+  }
+  return hostMatches ? Publication.Wait : Publication.RetryHost
+
+  verify "late results" {
+    (fresh: true, sameSnapshot: true, hostMatches: true) == Publication.Publish
+    (fresh: false, sameSnapshot: false, hostMatches: true) == Publication.Ignore
+    (fresh: false, sameSnapshot: false, hostMatches: false) == Publication.Ignore
+    (fresh: false, sameSnapshot: true, hostMatches: true) == Publication.Wait
+    (fresh: false, sameSnapshot: true, hostMatches: false) == Publication.RetryHost
   }
 }

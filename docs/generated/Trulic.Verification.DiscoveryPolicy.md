@@ -17,7 +17,7 @@ _Project: `src/Trulic.Verification`_
 - a lower limit · `AlreadyStated` · verified
 - a strict lower limit · `AlreadyStated` · verified
 
-**Evidence in this build** · source `1e4f0e705935`
+**Evidence in this build** · source `9d0c53cd7780`
 
 - **Build:** passed
 - **Examples:** 48 passed ([Judge](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/4a75646765) 12, [CheckResultType](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/436865636b526573756c7454797065) 7, [Interrupted](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/496e746572727570746564) 4, [Saves](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/5361766573) 5, [AlreadyStated](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/416c7265616479537461746564) 20)

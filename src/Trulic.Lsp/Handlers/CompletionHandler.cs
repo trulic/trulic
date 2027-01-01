@@ -1,3 +1,4 @@
+using Trulic.Lsp.EditorPolicy;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -97,7 +98,7 @@ public static class CompletionProvider
         var module = snapshot?.Module;
         var context = DetermineContext(tokens, line, column, module);
 
-        if (context is not (CompletionContext.MemberAccess or CompletionContext.TransitionsBody or CompletionContext.EnumBody)
+        if (EditorPolicyFunctions.TryValue(context)
             && draft is { Hole: { } hole }
             && ValueCompletions(draft.Snapshot, hole) is { } values)
             return values;
@@ -376,48 +377,34 @@ public static class CompletionProvider
             prevTokenIndex = i;
         }
 
-        if (prevToken is null)
-            return CompletionContext.TopLevel;
-
-        // Ternary `?` and `:` open expression branches even inside transition targets.
-        if (prevToken.Kind == TokenKind.Question)
-            return CompletionContext.FunctionBody;
-        if (prevToken.Kind == TokenKind.Colon && IsTernaryColon(tokens, prevTokenIndex))
-            return CompletionContext.FunctionBody;
-
-        // Inside a transitions block a colon starts an arrow, not a type.
-        if (module is not null && TransitionsAt(module, symbols: null, line, column) is not null
-            && prevToken.Kind != TokenKind.Dot)
-            return CompletionContext.TransitionsBody;
-
-        if (prevToken.Kind == TokenKind.Colon)
-            return CompletionContext.TypePosition;
-        if (prevToken.Kind == TokenKind.Dot)
-            return CompletionContext.MemberAccess;
-
-        // Use AST to disambiguate context based on enclosing declaration
-        if (module is not null)
+        var previous = prevToken?.Kind switch
         {
-            var enclosing = DeclarationFinder.FindEnclosingDeclaration(module, line, column);
-            if (enclosing is FunctionDeclarationSyntax { Body: { Location: var bodyLocation } }
-                && (line > bodyLocation.Line
-                    || (line == bodyLocation.Line && column >= bodyLocation.Column)))
-                return CompletionContext.FunctionBody;
-            if (enclosing is EnumDeclarationSyntax en && en.Location.Line < line
-                && (line < en.End.Line || (line == en.End.Line && column <= en.End.Column)))
-                return CompletionContext.EnumBody;
-            if (enclosing is ShapeDeclarationSyntax or UnionDeclarationSyntax or TraitDeclarationSyntax)
-                return CompletionContext.TypePosition;
-        }
-
-        // Fallback to token-based heuristic for remaining cases
-        return prevToken.Kind switch
-        {
+            null => CursorToken.Start,
+            TokenKind.Question => CursorToken.Ternary,
+            TokenKind.Colon when IsTernaryColon(tokens, prevTokenIndex) => CursorToken.Ternary,
+            TokenKind.Colon => CursorToken.Colon,
+            TokenKind.Dot => CursorToken.Dot,
             TokenKind.LBrace or TokenKind.Return or TokenKind.Let or
             TokenKind.If or TokenKind.Else or TokenKind.Emit or
-            TokenKind.Reject or TokenKind.EqualEqual or TokenKind.NotEqual
-                => CompletionContext.FunctionBody,
-            _ => CompletionContext.TopLevel,
+            TokenKind.Reject or TokenKind.EqualEqual or TokenKind.NotEqual => CursorToken.Expression,
+            _ => CursorToken.Other,
+        };
+        return EditorPolicyFunctions.Context(previous, EnclosureAt(module, line, column));
+    }
+
+    private static Enclosure EnclosureAt(ModuleSyntax? module, int line, int column)
+    {
+        if (module is null) return Enclosure.Other;
+        if (TransitionsAt(module, symbols: null, line, column) is not null)
+            return Enclosure.Transitions;
+        return DeclarationFinder.FindEnclosingDeclaration(module, line, column) switch
+        {
+            FunctionDeclarationSyntax { Body.Location: var start }
+                when line > start.Line || (line == start.Line && column >= start.Column) => Enclosure.Function,
+            EnumDeclarationSyntax en when en.Location.Line < line
+                && (line < en.End.Line || (line == en.End.Line && column <= en.End.Column)) => Enclosure.Enum,
+            ShapeDeclarationSyntax or UnionDeclarationSyntax or TraitDeclarationSyntax => Enclosure.Type,
+            _ => Enclosure.Other,
         };
     }
 
@@ -774,15 +761,5 @@ public static class CompletionProvider
                 return type;
         }
         return null;
-    }
-
-    private enum CompletionContext
-    {
-        TopLevel,
-        TypePosition,
-        FunctionBody,
-        MemberAccess,
-        EnumBody,
-        TransitionsBody,
     }
 }

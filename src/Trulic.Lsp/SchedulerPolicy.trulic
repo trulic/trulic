@@ -1,0 +1,72 @@
+module Trulic.Lsp.SchedulerPolicy
+
+/// A change can move a failure's location without changing its logic.
+private pure NeedsCheck(
+  affected: Boolean,
+  sameEntry: Boolean,
+  refreshFailures: Boolean,
+  row: Boolean,
+  failedTarget: Boolean,
+  stopped: Boolean
+): Boolean {
+  return affected || !sameEntry || refreshFailures && row && failedTarget || stopped
+
+  verify "an edit invalidates only the affected work" {
+    (affected: false, sameEntry: true, refreshFailures: false, row: true, failedTarget: true, stopped: false) == false
+    (affected: true, sameEntry: true, refreshFailures: false, row: false, failedTarget: false, stopped: false) == true
+    (affected: false, sameEntry: false, refreshFailures: false, row: false, failedTarget: false, stopped: false) == true
+    (affected: false, sameEntry: true, refreshFailures: true, row: true, failedTarget: true, stopped: false) == true
+    (affected: false, sameEntry: true, refreshFailures: true, row: false, failedTarget: true, stopped: false) == false
+    (affected: false, sameEntry: true, refreshFailures: true, row: true, failedTarget: false, stopped: false) == false
+    (affected: false, sameEntry: true, refreshFailures: false, row: true, failedTarget: false, stopped: true) == true
+  }
+}
+
+/// Restart cancelled work only if the edit has no replacement for it.
+private pure Salvage(affected: Boolean, scheduled: Boolean): Boolean {
+  return !affected && !scheduled
+
+  verify "cancelled siblings" {
+    (affected: false, scheduled: false) == true
+    (affected: true, scheduled: false) == false
+    (affected: false, scheduled: true) == false
+    (affected: true, scheduled: true) == false
+  }
+}
+
+private enum Work {
+  Verify
+  Forall
+  ModuleVc
+  DeadOutcomes
+}
+
+private enum Recovery {
+  Complete
+  RetryRow
+  RetryProof
+  RetryDeadOutcomes
+}
+
+/// Dead outcomes have no result to display. Withdraw a stopped proof
+/// before the next attempt. An unanswered row runs on the next edit.
+private pure OnStop(work: Work, answered: Boolean): Recovery {
+  return match (work, answered) {
+    (DeadOutcomes, _) => Recovery.RetryDeadOutcomes
+    (_, true) => Recovery.Complete
+    (Verify, false) => Recovery.RetryRow
+    (Forall, false) => Recovery.RetryProof
+    (ModuleVc, false) => Recovery.RetryProof
+  }
+
+  verify "a stopped run keeps its answers" {
+    (Work.DeadOutcomes, true) == Recovery.RetryDeadOutcomes
+    (Work.DeadOutcomes, false) == Recovery.RetryDeadOutcomes
+    (Work.Verify, true) == Recovery.Complete
+    (Work.Verify, false) == Recovery.RetryRow
+    (Work.Forall, true) == Recovery.Complete
+    (Work.Forall, false) == Recovery.RetryProof
+    (Work.ModuleVc, true) == Recovery.Complete
+    (Work.ModuleVc, false) == Recovery.RetryProof
+  }
+}

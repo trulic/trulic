@@ -1,0 +1,76 @@
+module Trulic.Lsp.DocumentPolicy
+
+/// A disk notification cannot replace the text in an open editor.
+/// Closing the editor restores the last saved copy if one exists.
+private union Document {
+  Absent
+  DiskOnly
+  OpenUnsaved
+  OpenWithDisk
+
+  transitions {
+    init Absent
+
+    Load: [Absent, DiskOnly] => DiskOnly
+    Edit {
+      [Absent, OpenUnsaved] => OpenUnsaved
+      [DiskOnly, OpenWithDisk] => OpenWithDisk
+    }
+    Save: [OpenUnsaved, OpenWithDisk] => OpenWithDisk
+    Delete {
+      DiskOnly => Absent
+      [OpenUnsaved, OpenWithDisk] => OpenUnsaved
+    }
+    Close {
+      OpenUnsaved => Absent
+      OpenWithDisk => DiskOnly
+    }
+
+    never OpenWithDisk => Absent because "Delete keeps the buffer and close keeps the saved copy"
+    never OpenUnsaved => DiskOnly because "Only a save creates the disk copy of an open buffer"
+
+    verify "protect the buffer and restore its saved text" {
+      Load(Absent) == DiskOnly
+      then Load() == DiskOnly
+      then Edit() == OpenWithDisk
+      then Load() rejects NotAllowed
+      then Edit() == OpenWithDisk
+      then Save() == OpenWithDisk
+      then Close() == DiskOnly
+      then Delete() == Absent
+    }
+    verify "delete while open" {
+      Edit(Absent) == OpenUnsaved
+      then Load() rejects NotAllowed
+      then Edit() == OpenUnsaved
+      then Save() == OpenWithDisk
+      then Delete() == OpenUnsaved
+      then Delete() == OpenUnsaved
+      then Close() == Absent
+    }
+    verify "only an editor can save or close" {
+      Save(Absent) rejects NotAllowed
+      Close(Absent) rejects NotAllowed
+      Delete(Absent) rejects NotAllowed
+      Load(Absent) == DiskOnly
+      then Save() rejects NotAllowed
+      then Close() rejects NotAllowed
+    }
+  }
+}
+
+private pure IsOpen(document: Document): Boolean {
+  return match document {
+    OpenUnsaved => true
+    OpenWithDisk => true
+    DiskOnly => false
+    Absent => false
+  }
+
+  verify "open buffers" {
+    (Document.Absent) == false
+    (Document.DiskOnly) == false
+    (Document.OpenUnsaved) == true
+    (Document.OpenWithDisk) == true
+  }
+}

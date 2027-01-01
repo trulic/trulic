@@ -29,6 +29,10 @@ amount, save and run `trulic compile`. The failure shows the inputs and the
 value of `shortfall`. Hover over the row. Select **Show expected/actual diff**
 to compare the two values when both are available.
 
+If the label above a rule says `1 refused`, the verifier gave no verdict on that claim.
+In `verified · 1 refused`, other checks passed. Select the label to see
+the [result of each check](../language/verification.md).
+
 For a rule whose examples pass, select the mutation status above the function.
 The Trulic output channel shows the verification details. The live mutation check uses
 only the rows. A build also checks claims and can establish

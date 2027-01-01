@@ -1,3 +1,4 @@
+using Trulic.Lsp.DocumentPolicy;
 using System.IO;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax.Tree;
@@ -132,11 +133,7 @@ public sealed class TrulicWorkspace
                 var uri = PathToUri(file);
                 sources.Add(uri);
 
-                // Don't clobber a document the editor already has open
-                if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
-                    continue;
-
-                _documents[uri] = ParseAndAnalyze(uri, content, isOpen: false, version: null, diskContent: content);
+                LoadDiskText(uri, content);
             }
 
             foreach (var uri in _documents.Where(d => !d.Value.IsOpen && !sources.Contains(d.Key)).Select(d => d.Key).ToList())
@@ -327,13 +324,17 @@ public sealed class TrulicWorkspace
         lock (_gate)
         {
             _symbolGraph = null;
-            // Don't clobber a document the editor already has open
-            if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
-                return;
-
-            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: false, version: null, diskContent: content);
-            ReanalyzeAll();
+            if (LoadDiskText(uri, content))
+                ReanalyzeAll();
         }
+    }
+
+    private bool LoadDiskText(string uri, string content)
+    {
+        var load = DocumentTransitions.Load(_documents.GetValueOrDefault(uri)?.Lifecycle ?? Document.Absent);
+        if (load.IsError) return false;
+        _documents[uri] = ParseAndAnalyze(uri, content, load.Value, version: null, diskContent: content);
+        return true;
     }
 
     public bool IsOpenDocument(string uri)
@@ -436,28 +437,18 @@ public sealed class TrulicWorkspace
             {
                 var place = moved.GetValueOrDefault(uri, uri);
                 _documents[place] = texts.TryGetValue(uri, out var text) || place != uri
-                    ? ParseAndAnalyze(place, text ?? state.Content, state.IsOpen, state.Version, state.DiskContent)
+                    ? ParseAndAnalyze(place, text ?? state.Content, state.Lifecycle, state.Version, state.DiskContent)
                     : state;
             }
             foreach (var (uri, text) in texts)
                 if (!documents.Any(document => document.Key == uri))
-                    _documents[uri] = ParseAndAnalyze(uri, text, isOpen: true, version: null, diskContent: null);
+                    _documents[uri] = ParseAndAnalyze(uri, text, DocumentTransitions.Edit(Document.Absent).Value, version: null, diskContent: null);
             ReanalyzeAll();
         }
     }
 
-    public void OpenDocument(string uri, string content, int? version = null)
-    {
-        ReceiveText(uri, content, version);
-        lock (_gate)
-        {
-            _symbolGraph = null;
-            var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
-
-            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: true, version, diskContent);
-            ReanalyzeAll();
-        }
-    }
+    public void OpenDocument(string uri, string content, int? version = null) =>
+        UpdateDocument(uri, content, version);
 
     public void UpdateDocument(string uri, string content, int? version = null)
     {
@@ -465,9 +456,9 @@ public sealed class TrulicWorkspace
         lock (_gate)
         {
             _symbolGraph = null;
-            var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
-
-            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: true, version, diskContent);
+            var existing = _documents.GetValueOrDefault(uri);
+            var edit = DocumentTransitions.Edit(existing?.Lifecycle ?? Document.Absent);
+            _documents[uri] = ParseAndAnalyze(uri, content, edit.Value, version, existing?.DiskContent);
             ReanalyzeAll();
         }
     }
@@ -476,8 +467,8 @@ public sealed class TrulicWorkspace
     {
         lock (_gate)
         {
-            if (_documents.TryGetValue(uri, out var state) && state.IsOpen)
-                _documents[uri] = state with { DiskContent = state.Content };
+            if (_documents.TryGetValue(uri, out var state) && DocumentTransitions.Save(state.Lifecycle) is { IsOk: true } saved)
+                _documents[uri] = state with { Lifecycle = saved.Value, DiskContent = state.Content };
         }
     }
 
@@ -485,15 +476,13 @@ public sealed class TrulicWorkspace
     {
         lock (_gate)
         {
+            if (!_documents.TryGetValue(uri, out var state)) return;
             _symbolGraph = null;
-            if (_documents.TryGetValue(uri, out var state) && state.IsOpen)
-            {
-                _documents[uri] = state with { DiskContent = null };
-            }
-            else
-            {
+            var next = DocumentTransitions.Delete(state.Lifecycle).Value;
+            if (next is Document.Variants.Absent)
                 _documents.Remove(uri);
-            }
+            else
+                _documents[uri] = state with { Lifecycle = next, DiskContent = null };
 
             if (_documents.Count > 0)
                 ReanalyzeAll();
@@ -505,16 +494,13 @@ public sealed class TrulicWorkspace
         _latest.TryRemove(uri, out _);
         lock (_gate)
         {
+            if (!_documents.TryGetValue(uri, out var state) || DocumentTransitions.Close(state.Lifecycle) is not { IsOk: true } closed)
+                return;
             _symbolGraph = null;
-            if (_documents.TryGetValue(uri, out var state) && state.DiskContent is not null)
-            {
-                _documents[uri] = ParseAndAnalyze(
-                    uri, state.DiskContent, isOpen: false, version: null, diskContent: state.DiskContent);
-            }
+            if (closed.Value is Document.Variants.DiskOnly)
+                _documents[uri] = ParseAndAnalyze(uri, state.DiskContent!, closed.Value, version: null, diskContent: state.DiskContent);
             else
-            {
                 _documents.Remove(uri);
-            }
 
             if (_documents.Count > 0)
                 ReanalyzeAll();
@@ -857,7 +843,7 @@ public sealed class TrulicWorkspace
     /// project or a file outside every project.</summary>
     internal DocumentSnapshot? AnalyzeDraft(string uri, SourceModule draft, IReadOnlyList<Token> tokens, int? version, CancellationToken token)
     {
-        var state = new DocumentState(draft.Text, draft, tokens, [], [], null, IsOpen: true, version, DiskContent: null);
+        var state = new DocumentState(draft.Text, draft, tokens, [], [], null, DocumentTransitions.Edit(Document.Absent).Value, version, DiskContent: null);
         IReadOnlyList<(string Uri, SourceModule Source)> run;
         ProjectRun? planned = null;
         lock (_gate)
@@ -952,11 +938,11 @@ public sealed class TrulicWorkspace
     }
 
     private static DocumentState ParseAndAnalyze(
-        string uri, string content, bool isOpen, int? version, string? diskContent)
+        string uri, string content, Document state, int? version, string? diskContent)
     {
         var (source, parseDiags, lexResult) = SourceModule.TryParseWithLex(content, LocalPathOrNull(uri));
 
-        return new DocumentState(content, source, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent)
+        return new DocumentState(content, source, lexResult.Tokens, parseDiags, parseDiags, null, state, version, diskContent)
         {
             UnparsedTree = source is null ? new LazySyntaxTree(content) : null,
         };
@@ -1732,10 +1718,11 @@ public sealed class TrulicWorkspace
         IReadOnlyList<Diagnostic> ParseDiagnostics,
         IReadOnlyList<Diagnostic> Diagnostics,
         SymbolTable? SymbolTable,
-        bool IsOpen,
+        Document Lifecycle,
         int? Version,
         string? DiskContent)
     {
+        public bool IsOpen => DocumentPolicyFunctions.IsOpen(Lifecycle);
         public ParsedModule? Module => Source?.Module;
         public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
 

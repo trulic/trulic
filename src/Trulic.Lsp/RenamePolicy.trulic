@@ -1,0 +1,132 @@
+module Trulic.Lsp.RenamePolicy
+
+private error RenameError {
+  HiddenUses
+  ExternalId
+  BuiltIn
+  ImplicitLocal
+  MissingDefinition
+  OutsideRoot
+  BrokenProject
+  Ambiguous
+  SharedParameter
+}
+
+private enum Definition {
+  Missing
+  Outside
+  Editable
+}
+
+/// Report the first obstacle. A hidden reference takes precedence over
+/// any information that a more specific refusal could disclose.
+private pure CheckRenameable(
+  hidden: Boolean,
+  externalId: Boolean,
+  builtin: Boolean,
+  local: Boolean,
+  definition: Definition,
+  brokenModule: Boolean,
+  ambiguous: Boolean,
+  shared: Boolean
+): Boolean
+  rejects RenameError
+  check !hidden rejects RenameError.HiddenUses
+  check !externalId rejects RenameError.ExternalId
+  check !builtin rejects RenameError.BuiltIn
+{
+  if (definition == Definition.Missing) {
+    if (local) {
+      reject RenameError.ImplicitLocal
+    }
+    reject RenameError.MissingDefinition
+  }
+  if (definition == Definition.Outside) {
+    reject RenameError.OutsideRoot
+  }
+  if (brokenModule) {
+    reject RenameError.BrokenProject
+  }
+  if (ambiguous) {
+    reject RenameError.Ambiguous
+  }
+  if (shared) {
+    reject RenameError.SharedParameter
+  }
+  return true
+
+  verify "the first obstacle" {
+    (hidden: true, externalId: true, builtin: true, local: false, definition: Definition.Missing, brokenModule: false, ambiguous: false, shared: false) rejects RenameError.HiddenUses
+    (hidden: false, externalId: true, builtin: true, local: false, definition: Definition.Missing, brokenModule: false, ambiguous: false, shared: false) rejects RenameError.ExternalId
+    (hidden: false, externalId: false, builtin: true, local: false, definition: Definition.Missing, brokenModule: false, ambiguous: false, shared: false) rejects RenameError.BuiltIn
+    (hidden: false, externalId: false, builtin: false, local: true, definition: Definition.Missing, brokenModule: false, ambiguous: false, shared: false) rejects RenameError.ImplicitLocal
+    (hidden: false, externalId: false, builtin: false, local: false, definition: Definition.Missing, brokenModule: false, ambiguous: false, shared: false) rejects RenameError.MissingDefinition
+    (hidden: false, externalId: false, builtin: false, local: false, definition: Definition.Outside, brokenModule: true, ambiguous: true, shared: false) rejects RenameError.OutsideRoot
+    (hidden: false, externalId: false, builtin: false, local: false, definition: Definition.Editable, brokenModule: true, ambiguous: true, shared: false) rejects RenameError.BrokenProject
+    (hidden: false, externalId: false, builtin: false, local: true, definition: Definition.Editable, brokenModule: false, ambiguous: true, shared: true) rejects RenameError.Ambiguous
+    (hidden: false, externalId: false, builtin: false, local: true, definition: Definition.Editable, brokenModule: false, ambiguous: false, shared: true) rejects RenameError.SharedParameter
+    (hidden: false, externalId: false, builtin: false, local: true, definition: Definition.Editable, brokenModule: false, ambiguous: false, shared: false) == true
+  }
+}
+
+private enum NameKind {
+  Decision
+  Module
+  Local
+  Declaration
+}
+
+private enum Spelling {
+  Empty
+  Invalid
+  Upper
+  Lower
+  Number
+}
+
+private error NameError {
+  Empty
+  InvalidDecision
+  NumberScope
+  ModulePath
+  Identifier
+}
+
+/// Only a decision with one target and no qualified references can take a number.
+private pure CheckName(
+  kind: NameKind,
+  spelling: Spelling,
+  qualified: Boolean,
+  targets: Integer
+): Boolean
+  rejects NameError
+{
+  return match (kind, spelling, qualified, targets) {
+    (_, Empty, _, _) => reject NameError.Empty
+    (Decision, Number, false, 1) => true
+    (Decision, Number, _, _) => reject NameError.NumberScope
+    (Decision, Upper, _, _) => true
+    (Decision, _, _, _) => reject NameError.InvalidDecision
+    (Module, Upper, _, _) => true
+    (Module, _, _, _) => reject NameError.ModulePath
+    (Local, Lower, _, _) => true
+    (Declaration, Upper, _, _) => true
+    (_, _, _, _) => reject NameError.Identifier
+  }
+
+  verify "names by role" {
+    (NameKind.Decision, Spelling.Empty, false, 1) rejects NameError.Empty
+    (NameKind.Decision, Spelling.Invalid, false, 1) rejects NameError.InvalidDecision
+    (NameKind.Decision, Spelling.Upper, true, 2) == true
+    (NameKind.Decision, Spelling.Number, false, 1) == true
+    (NameKind.Decision, Spelling.Number, true, 1) rejects NameError.NumberScope
+    (NameKind.Decision, Spelling.Number, false, 0) rejects NameError.NumberScope
+    (NameKind.Decision, Spelling.Number, false, 2) rejects NameError.NumberScope
+    (NameKind.Module, Spelling.Upper, false, 0) == true
+    (NameKind.Module, Spelling.Invalid, false, 0) rejects NameError.ModulePath
+    (NameKind.Declaration, Spelling.Lower, false, 0) rejects NameError.Identifier
+    (NameKind.Declaration, Spelling.Upper, false, 0) == true
+    (NameKind.Local, Spelling.Lower, false, 0) == true
+    (NameKind.Local, Spelling.Upper, false, 0) rejects NameError.Identifier
+  }
+}

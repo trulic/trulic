@@ -1,3 +1,5 @@
+using Trulic.Lsp.RenamePolicy;
+using Refusal = Trulic.Lsp.RenamePolicy.RenameError.Variants;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Refactoring;
@@ -258,120 +260,87 @@ public static class RenameEngine
         var key = occurrence.Key;
         var span = occurrence.Span;
 
-        if (graph.HasHiddenUses(key))
-            return new RenameRefusal(DiagnosticCodes.RenameConflict,
-                "Cannot rename this symbol because some references are unavailable.", span.Uri, span.Line, span.Column);
+        var builtin = key.Module == "builtin";
+        var definition = builtin ? null : graph.GetDefinition(key);
+        var location = definition is null ? Definition.Missing
+            : workspace.RootPath is not null && !workspace.IsInWorkspaceRoot(definition.NameSpan.Uri)
+                ? Definition.Outside : Definition.Editable;
+        var check = RenamePolicyFunctions.CheckRenameable(
+            graph.HasHiddenUses(key), key.Kind == SymbolKind.FulfillsId, builtin,
+            key.Kind == SymbolKind.Local, location,
+            key.Kind == SymbolKind.Module && definition is not null && !workspace.ProjectParses(definition.NameSpan.Uri),
+            definition is not null && graph.HasAmbiguousDefinitions(key),
+            key.Kind == SymbolKind.Local && graph.TransitionParameterScope(key) is { Shared: true });
+        if (check.IsOk) return null;
 
-        if (key.Kind == SymbolKind.FulfillsId)
+        var (code, message) = check.Error switch
         {
-            return new RenameRefusal(
-                DiagnosticCodes.RenameInformationalSymbol,
-                $"'{key.Name}' is an external spec ID. It can be found across the workspace but is owned by an external system and cannot be renamed from here.",
-                span.Uri, span.Line, span.Column);
-        }
-
-        if (key.Module == "builtin")
-        {
-            return new RenameRefusal(
-                DiagnosticCodes.RenameBuiltInSymbol,
-                $"'{key.Name}' is a built-in type and cannot be renamed.",
-                span.Uri, span.Line, span.Column);
-        }
-
-        var definition = graph.GetDefinition(key);
-
-        // `value` in a check of an alias, or another name the language binds.
-        if (definition is null && key.Kind == SymbolKind.Local)
-        {
-            return new RenameRefusal(
-                DiagnosticCodes.RenameBuiltInSymbol,
-                $"'{key.Name}' is a name that the language gives, so it cannot be renamed.",
-                span.Uri, span.Line, span.Column);
-        }
-
-        // Without a reachable definition the rename cannot be applied safely
-        if (definition is null)
-        {
-            return new RenameRefusal(
-                DiagnosticCodes.RenameOutsideWorkspace,
-                $"The definition of '{key.Name}' is not part of this workspace and cannot be renamed.",
-                span.Uri, span.Line, span.Column);
-        }
-
-        if (definition is not null &&
-            workspace.RootPath is not null &&
-            !workspace.IsInWorkspaceRoot(definition.NameSpan.Uri))
-        {
-            return new RenameRefusal(
-                DiagnosticCodes.RenameOutsideWorkspace,
-                $"'{key.Name}' is defined outside the workspace root ({definition.NameSpan.Uri}) and is read-only.",
-                span.Uri, span.Line, span.Column);
-        }
-
-        if (key.Kind == SymbolKind.Module && definition is not null && !workspace.ProjectParses(definition.NameSpan.Uri))
-            return new RenameRefusal(DiagnosticCodes.RenameConflict,
-                "Fix the syntax errors in this project before you rename a module.", span.Uri, span.Line, span.Column);
-
-        if (graph.HasAmbiguousDefinitions(key))
-        {
-            return new RenameRefusal(
-                DiagnosticCodes.RenameAmbiguousSymbol,
-                $"Cannot rename '{key.Name}': it has more than one declaration with the same name, so the rename cannot tell them apart. Resolve the duplicate declarations first.",
-                span.Uri, span.Line, span.Column);
-        }
-
-        if (graph.TransitionParameterScope(key) is { Shared: true })
-        {
-            return new RenameRefusal(
-                DiagnosticCodes.RenameAmbiguousSymbol,
-                $"Cannot rename '{key.Name}': a decorating block reads it in a clause that decorates more than one overload of its transition, so the rename cannot tell the overloads' parameters apart. Rename it in every overload by hand.",
-                span.Uri, span.Line, span.Column);
-        }
-
-        return null;
+            Refusal.HiddenUses => (DiagnosticCodes.RenameConflict,
+                "Cannot rename this symbol because some references are unavailable."),
+            Refusal.ExternalId => (DiagnosticCodes.RenameInformationalSymbol,
+                $"'{key.Name}' is an external spec ID. It can be found across the workspace but is owned by an external system and cannot be renamed from here."),
+            Refusal.BuiltIn => (DiagnosticCodes.RenameBuiltInSymbol,
+                $"'{key.Name}' is a built-in type and cannot be renamed."),
+            Refusal.ImplicitLocal => (DiagnosticCodes.RenameBuiltInSymbol,
+                $"'{key.Name}' is a name that the language gives, so it cannot be renamed."),
+            Refusal.MissingDefinition => (DiagnosticCodes.RenameOutsideWorkspace,
+                $"The definition of '{key.Name}' is not part of this workspace and cannot be renamed."),
+            Refusal.OutsideRoot => (DiagnosticCodes.RenameOutsideWorkspace,
+                $"'{key.Name}' is defined outside the workspace root ({definition!.NameSpan.Uri}) and is read-only."),
+            Refusal.BrokenProject => (DiagnosticCodes.RenameConflict,
+                "Fix the syntax errors in this project before you rename a module."),
+            Refusal.Ambiguous => (DiagnosticCodes.RenameAmbiguousSymbol,
+                $"Cannot rename '{key.Name}': it has more than one declaration with the same name, so the rename cannot tell them apart. Resolve the duplicate declarations first."),
+            Refusal.SharedParameter => (DiagnosticCodes.RenameAmbiguousSymbol,
+                $"Cannot rename '{key.Name}': a decorating block reads it in a clause that decorates more than one overload of its transition, so the rename cannot tell the overloads' parameters apart. Rename it in every overload by hand."),
+            _ => throw new InvalidOperationException(check.Error.ToString()),
+        };
+        return new RenameRefusal(code, message, span.Uri, span.Line, span.Column);
     }
 
     private static RenameRefusal? CheckNewName(SymbolGraph graph, SymbolKey key, string newName, SymbolOccurrence occurrence)
     {
+        var kind = key.Kind switch
+        {
+            SymbolKind.Decision => NameKind.Decision,
+            SymbolKind.Module => NameKind.Module,
+            SymbolKind.Local => NameKind.Local,
+            _ => NameKind.Declaration,
+        };
+        var spelling = SpellingOf(kind, newName);
+        var uses = spelling == Spelling.Number ? graph.GetReferences(key) : [];
+        var check = RenamePolicyFunctions.CheckName(kind, spelling, uses.Any(r => r.QualifiedDecision),
+            uses.Count(r => r.Usage == UsageKind.DecisionTarget));
+        if (check.IsOk) return null;
+
         var span = occurrence.Span;
+        var expectedCase = kind == NameKind.Local ? "lowercase" : "an uppercase";
+        var problem = check.Error switch
+        {
+            NameError.Variants.Empty => "the new name is empty",
+            NameError.Variants.InvalidDecision => DecisionEdits.NameRule,
+            NameError.Variants.NumberScope => "a numbered decision must have one target and only unqualified references",
+            NameError.Variants.ModulePath => $"'{newName}' is not a valid dotted module name",
+            NameError.Variants.Identifier => $"'{newName}' is not a valid {LabelOf(graph, key)} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)",
+            _ => throw new InvalidOperationException(check.Error.ToString()),
+        };
+        return new RenameRefusal(DiagnosticCodes.RenameInvalidName,
+            $"Cannot rename '{key.Name}': {problem}.", span.Uri, span.Line, span.Column);
+    }
 
-        string? problem = null;
-
-        if (string.IsNullOrEmpty(newName))
+    private static Spelling SpellingOf(NameKind kind, string name)
+    {
+        if (string.IsNullOrEmpty(name)) return Spelling.Empty;
+        if (kind == NameKind.Decision)
         {
-            problem = "the new name is empty";
+            if (DecisionEdits.IsNumber(name)) return Spelling.Number;
+            return DecisionEdits.ValidName(name) ? Spelling.Upper : Spelling.Invalid;
         }
-        else if (key.Kind == SymbolKind.Decision)
-        {
-            if (!DecisionEdits.ValidName(newName))
-                problem = DecisionEdits.NameRule;
-            else if (DecisionEdits.IsNumber(newName))
-            {
-                var uses = graph.GetReferences(key);
-                if (uses.Any(r => r.QualifiedDecision) ||
-                    uses.Count(r => r.Usage == UsageKind.DecisionTarget) != 1)
-                    problem = "a numbered decision must have one target and only unqualified references";
-            }
-        }
-        else if (key.Kind == SymbolKind.Module)
-        {
-            // Dotted module path: every segment must be a valid uppercase identifier
-            var segments = newName.Split('.');
-            if (segments.Any(s => !IsValidIdentifier(s, requireUppercase: true)))
-                problem = $"'{newName}' is not a valid dotted module name";
-        }
-        else if (!IsValidIdentifier(newName, requireUppercase: key.Kind != SymbolKind.Local))
-        {
-            var expectedCase = key.Kind == SymbolKind.Local ? "lowercase" : "an uppercase";
-            problem = $"'{newName}' is not a valid {LabelOf(graph, key)} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)";
-        }
-
-        return problem is null
-            ? null
-            : new RenameRefusal(
-                DiagnosticCodes.RenameInvalidName,
-                $"Cannot rename '{key.Name}': {problem}.",
-                span.Uri, span.Line, span.Column);
+        if (kind == NameKind.Module)
+            return name.Split('.').All(part => part.Length > 0 && char.IsUpper(part[0]) && TrulicIdentifier.IsValid(part))
+                ? Spelling.Upper : Spelling.Invalid;
+        if (!TrulicIdentifier.IsValid(name)) return Spelling.Invalid;
+        return char.IsUpper(name[0]) ? Spelling.Upper : Spelling.Lower;
     }
 
     private static RenameRefusal? CheckConflicts(
@@ -511,17 +480,6 @@ public static class RenameEngine
         }
 
         return null;
-    }
-
-    private static bool IsValidIdentifier(string name, bool requireUppercase)
-    {
-        if (string.IsNullOrEmpty(name))
-            return false;
-
-        if (requireUppercase != char.IsUpper(name[0]))
-            return false;
-
-        return TrulicIdentifier.IsValid(name);
     }
 
     /// <summary>What <paramref name="key"/> is to an author. A constant has the symbol kind of a function.</summary>
