@@ -39,10 +39,16 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
             return report;
         }
 
-        var observations = new List<Observation>();
-        var scope = ScopeGap(baseline, candidate, observations, token);
-        if (scope is not null) report.Gaps.Add(scope);
         var results = PropertyDiscovery.Recheck(candidate, [.. prior.Select(p => p.Candidate.ForRevision(candidate))], token);
+        var observations = new List<Observation>();
+        var sameScope = SameScopeByConstruction(baseline, candidate);
+        string? scope = null;
+        if (!sameScope || results.Any(p => p.Answer == Answer.Undecided))
+        {
+            var replay = RevisionReplay.Compare(baseline, candidate, token, conditions: [], observe: observations.Add);
+            if (!sameScope) scope = ScopeGap(replay);
+            if (scope is not null) report.Gaps.Add(scope);
+        }
         foreach (var (old, current) in prior.Zip(results))
         {
             token.ThrowIfCancellationRequested();
@@ -50,18 +56,19 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
             var replay = new RevisionReplay([], [], []);
             var witness = current.Answer == Answer.Disproved && current.Counterexample is { } args
                 ? replay.RunPair(baseline, candidate, candidate.Order(args), [new("candidate", "counterexample")], token) : null;
-            // The solver can choose a newly accepted input even when a common input breaks the same limit.
+            // The solver may stop or choose a newly accepted input. A common replay can still refute the bound.
+            if (current.Answer is Answer.Disproved or Answer.Undecided && (witness is null || !Violates(old.Candidate, witness)))
+                witness = observations.FirstOrDefault(pair => Violates(old.Candidate, pair)) ?? witness;
             var violation = witness is not null && Violates(old.Candidate, witness);
-            if (!violation && current.Answer == Answer.Disproved &&
-                observations.FirstOrDefault(pair => Violates(old.Candidate, pair)) is { } common)
-            {
-                witness = common;
-                violation = true;
-            }
             var held = current.Answer == Answer.Confirmed && scope is null;
-            report.Limits.Add(new(condition, old.OfType, old.Cases, current.Cases, violation ? "violation" : held ? "holds" : "unresolved",
-                witness?.Replay, violation || held ? null : current.Answer == Answer.Confirmed ? scope :
-                replay.Skipped.FirstOrDefault()?.Reason ?? Reason(current)));
+            var reason = current.Answer switch
+            {
+                Answer.Confirmed => scope,
+                Answer.Disproved when violation => null,
+                _ => replay.Skipped.FirstOrDefault()?.Reason ?? Reason(current),
+            };
+            report.Limits.Add(new(condition, old.OfType, old.Cases, current.Cases,
+                violation ? "violation" : held ? "holds" : "unresolved", witness?.Replay, reason));
         }
         return report;
     }
@@ -84,7 +91,7 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
         return Holds(pair.Before.Value) && !Holds(pair.After.Value);
     }
 
-    private static string? ScopeGap(RevisionRule baseline, RevisionRule candidate, List<Observation> observations, CancellationToken token)
+    private static bool SameScopeByConstruction(RevisionRule baseline, RevisionRule candidate)
     {
         var before = LogicHasher.ComputeTargetHashes(baseline.Project.Modules, baseline.Project.Analysis!.Analyses);
         var after = LogicHasher.ComputeTargetHashes(candidate.Project.Modules, candidate.Project.Analysis!.Analyses);
@@ -97,9 +104,12 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
         });
 
         // A numeric claim covers only calls that return. A tighter rejection check can make the old bound vacuous.
-        if (Same(baseline.Name) || baseline.Function.EffectiveRejects is null && candidate.Function.EffectiveRejects is null
-            && baseline.Function.Parameters.All(p => SameType(p.Type.Type!))) return null;
-        var scope = RevisionReplay.Compare(baseline, candidate, token, conditions: [], observe: observations.Add);
+        return Same(baseline.Name) || baseline.Function.EffectiveRejects is null && candidate.Function.EffectiveRejects is null
+            && baseline.Function.Parameters.All(p => SameType(p.Type.Type!));
+    }
+
+    private static string? ScopeGap(RevisionReplay scope)
+    {
         if (scope.Cases.Any(c => c.Baseline.Kind != c.Candidate.Kind) ||
             scope.Skipped.Any(c => c.Input is not null && c.Reason == RevisionReplay.Incompatible))
             return "The revisions admit different inputs or return on different inputs.";

@@ -17,11 +17,22 @@ internal readonly record struct SourceFileIdentity(ulong Volume, ulong Index)
         else if (Environment.Is64BitProcess && (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()))
         {
             var mac = OperatingSystem.IsMacOS();
-            var result = mac && RuntimeInformation.ProcessArchitecture == Architecture.X64
-                ? MacStat64(handle, out var info) : fstat(handle, out info);
-            if (result == 0) return new(mac ? (uint)info.Device : info.Device, info.Inode);
+            if (ReadStat(handle, out var info) == 0)
+                return new(mac ? (uint)info.Device : info.Device, info.Inode);
         }
         throw new InvalidDataException("Cannot establish that the policy has independent source files.");
+    }
+
+    private static int ReadStat(SafeFileHandle handle, out Stat stat)
+    {
+        if (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
+            return MacStat64(handle, out stat);
+        try { return fstat(handle, out stat); }
+        catch (EntryPointNotFoundException) when (OperatingSystem.IsLinux())
+        {
+            // glibc before 2.33 exports the versioned call only. The Linux stat layout is version 1 on x64 and 0 on arm64.
+            return LinuxStat(RuntimeInformation.ProcessArchitecture == Architecture.X64 ? 1 : 0, handle, out stat);
+        }
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 52)]
@@ -49,6 +60,10 @@ internal readonly record struct SourceFileIdentity(ulong Volume, ulong Index)
     [DllImport("libc")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static extern int fstat(SafeFileHandle handle, out Stat stat);
+
+    [DllImport("libc", EntryPoint = "__fxstat")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static extern int LinuxStat(int version, SafeFileHandle handle, out Stat stat);
 
     [DllImport("libc", EntryPoint = "fstat$INODE64")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

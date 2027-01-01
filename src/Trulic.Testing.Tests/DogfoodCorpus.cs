@@ -90,7 +90,7 @@ public abstract class DogfoodCorpus
 
         var report = Path.Combine(
             Path.GetTempPath(), "trulic-dogfood-" + Guid.NewGuid().ToString("N") + ".trx");
-        var copy = Path.Combine(Path.GetTempPath(), "trulic-dogfood-system-" + Guid.NewGuid().ToString("N"));
+        var copy = DotnetCli.CreateWorkingDirectory("trulic-dogfood-system-");
         try
         {
             // The build writes docs and verification evidence in the copy.

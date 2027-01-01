@@ -29,6 +29,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Testing\Trulic.Testing.csproj" />
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
     <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
     <!-- The dogfood gate runs `trulic compile` out of process.

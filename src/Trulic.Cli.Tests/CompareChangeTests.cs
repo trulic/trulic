@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Trulic.Testing;
 using Trulic.Verification.Smt;
@@ -428,10 +429,13 @@ public sealed class CompareChangeTests : IDisposable
         Assert.Equal("15", (string?)witness["candidate"]!["value"]);
     }
 
-    [Fact]
-    public void ANewlyAcceptedCaseCannotHideAViolationOnACommonInput()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void ACommonInputCanBreakALimitDespiteANewlyAcceptedCaseOrAnOpenProof(bool newCase, bool imported)
     {
-        Write("old", """
+        Write("old", newCase ? """
             module Price
             error Refusal { Closed }
             pure Fee(open: Boolean): Integer rejects Refusal
@@ -443,22 +447,68 @@ public sealed class CompareChangeTests : IDisposable
                     (false) rejects Refusal.Closed
                 }
             }
+            """ : """
+            module Price
+            pure Fee(open: Boolean): Integer {
+                return 12
+                verify "fee" { (true) == 12 }
+            }
             """);
-        Write("new", """
+        var project = Write("new", imported ? """
+            module Price
+            import Rates
+            pure Fee(open: Boolean): Integer {
+                return Amount(open)
+                verify "fee" { (true) == 15 }
+            }
+            """ : """
             module Price
             pure Fee(open: Boolean): Integer {
                 return 15
                 verify "fee" { (true) == 15 }
             }
             """);
+        if (imported)
+            File.WriteAllText(Path.Combine(project, "Rates.trulic"), """
+                module Rates
+                pure Amount(open: Boolean): Integer {
+                    return open ? 15 : 10
+                    verify "rates" {
+                        (true) == 15
+                        (false) == 10
+                    }
+                }
+                """);
         var result = Report(1, "limits", "Price.Fee");
-        Assert.Equal("The revisions admit different inputs or return on different inputs.", (string?)Assert.Single(result["gaps"]!.AsArray()));
+        if (newCase)
+            Assert.Equal("The revisions admit different inputs or return on different inputs.", (string?)Assert.Single(result["gaps"]!.AsArray()));
+        else
+            Assert.Empty(result["gaps"]!.AsArray());
         var limits = result["limits"]!.AsArray();
-        Assert.Equal(["violation", "unresolved"], limits.Select(l => (string?)l!["finding"]));
+        Assert.Equal(["violation", newCase ? "unresolved" : "violation"], limits.Select(l => (string?)l!["finding"]));
         var witness = limits[0]!["replay"]!;
         Assert.Equal("open = true", (string?)witness["input"]);
         Assert.Equal("12", (string?)witness["baseline"]!["value"]);
         Assert.Equal("15", (string?)witness["candidate"]!["value"]);
+        if (imported) Assert.Equal("the proof or independent run was inconclusive", (string?)limits[0]!["reason"]);
+    }
+
+    [Fact]
+    public void APolicyCanHaveItsOwnCopyOfTheTypes()
+    {
+        var old = Write("old", Discount);
+        var candidate = Write("new", Discount.Replace("10", "15"));
+        var policy = Write("request", Policy);
+        foreach (var project in new[] { old, candidate, policy })
+            File.WriteAllText(Path.Combine(project, "Types.trulic"), """
+                module Types
+                enum Membership {
+                    Premium
+                    Standard
+                }
+                """);
+        var result = Report(0, "policy", "Shop.Discount", "--policy", "request");
+        Assert.Equal(8, (int)result["completed"]!);
     }
 
     [Fact]
@@ -490,15 +540,22 @@ public sealed class CompareChangeTests : IDisposable
         File.Copy(Path.Combine(path, "trulic.json"), Path.Combine(project, "trulic.json"));
         var source = Path.Combine(candidate, "Rule.trulic");
         var alias = Path.Combine(project, "Request.trulic");
-        var command = OperatingSystem.IsWindows()
-            ? new System.Diagnostics.ProcessStartInfo("fsutil") { ArgumentList = { "hardlink", "create", alias, source } }
-            : new System.Diagnostics.ProcessStartInfo("ln") { ArgumentList = { source, alias } };
-        using var link = System.Diagnostics.Process.Start(command)!;
-        link.WaitForExit();
-        Assert.Equal(0, link.ExitCode);
+        if (OperatingSystem.IsWindows())
+            Assert.True(CreateHardLinkW(alias, source, IntPtr.Zero));
+        else
+            Assert.Equal(0, link(source, alias));
         var report = Report(2, "policy", "Price.Fee", "--policy", "request");
         Assert.Equal("Use a separate policy project that shares no source files with either revision.", (string?)report["error"]);
     }
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string name, string existing, IntPtr attributes);
+
+    [DllImport("libc")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static extern int link([MarshalAs(UnmanagedType.LPUTF8Str)] string existing, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
     [Fact]
     public void RenamingAParameterLosingScopeAndExhaustingTheSolverGiveDifferentReasons()
