@@ -30,27 +30,19 @@ internal static class ClaimScopePolicyFunctions
         #line default
         #line 11 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
         string @__trulic_match_subject0 = result;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "verified")
+            case "verified":
                 return "listed examples checked";
-        }
-        {
-            if (@__trulic_match_subject0 is "proven")
+            case "proven":
                 return "proved for every input in the stated scope; value comparisons assume applicable preconditions";
-        }
-        {
-            if (@__trulic_match_subject0 is "refused")
+            case "refused":
                 return "Trulic could not decide the claim. This check gives no result for the business rule.";
-        }
-        {
-            if (@__trulic_match_subject0 is "sampled")
+            case "sampled":
                 return "each assertion held on at least this many samples";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -67,51 +59,31 @@ internal static class ClaimScopePolicyFunctions
         #line default
         #line 34 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
         string @__trulic_match_subject1 = result;
+        switch (@__trulic_match_subject1)
         {
-            if (@__trulic_match_subject1 is "verified")
+            case "verified":
                 return "verified";
-        }
-        {
-            if (@__trulic_match_subject1 is "proven")
+            case "proven":
                 return "proven";
-        }
-        {
-            if (@__trulic_match_subject1 is "sampled")
+            case "sampled":
                 return "sampled";
-        }
-        {
-            if (@__trulic_match_subject1 is "refused")
+            case "refused":
                 return "refused";
-        }
-        {
-            if (@__trulic_match_subject1 is "unverified")
+            case "unverified":
                 return "unverified";
-        }
-        {
-            if (@__trulic_match_subject1 is "failed")
+            case "failed":
                 return "failed";
-        }
-        {
-            if (@__trulic_match_subject1 is "not run")
+            case "not run":
                 return "not-run";
-        }
-        {
-            if (@__trulic_match_subject1 is "no result")
+            case "no result":
                 return "no-result";
-        }
-        {
-            if (@__trulic_match_subject1 is "skipped: rows failed")
+            case "skipped: rows failed":
                 return "skipped";
-        }
-        {
-            if (@__trulic_match_subject1 is "no claims")
+            case "no claims":
                 return "no-claims";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 

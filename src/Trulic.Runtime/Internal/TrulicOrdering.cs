@@ -14,9 +14,7 @@ namespace Trulic.Runtime.Internal;
 /// <c>README.md</c> ("What Trulic Guarantees") and §3.1.2 of
 /// <c>docs/language-reference.md</c>.</para>
 ///
-/// <para>This is the one place that knows how text orders, the way
-/// <see cref="TrulicEquality"/> is the one place that knows how
-/// <c>Bytes</c> compares equal. Every emitted ordering — a constrained alias's
+/// <para>Every emitted ordering — a constrained alias's
 /// <c>CompareTo</c>, a raw <c>String</c> <c>&lt;</c>, a <c>verify</c> row's
 /// four ordering operators, a map's key order and a <c>.sort</c> key — routes
 /// here, so no caller re-derives the rule.</para>

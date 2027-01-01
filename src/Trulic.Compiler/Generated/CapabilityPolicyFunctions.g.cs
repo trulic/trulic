@@ -51,23 +51,17 @@ internal static class CapabilityPolicyFunctions
         #line default
         #line 25 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         string @__trulic_match_subject0 = spelling;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "Moment")
+            case "Moment":
                 return "Moment";
-        }
-        {
-            if (@__trulic_match_subject0 is "CauseId")
+            case "CauseId":
                 return "CauseId";
-        }
-        {
-            if (@__trulic_match_subject0 is "Collation")
+            case "Collation":
                 return "Collation";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -89,23 +83,17 @@ internal static class CapabilityPolicyFunctions
         #line default
         #line 49 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         string @__trulic_match_subject1 = DeclaredCapability__Body(spelling);
+        switch (@__trulic_match_subject1)
         {
-            if (@__trulic_match_subject1 is "Moment")
+            case "Moment":
                 return "Instant";
-        }
-        {
-            if (@__trulic_match_subject1 is "CauseId")
+            case "CauseId":
                 return "Uuid";
-        }
-        {
-            if (@__trulic_match_subject1 is "Collation")
+            case "Collation":
                 return "Collation";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -124,7 +112,7 @@ internal static class CapabilityPolicyFunctions
     {
         #line default
         #line 67 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-        return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(typeName, "Collation"));
+        return (typeName == "Collation");
         #line default
     }
 

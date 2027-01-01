@@ -287,19 +287,16 @@ public static class EnumsFunctions
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Order>(0, "order", order);
             __line = 21;
             global::Snapshot.Enums.Channel @__trulic_match_subject0 = order.Channel;
+            switch (@__trulic_match_subject0)
             {
-                if (@__trulic_match_subject0 is global::Snapshot.Enums.Channel.Web)
+                case global::Snapshot.Enums.Channel.Web:
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "online" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is global::Snapshot.Enums.Channel.Store)
+                case global::Snapshot.Enums.Channel.Store:
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "in store" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is global::Snapshot.Enums.Channel.Phone)
+                case global::Snapshot.Enums.Channel.Phone:
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 2) ? global::Trulic.Runtime.Internal.TrulicText.OfEnum<Channel>(order.Channel) : default!));
+                default: throw new global::System.InvalidOperationException("Non-exhaustive match");
             }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

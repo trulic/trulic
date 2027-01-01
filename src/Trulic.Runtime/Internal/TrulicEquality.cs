@@ -6,12 +6,9 @@ namespace Trulic.Runtime.Internal;
 /// <summary>
 /// Value equality for a Trulic value, at any depth.
 ///
-/// <para>C# has no <c>==</c> for an unconstrained type parameter, so every
-/// emitted <c>Equals</c>, <c>GetHashCode</c> and <c>==</c> routes here and
-/// lets the host resolve the comparison from the operands. Each Trulic scalar
-/// answers by VALUE on its own — <see cref="TrulicBytes"/> included — so this
-/// seam holds no per-type rule, and a composite member's own <c>Equals</c>
-/// arrives back here.</para>
+/// <para>Generated scalar and enum comparisons use their C# operators.
+/// Generic and composite comparisons use the declared equality of each value,
+/// including entity identity and the content of <see cref="TrulicBytes"/>.</para>
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class TrulicEquality

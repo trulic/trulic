@@ -57,39 +57,25 @@ internal static class WeakEvidencePolicyFunctions
         #line default
         #line 56 "src/Trulic.Compiler/Docs/WeakEvidencePolicy.trulic"
         string @__trulic_match_subject0 = reason;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "no initial entry")
+            case "no initial entry":
                 return "Declare `init`";
-        }
-        {
-            if (@__trulic_match_subject0 is "no start value found")
+            case "no start value found":
                 return "Add an `example` in the state that `init` names";
-        }
-        {
-            if (@__trulic_match_subject0 is "no valid value found")
+            case "no valid value found":
                 return "Add a row with a valid value of that type";
-        }
-        {
-            if (@__trulic_match_subject0 is "no input passes the checks")
+            case "no input passes the checks":
                 return "Correct the checks. They accept no input";
-        }
-        {
-            if (@__trulic_match_subject0 is "no budget")
+            case "no budget":
                 return "Increase `verify.explore.budget`";
-        }
-        {
-            if (@__trulic_match_subject0 is "the rule emits events")
+            case "the rule emits events":
                 return "Move the calculation to a rule that emits no events, or add rows";
-        }
-        {
-            if (@__trulic_match_subject0 is "host call")
+            case "host call":
                 return "Move the calculation to a rule that calls no host code, or add rows";
-        }
-        {
-            if (true)
+            default:
                 return "Add rows for more cases. The search cannot run this rule";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 

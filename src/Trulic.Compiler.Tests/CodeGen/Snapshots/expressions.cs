@@ -78,7 +78,7 @@ public static class ExprSnapshotFunctions
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
             __line = 38;
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ((a > b) ? (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? a : default!) : (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? b : default!)));
+            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ((long)((a > b) ? (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? a : default!) : (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? b : default!))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

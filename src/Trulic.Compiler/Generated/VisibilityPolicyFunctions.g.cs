@@ -25,7 +25,7 @@ internal static class VisibilityPolicyFunctions
     {
         #line default
         #line 12 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
-        return (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Private));
+        return (value != DeclarationVisibility.Private);
         #line default
     }
 
@@ -44,7 +44,7 @@ internal static class VisibilityPolicyFunctions
     {
         #line default
         #line 23 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
-        return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Public));
+        return (value == DeclarationVisibility.Public);
         #line default
     }
 
@@ -83,19 +83,16 @@ internal static class VisibilityPolicyFunctions
         #line default
         #line 45 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
         global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility @__trulic_match_subject0 = value;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Public)
+            case global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Public:
                 return "public";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Internal)
+            case global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Internal:
                 return "internal";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Private)
+            case global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Private:
                 return "private";
+            default: throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 

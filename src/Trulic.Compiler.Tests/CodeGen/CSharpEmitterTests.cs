@@ -739,33 +739,14 @@ public class CSharpEmitterTests
             }
             """);
 
-        // Integer arms compare `long` directly; Decimal arms compare via exact Rational.
-        string[] TestsFor(string methodName)
-        {
-            var method = emitted
-                .SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
-                    .DescendantNodes().OfType<MethodDeclarationSyntax>())
-                .Single(method => method.Identifier.Text == methodName);
-            return method.DescendantNodes().OfType<IfStatementSyntax>()
-                .Select(test =>
-                {
-                    var condition = test.Condition.ToString();
-                    var exact = System.Text.RegularExpressions.Regex.Match(condition,
-                        @"^\(\(global::Trulic\.Runtime\.Rational\)\(@__trulic_match_subject\d+\)\) == global::Trulic\.Runtime\.Rational\.ParseExact\(""([^""]+)""\)$");
-                    return exact.Success ? exact.Groups[1].Value : condition;
-                })
-                .ToArray();
-        }
+        var methods = emitted.SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
+            .DescendantNodes().OfType<MethodDeclarationSyntax>());
+        string[] Labels(string name) => Assert.Single(methods.Single(method => method.Identifier.Text == name)
+                .DescendantNodes().OfType<SwitchStatementSyntax>()).Sections
+            .Select(section => Assert.Single(section.Labels).ToString()).ToArray();
 
-        Assert.Equal(
-            [
-                "@__trulic_match_subject0 is -1L",
-                "@__trulic_match_subject0 is long.MinValue",
-                "@__trulic_match_subject0 is -255L",
-                "true",
-            ],
-            TestsFor("Whole"));
-        Assert.Equal(["-1.5", "true"], TestsFor("Fraction"));
+        Assert.Equal(["case -1L:", "case long.MinValue:", "case -255L:", "default:"], Labels("Whole"));
+        Assert.Equal(["case -1.5m:", "default:"], Labels("Fraction"));
     }
 
     [Fact]

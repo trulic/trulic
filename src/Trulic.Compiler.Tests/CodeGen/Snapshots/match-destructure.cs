@@ -1064,7 +1064,7 @@ public static class MatchDestructureFunctions
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "circle" : default!));
             }
             {
-                if (@__trulic_match_subject1 is global::Test.MatchDestructure.Shape.Variants.Rect __m3 && __m3.Width is var w && __m3.Height is var h && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(w, h)))))
+                if (@__trulic_match_subject1 is global::Test.MatchDestructure.Shape.Variants.Rect __m3 && __m3.Width is var w && __m3.Height is var h && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, (w == h))))
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "square" : default!));
             }
             {

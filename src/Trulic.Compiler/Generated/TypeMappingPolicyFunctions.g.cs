@@ -43,79 +43,45 @@ internal static class TypeMappingPolicyFunctions
         #line default
         #line 22 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject0 = name;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "Integer")
+            case "Integer":
                 return "long";
-        }
-        {
-            if (@__trulic_match_subject0 is "Decimal")
+            case "Decimal":
                 return "decimal";
-        }
-        {
-            if (@__trulic_match_subject0 is "Rational")
+            case "Rational":
                 return "Trulic.Runtime.Rational";
-        }
-        {
-            if (@__trulic_match_subject0 is "String")
+            case "String":
                 return "string";
-        }
-        {
-            if (@__trulic_match_subject0 is "Boolean")
+            case "Boolean":
                 return "bool";
-        }
-        {
-            if (@__trulic_match_subject0 is "Uuid")
+            case "Uuid":
                 return "Guid";
-        }
-        {
-            if (@__trulic_match_subject0 is "Instant")
+            case "Instant":
                 return "DateTimeOffset";
-        }
-        {
-            if (@__trulic_match_subject0 is "LocalDateTime")
+            case "LocalDateTime":
                 return "System.DateTime";
-        }
-        {
-            if (@__trulic_match_subject0 is "Date")
+            case "Date":
                 return "DateOnly";
-        }
-        {
-            if (@__trulic_match_subject0 is "Time")
+            case "Time":
                 return "TimeOnly";
-        }
-        {
-            if (@__trulic_match_subject0 is "Duration")
+            case "Duration":
                 return "TimeSpan";
-        }
-        {
-            if (@__trulic_match_subject0 is "CalendarDuration")
+            case "CalendarDuration":
                 return "Trulic.Runtime.CalendarDuration";
-        }
-        {
-            if (@__trulic_match_subject0 is "DayOfWeek")
+            case "DayOfWeek":
                 return "Trulic.Runtime.DayOfWeek";
-        }
-        {
-            if (@__trulic_match_subject0 is "Zone")
+            case "Zone":
                 return "Trulic.Runtime.Zone";
-        }
-        {
-            if (@__trulic_match_subject0 is "Collation")
+            case "Collation":
                 return "Trulic.Runtime.Collation";
-        }
-        {
-            if (@__trulic_match_subject0 is "Void")
+            case "Void":
                 return "void";
-        }
-        {
-            if (@__trulic_match_subject0 is "Bytes")
+            case "Bytes":
                 return "TrulicBytes";
-        }
-        {
-            if (true)
+            default:
                 return name;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -136,55 +102,33 @@ internal static class TypeMappingPolicyFunctions
         #line default
         #line 68 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject1 = name;
+        switch (@__trulic_match_subject1)
         {
-            if (@__trulic_match_subject1 is "Integer")
+            case "Integer":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "Decimal")
+            case "Decimal":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "Rational")
+            case "Rational":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "String")
+            case "String":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "Boolean")
+            case "Boolean":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "Uuid")
+            case "Uuid":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "Instant")
+            case "Instant":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "LocalDateTime")
+            case "LocalDateTime":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "Date")
+            case "Date":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "Time")
+            case "Time":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject1 is "Duration")
+            case "Duration":
                 return true;
-        }
-        {
-            if (true)
+            default:
                 return false;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -205,23 +149,17 @@ internal static class TypeMappingPolicyFunctions
         #line default
         #line 108 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject2 = name;
+        switch (@__trulic_match_subject2)
         {
-            if (@__trulic_match_subject2 is "Map")
+            case "Map":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject2 is "Rational")
+            case "Rational":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject2 is "Decimal")
+            case "Decimal":
                 return true;
-        }
-        {
-            if (true)
+            default:
                 return (opaque || IsTimeScalar__Body(name));
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -242,39 +180,25 @@ internal static class TypeMappingPolicyFunctions
         #line default
         #line 139 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject3 = name;
+        switch (@__trulic_match_subject3)
         {
-            if (@__trulic_match_subject3 is "Option")
+            case "Option":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject3 is "List")
+            case "List":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject3 is "Map")
+            case "Map":
                 return genericCase;
-        }
-        {
-            if (@__trulic_match_subject3 is "String")
+            case "String":
                 return !(genericCase);
-        }
-        {
-            if (@__trulic_match_subject3 is "Integer")
+            case "Integer":
                 return !(genericCase);
-        }
-        {
-            if (@__trulic_match_subject3 is "Boolean")
+            case "Boolean":
                 return !(genericCase);
-        }
-        {
-            if (@__trulic_match_subject3 is "Uuid")
+            case "Uuid":
                 return !(genericCase);
-        }
-        {
-            if (true)
+            default:
                 return false;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -296,31 +220,21 @@ internal static class TypeMappingPolicyFunctions
         #line default
         #line 174 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject4 = name;
+        switch (@__trulic_match_subject4)
         {
-            if (@__trulic_match_subject4 is "Instant")
+            case "Instant":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject4 is "LocalDateTime")
+            case "LocalDateTime":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject4 is "Duration")
+            case "Duration":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject4 is "Date")
+            case "Date":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject4 is "Time")
+            case "Time":
                 return true;
-        }
-        {
-            if (true)
+            default:
                 return false;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 

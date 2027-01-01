@@ -133,7 +133,14 @@ public static class MatchUfcsSubjectFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
             __line = 27;
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (Positive(n) switch { true => (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!), false => (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!) }));
+            bool @__trulic_match_subject0 = Positive(n);
+            switch (@__trulic_match_subject0)
+            {
+                case true:
+                    return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!));
+                case false:
+                    return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!));
+            }
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -150,16 +157,14 @@ public static class MatchUfcsSubjectFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
             __line = 40;
-            bool @__trulic_match_subject0 = (Flagged(n)).Value;
+            bool @__trulic_match_subject1 = (Flagged(n)).Value;
+            switch (@__trulic_match_subject1)
             {
-                if (@__trulic_match_subject0 is true)
+                case true:
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is false)
+                case false:
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!));
             }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

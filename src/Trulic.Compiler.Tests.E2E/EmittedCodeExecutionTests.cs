@@ -74,6 +74,108 @@ public class EmittedCodeExecutionTests
         Assert.All(rows, row => Assert.Equal(VerifyOutcome.Pass, row.Outcome));
     }
 
+    [Theory]
+    [InlineData(EmitMode.Production)]
+    [InlineData(EmitMode.Verification)]
+    public void ScalarComparisons_CompileWhenTheHostTreatsWarningsAsErrors(EmitMode mode)
+    {
+        const string source = """
+            module Test.Strict
+            pure Same(n: Integer): Boolean {
+              return n == n
+              verify "same value" { (1) == true }
+            }
+            pure Large(flag: Boolean): Boolean {
+              return (flag ? 1 : 2) == 2147483648
+              verify "above Int32" { (true) == false }
+            }
+            pure Reversed(flag: Boolean): Boolean {
+              return 2147483648 != (flag ? 1 : 2)
+              verify "above Int32" { (false) == true }
+            }
+            pure Negated(flag: Boolean): Boolean {
+              return -(flag ? 1 : 2) == 2147483648
+              verify "negated choice" { (true) == false }
+            }
+            pure Below(flag: Boolean): Boolean {
+              return (flag ? 1 : 2) < 2147483648
+              verify "below the limit" { (false) == true }
+            }
+            pure Pick(n: Integer): Integer {
+              if (1 == 2) { return 0 }
+              return n
+              verify "constant test" { (2) == 2 }
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.Empty(analysis.Diagnostics);
+        var files = CodeGenPipeline.EmitProject(analysis.Modules, ["Strict.trulic"], null, mode);
+        var compilation = RoslynReferences.CreateCompilation(
+            files.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning));
+    }
+
+    [Fact]
+    public void ConstantMatches_KeepArmSelectionAndRejection()
+    {
+        const string source = """
+            module Test.Dispatch
+            enum Channel { Web, Store = 7 }
+            type Via: Channel
+            error Fault { Closed }
+
+            pure Price(code: String, channel: Via, amount: Decimal): Integer
+              rejects Fault
+            {
+              let fee = match code {
+                "closed" => reject Fault.Closed
+                "😀" => 5
+                _ => 10
+              }
+              match channel {
+                Web => { return fee }
+                Store => { return fee + (match amount { 1.50 => 2, _ => 3 }) }
+              }
+
+              verify "channel prices" {
+                ("closed", Channel.Web, 1.50) rejects Fault.Closed
+                ("😀", Channel.Web, 1.50) == 5
+                ("Closed", Channel.Store, 1.5) == 12
+                ("😀", Channel.Store, 1.51) == 8
+              }
+            }
+
+            pure Exact(d: Rational): Boolean {
+              return match d {
+                1.00000000000000000000000000001 => true
+                _ => false
+              }
+              verify "no rounded match" {
+                (1.0) == false
+                (1.00000000000000000000000000001) == true
+              }
+            }
+
+            pure Pick(n: Integer): Integer {
+              return match n {
+                -9223372036854775808 => 1
+                0 => 2
+                _ => n - 1
+              }
+
+              verify "only the selected arm runs" {
+                (-9223372036854775808) == 1
+                (0) == 2
+                (4) == 3
+              }
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
+        Assert.Equal(9, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerifyOutcome.Pass, row.Outcome));
+    }
+
     [Fact]
     public void PipeDocumentationFixture_CompilesAndRunsEveryDeclaredRow()
     {

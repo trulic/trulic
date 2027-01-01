@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.CodeGen;
 
@@ -29,7 +31,8 @@ public class ExpressionEmitterTests
             """;
         var code = string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse(source)).Select(o => o.SourceText));
 
-        Assert.Contains("flag switch", code, StringComparison.Ordinal);
+        var dispatch = Assert.Single(CSharpSyntaxTree.ParseText(code).GetRoot().DescendantNodes().OfType<SwitchStatementSyntax>());
+        Assert.Equal(["case true:", "case false:"], dispatch.Sections.Select(section => Assert.Single(section.Labels).ToString()));
     }
 
     private static string EmitFunction(string body)
@@ -284,44 +287,30 @@ public class ExpressionEmitterTests
         Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.AddInteger(x, 1)", code);
     }
 
-    [Fact]
-    public void BinaryEquality_RoutesThroughTheRuntimeHelper()
+    [Theory]
+    [InlineData("Integer", "==", "(a == b)")]
+    [InlineData("String", "!=", "(a != b)")]
+    [InlineData("Decimal", "==", "(a == b)")]
+    [InlineData("Channel", "!=", "(a != b)")]
+    [InlineData("Order", "==", "(global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Order>(a, b))")]
+    [InlineData("Order", "!=", "(!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Order>(a, b))")]
+    public void BinaryEquality_UsesTheDeclaredComparison(string type, string op, string expected)
     {
-        // `==` never reaches C#'s operator. That operator is reference identity
-        // for `byte[]` (#723). It does not exist at all for an unconstrained
-        // type parameter (#738). The emitter has no type context to tell the
-        // two apart, and the helper needs none.
-        var source = """
+        var source = $$"""
             module Test.Expr
-            pure Fn(a: Integer, b: Integer): Boolean
-            {
-              return a == b
+            enum Channel { Web, Store }
+            entity Order { Id: Integer, Paid: Boolean }
+            pure Fn(a: {{type}}, b: {{type}}): Boolean {
+              return a {{op}} b
             }
             """;
         var module = TrulicParser.Parse(source);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-
-        Assert.Contains("(global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(a, b))", code);
-        Assert.DoesNotContain("(a == b)", code);
-    }
-
-    [Fact]
-    public void BinaryInequality_NegatesTheSameHelper()
-    {
-        // `!=` must not fall back to the host operator either. Both halves of
-        // one comparison answer by the same rule.
-        var source = """
-            module Test.Expr
-            pure Fn(a: Integer, b: Integer): Boolean
-            {
-              return a != b
-            }
-            """;
-        var module = TrulicParser.Parse(source);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-
-        Assert.Contains("(!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(a, b))", code);
-        Assert.DoesNotContain("(a != b)", code);
+        var files = CodeGenPipeline.EmitProject([module], ["Expr.trulic"], null, EmitMode.Production);
+        var file = Assert.Single(files, file => file.HintName == "ExprFunctions.g.cs");
+        var comparisons = CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
+            .DescendantNodes().OfType<ReturnStatementSyntax>()
+            .Select(statement => statement.Expression).OfType<ParenthesizedExpressionSyntax>();
+        Assert.Equal(expected, Assert.Single(comparisons).ToString());
     }
 
     [Fact]

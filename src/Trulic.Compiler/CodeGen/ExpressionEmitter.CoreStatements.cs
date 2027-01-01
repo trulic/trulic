@@ -325,8 +325,7 @@ internal sealed partial class ExpressionEmitSession
         var name = body.NameOf(let.Local);
         var type = CoreTypeName(let.Local.Type ?? let.Value.Type);
         var stripped = Stripped(let.Value);
-        if (stripped is CoreDecision decision && ReferenceEquals(stripped, let.Value)
-            && !(decision.Kind == CoreDecisionKind.Table && DirectBoolean(decision)))
+        if (stripped is CoreDecision decision && ReferenceEquals(stripped, let.Value))
         {
             var staged = $"@__trulic_m{frame.Temps++}";
             writer.WriteLine($"{type} {staged} = default!;");
@@ -345,7 +344,7 @@ internal sealed partial class ExpressionEmitSession
         var stripped = Stripped(value);
         if (direct)
             writer.WriteRenderedLine($"return {ReturnOperand(Value(value))};");
-        else if (stripped is CoreDecision decision && ReferenceEquals(stripped, value) && !DirectBoolean(decision))
+        else if (stripped is CoreDecision decision && ReferenceEquals(stripped, value))
             WriteCoreDecisionReturn(writer, decision, frame);
         else
             writer.WriteRenderedLine($"return {ReturnOperand(CoreResultOk(value, frame))};");
@@ -459,25 +458,7 @@ internal sealed partial class ExpressionEmitSession
             decision.Kind == CoreDecisionKind.Match ? BranchSiteKind.Match : BranchSiteKind.Table, decision.Origin.Location,
             [.. live.Select(branch => new BranchOutcome(branch.SourceIndex, branch.Body.Origin.Location, branch.Body.Origin.End))]));
 
-    /// <summary>A decision over one Boolean scrutinee whose two live branches test <c>true</c> and <c>false</c>.</summary>
-    private static bool DirectBoolean(CoreDecision decision)
-    {
-        var live = LiveBranches(decision);
-        if (decision.Handled is not null || decision.Scrutinees.Length != 1 || decision.Branches.Length != 2 || live.Count != 2
-            || decision.Scrutinees[0].Local.Type?.Identity is not BoundTypeIdentity.BuiltIn { Name: "Boolean" })
-            return false;
-        var values = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var branch in live)
-        {
-            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null }
-                || branch.Rejection() is not null)
-                return false;
-            values.Add(value.ToLowerInvariant());
-        }
-        return values.SetEquals(["true", "false"]);
-    }
-
-    private sealed record CoreStaged(int BranchId, IReadOnlyList<OrderedSubject> Subjects, IReadOnlyList<CoreBranch> Live, DecisionScope Scope);
+    private sealed record CoreStaged(int BranchId, IReadOnlyList<OrderedSubject> Subjects, IReadOnlyList<CoreBranch> Live, DecisionScope Scope, SwitchCases? Cases);
 
     /// <summary>Binds the scrutinees of <paramref name="decision"/> to C# names, and the scope its tests read them in.</summary>
     private CoreStaged StageCoreDecision(CoreDecision decision)
@@ -485,6 +466,7 @@ internal sealed partial class ExpressionEmitSession
         var branchId = _emitBranchTracking ? NextBranchId() : 0;
         var live = LiveBranches(decision);
         if (_emitBranchTracking) RecordCoreDecisionSite(branchId, decision, live);
+        var cases = CasesOf(decision, live);
         var subjects = new List<OrderedSubject>();
         var held = new List<Held>();
         foreach (var scrutinee in decision.Scrutinees)
@@ -493,8 +475,9 @@ internal sealed partial class ExpressionEmitSession
             var heldType = decision.Handled is null ? scrutinee.Local.Type : null;
             var value = Value(scrutinee.Value);
             // A scalar of an alias every branch tests below the alias is held as the scalar.
-            if (heldType is not null && _typeAnalysis?.ResolveBaseType(heldType) is { AliasHops: > 0, Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar } resolved
-                && ReadsOnlyBelowAliases(decision, scrutinee.Local))
+            if (heldType is not null && _typeAnalysis?.ResolveBaseType(heldType) is { AliasHops: > 0, Base: var scalar } resolved
+                && (cases is not null || scalar is { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+                    && ReadsOnlyBelowAliases(decision, scrutinee.Local)))
             {
                 for (var hop = 0; hop < resolved.AliasHops; hop++)
                     value = Unwrapped(value);
@@ -509,7 +492,7 @@ internal sealed partial class ExpressionEmitSession
                 HandlingIntentMergeStatement(decision.Handled is { SubjectEmits: true }, name)));
             held.Add(new Held(name, heldType));
         }
-        return new CoreStaged(branchId, subjects, live, new DecisionScope(decision, held));
+        return new CoreStaged(branchId, subjects, live, new DecisionScope(decision, held), cases);
     }
 
     /// <summary>Whether every test and binding of <paramref name="decision"/> reads <paramref name="scrutinee"/> through a
@@ -574,31 +557,66 @@ internal sealed partial class ExpressionEmitSession
     {
         var writer = body.Writer;
         var staged = StageCoreDecision(decision);
+        WriteBranches(writer, staged, branch =>
+        {
+            writer.WriteRendered(RecordBranchCall(staged.BranchId, branch.SourceIndex, writer.CurrentIndent));
+            WriteCoreArmBody(body, branch.Body, frame);
+            return Exits(branch.Body);
+        });
+    }
+
+    private const string NonExhaustive = "throw new " + EmittedFrameworkTypeNames.InvalidOperationException + "(\"Non-exhaustive match\")";
+
+    /// <summary>Writes the first live arm that matches. The callback reports whether the arm leaves the body.</summary>
+    private void WriteBranches(IndentedCodeWriter writer, CoreStaged staged, Func<CoreBranch, bool> writeArm, bool returnsValue = false)
+    {
         WriteSubjects(writer, staged.Subjects);
-        var matched = NextMatchTemp("matched");
-        writer.WriteLine($"bool {matched} = false;");
+        if (staged.Cases is { } cases)
+        {
+            using (writer.Block($"switch ({staged.Subjects[0].Name})"))
+            {
+                for (var i = 0; i < staged.Live.Count; i++)
+                {
+                    var label = cases.Labels[i];
+                    writer.WriteLine(label == "_" ? "default:" : $"case {label}:");
+                    using (returnsValue && staged.Live[i].Rejection() is null ? writer.Indent() : writer.Block())
+                    {
+                        if (!writeArm(staged.Live[i]))
+                            writer.WriteLine("break;");
+                    }
+                }
+                if (cases.NeedsDefault)
+                    writer.WriteLine($"default: {NonExhaustive};");
+            }
+            return;
+        }
+
+        var matched = returnsValue ? null : NextMatchTemp("matched");
+        var allExit = true;
+        if (matched is not null)
+            writer.WriteLine($"bool {matched} = false;");
         foreach (var branch in staged.Live)
         {
             var test = CoreBranchCondition(branch, staged.Scope);
             using (writer.Block())
             {
-                writer.WriteRenderedLine($"if (!{matched} && ({test}))");
-                using (writer.Block())
+                writer.WriteRenderedLine(matched is null ? $"if ({test})" : $"if (!{matched} && ({test}))");
+                using (returnsValue && branch.Rejection() is null ? writer.Indent() : writer.Block())
                 {
-                    writer.WriteLine($"{matched} = true;");
-                    writer.WriteRendered(RecordBranchCall(staged.BranchId, branch.SourceIndex, writer.CurrentIndent));
-                    WriteCoreArmBody(body, branch.Body, frame);
+                    if (matched is not null)
+                        writer.WriteLine($"{matched} = true;");
+                    allExit &= writeArm(branch);
                 }
             }
         }
-        if (CoreAlwaysExits(decision))
+        if (allExit)
+            writer.WriteLine($"{NonExhaustive};");
+        else
         {
-            writer.WriteLine($"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
-            return;
+            writer.WriteLine($"if (!{matched})");
+            using (writer.Indent())
+                writer.WriteLine($"{NonExhaustive};");
         }
-        writer.WriteLine($"if (!{matched})");
-        using (writer.Indent())
-            writer.WriteLine($"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
     }
 
     /// <summary>Whether every live arm of a statement <c>match</c> leaves the body.</summary>
@@ -638,59 +656,36 @@ internal sealed partial class ExpressionEmitSession
         WriteCoreStatement(body, new CoreExprStatement(lowered.Origin, lowered), frame);
     }
 
-    /// <summary>Writes a decision whose value the body returns: each live branch tests the scrutinees in a block of
-    /// its own and returns its value.</summary>
     private void WriteCoreDecisionReturn(IndentedCodeWriter writer, CoreDecision decision, StatementFrame frame)
     {
         var staged = StageCoreDecision(decision);
-        WriteSubjects(writer, staged.Subjects);
-        foreach (var branch in staged.Live)
+        WriteBranches(writer, staged, branch =>
         {
-            var test = CoreBranchCondition(branch, staged.Scope);
-            using (writer.Block())
+            if (branch.Rejection() is { } reject)
+                WriteBranchRejection(writer, staged.BranchId, branch, reject, frame);
+            else
             {
-                writer.WriteRenderedLine($"if ({test})");
-                if (branch.Rejection() is { } reject)
-                {
-                    using (writer.Block())
-                        WriteBranchRejection(writer, staged.BranchId, branch, reject, frame);
-                    continue;
-                }
                 var result = RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, CoreResultOk(BranchAt(branch.Body, decision.Type), frame));
-                using (writer.Indent())
-                    writer.WriteRenderedLine($"return {ReturnOperand(result)};");
+                writer.WriteRenderedLine($"return {ReturnOperand(result)};");
             }
-        }
-        writer.WriteLine($"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
+            return true;
+        }, returnsValue: true);
     }
 
-    /// <summary>Writes a decision whose value <paramref name="target"/> holds.</summary>
     private void WriteCoreDecisionAssignment(
         IndentedCodeWriter writer, CoreDecision decision, string target, Func<CoreExpr, string> arm, StatementFrame frame)
     {
         var staged = StageCoreDecision(decision);
-        var matched = NextMatchTemp("matched");
-        WriteSubjects(writer, staged.Subjects);
-        writer.WriteLine($"bool {matched} = false;");
-        foreach (var branch in staged.Live)
+        WriteBranches(writer, staged, branch =>
         {
-            var test = CoreBranchCondition(branch, staged.Scope);
-            using (writer.Block())
+            if (branch.Rejection() is { } reject)
             {
-                writer.WriteRenderedLine($"if (!{matched} && ({test}))");
-                using (writer.Block())
-                {
-                    writer.WriteLine($"{matched} = true;");
-                    if (branch.Rejection() is { } reject)
-                        WriteBranchRejection(writer, staged.BranchId, branch, reject, frame);
-                    else
-                        writer.WriteRenderedLine($"{target} = {RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, arm(branch.Body))};");
-                }
+                WriteBranchRejection(writer, staged.BranchId, branch, reject, frame);
+                return true;
             }
-        }
-        writer.WriteLine($"if (!{matched})");
-        using (writer.Indent())
-            writer.WriteLine($"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
+            writer.WriteRenderedLine($"{target} = {RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, arm(branch.Body))};");
+            return false;
+        });
     }
 
     /// <summary>Writes a decision branch that leaves with <paramref name="reject"/>: it records the branch as taken,
@@ -711,17 +706,17 @@ internal sealed partial class ExpressionEmitSession
     /// scrutinees in a lambda whose first live branch whose test holds returns its value.</summary>
     private string DecisionValue(CoreDecision decision)
     {
-        if (DirectBoolean(decision))
-        {
-            var branchId = _emitBranchTracking ? NextBranchId() : 0;
-            var live = LiveBranches(decision);
-            if (_emitBranchTracking) RecordCoreDecisionSite(branchId, decision, live);
-            var arms = live.Select(branch =>
-                $"{DirectPattern(branch)} => {RecordedOutcomeTaken(branchId, branch.SourceIndex, BranchAt(branch.Body, decision.Type))}");
-            return $"({Value(decision.Scrutinees[0].Value)} switch {{ {string.Join(", ", arms)} }})";
-        }
         var staged = StageCoreDecision(decision);
         var resultType = decision.Type is { } type ? Common.ResolveType(MatchLocalResultType(type)) : UntypedFragment;
+        if (staged.Cases is { } cases)
+        {
+            var arms = staged.Live.Select((branch, i) =>
+                $"{cases.Labels[i]} => {RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, BranchAt(branch.Body, decision.Type))}");
+            if (cases.NeedsDefault)
+                arms = arms.Append($"_ => {NonExhaustive}");
+            var subject = staged.Subjects[0].Value;
+            return $"(({resultType})(({subject}) switch {{ {string.Join(", ", arms)} }}))";
+        }
         var sb = new StringBuilder();
         sb.Append($"((global::System.Func<{resultType}>)(() =>\n");
         sb.AppendLine("        {");
@@ -742,7 +737,7 @@ internal sealed partial class ExpressionEmitSession
             sb.AppendLine("                }");
             sb.AppendLine("            }");
         }
-        sb.AppendLine($"            throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
+        sb.AppendLine($"            {NonExhaustive};");
         sb.Append("        }))()");
         return sb.ToString();
     }

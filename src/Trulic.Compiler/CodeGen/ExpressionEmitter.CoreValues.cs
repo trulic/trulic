@@ -98,6 +98,9 @@ internal sealed partial class ExpressionEmitSession
             CoreMapLiteral map => MapValue(map),
             CoreSome some => SomeValue(some),
             CoreNone none => NoneValue(none),
+            // A choice of small literals otherwise has type int in a C# comparison or negation.
+            CoreConditional { Type.Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } } conditional =>
+                $"((long){ConditionalValue(conditional)})",
             CoreConditional conditional => ConditionalValue(conditional),
             CoreLambda lambda => LambdaValue(lambda),
             CoreBlock { Statements.Length: 0, Result: { } result } => Value(result),
@@ -297,8 +300,15 @@ internal sealed partial class ExpressionEmitSession
             case CoreBinaryOperator.Equal or CoreBinaryOperator.NotEqual:
             {
                 var type = EqualityTypeOf(binary.Left, binary.Right);
+                var lhs = EqualityOperand(binary.Left, type);
+                var rhs = EqualityOperand(binary.Right, type);
+                // Roslyn warns on self-comparisons and on code made unreachable by a constant condition.
+                if (type is not null && (type.Identity is BoundTypeIdentity.BuiltIn scalar && ScalarMemberPatterns.IsScalar(scalar.Name)
+                    || _typeAnalysis?.DeclarationOf(type)?.Kind == TypeDeclarationKind.Enum)
+                    && lhs != rhs && !(MayBeConstant(binary.Left) && MayBeConstant(binary.Right)))
+                    return $"({lhs} {op} {rhs})";
                 var argument = type is null ? "" : $"<{Common.ResolveType(type)}>";
-                var same = $"{CommonEmitter.RuntimeEquality}.AreEqual{argument}({EqualityOperand(binary.Left, type)}, {EqualityOperand(binary.Right, type)})";
+                var same = $"{CommonEmitter.RuntimeEquality}.AreEqual{argument}({lhs}, {rhs})";
                 return binary.Operator == CoreBinaryOperator.Equal ? $"({same})" : $"(!{same})";
             }
         }
@@ -336,6 +346,16 @@ internal sealed partial class ExpressionEmitSession
         }
         return $"checked({ScalarValue(left)} {op} {ScalarValue(right)})";
     }
+
+    private static bool MayBeConstant(CoreExpr operand) => operand switch
+    {
+        CoreLiteral or CoreSymbolRef { Kind: CoreSymbolKind.EnumMember } => true,
+        CoreUnary unary => MayBeConstant(unary.Operand),
+        CoreConversion conversion => MayBeConstant(conversion.Operand),
+        CoreBinary binary => MayBeConstant(binary.Left) && MayBeConstant(binary.Right),
+        CoreConditional conditional => MayBeConstant(conditional.Condition) && MayBeConstant(conditional.Then) && MayBeConstant(conditional.Else),
+        _ => false,
+    };
 
     /// <summary>An operand of an operator, read below the alias layers of a scalar type.</summary>
     private string ScalarValue(CoreExpr operand) => ScalarRead(operand.Type, Value(operand));

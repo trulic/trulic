@@ -47,8 +47,7 @@ pure PickTrueOnly(n: Boolean): Integer
   }
 }
 
-/// The statement form emits ordered tests and a terminal throw even though the
-/// arms exhaust the Trulic subject. Host exhaustiveness does not remove either.
+/// Both Boolean cases leave the function.
 pure Route(n: Boolean): Integer
 {
   match n {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr;
@@ -44,11 +45,70 @@ internal sealed partial class ExpressionEmitSession
                 : throw new InvalidOperationException($"{local} is no scrutinee of the decision being emitted");
     }
 
-    /// <summary>The pattern a direct <c>switch</c> over a Boolean scrutinee writes for <paramref name="branch"/>.</summary>
-    private static string DirectPattern(CoreBranch branch) =>
-        branch is { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null }
-            ? value.ToLowerInvariant()
-            : throw new InvalidOperationException($"the branch at {branch.Origin.Location} tests no Boolean literal");
+    private sealed record SwitchCases(string[] Labels, bool NeedsDefault);
+
+    private SwitchCases? CasesOf(CoreDecision decision, IReadOnlyList<CoreBranch> live)
+    {
+        if (decision.Handled is not null || decision.Scrutinees is not [var subject] || live.Count == 0
+            || live[0].Test is not (CoreEqualsTest or CoreEnumTest) || BaseOf(subject.Local.Type) is not { } type)
+            return null;
+
+        var labels = new string[live.Count];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < live.Count; i++)
+        {
+            var branch = live[i];
+            if (branch.Guard is not null || !branch.Bindings.IsEmpty)
+                return null;
+            var label = branch.Test switch
+            {
+                CoreTrue when i > 0 && i == live.Count - 1 => "_",
+                CoreEnumTest { Value: CoreLocalRef local } member when local.Local == subject.Local =>
+                    EnumLabel(member, type),
+                CoreEqualsTest { Value: CoreLocalRef local } equals when local.Local == subject.Local
+                    && type.Identity is BoundTypeIdentity.BuiltIn scalar && PatternLiteral(equals.Expected) is { } literal =>
+                    SwitchConstant(scalar.Name, literal),
+                _ => null,
+            };
+            if (label is null || !seen.Add(label))
+                return null;
+            labels[i] = label;
+        }
+        // C# rejects a discard after both Boolean values, but an enum can hold unnamed values.
+        return new SwitchCases(labels, !seen.Contains("_") && !(seen.Contains("true") && seen.Contains("false")));
+    }
+
+    private string EnumLabel(CoreEnumTest member, BoundType? subject)
+    {
+        var owner = member.Owner ?? subject
+            ?? throw new InvalidOperationException($"the enum test at {member.Origin.Location} names no enum");
+        return $"{Spelled(owner)}.{CSharpSpelling.EscapeCSharpIdentifier(member.Member)}";
+    }
+
+    private static string? SwitchConstant(string type, PatternConstant literal)
+    {
+        if (!literal.Negated && (type, literal.Kind) is ("String", LiteralKind.String) or ("Boolean", LiteralKind.Boolean))
+            return ConstantCode(literal);
+        if (type is not ("Integer" or "Decimal"))
+            return null;
+        var whole = WholeNumber(literal);
+        if (type == "Integer")
+            return whole is { } n && n >= long.MinValue && n <= long.MaxValue ? FormatLongPatternLiteral(n) : null;
+
+        // CSharpEmitter.Emit can receive a parsed module before TRULIC2101 rejects an inexact Decimal pattern.
+        var digits = whole?.ToString(CultureInfo.InvariantCulture)
+            ?? (literal.Kind == LiteralKind.Decimal ? (literal.Negated ? "-" : "") + literal.Raw : null);
+        if (digits is null)
+            return null;
+        try
+        {
+            return Trulic.Runtime.Rational.ParseExact(digits).ToDecimalExact().ToString(CultureInfo.InvariantCulture) + "m";
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Each value a branch reads as a case's payload or as a narrowed value, keyed by the value tested and
     /// the case or type the test narrows it to.</summary>
@@ -126,9 +186,7 @@ internal sealed partial class ExpressionEmitSession
                 case CoreEnumTest member:
                 {
                     var value = Into(Read(member.Value));
-                    var owner = member.Owner ?? value.Type
-                        ?? throw new InvalidOperationException($"the enum test at {member.Origin.Location} names no enum");
-                    into.Add($"{value.Code} is {emitter.Common.SpellBoundType(owner, emitter.BoundTypeNamespace)}.{CSharpSpelling.EscapeCSharpIdentifier(member.Member)}");
+                    into.Add($"{value.Code} is {emitter.EnumLabel(member, value.Type)}");
                     return;
                 }
                 case CoreOptionTest option:
