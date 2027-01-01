@@ -559,7 +559,7 @@ public static partial class TaintAnalyzer
         foreach (var variant in domain.EffectiveVariants)
         {
             if (!variant.Fields.Any(field => field.Name == name)) continue;
-            var narrowed = context.Analysis.CaseTypeOf(resolved, variant.Name, context.Analysis.VariantInjectionScope());
+            var narrowed = context.CaseType(resolved, variant.Name);
             if (narrowed is null || context.Analysis.MemberTypeOf(narrowed, name) is not { } fieldType
                 || member is not null && !ModuleAnalysis.SameType(member, fieldType)) return null;
             member = fieldType;
@@ -577,6 +577,8 @@ public static partial class TaintAnalyzer
             if (step.StartsWith(FoldNode, StringComparison.Ordinal))
             {
                 foldInput = context.Analysis.UnionOfCase(owner) ?? owner;
+                if (step.Length > FoldNode.Length)
+                    owner = context.CaseType(foldInput, step.Substring(FoldNode.Length));
                 continue;
             }
             if (step is Entry or Element)

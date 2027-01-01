@@ -169,24 +169,24 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
     public void BindFoldResults(BoundMatch match, HashSet<string> bound)
     {
         if (match.Fold is not { } fold) return;
-        var inherited = redaction.Results.ProtectsDescendants(module, fold, match.Subject);
-        var hidden = inherited || Reads(match.Subject, bound);
+        var hidden = Reads(match.Subject, bound);
         var children = new HashSet<SyntaxNode>(match.Arms.SelectMany(arm => fold.ChildBindings(arm.Pattern))
             .Select(child => child.Binder.Syntax));
-        var hidesResult = inherited;
+        var hidesResult = false;
         foreach (var arm in match.Arms)
         {
             var names = Binders(arm.Pattern);
             foreach (var binder in arm.Pattern.Binders)
             {
-                if (children.Contains(binder.Syntax)) continue;
-                if (hidden) names.Add(binder.Name);
+                if (redaction.Results.HidesFoldBinder(function, binder.Syntax)
+                    || hidden && !children.Contains(binder.Syntax))
+                    names.Add(binder.Name);
                 _foldBinders[binder.Syntax] = names.Contains(binder.Name);
             }
             hidesResult |= Reads(arm.Body, With(bound, names));
         }
         foreach (var child in children)
-            _foldBinders[child] = hidesResult;
+            _foldBinders[child] |= hidesResult;
     }
 
     /// <summary>Whether a page hides <paramref name="pattern"/>, whose subject is protected when <paramref name="subject"/>

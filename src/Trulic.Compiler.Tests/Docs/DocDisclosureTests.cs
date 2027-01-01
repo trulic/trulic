@@ -28,6 +28,45 @@ public sealed class DocDisclosureTests
     }
 
     [Fact]
+    public void StructuralFoldHidesAComparisonWithAProtectedChildCount()
+    {
+        var function = Build("""
+            module Probe.Trees
+            tag Secret redacts
+            shape Tree { Parts: List<Tree> }
+            pure Read(tree: @Secret Tree): Integer {
+              return fold tree { Tree { Parts: ps } => ps.Length == 123456 ? 0 : 1 }
+              verify "read" { (Tree { Parts: [Tree { Parts: [] }] }) == 1 }
+            }
+            """).Functions.Single();
+        var rule = Assert.IsType<DocRule.Cases>(function.Rule);
+        Assert.IsType<DocValue.Redacted>(Assert.Single(rule.Arms).Result);
+    }
+
+    [Theory]
+    [InlineData("t: @Secret Tree", "t", "More(Leaf(5))")]
+    [InlineData("box: Box", "box.Root", "Box { Root: More(Leaf(5)) }")]
+    [InlineData("t: @Secret Tree", "More(t)", "Leaf(5)")]
+    public void StructuralFoldHidesAComparisonWithAProtectedChild(string parameter, string tree, string input)
+    {
+        var function = Build($$"""
+            module Probe.Trees
+            tag Secret redacts
+            union Tree { Leaf(Size: Integer), More(Child: Tree) }
+            shape Box { @Secret Root: Tree }
+            pure Depth({{parameter}}): Integer {
+              let root = {{tree}}
+              return fold root { Leaf(_) => 1, More(s) => s > 10 ? 100 : s + 1 }
+              verify "depth" { ({{input}}) == 2 }
+            }
+            """).Functions.Single();
+        var example = Assert.Single(Assert.Single(function.Verifications).Assertions);
+        Assert.IsType<DocValue.Redacted>(Assert.IsType<DocExpected.Compares>(example.Expected).Value);
+        var rule = Assert.IsType<DocRule.Cases>(function.Rule);
+        Assert.Equal<DocValue>([new DocValue.Shown("1", null), new DocValue.Redacted()], rule.Arms.Select(arm => arm.Result));
+    }
+
+    [Fact]
     public void StructuralFoldHidesAResultFromAProtectedChild()
     {
         var function = Build("""

@@ -66,9 +66,32 @@ public class TagPolicyTests
               return fold t { Leaf(n) => Log(n), More(_) => 1 }
             }
             pure Single(n: Integer): Integer {
-              return fold Leaf(n) { Leaf(s) => Log(s), More(_) => 1 }
+              let leaf = Leaf(n)
+              return fold leaf { Leaf(s) => Log(s), More(_) => 1 }
             }
             """, (7, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldOnlyInheritsTagsFromCasesThatCanReachTheLeaf()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), Wrap(Child: Tree), More(@Contact Child: Tree) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Single(n: Integer): Integer {
+              let leaf = Leaf(n)
+              let tree = Wrap(leaf)
+              return fold tree { Leaf(s) => Log(s), Wrap(j) => j, More(_) => 1 }
+            }
+            pure Protected(n: Integer): Integer {
+              let leaf = Leaf(n)
+              let tree = Wrap(More(leaf))
+              return fold tree { Leaf(s) => Log(s), Wrap(j) => j, More(_) => 1 }
+            }
+            """, (14, "Log.n"));
     }
 
     [Fact]
@@ -162,6 +185,50 @@ public class TagPolicyTests
               return fold (box with { Root.Label: "new" }).Root { Tree { Label: s } => Log(s) }
             }
             """, (7, "Log.label"), (10, "Log.label"), (13, "Log.label"), (17, "Log.label"), (21, "Log.label"));
+    }
+
+    [Fact]
+    public void StructuralFoldTracksTheFieldsOfAUnionPayload()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates
+            shape Box { @Contact Email: String }
+            union Tree { Leaf(Data: Box), More(Child: Tree) }
+            shape Out { Val: Box }
+            pure Read(t: Tree): Out {
+              return fold t {
+                Leaf(b) => Out { Val: b }
+                More(o) => o
+              }
+              verify "read" { (More(Leaf(Box { Email: "a" }))) == Out { Val: Box { Email: "a" } } }
+            }
+            """)]);
+        Assert.Equal([("TRULIC2023", 8)], analysis.Diagnostics.Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Fact]
+    public void StructuralFoldChecksTheReturnContractOnFieldsOfALocalTree()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates
+            tag Public
+            shape Tree { Label: String, Parts: List<Tree> }
+            pure Read(email: @Contact String): @Public String {
+              let tree = Tree { Label: email, Parts: [] }
+              return fold tree { Tree { Label: s } => s }
+              verify "read" { ("private") == "private" }
+            }
+            pure Count(email: @Contact String): @Public Integer {
+              let tree = Tree { Label: email, Parts: [] }
+              return fold tree { Tree { Parts: ps } => 1 + ps.sum(n => n) }
+              verify "count" { ("private") == 1 }
+            }
+            """)]);
+        Assert.Equal([("TRULIC2046", 7)], analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line)));
     }
 
     [Fact]

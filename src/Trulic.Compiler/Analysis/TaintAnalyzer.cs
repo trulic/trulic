@@ -436,29 +436,74 @@ public static partial class TaintAnalyzer
                 ? VariantDomainOf(variant.Owner)?.PayloadOf(variant.Name)
                 : null;
 
+        public BoundType? CaseType(BoundType union, string name) =>
+            Analysis.CaseTypeOf(union, name, _injectionScope ??= Analysis.VariantInjectionScope());
+
+        public HashSet<SyntaxNode> ProtectedFoldBinders { get; } = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
         public HashSet<string> ChildFieldTags(StructuralFold fold, BoundExpr subject)
         {
-            var root = HirBinder.UnwrapConversions(subject) switch
-            {
-                BoundCall { Target: BoundVariantSymbol variant } => variant.Name,
-                BoundRecord record => record.Written.CaseName,
-                _ => null,
-            };
-            if (root is not null && fold.Children.TryGetValue(root, out var fieldsAtRoot) && fieldsAtRoot.Length == 0)
-                return [];
-
             var tags = new HashSet<string>();
+            var cases = fold.Shape is null ? ConstructedCases(fold, subject) : null;
             foreach (var item in fold.Children)
             {
-                if (item.Value.Length == 0) continue;
-                var owner = fold.Shape is not null ? fold.Input
-                    : Analysis.CaseTypeOf(fold.Input, item.Key, _injectionScope ??= Analysis.VariantInjectionScope());
+                if (item.Value.Length == 0 || cases?.Contains(item.Key) == false) continue;
+                var owner = fold.Shape is not null ? fold.Input : CaseType(fold.Input, item.Key);
                 if (owner is null || GetFieldTags(owner) is not { } fields) continue;
                 foreach (var child in item.Value)
                     if (fields.TryGetValue(child.Field, out var direct))
                         tags.UnionWith(direct);
             }
             return tags;
+        }
+
+        // A parameter or a computed subtree can contain any case. For a known tree, follow only its child fields.
+        private HashSet<string>? ConstructedCases(StructuralFold fold, BoundExpr subject)
+        {
+            var cases = new HashSet<string>(StringComparer.Ordinal);
+            var seen = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+            var pending = new Stack<BoundExpr>();
+            pending.Push(subject);
+            while (pending.Count > 0)
+            {
+                var value = HirBinder.UnwrapConversions(pending.Pop());
+                if (!seen.Add(value.Syntax)) continue;
+                switch (value)
+                {
+                    case BoundLocalReference { Symbol: BoundLocalSymbol local } when _hir.Node(local.Declaration) is BoundLet let:
+                        pending.Push(let.Value);
+                        continue;
+                    case BoundList list:
+                        foreach (var element in list.Elements) pending.Push(element);
+                        continue;
+                    case BoundSome some:
+                        pending.Push(some.Value);
+                        continue;
+                    case BoundNone:
+                        continue;
+                }
+                var name = value switch
+                {
+                    BoundCall { Target: BoundVariantSymbol variant } => variant.Name,
+                    BoundRecord record => record.Written.CaseName,
+                    BoundVariantReference { Symbol: BoundVariantSymbol variant } => variant.Name,
+                    _ => null,
+                };
+                if (name is null || !fold.Children.TryGetValue(name, out var children)) return null;
+                cases.Add(name);
+                foreach (var child in children)
+                {
+                    var next = value switch
+                    {
+                        BoundCall call when child.Index < call.Arguments.Length => call.Arguments[child.Index],
+                        BoundRecord record => record.Fields.FirstOrDefault(f => f.Path is [var field] && field == child.Field)?.Value,
+                        _ => null,
+                    };
+                    if (next is null) return null;
+                    pending.Push(next);
+                }
+            }
+            return cases;
         }
 
         public HashSet<string> Contents(BoundType? type)
@@ -967,6 +1012,12 @@ public static partial class TaintAnalyzer
                 scope.Bind(binder.Name, tags, tags, binder.Type,
                     select: ctx.Policy is null ? null : Select);
             }
+
+            // Keep the bindings from the return analysis, including the let values in scope at the fold.
+            if (ctx.HidesValues)
+                foreach (var binder in arm.Pattern.Binders)
+                    if (scope.TryGetTags(binder.Name, out var tags) && tags.Any(ctx.IsPropagating))
+                        ctx.ProtectedFoldBinders.Add(binder.Syntax);
         }
         return scope;
     }
@@ -1728,14 +1779,14 @@ public static partial class TaintAnalyzer
         Dictionary<string, HashSet<string>>? fields = null;
         var type = LetType(let, func, ctx, locals);
         Func<string, HashSet<string>>? select = null;
-        if (ctx.Policy is not null && type is not null && (ctx.Analysis.ResolvedDeclarationOf(type) is not null
+        if (type is not null && (ctx.Analysis.ResolvedDeclarationOf(type) is not null
             || (ctx.Analysis.ResolveBaseType(type)?.Base ?? type).TypeArguments.Count > 0))
         {
             var before = new LocalScope(locals);
             select = path => Project(let.Value, path, func, ctx, before);
         }
         // An annotation can name a trait, whose field can read another field of the record.
-        else if (ctx.HidesValues && let.Annotation is null && HirBinder.Unwrap(let.Value) is BoundRecord { Type: { } built } record)
+        if (ctx.HidesValues && let.Annotation is null && HirBinder.Unwrap(let.Value) is BoundRecord { Type: { } built } record)
         {
             var protectedFields = ctx.GetFieldTags(built);
             fields = record.Fields.GroupBy(field => field.Path[0], StringComparer.Ordinal).ToDictionary(field => field.Key,
@@ -2045,8 +2096,12 @@ public static partial class TaintAnalyzer
 
         public bool IsEmpty => _modules.Count == 0;
 
-        public bool ProtectsDescendants(BoundModule module, StructuralFold fold, BoundExpr subject) =>
-            _modules.TryGetValue(module.Name, out var context) && context.ChildFieldTags(fold, subject).Count > 0;
+        public bool HidesFoldBinder(BoundFunctionDecl function, SyntaxNode binder)
+        {
+            if (!_contexts.TryGetValue(function, out var context)) return false;
+            InferCalleeOutputSummary(function, context);
+            return context.ProtectedFoldBinders.Contains(binder);
+        }
 
         /// <summary>Whether a protected value flows into an expression of <paramref name="module"/> that reads no
         /// parameter, such as a row input, with the protected values of the modules it imports.</summary>
@@ -2139,7 +2194,7 @@ public static partial class TaintAnalyzer
             var scopes = new Dictionary<SyntaxNode, LocalScope>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
             foreach (var match in HirWalk.DescendantsAndSelf(function.Body).OfType<BoundMatch>())
             {
-                if (match.Handled is null && match.Fold is null)
+                if (match.Handled is null)
                     continue;
                 var locals = ParameterScope(function, context);
                 var subject = InferMatchSubject(match, function, context, locals);
@@ -2151,8 +2206,8 @@ public static partial class TaintAnalyzer
                 }
             }
             return (value, member) => (value is BoundPath path ? path.Head : BoundModule.SymbolOf(value)) is BoundPatternBinderSymbol binder
-                && scopes.TryGetValue(binder.Binder, out var scope)
-                && InferExpressionTags(member ?? value, function, context, scope).Overlaps(_protectedTags);
+                && (HidesFoldBinder(function, binder.Binder) || scopes.TryGetValue(binder.Binder, out var scope)
+                    && InferExpressionTags(member ?? value, function, context, scope).Overlaps(_protectedTags));
         }
 
         private Dictionary<string, HashSet<string>> ProtectedPayload(ProtectedState? carried) =>
