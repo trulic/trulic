@@ -232,6 +232,12 @@ public class TagPolicyTests
     }
 
     [Theory]
+    [InlineData("Set<Integer> { n, 0 }.Values.Length")]
+    [InlineData("Set<Integer> { 0 }.add(n).Values.Length")]
+    [InlineData("Set<Integer> { 0 }.remove(n).Values.Length")]
+    [InlineData("Set<Integer> { 0 }.union(Set<Integer> { n }).Values.Length")]
+    [InlineData("Set<Integer> { 0 }.intersect(Set<Integer> { n }).Values.Length")]
+    [InlineData("Set<Integer> { 0 }.except(Set<Integer> { n }).Values.Length")]
     [InlineData("[1, 2].take(n).sum(_ => 1)")]
     [InlineData("[1, 2].drop(n).Length")]
     [InlineData("[n, 0].Distinct.map(_ => 1).Length")]
@@ -249,12 +255,14 @@ public class TagPolicyTests
               return fold t { Tree { Parts: _ } => Show({{count}}) }
             }
             pure Fixed(t: Tree, n: @Contact Integer): Integer {
-              return fold t { Tree { Parts: _ } => Show([n, 0].map(x => x).Length) }
+              return fold t { Tree { Parts: _ } => Show([n, 0].map(x => x).Length) + Show(Set<Integer> { n }.Values.Length) }
             }
             """, (7, "Show.x"));
     }
 
     [Theory]
+    [InlineData("Set<Key> { k, k with { Id: ps.Length } }.Values.Length")]
+    [InlineData("Set<Key> { k, Key { Id: ps.Length } }.Length")]
     [InlineData("Map<Integer, Integer> { ps.Length: 1, 0: 2 }.Length")]
     [InlineData("(bag with { Named[ps.Length]: 1 }).Named.Length")]
     [InlineData("match [ps.Length, 0].groupBy(x => x).get(0) { Some(g) => g.Length, None => 0 }")]
@@ -273,7 +281,8 @@ public class TagPolicyTests
             shape Tree { @Contact Parts: List<Tree> }
             shape Bag { Named: Map<Integer, Integer> }
             private pure Show(x: @Analytics Integer): Integer { return x }
-            pure Count(t: Tree, bag: Bag): Integer {
+            shape Key { Id: Integer }
+            pure Count(t: Tree, bag: Bag, k: Key): Integer {
               return fold t { Tree { Parts: ps } => Show({{count}}) }
             }
             pure Fixed(t: Tree, bag: Bag): Integer {
@@ -283,7 +292,7 @@ public class TagPolicyTests
                 Show([0, 1].set([0].take(ps.Length).Length, 0).Length)
               }
             }
-            """, (8, "Show.x"));
+            """, (9, "Show.x"));
     }
 
     [Theory]
@@ -963,12 +972,31 @@ public class TagPolicyTests
     }
 
     [Theory]
-    [InlineData("users")]
-    [InlineData("Set<User> { user }")]
-    [InlineData("Set<User> {}.union(users)")]
-    [InlineData("users.intersect(Set<User> { user })")]
-    [InlineData("users.except(Set<User> {})")]
-    public void SetValuesPreserveTheSelectedField(string set)
+    [InlineData("Set<User> { a, b }.Length")]
+    [InlineData("Set<User> { a, b }.Values.Length")]
+    [InlineData("users.add(a).Values.sum(_ => 1)")]
+    [InlineData("users.intersect(Set<User> { a }).Values.map(u => u.Name).Length")]
+    public void SetCountsDependOnTheFieldsComparedForEquality(string count)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { Name: String, @Contact Email: String }
+            pure Count(users: Set<User>, a: User, b: User): @Analytics Integer {
+                return {{count}}
+            }
+            """, (6, "Count.return"));
+    }
+
+    [Theory]
+    [InlineData("users.Values")]
+    [InlineData("Set<User> { user }.Values")]
+    [InlineData("Set<User> {}.union(users).Values")]
+    [InlineData("users.intersect(Set<User> { user }).Values")]
+    [InlineData("users.intersect(Set<User> { user }).Values.take(2).map(u => u)")]
+    [InlineData("users.except(Set<User> {}).Values")]
+    public void SetValuesPreserveTheSelectedField(string values)
     {
         AssertProhibited($$"""
             module App
@@ -976,10 +1004,10 @@ public class TagPolicyTests
             tag Analytics
             shape User { Name: String, @Contact Email: String }
             pure Safe(users: Set<User>, user: User): @Analytics List<String> {
-                return {{set}}.Values.map(u => u.Name)
+                return {{values}}.map(u => u.Name)
             }
             pure Blocked(users: Set<User>, user: User): @Analytics List<String> {
-                return {{set}}.Values.map(u => u.Email)
+                return {{values}}.map(u => u.Email)
             }
             """, (9, "Blocked.return"));
     }
