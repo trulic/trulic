@@ -972,6 +972,64 @@ public class TagPolicyTests
     }
 
     [Fact]
+    public void SetEqualityRetainsTagsFromBindingsAndTraitFields()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            trait HasId { Number: Integer }
+            shape Tree : HasId {
+                @Contact Id: Integer
+                Parts: List<Tree>
+                implement HasId { Number = Id }
+            }
+            private pure Show(n: @Analytics Integer): Integer { return n }
+            pure Count(t: Tree): Integer {
+                return fold t { Tree { Id: n, Parts: ps } => Show(Set<Integer> { n, 0 }.Length) + ps.Length }
+            }
+            pure Direct(t: Tree): Integer {
+                return match t { Tree { Id: n } => Show(Set<Integer> { n, 0 }.Length) }
+            }
+            private pure Size(t: HasId): Integer { return Set<Integer> { t.Number, 0 }.Length }
+            pure Read(t: Tree): Integer { return Show(Size(t)) }
+            """, (12, "Show.n"), (15, "Show.n"), (18, "Show.n"));
+    }
+
+    [Fact]
+    public void AnExternSetHasNoKnownSize()
+    {
+        var result = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("""
+                module Policy
+                tag Contact propagates blocks [Analytics]
+                tag Analytics
+                shape User { Name: String, @Contact Email: String }
+                """),
+            TrulicParser.Parse("""
+                extern module Source impl "Source.impl.cs"
+                import Policy
+                extern Load(x: Integer): Set<User>
+                """),
+            TrulicParser.Parse("""
+                module App
+                import Policy
+                import Source
+                pure Count(x: Integer): @Analytics Integer rejects ExternFault {
+                    let users = Load(x)
+                    return users.Length
+                }
+                pure Listed(x: Integer): @Analytics Integer rejects ExternFault {
+                    let users = Load(x)
+                    return users.Values.Length
+                }
+                """)]);
+        Assert.Equal([("TRULIC2235", 6), ("TRULIC2235", 10)],
+            result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Code.StartsWith("TRULIC2", StringComparison.Ordinal))
+                .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Fact]
     public void SetMembershipReadsOnlyTheEqualityFieldsLeftAfterAnUpdate()
     {
         AssertProhibited("""
@@ -1005,10 +1063,11 @@ public class TagPolicyTests
             tag Analytics
             shape User { Name: String, @Contact Email: String }
             private pure Built(user: User): Set<User> { return {{set}} }
+            private pure Echo(xs: Set<User>): Set<User> { return xs }
             pure Size(user: User): @Analytics Integer {
                 let xs = {{set}}
                 let ys = xs
-                return xs.Length + ys.Values.Length + Built(user).Length
+                return xs.Length + ys.Values.Length + Built(user).Length + Echo(xs).Length
             }
             """);
     }
