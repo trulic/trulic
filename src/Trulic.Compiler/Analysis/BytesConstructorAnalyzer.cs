@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.LiteralPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -66,7 +67,7 @@ public static class BytesConstructorAnalyzer
         {
             case "FromHex":
                 if (!TrySingleStringLiteral(arguments, callLocation, "Bytes.FromHex", diagnostics, out var hex)) return;
-                if (hex.Length % 2 != 0 || !hex.All(IsHexDigit))
+                if (!hex.All(c => LiteralPolicyFunctions.HexDigits.IndexOf(c) >= 0) || HexPairs.Create(hex).IsError)
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidBytesLiteral,
                         $"'Bytes.FromHex(\"{hex}\")' is not a valid even-length hexadecimal literal.",
@@ -137,7 +138,4 @@ public static class BytesConstructorAnalyzer
         }
         return -1;
     }
-
-    private static bool IsHexDigit(char c) =>
-        (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }

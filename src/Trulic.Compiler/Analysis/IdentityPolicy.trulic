@@ -1,0 +1,79 @@
+module Trulic.Compiler.Analysis.IdentityPolicy
+
+private shape IdentityKey {
+  Name: String
+  Found: Boolean
+}
+
+private union IdentitySelection {
+  Selected(Names: List<String>)
+  Missing(Names: List<String>)
+  Ambiguous(Names: List<String>)
+  NoIdentity
+}
+
+/// An explicit identity takes precedence. Only inference needs the list of fields in declaration order.
+private pure SelectIdentity(
+  owner: String,
+  fields: List<String>,
+  declared: Option<List<IdentityKey>>
+): IdentitySelection {
+  if (declared != None) {
+    let absent = declared.filter(key => !key.Found).map(key => key.Name)
+    if (absent.Length > 0) {
+      return IdentitySelection.Missing(absent)
+    }
+    return IdentitySelection.Selected(declared.map(key => key.Name))
+  }
+  let conventional = owner + "Id"
+  let candidates = fields.filter(name => name == "Id" || name == conventional)
+  return match candidates.Length {
+    0 => IdentitySelection.NoIdentity
+    1 => IdentitySelection.Selected(candidates)
+    _ => IdentitySelection.Ambiguous(candidates)
+  }
+
+  verify "field names match exactly and retain declaration order" {
+    ("Order", ["ID", "OrderID", "ClientId"], None) == IdentitySelection.NoIdentity
+    ("Order", ["Id", "ClientId"], None) == IdentitySelection.Selected(["Id"])
+    ("Order", ["OrderId"], None) == IdentitySelection.Selected(["OrderId"])
+    ("Order", ["OrderId", "Id"], None) == IdentitySelection.Ambiguous(["OrderId", "Id"])
+    ("Order", ["Id", "Id"], None) == IdentitySelection.Ambiguous(["Id", "Id"])
+  }
+  verify "an explicit identity can use a different order" {
+    ("Order", [], Some([
+      IdentityKey { Name: "Store", Found: true },
+      IdentityKey { Name: "OrderId", Found: true },
+    ])) == IdentitySelection.Selected(["Store", "OrderId"])
+    ("Order", [], Some([
+      IdentityKey { Name: "Store", Found: false },
+      IdentityKey { Name: "Id", Found: true },
+      IdentityKey { Name: "Number", Found: false },
+    ])) == IdentitySelection.Missing(["Store", "Number"])
+    ("Order", [], Some([])) == IdentitySelection.Selected([])
+  }
+}
+
+private enum IdentityField {
+  Scalar
+  Optional
+  Collection
+  Generic
+}
+
+private pure FieldKind(head: String, generic: Boolean): IdentityField {
+  return match head {
+    "Option" => IdentityField.Optional
+    "List" => IdentityField.Collection
+    "Map" => IdentityField.Collection
+    _ => generic ? IdentityField.Generic : IdentityField.Scalar
+  }
+
+  verify "specific errors precede the general restriction" {
+    ("Option", true) == IdentityField.Optional
+    ("List", true) == IdentityField.Collection
+    ("Map", true) == IdentityField.Collection
+    ("Box", true) == IdentityField.Generic
+    ("OrderId", false) == IdentityField.Scalar
+  }
+}

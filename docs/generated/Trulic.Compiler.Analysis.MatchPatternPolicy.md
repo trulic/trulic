@@ -498,16 +498,16 @@ The word a message uses for a case of each owner.
 
 ## Verification work
 
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 7, Draw 13. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 3, Draw 10. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 7, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 6, Boundary 7, Draw 7. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 5, Boundary 3, Draw 5. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 8, Boundary 2, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 8, failures 0, unresolved 5.
-- Inputs from the budget 96. Evaluator calls 96, emitted calls 0, reused observations 0.
+- Inputs from the budget 71. Evaluator calls 71, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

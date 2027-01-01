@@ -306,13 +306,13 @@ host's own JSON converter does not follow.
 
 ## Verification work
 
-- `Trulic.Compiler.Naming.TypeMappingPolicy.CsType` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 8, Trace 1, Boundary 7, Draw 9. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.CsType` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 8, Trace 1, Boundary 1, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 5, failures 0, unresolved 5.
-- Inputs from the budget 75. Evaluator calls 75, emitted calls 0, reused observations 0.
+- Inputs from the budget 50. Evaluator calls 50, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

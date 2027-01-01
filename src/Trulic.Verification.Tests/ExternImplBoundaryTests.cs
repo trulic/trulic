@@ -102,12 +102,41 @@ public sealed class ExternImplBoundaryTests : IDisposable
 
                 private static partial long Hash__Impl(string input) => Mix(input) + Offset + ExprProp + GetOnlyProp;
 
+                [global::System.Runtime.CompilerServices.MethodImplAttribute(
+                    System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
                 private static long Mix(string input) => input.Length * Weights[0];
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void EachInvalidMemberReportsItsFirstViolationAtTheWrittenDeclaration()
+    {
+        WriteBaseExternModule();
+        Write("Ext.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial long Hash__Impl(string input) => input.Length;
+                public extern long Helper();
+                private unsafe int counter;
+                private int Current { get; set; }
+            }
+            """);
+
+        var errors = VerifyRunner.Run(_tempDir).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column, d.Message));
+        const string code = DiagnosticCodes.ExternImplUnrelatedDeclaration;
+        Assert.Equal(
+        [
+            (code, 5, 24, "[Ext.impl.cs] Extern implementation method 'Helper' must be private; unrelated public or internal helpers are not allowed."),
+            (code, 6, 5, "[Ext.impl.cs] Extern implementation field 'counter' must not use the 'unsafe' modifier."),
+            (code, 7, 17, "[Ext.impl.cs] Extern implementation property 'Current' must be static."),
+        ], errors);
     }
 
     [Theory]

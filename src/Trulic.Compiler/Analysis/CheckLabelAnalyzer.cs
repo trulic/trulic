@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Trulic.Compiler.Analysis.LiteralPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Syntax;
@@ -7,8 +8,6 @@ namespace Trulic.Compiler.Analysis;
 
 public static class CheckLabelAnalyzer
 {
-    private const int MaxLabelLength = 48;
-
     public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -89,7 +88,7 @@ public static class CheckLabelAnalyzer
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.InvalidCheckLabelFormat,
                     $"check label '{label}' in {container} is not a valid label — a label must match " +
-                    $"[a-zA-Z][a-zA-Z0-9_-]* and be 1–{MaxLabelLength} characters",
+                    $"[a-zA-Z][a-zA-Z0-9_-]* and be 1–{LiteralPolicyFunctions.MaxLabelLength} characters",
                     DiagnosticSeverity.Error,
                     check.Location));
             }
@@ -108,24 +107,12 @@ public static class CheckLabelAnalyzer
 
     private static bool IsValidLabel(string label)
     {
-        if (label.Length == 0 || label.Length > MaxLabelLength)
-            return false;
-
-        if (!IsAsciiLetter(label[0]))
+        if (LabelLength.Create(label).IsError || LiteralPolicyFunctions.Letters.IndexOf(label[0]) < 0)
             return false;
 
         for (var i = 1; i < label.Length; i++)
-        {
-            var ch = label[i];
-            if (!IsAsciiLetter(ch) && !IsAsciiDigit(ch) && ch != '_' && ch != '-')
+            if (LiteralPolicyFunctions.LabelCharacters.IndexOf(label[i]) < 0)
                 return false;
-        }
-
         return true;
     }
-
-    private static bool IsAsciiLetter(char ch) =>
-        (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
-
-    private static bool IsAsciiDigit(char ch) => ch >= '0' && ch <= '9';
 }

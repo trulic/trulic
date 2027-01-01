@@ -223,14 +223,14 @@ Function checks read members of bound values without admitting bare parameter he
 
 ## Verification work
 
-- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 10, Draw 6. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Boundary 7, Draw 10. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 5, Boundary 8, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 3, Boundary 7, Draw 4. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed` arguments · routine check · checked the full admitted domain. Population 2 before admission. Distinct inputs 2 of 2, checked 2, excluded 0, lost 0. Evaluator calls 2. Evaluator only. Sources Example 2, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 6, failures 0, unresolved 2.
-- Inputs from the budget 50. Evaluator calls 50, emitted calls 0, reused observations 0.
+- Inputs from the budget 40. Evaluator calls 40, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

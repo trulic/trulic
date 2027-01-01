@@ -154,11 +154,11 @@ left out an input or a command, so even one step can lead somewhere else.
 ## Verification work
 
 - `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` at 71:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Trulic.Compiler.Docs.ReachabilityPolicy.Extent` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 7, Boundary 7, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.ReachabilityPolicy.Extent` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 7, Boundary 2, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` claim at 71:3, assertion 1 bindings · proof control on prior inputs only · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 8, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Enumeration 4, Draw 1. Independent draws 0. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 23. Evaluator calls 27, emitted calls 0, reused observations 0.
+- Inputs from the budget 18. Evaluator calls 22, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

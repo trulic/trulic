@@ -254,6 +254,8 @@ eng/update-bootstrap.sh
 ```
 
 The first build needs the checked-in [stage-0 snapshot](docs/adr/0018-bootstrap-via-checked-in-snapshot.md) of the `.trulic` modules under `src/Trulic.Compiler/`.
+This includes the [library rules](src/Trulic.Compiler/Analysis/LibraryPolicy.trulic) that the source generator and verifier share.
+Keep the Roslyn syntax walk in C# so both tools can pass the same facts to those rules.
 If a new C# call needs a new policy, add the call after you regenerate the snapshot.
 The script regenerates the snapshot with the old policies and again with the new ones.
 It checks that the rebuilt compiler emits the same files.

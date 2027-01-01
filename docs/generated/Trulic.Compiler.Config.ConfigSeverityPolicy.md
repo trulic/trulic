@@ -286,12 +286,12 @@ evidence, a failed proof gate or a failure to build the program.
 
 ## Verification work
 
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 5, Boundary 6, Draw 13. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 14, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 5, Boundary 6, Draw 7. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 4, failures 0, unresolved 2.
-- Inputs from the budget 38. Evaluator calls 38, emitted calls 0, reused observations 0.
+- Inputs from the budget 28. Evaluator calls 28, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

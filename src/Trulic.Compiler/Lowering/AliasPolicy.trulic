@@ -1,0 +1,61 @@
+module Trulic.Compiler.Lowering.AliasPolicy
+
+private enum Storage {
+  Reference
+  Uninitialized
+  Value
+}
+
+/// A named union has a null default. A type union has an empty discriminator.
+private pure StorageOf(kind: String, hasTypeCases: Boolean): Storage {
+  return match kind {
+    "String" => Storage.Reference
+    "Case" => Storage.Reference
+    "Union" => hasTypeCases ? Storage.Uninitialized : Storage.Reference
+    "Result" => Storage.Uninitialized
+    "Shape" => Storage.Reference
+    "Entity" => Storage.Reference
+    "Trait" => Storage.Reference
+    "Error" => Storage.Reference
+    _ => Storage.Value
+  }
+
+  verify "the representation determines which defaults need evaluation" {
+    ("String", false) == Storage.Reference
+    ("Case", false) == Storage.Reference
+    ("Union", false) == Storage.Reference
+    ("Union", true) == Storage.Uninitialized
+    ("Result", false) == Storage.Uninitialized
+    ("Shape", false) == Storage.Reference
+    ("Entity", false) == Storage.Reference
+    ("Trait", false) == Storage.Reference
+    ("Error", false) == Storage.Reference
+    ("Alias", false) == Storage.Value
+    ("Enum", false) == Storage.Value
+    ("Integer", false) == Storage.Value
+    ("Option", false) == Storage.Value
+    ("", false) == Storage.Value
+  }
+}
+
+private enum DefaultAction {
+  Accept
+  Refuse
+  Evaluate
+}
+
+private pure DefaultOf(checkedChain: Boolean, storage: Storage): DefaultAction {
+  if (!checkedChain) {
+    return DefaultAction.Accept
+  }
+  return storage == Storage.Value ? DefaultAction.Evaluate : DefaultAction.Refuse
+
+  verify "an unchecked chain has no predicate to violate" {
+    (false, Storage.Reference) == DefaultAction.Accept
+    (false, Storage.Uninitialized) == DefaultAction.Accept
+    (false, Storage.Value) == DefaultAction.Accept
+    (true, Storage.Reference) == DefaultAction.Refuse
+    (true, Storage.Uninitialized) == DefaultAction.Refuse
+    (true, Storage.Value) == DefaultAction.Evaluate
+  }
+}

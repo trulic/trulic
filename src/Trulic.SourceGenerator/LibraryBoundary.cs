@@ -7,6 +7,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Trulic.Compiler.Analysis.LibraryPolicy;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -14,15 +15,6 @@ using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 
 namespace Trulic.Boundary;
-
-internal enum SdkInfrastructureKind
-{
-    None,
-    Empty,
-    GlobalUsingsOnly,
-    AssemblyAttributesOnly,
-    TrulicSentinelOnly,
-}
 
 internal sealed class BoundaryIssue : IEquatable<BoundaryIssue>
 {
@@ -254,110 +246,14 @@ internal static class LibraryBoundary
     public const string SentinelFileName = "TrulicGeneratorSentinel.g.cs";
     public const string BuildContextFileName = "TrulicBuildContext.g.txt";
 
-    private static readonly HashSet<string> PermittedSdkAssemblyAttributes = new(StringComparer.Ordinal)
-    {
-        "TargetFramework",
-        "TargetFrameworkAttribute",
-        "System.Runtime.Versioning.TargetFramework",
-        "System.Runtime.Versioning.TargetFrameworkAttribute",
-        "AssemblyCompany",
-        "AssemblyCompanyAttribute",
-        "System.Reflection.AssemblyCompany",
-        "System.Reflection.AssemblyCompanyAttribute",
-        "AssemblyConfiguration",
-        "AssemblyConfigurationAttribute",
-        "System.Reflection.AssemblyConfiguration",
-        "System.Reflection.AssemblyConfigurationAttribute",
-        "AssemblyCopyright",
-        "AssemblyCopyrightAttribute",
-        "System.Reflection.AssemblyCopyright",
-        "System.Reflection.AssemblyCopyrightAttribute",
-        "AssemblyCulture",
-        "AssemblyCultureAttribute",
-        "System.Reflection.AssemblyCulture",
-        "System.Reflection.AssemblyCultureAttribute",
-        "AssemblyDescription",
-        "AssemblyDescriptionAttribute",
-        "System.Reflection.AssemblyDescription",
-        "System.Reflection.AssemblyDescriptionAttribute",
-        "AssemblyFileVersion",
-        "AssemblyFileVersionAttribute",
-        "System.Reflection.AssemblyFileVersion",
-        "System.Reflection.AssemblyFileVersionAttribute",
-        "AssemblyInformationalVersion",
-        "AssemblyInformationalVersionAttribute",
-        "System.Reflection.AssemblyInformationalVersion",
-        "System.Reflection.AssemblyInformationalVersionAttribute",
-        "AssemblyMetadata",
-        "AssemblyMetadataAttribute",
-        "System.Reflection.AssemblyMetadata",
-        "System.Reflection.AssemblyMetadataAttribute",
-        "AssemblyProduct",
-        "AssemblyProductAttribute",
-        "System.Reflection.AssemblyProduct",
-        "System.Reflection.AssemblyProductAttribute",
-        "AssemblyTitle",
-        "AssemblyTitleAttribute",
-        "System.Reflection.AssemblyTitle",
-        "System.Reflection.AssemblyTitleAttribute",
-        "AssemblyTrademark",
-        "AssemblyTrademarkAttribute",
-        "System.Reflection.AssemblyTrademark",
-        "System.Reflection.AssemblyTrademarkAttribute",
-        "AssemblyVersion",
-        "AssemblyVersionAttribute",
-        "System.Reflection.AssemblyVersion",
-        "System.Reflection.AssemblyVersionAttribute",
-        "NeutralResourcesLanguage",
-        "NeutralResourcesLanguageAttribute",
-        "System.Resources.NeutralResourcesLanguage",
-        "System.Resources.NeutralResourcesLanguageAttribute",
-        "SupportedOSPlatform",
-        "SupportedOSPlatformAttribute",
-        "System.Runtime.Versioning.SupportedOSPlatform",
-        "System.Runtime.Versioning.SupportedOSPlatformAttribute",
-        "TargetPlatform",
-        "TargetPlatformAttribute",
-        "System.Runtime.Versioning.TargetPlatform",
-        "System.Runtime.Versioning.TargetPlatformAttribute",
-        "CLSCompliant",
-        "CLSCompliantAttribute",
-        "System.CLSCompliant",
-        "System.CLSCompliantAttribute",
-    };
+    private static readonly HashSet<string> PermittedSdkAssemblyAttributes =
+        new(LibraryPolicyFunctions.SdkAttributes, StringComparer.Ordinal);
 
-    private static readonly HashSet<string> PermittedExternMemberAttributes = new(StringComparer.Ordinal)
-    {
-        "MethodImpl",
-        "MethodImplAttribute",
-        "System.Runtime.CompilerServices.MethodImpl",
-        "System.Runtime.CompilerServices.MethodImplAttribute",
-        "SuppressMessage",
-        "SuppressMessageAttribute",
-        "System.Diagnostics.CodeAnalysis.SuppressMessage",
-        "System.Diagnostics.CodeAnalysis.SuppressMessageAttribute",
-        "ExcludeFromCodeCoverage",
-        "ExcludeFromCodeCoverageAttribute",
-        "System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage",
-        "System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute",
-        "DebuggerStepThrough",
-        "DebuggerStepThroughAttribute",
-        "System.Diagnostics.DebuggerStepThrough",
-        "System.Diagnostics.DebuggerStepThroughAttribute",
-        "Obsolete",
-        "ObsoleteAttribute",
-        "System.Obsolete",
-        "System.ObsoleteAttribute",
-    };
+    private static readonly HashSet<string> PermittedExternMemberAttributes =
+        new(LibraryPolicyFunctions.ExternAttributes, StringComparer.Ordinal);
 
-    private static readonly HashSet<string> TrulicAnalyzerFileNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Trulic.SourceGenerator.dll",
-        "Trulic.Compiler.dll",
-        "Trulic.Runtime.dll",
-        "Trulic.Analyzers.dll",
-        "Microsoft.Bcl.AsyncInterfaces.dll",
-    };
+    private static readonly HashSet<string> TrulicAnalyzerFileNames =
+        new(LibraryPolicyFunctions.AnalyzerFiles, StringComparer.OrdinalIgnoreCase);
 
     public static CSharpInputSnapshot Capture(Compilation compilation, bool digests, CancellationToken cancellationToken)
     {
@@ -389,7 +285,7 @@ internal static class LibraryBoundary
         {
             return new CSharpFileSummary(
                 tree.FilePath ?? string.Empty,
-                SdkInfrastructureKind.None,
+                SdkInfrastructureKind.Other,
                 ImmutableArray<string>.Empty,
                 ImmutableArray<BoundaryIssue>.Empty,
                 ImmutableArray<DeclaredFunctionsClass>.Empty,
@@ -707,50 +603,28 @@ internal static class LibraryBoundary
     private static (SdkInfrastructureKind Kind, ImmutableArray<string> DisallowedAttributes) ClassifySdkInfrastructure(
         CompilationUnitSyntax root)
     {
-        if (root.Externs.Count > 0)
-            return (SdkInfrastructureKind.None, ImmutableArray<string>.Empty);
+        var kind = LibraryPolicyFunctions.Infrastructure(
+            hasExterns: root.Externs.Count > 0,
+            hasMembers: root.Members.Count > 0,
+            sentinel: root.Members.Count == 1 && IsExactTrulicSentinel(root.Members[0]),
+            hasAttributes: root.AttributeLists.Count > 0,
+            assemblyOnly: root.AttributeLists.All(a => a.Target is not null && a.Target.Identifier.IsKind(SyntaxKind.AssemblyKeyword)),
+            globals: root.Usings.Any(u => !u.GlobalKeyword.IsKind(SyntaxKind.None)),
+            locals: root.Usings.Any(u => u.GlobalKeyword.IsKind(SyntaxKind.None)));
+        if (kind != SdkInfrastructureKind.AssemblyAttributesOnly || root.AttributeLists.Count == 0)
+            return (kind, ImmutableArray<string>.Empty);
 
-        if (root.Members.Count == 0)
+        var disallowed = ImmutableArray.CreateBuilder<string>();
+        foreach (var list in root.AttributeLists)
         {
-            if (root.AttributeLists.Count == 0)
+            foreach (var attr in list.Attributes)
             {
-                if (root.Usings.Count == 0)
-                    return (SdkInfrastructureKind.Empty, ImmutableArray<string>.Empty);
-                if (root.Usings.All(u => !u.GlobalKeyword.IsKind(SyntaxKind.None)))
-                    return (SdkInfrastructureKind.GlobalUsingsOnly, ImmutableArray<string>.Empty);
-                if (root.Usings.All(u => u.GlobalKeyword.IsKind(SyntaxKind.None)))
-                    return (SdkInfrastructureKind.AssemblyAttributesOnly, ImmutableArray<string>.Empty);
-                return (SdkInfrastructureKind.None, ImmutableArray<string>.Empty);
+                var attrName = NormalizeName(attr.Name);
+                if (!PermittedSdkAssemblyAttributes.Contains(attrName))
+                    disallowed.Add(attrName);
             }
-
-            var allLocalUsings = root.Usings.All(u => u.GlobalKeyword.IsKind(SyntaxKind.None));
-            var allAssemblyAttributes = root.AttributeLists.All(a =>
-                a.Target is not null && a.Target.Identifier.IsKind(SyntaxKind.AssemblyKeyword));
-            if (!allLocalUsings || !allAssemblyAttributes)
-                return (SdkInfrastructureKind.None, ImmutableArray<string>.Empty);
-
-            var disallowed = ImmutableArray.CreateBuilder<string>();
-            foreach (var list in root.AttributeLists)
-            {
-                foreach (var attr in list.Attributes)
-                {
-                    var attrName = NormalizeName(attr.Name);
-                    if (!PermittedSdkAssemblyAttributes.Contains(attrName))
-                        disallowed.Add(attrName);
-                }
-            }
-            return (SdkInfrastructureKind.AssemblyAttributesOnly, disallowed.ToImmutable());
         }
-
-        if (root.Usings.Count == 0
-            && root.AttributeLists.Count == 0
-            && root.Members.Count == 1
-            && IsExactTrulicSentinel(root.Members[0]))
-        {
-            return (SdkInfrastructureKind.TrulicSentinelOnly, ImmutableArray<string>.Empty);
-        }
-
-        return (SdkInfrastructureKind.None, ImmutableArray<string>.Empty);
+        return (kind, disallowed.ToImmutable());
     }
 
     private static bool IsExactTrulicSentinel(MemberDeclarationSyntax member)
@@ -840,32 +714,25 @@ internal static class LibraryBoundary
     {
         var name = cls.Identifier.ValueText;
         var (line, column) = StartPosition(cls.Identifier);
-        string? headerProblem = null;
-
-        if (!cls.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword))
-            || !cls.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)))
+        var header = LibraryPolicyFunctions.Header(
+            cls.Modifiers.Any(SyntaxKind.StaticKeyword), cls.Modifiers.Any(SyntaxKind.PartialKeyword),
+            cls.Modifiers.Any(m => m.Kind() is SyntaxKind.PrivateKeyword or SyntaxKind.ProtectedKeyword
+                or SyntaxKind.FileKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.SealedKeyword
+                or SyntaxKind.NewKeyword or SyntaxKind.UnsafeKeyword),
+            cls.BaseList is not null, cls.TypeParameterList is not null || cls.ParameterList is not null);
+        var headerProblem = header switch
         {
-            headerProblem = $"Extern implementation class '{@namespace}.{name}' must be declared 'static partial class {name}'.";
-        }
-        else if (cls.Modifiers.Any(m =>
-            m.IsKind(SyntaxKind.PrivateKeyword)
-            || m.IsKind(SyntaxKind.ProtectedKeyword)
-            || m.IsKind(SyntaxKind.FileKeyword)
-            || m.IsKind(SyntaxKind.AbstractKeyword)
-            || m.IsKind(SyntaxKind.SealedKeyword)
-            || m.IsKind(SyntaxKind.NewKeyword)
-            || m.IsKind(SyntaxKind.UnsafeKeyword)))
-        {
-            headerProblem = $"Extern implementation class '{@namespace}.{name}' has disallowed modifiers; declare it as 'static partial class {name}'.";
-        }
-        else if (cls.BaseList is not null)
-        {
-            headerProblem = $"Extern implementation class '{@namespace}.{name}' must not declare a base type or interface list.";
-        }
-        else if (cls.TypeParameterList is not null || cls.ParameterList is not null)
-        {
-            headerProblem = $"Extern implementation class '{@namespace}.{name}' must not declare type parameters or a primary constructor.";
-        }
+            HeaderIssue.Valid => null,
+            HeaderIssue.NeedsStaticPartial =>
+                $"Extern implementation class '{@namespace}.{name}' must be declared 'static partial class {name}'.",
+            HeaderIssue.Modifier =>
+                $"Extern implementation class '{@namespace}.{name}' has disallowed modifiers; declare it as 'static partial class {name}'.",
+            HeaderIssue.BaseList =>
+                $"Extern implementation class '{@namespace}.{name}' must not declare a base type or interface list.",
+            HeaderIssue.Parameters =>
+                $"Extern implementation class '{@namespace}.{name}' must not declare type parameters or a primary constructor.",
+            _ => throw new ArgumentOutOfRangeException(nameof(cls)),
+        };
 
         var memberIssues = ImmutableArray.CreateBuilder<BoundaryIssue>();
         CheckPermittedAttributes(cls.DescendantNodes().OfType<AttributeSyntax>(), memberIssues);
@@ -888,80 +755,29 @@ internal static class LibraryBoundary
         switch (member)
         {
             case MethodDeclarationSyntax method:
-                if (HasNonPrivateVisibility(method.Modifiers))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation method '{method.Identifier.ValueText}' must be private; unrelated public or internal helpers are not allowed.",
+                var methodIssue = LibraryPolicyFunctions.Method(HasNonPrivateVisibility(method.Modifiers),
+                    method.Modifiers.Any(SyntaxKind.StaticKeyword), method.Modifiers.Any(SyntaxKind.ExternKeyword),
+                    method.Modifiers.Any(SyntaxKind.UnsafeKeyword));
+                if (methodIssue != MemberIssue.Valid)
+                    issues.Add(Issue($"Extern implementation method '{method.Identifier.ValueText}' {Problem(methodIssue)}",
                         method.Identifier));
-                }
-                else if (!method.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword)))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation method '{method.Identifier.ValueText}' must be static.",
-                        method.Identifier));
-                }
-                else if (method.Modifiers.Any(m => m.IsKind(SyntaxKind.ExternKeyword)))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation method '{method.Identifier.ValueText}' must not use the C# 'extern' modifier.",
-                        method.Identifier));
-                }
-                else if (method.Modifiers.Any(m => m.IsKind(SyntaxKind.UnsafeKeyword)))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation method '{method.Identifier.ValueText}' must not use the 'unsafe' modifier.",
-                        method.Identifier));
-                }
                 return;
 
             case FieldDeclarationSyntax field:
-                if (HasNonPrivateVisibility(field.Modifiers))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation field '{DescribeDeclaration(field)}' must be private.",
-                        field));
-                }
-                else if (field.Modifiers.Any(m => m.IsKind(SyntaxKind.UnsafeKeyword)))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation field '{DescribeDeclaration(field)}' must not use the 'unsafe' modifier.",
-                        field));
-                }
-                else if (!field.Modifiers.Any(m => m.IsKind(SyntaxKind.ConstKeyword))
-                    && !(field.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword))
-                        && field.Modifiers.Any(m => m.IsKind(SyntaxKind.ReadOnlyKeyword))))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation field '{DescribeDeclaration(field)}' must be 'private const' or 'private static readonly'.",
-                        field));
-                }
+                var fieldIssue = LibraryPolicyFunctions.Field(HasNonPrivateVisibility(field.Modifiers),
+                    field.Modifiers.Any(SyntaxKind.UnsafeKeyword), field.Modifiers.Any(SyntaxKind.ConstKeyword),
+                    field.Modifiers.Any(SyntaxKind.StaticKeyword), field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword));
+                if (fieldIssue != MemberIssue.Valid)
+                    issues.Add(Issue($"Extern implementation field '{DescribeDeclaration(field)}' {Problem(fieldIssue)}", field));
                 return;
 
             case PropertyDeclarationSyntax prop:
-                if (HasNonPrivateVisibility(prop.Modifiers))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation property '{prop.Identifier.ValueText}' must be private.",
+                var propertyIssue = LibraryPolicyFunctions.Property(HasNonPrivateVisibility(prop.Modifiers),
+                    prop.Modifiers.Any(SyntaxKind.StaticKeyword), prop.Modifiers.Any(SyntaxKind.UnsafeKeyword),
+                    IsGetOnlyProperty(prop));
+                if (propertyIssue != MemberIssue.Valid)
+                    issues.Add(Issue($"Extern implementation property '{prop.Identifier.ValueText}' {Problem(propertyIssue)}",
                         prop.Identifier));
-                }
-                else if (!prop.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword)))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation property '{prop.Identifier.ValueText}' must be static.",
-                        prop.Identifier));
-                }
-                else if (prop.Modifiers.Any(m => m.IsKind(SyntaxKind.UnsafeKeyword)))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation property '{prop.Identifier.ValueText}' must not use the 'unsafe' modifier.",
-                        prop.Identifier));
-                }
-                else if (!IsGetOnlyProperty(prop))
-                {
-                    issues.Add(Issue(
-                        $"Extern implementation property '{prop.Identifier.ValueText}' must be get-only; mutable static properties are not allowed.",
-                        prop.Identifier));
-                }
                 return;
 
             default:
@@ -970,6 +786,19 @@ internal static class LibraryBoundary
                     member));
                 return;
         }
+
+        string Problem(MemberIssue issue) => issue switch
+        {
+            MemberIssue.Visibility when member is MethodDeclarationSyntax =>
+                "must be private; unrelated public or internal helpers are not allowed.",
+            MemberIssue.Visibility => "must be private.",
+            MemberIssue.Instance => "must be static.",
+            MemberIssue.External => "must not use the C# 'extern' modifier.",
+            MemberIssue.Unsafe => "must not use the 'unsafe' modifier.",
+            MemberIssue.Mutable when member is FieldDeclarationSyntax => "must be 'private const' or 'private static readonly'.",
+            MemberIssue.Mutable => "must be get-only; mutable static properties are not allowed.",
+            _ => throw new ArgumentOutOfRangeException(nameof(issue)),
+        };
     }
 
     private static bool IsGetOnlyProperty(PropertyDeclarationSyntax prop)

@@ -84,8 +84,7 @@ The build checked these rules least. Start with the first.
 
 ### `Trulic.Compiler`
 
-- [`Config.ConfigSeverityPolicy`](Trulic.Compiler.Config.ConfigSeverityPolicy.md) _[verified]_ — Single source of truth for the trulic.json diagnostic-severity rules: which severity tokens are recognized, how an override renders as a diagnostic severity, which diagnostic codes may be overridden at all (band 1 syntax and band 2 semantic codes are locked, with documented exceptions), and what applying an override does to a diagnostic.
-- [`Naming.TypeMappingPolicy`](Trulic.Compiler.Naming.TypeMappingPolicy.md) _[verified]_ — The ABI contract for scalar types: which C# type each Trulic scalar emits as.
+- [`Hir.OverloadPolicy`](Trulic.Compiler.Hir.OverloadPolicy.md) _[verified]_
 - [`TemporalRejectionPolicy`](Trulic.Compiler.TemporalRejectionPolicy.md) _[verified]_
 
 #### `Trulic.Compiler.Analysis`
@@ -94,19 +93,41 @@ The build checked these rules least. Start with the first.
 - [`CapabilityPolicy`](Trulic.Compiler.Analysis.CapabilityPolicy.md) _[verified]_ — The contextual-capability vocabulary: which names a `using [...]` clause may declare, and what Trulic type each one's slot holds.
 - [`ComplexityPolicy`](Trulic.Compiler.Analysis.ComplexityPolicy.md) _[verified]_ — A configured maximum is a source style ceiling for each executable owner.
 - [`ConversionLatticePolicy`](Trulic.Compiler.Analysis.ConversionLatticePolicy.md) _[verified]_ — The conversion lattice of the typing pass (#1241, the language reference's "Type inference" section): which step a value of one type takes to fill a slot of another, which type two numbers join at, and what a join over candidate traits gives.
+- [`ExternPolicy`](Trulic.Compiler.Analysis.ExternPolicy.md) _[verified]_
+- [`IdentityPolicy`](Trulic.Compiler.Analysis.IdentityPolicy.md) _[verified]_
 - [`IntegerRangePolicy`](Trulic.Compiler.Analysis.IntegerRangePolicy.md) _[verified]_ — IntegerRangeAnalyzer supplies range facts from the bound operand and the literal.
 - [`IntrinsicCallPolicy`](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md) _[verified]_ — One policy owns each intrinsic member's receiver shape, argument roles, result shape, call form, equality requirement, and collection-lambda binding.
+- [`LibraryPolicy`](Trulic.Compiler.Analysis.LibraryPolicy.md) _[verified]_
+- [`LiteralPolicy`](Trulic.Compiler.Analysis.LiteralPolicy.md) _[verified]_
 - [`MatchPatternPolicy`](Trulic.Compiler.Analysis.MatchPatternPolicy.md) _[verified]_ — Whether a match arm's literal pattern can ever match its subject.
+- [`MemberPolicy`](Trulic.Compiler.Analysis.MemberPolicy.md) _[no claims]_
+- [`Mutation`](Trulic.Compiler.Analysis.Mutation.md) _[verified]_
 - [`ObligationPolicy`](Trulic.Compiler.Analysis.ObligationPolicy.md) _[verified]_ — Single source of truth for the happy-path obligation of a function (#302, #1278): every outcome of every recorded decision in its body has evidence that meets the obligation, whoever's row took it, and a public function also owes one verify row of its own, because it is API surface and its page needs a worked example.
 - [`ScalarArithmeticPolicy`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md) _[verified]_ — What an operator over two built-in scalars denotes, and which names are numbers.
 - [`TypeSpellingPolicy`](Trulic.Compiler.Analysis.TypeSpellingPolicy.md) _[verified]_ — Each built-in has exactly one spelling (ADR-0038).
 - [`VisibilityPolicy`](Trulic.Compiler.Analysis.VisibilityPolicy.md) _[verified]_
+
+#### `Trulic.Compiler.Config`
+
+- [`ConfigSeverityPolicy`](Trulic.Compiler.Config.ConfigSeverityPolicy.md) _[verified]_ — Single source of truth for the trulic.json diagnostic-severity rules: which severity tokens are recognized, how an override renders as a diagnostic severity, which diagnostic codes may be overridden at all (band 1 syntax and band 2 semantic codes are locked, with documented exceptions), and what applying an override does to a diagnostic.
+- [`ProjectPolicy`](Trulic.Compiler.Config.ProjectPolicy.md) _[verified]_
 
 #### `Trulic.Compiler.Docs`
 
 - [`ClaimScopePolicy`](Trulic.Compiler.Docs.ClaimScopePolicy.md) _[verified]_ — A page states the evidence the recorded claim result supports.
 - [`ReachabilityPolicy`](Trulic.Compiler.Docs.ReachabilityPolicy.md) _[verified]_ — The guide says that a state cannot occur only when a search took every history of the machine.
 - [`WeakEvidencePolicy`](Trulic.Compiler.Docs.WeakEvidencePolicy.md) _[verified]_ — The front page of the guide lists the rules that the build checked least.
+
+#### `Trulic.Compiler.Lowering`
+
+- [`AliasPolicy`](Trulic.Compiler.Lowering.AliasPolicy.md) _[verified]_
+- [`ConstructorPolicy`](Trulic.Compiler.Lowering.ConstructorPolicy.md) _[verified]_
+- [`TransitionPolicy`](Trulic.Compiler.Lowering.TransitionPolicy.md) _[verified]_
+
+#### `Trulic.Compiler.Naming`
+
+- [`MemberNamePolicy`](Trulic.Compiler.Naming.MemberNamePolicy.md) _[verified]_
+- [`TypeMappingPolicy`](Trulic.Compiler.Naming.TypeMappingPolicy.md) _[verified]_ — The ABI contract for scalar types: which C# type each Trulic scalar emits as.
 
 ### `Trulic.Lsp`
 

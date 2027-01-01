@@ -1,0 +1,31 @@
+module Trulic.Compiler.Analysis.LiteralPolicy
+
+private const MaxLabelLength: Integer = 48
+
+private const Letters: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+private const LabelCharacters: String = Letters + "0123456789_-"
+
+private const HexDigits: String = "0123456789abcdefABCDEF"
+
+/// The scanner checks each character against LabelCharacters.
+private type LabelLength: String
+  check value.Length > 0 && value.Length <= MaxLabelLength rejects InvalidLabel
+  verify "between one and 48 characters" {
+    ("") rejects LabelLength.InvalidLabel
+    ("a") == "a"
+    ("Z9") == "Z9"
+    ("abcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh") == "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh"
+    ("abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx") rejects LabelLength.InvalidLabel
+  }
+
+/// The scanner admits only HexDigits. A byte needs two of them.
+private type HexPairs: String
+  check value.Length.mod(2) == 0 rejects IncompleteByte
+  verify "complete bytes" {
+    ("") == ""
+    ("F") rejects HexPairs.IncompleteByte
+    ("0a") == "0a"
+    ("0AF") rejects HexPairs.IncompleteByte
+    ("ff00") == "ff00"
+  }

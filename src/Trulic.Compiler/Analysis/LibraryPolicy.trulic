@@ -1,0 +1,221 @@
+module Trulic.Compiler.Analysis.LibraryPolicy
+
+private shape AttributeName {
+  Prefix: String
+  Short: String
+}
+
+private pure Spellings(names: List<AttributeName>): List<String> {
+  return names.map(item => [item.Short, item.Short + "Attribute", item.Prefix + item.Short, item.Prefix + item.Short + "Attribute"]).Flatten
+
+  verify "each name has four exact spellings" {
+    ([]) == []
+    ([AttributeName {
+      Prefix: "System."
+      Short: "Obsolete"
+    }]) == ["Obsolete", "ObsoleteAttribute", "System.Obsolete", "System.ObsoleteAttribute"]
+  }
+}
+
+private const SdkAttributes: List<String> = Spellings([
+  AttributeName { Prefix: "System.Runtime.Versioning.", Short: "TargetFramework" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyCompany" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyConfiguration" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyCopyright" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyCulture" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyDescription" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyFileVersion" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyInformationalVersion" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyMetadata" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyProduct" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyTitle" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyTrademark" },
+  AttributeName { Prefix: "System.Reflection.", Short: "AssemblyVersion" },
+  AttributeName { Prefix: "System.Resources.", Short: "NeutralResourcesLanguage" },
+  AttributeName { Prefix: "System.Runtime.Versioning.", Short: "SupportedOSPlatform" },
+  AttributeName { Prefix: "System.Runtime.Versioning.", Short: "TargetPlatform" },
+  AttributeName { Prefix: "System.", Short: "CLSCompliant" },
+])
+
+private const ExternAttributes: List<String> = Spellings([
+  AttributeName { Prefix: "System.Runtime.CompilerServices.", Short: "MethodImpl" },
+  AttributeName { Prefix: "System.Diagnostics.CodeAnalysis.", Short: "SuppressMessage" },
+  AttributeName { Prefix: "System.Diagnostics.CodeAnalysis.", Short: "ExcludeFromCodeCoverage" },
+  AttributeName { Prefix: "System.Diagnostics.", Short: "DebuggerStepThrough" },
+  AttributeName { Prefix: "System.", Short: "Obsolete" },
+])
+
+private const AnalyzerFiles: List<String> = ["Trulic.SourceGenerator.dll", "Trulic.Compiler.dll", "Trulic.Runtime.dll", "Trulic.Analyzers.dll", "Microsoft.Bcl.AsyncInterfaces.dll"]
+
+private enum SdkInfrastructureKind {
+  Other
+  Empty
+  GlobalUsingsOnly
+  AssemblyAttributesOnly
+  TrulicSentinelOnly
+}
+
+/// Local usings can accompany assembly attributes. The sentinel must stand alone.
+private pure Infrastructure(
+  hasExterns: Boolean,
+  hasMembers: Boolean,
+  sentinel: Boolean,
+  hasAttributes: Boolean,
+  assemblyOnly: Boolean,
+  globals: Boolean,
+  locals: Boolean
+): SdkInfrastructureKind {
+  if (hasExterns) {
+    return SdkInfrastructureKind.Other
+  }
+  if (hasMembers) {
+    return sentinel && !hasAttributes && !globals && !locals ? SdkInfrastructureKind.TrulicSentinelOnly : SdkInfrastructureKind.Other
+  }
+  if (globals) {
+    return locals || hasAttributes ? SdkInfrastructureKind.Other : SdkInfrastructureKind.GlobalUsingsOnly
+  }
+  if (hasAttributes && !assemblyOnly) {
+    return SdkInfrastructureKind.Other
+  }
+  return hasAttributes || locals ? SdkInfrastructureKind.AssemblyAttributesOnly : SdkInfrastructureKind.Empty
+
+  verify "file shapes" {
+    (hasExterns: false, hasMembers: false, sentinel: false, hasAttributes: false, assemblyOnly: true, globals: false, locals: false) == SdkInfrastructureKind.Empty
+    (hasExterns: true, hasMembers: false, sentinel: false, hasAttributes: false, assemblyOnly: true, globals: false, locals: false) == SdkInfrastructureKind.Other
+    (hasExterns: false, hasMembers: false, sentinel: false, hasAttributes: false, assemblyOnly: true, globals: true, locals: false) == SdkInfrastructureKind.GlobalUsingsOnly
+    (hasExterns: false, hasMembers: false, sentinel: false, hasAttributes: false, assemblyOnly: true, globals: true, locals: true) == SdkInfrastructureKind.Other
+    (hasExterns: false, hasMembers: false, sentinel: false, hasAttributes: true, assemblyOnly: true, globals: true, locals: false) == SdkInfrastructureKind.Other
+    (hasExterns: false, hasMembers: false, sentinel: false, hasAttributes: false, assemblyOnly: true, globals: false, locals: true) == SdkInfrastructureKind.AssemblyAttributesOnly
+    (hasExterns: false, hasMembers: false, sentinel: false, hasAttributes: true, assemblyOnly: true, globals: false, locals: true) == SdkInfrastructureKind.AssemblyAttributesOnly
+    (hasExterns: false, hasMembers: false, sentinel: false, hasAttributes: true, assemblyOnly: true, globals: false, locals: false) == SdkInfrastructureKind.AssemblyAttributesOnly
+    (hasExterns: false, hasMembers: false, sentinel: false, hasAttributes: true, assemblyOnly: false, globals: false, locals: false) == SdkInfrastructureKind.Other
+    (hasExterns: false, hasMembers: true, sentinel: false, hasAttributes: false, assemblyOnly: true, globals: false, locals: false) == SdkInfrastructureKind.Other
+    (hasExterns: false, hasMembers: true, sentinel: true, hasAttributes: false, assemblyOnly: true, globals: false, locals: false) == SdkInfrastructureKind.TrulicSentinelOnly
+    (hasExterns: false, hasMembers: true, sentinel: true, hasAttributes: true, assemblyOnly: true, globals: false, locals: false) == SdkInfrastructureKind.Other
+    (hasExterns: false, hasMembers: true, sentinel: true, hasAttributes: false, assemblyOnly: true, globals: true, locals: false) == SdkInfrastructureKind.Other
+    (hasExterns: false, hasMembers: true, sentinel: true, hasAttributes: false, assemblyOnly: true, globals: false, locals: true) == SdkInfrastructureKind.Other
+    (hasExterns: true, hasMembers: true, sentinel: true, hasAttributes: false, assemblyOnly: true, globals: false, locals: false) == SdkInfrastructureKind.Other
+  }
+}
+
+private enum HeaderIssue {
+  Valid
+  NeedsStaticPartial
+  Modifier
+  BaseList
+  Parameters
+}
+
+private pure Header(
+  isStatic: Boolean,
+  partialClass: Boolean,
+  forbiddenModifier: Boolean,
+  baseList: Boolean,
+  parameters: Boolean
+): HeaderIssue {
+  if (!isStatic || !partialClass) {
+    return HeaderIssue.NeedsStaticPartial
+  }
+  if (forbiddenModifier) {
+    return HeaderIssue.Modifier
+  }
+  if (baseList) {
+    return HeaderIssue.BaseList
+  }
+  return parameters ? HeaderIssue.Parameters : HeaderIssue.Valid
+
+  verify "report the first problem in the class header" {
+    (isStatic: true, partialClass: true, forbiddenModifier: false, baseList: false, parameters: false) == HeaderIssue.Valid
+    (isStatic: false, partialClass: true, forbiddenModifier: false, baseList: false, parameters: false) == HeaderIssue.NeedsStaticPartial
+    (isStatic: true, partialClass: false, forbiddenModifier: true, baseList: true, parameters: true) == HeaderIssue.NeedsStaticPartial
+    (isStatic: true, partialClass: true, forbiddenModifier: true, baseList: true, parameters: true) == HeaderIssue.Modifier
+    (isStatic: true, partialClass: true, forbiddenModifier: false, baseList: true, parameters: true) == HeaderIssue.BaseList
+    (isStatic: true, partialClass: true, forbiddenModifier: false, baseList: false, parameters: true) == HeaderIssue.Parameters
+  }
+}
+
+private enum MemberIssue {
+  Valid
+  Visibility
+  Instance
+  External
+  Unsafe
+  Mutable
+}
+
+private pure Method(
+  visible: Boolean,
+  isStatic: Boolean,
+  external: Boolean,
+  unsafeCode: Boolean
+): MemberIssue {
+  if (visible) {
+    return MemberIssue.Visibility
+  }
+  if (!isStatic) {
+    return MemberIssue.Instance
+  }
+  if (external) {
+    return MemberIssue.External
+  }
+  return unsafeCode ? MemberIssue.Unsafe : MemberIssue.Valid
+
+  verify "a private static method with a body" {
+    (visible: true, isStatic: false, external: true, unsafeCode: true) == MemberIssue.Visibility
+    (visible: false, isStatic: false, external: true, unsafeCode: true) == MemberIssue.Instance
+    (visible: false, isStatic: true, external: true, unsafeCode: true) == MemberIssue.External
+    (visible: false, isStatic: true, external: false, unsafeCode: true) == MemberIssue.Unsafe
+    (visible: false, isStatic: true, external: false, unsafeCode: false) == MemberIssue.Valid
+  }
+}
+
+private pure Field(
+  visible: Boolean,
+  unsafeCode: Boolean,
+  constant: Boolean,
+  isStatic: Boolean,
+  readOnly: Boolean
+): MemberIssue {
+  if (visible) {
+    return MemberIssue.Visibility
+  }
+  if (unsafeCode) {
+    return MemberIssue.Unsafe
+  }
+  return constant || isStatic && readOnly ? MemberIssue.Valid : MemberIssue.Mutable
+
+  verify "a constant or a read-only static field" {
+    (visible: true, unsafeCode: true, constant: false, isStatic: false, readOnly: false) == MemberIssue.Visibility
+    (visible: false, unsafeCode: true, constant: true, isStatic: false, readOnly: false) == MemberIssue.Unsafe
+    (visible: false, unsafeCode: false, constant: true, isStatic: false, readOnly: false) == MemberIssue.Valid
+    (visible: false, unsafeCode: false, constant: false, isStatic: true, readOnly: true) == MemberIssue.Valid
+    (visible: false, unsafeCode: false, constant: false, isStatic: true, readOnly: false) == MemberIssue.Mutable
+    (visible: false, unsafeCode: false, constant: false, isStatic: false, readOnly: true) == MemberIssue.Mutable
+  }
+}
+
+private pure Property(
+  visible: Boolean,
+  isStatic: Boolean,
+  unsafeCode: Boolean,
+  getOnly: Boolean
+): MemberIssue {
+  if (visible) {
+    return MemberIssue.Visibility
+  }
+  if (!isStatic) {
+    return MemberIssue.Instance
+  }
+  if (unsafeCode) {
+    return MemberIssue.Unsafe
+  }
+  return getOnly ? MemberIssue.Valid : MemberIssue.Mutable
+
+  verify "a private static property with only a getter" {
+    (visible: true, isStatic: false, unsafeCode: true, getOnly: false) == MemberIssue.Visibility
+    (visible: false, isStatic: false, unsafeCode: true, getOnly: false) == MemberIssue.Instance
+    (visible: false, isStatic: true, unsafeCode: true, getOnly: false) == MemberIssue.Unsafe
+    (visible: false, isStatic: true, unsafeCode: false, getOnly: false) == MemberIssue.Mutable
+    (visible: false, isStatic: true, unsafeCode: false, getOnly: true) == MemberIssue.Valid
+  }
+}

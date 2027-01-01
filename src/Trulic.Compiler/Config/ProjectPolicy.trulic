@@ -1,0 +1,114 @@
+module Trulic.Compiler.Config.ProjectPolicy
+
+private enum Source {
+  Workspace
+  Member
+  Merge
+}
+
+/// Only a project owns files. A map inherits each entry separately.
+private pure Setting(key: String, written: Boolean): Source {
+  return match key {
+    "layout" => Source.Member
+    "exclude" => Source.Member
+    "projects" => Source.Member
+    "references" => Source.Member
+    "trackers" => Source.Merge
+    "diagnostics" => Source.Merge
+    _ => written ? Source.Member : Source.Workspace
+  }
+
+  verify "member settings replace defaults, even with an explicit empty value" {
+    ("layout", false) == Source.Member
+    ("exclude", false) == Source.Member
+    ("projects", false) == Source.Member
+    ("references", false) == Source.Member
+    ("trackers", true) == Source.Merge
+    ("diagnostics", false) == Source.Merge
+    ("verify", true) == Source.Member
+    ("verify", false) == Source.Workspace
+    ("docs", true) == Source.Member
+    ("docs.source", false) == Source.Workspace
+  }
+}
+
+private pure InvalidProjectSetting(workspace: Boolean, key: String, specified: Boolean): Boolean {
+  return workspace && specified && (key == "references" || key == "layout")
+
+  verify "a workspace has neither references nor a host unit" {
+    (workspace: true, key: "references", specified: true) == true
+    (workspace: true, key: "layout", specified: true) == true
+    (workspace: true, key: "layout", specified: false) == false
+    (workspace: false, key: "references", specified: true) == false
+    (workspace: true, key: "exclude", specified: true) == false
+  }
+}
+
+private pure MissingIndex(formats: List<String>): Boolean {
+  return !formats.contains("markdown") && !formats.contains("html")
+
+  verify "at least one page a reader can open" {
+    (["json"]) == true
+    (["markdown"]) == false
+    (["html", "json"]) == false
+  }
+}
+
+private enum GlobIssue {
+  Empty
+  Negation
+  Absolute
+  Backslash
+  EmptySegment
+  Current
+  Parent
+  EmbeddedWildcard
+}
+
+/// Path errors take precedence over a problem in one segment.
+private pure PathIssue(pattern: String): Option<GlobIssue> {
+  if (pattern == "") {
+    return Some(GlobIssue.Empty)
+  }
+  if (pattern.startsWith("!")) {
+    return Some(GlobIssue.Negation)
+  }
+  if (pattern.startsWith("/")) {
+    return Some(GlobIssue.Absolute)
+  }
+  if (pattern.contains("\\")) {
+    return Some(GlobIssue.Backslash)
+  }
+  return None
+
+  verify "a relative path with forward slashes" {
+    ("") == Some(GlobIssue.Empty)
+    ("!dir") == Some(GlobIssue.Negation)
+    ("/dir") == Some(GlobIssue.Absolute)
+    ("a\\b") == Some(GlobIssue.Backslash)
+    ("a/**") == None
+    ("dir!") == None
+    ("!/a\\b") == Some(GlobIssue.Negation)
+    ("/a\\b") == Some(GlobIssue.Absolute)
+  }
+}
+
+private pure SegmentIssue(segment: String): Option<GlobIssue> {
+  return match segment {
+    "" => Some(GlobIssue.EmptySegment)
+    "." => Some(GlobIssue.Current)
+    ".." => Some(GlobIssue.Parent)
+    "**" => None
+    _ => segment.contains("**") ? Some(GlobIssue.EmbeddedWildcard) : None
+  }
+
+  verify "a recursive wildcard occupies its whole segment" {
+    ("") == Some(GlobIssue.EmptySegment)
+    (".") == Some(GlobIssue.Current)
+    ("..") == Some(GlobIssue.Parent)
+    ("**") == None
+    ("*") == None
+    ("x**y") == Some(GlobIssue.EmbeddedWildcard)
+    ("*.trulic") == None
+  }
+}

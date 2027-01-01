@@ -1,0 +1,117 @@
+module Trulic.Compiler.Lowering.TransitionPolicy
+
+private pure GeneratesCommands(
+  generic: Boolean,
+  hasEntries: Boolean,
+  distinctNames: Boolean,
+  decorated: Boolean
+): Boolean {
+  return !generic && hasEntries && distinctNames && !decorated
+
+  verify "each command must have its own name" {
+    (generic: false, hasEntries: true, distinctNames: true, decorated: false) == true
+    (generic: true, hasEntries: true, distinctNames: true, decorated: false) == false
+    (generic: false, hasEntries: false, distinctNames: true, decorated: false) == false
+    (generic: false, hasEntries: true, distinctNames: false, decorated: false) == false
+    (generic: false, hasEntries: true, distinctNames: true, decorated: true) == false
+  }
+}
+
+private pure GeneratesInitial(generic: Boolean, recordInitializer: Boolean): Boolean {
+  return !generic && recordInitializer
+
+  verify "a concrete record with an initializer" {
+    (generic: false, recordInitializer: true) == true
+    (generic: true, recordInitializer: true) == false
+    (generic: false, recordInitializer: false) == false
+  }
+}
+
+private shape BlockPlan {
+  IsTerminal: Boolean
+  InitialRecord: Boolean
+  SeedState: Boolean
+  Commands: Boolean
+  CommandReplay: Boolean
+  Facts: Boolean
+}
+
+private pure Plan(
+  whole: Boolean,
+  initial: Boolean,
+  field: Boolean,
+  state: Boolean,
+  commands: Boolean,
+  creation: Boolean,
+  generic: Boolean,
+  handles: Boolean
+): BlockPlan {
+  let seed = !initial && !field && state
+  return BlockPlan {
+    IsTerminal: !whole
+    InitialRecord: initial
+    SeedState: seed
+    Commands: commands
+    CommandReplay: commands && (initial || seed || !field && creation)
+    Facts: !generic && handles
+  }
+
+  verify "command replay needs an initial record, a seed or a creation step" {
+    (whole: true, initial: true, field: false, state: true, commands: true, creation: false, generic: false, handles: false) == BlockPlan {
+      IsTerminal: false
+      InitialRecord: true
+      SeedState: false
+      Commands: true
+      CommandReplay: true
+      Facts: false
+    }
+    (whole: false, initial: false, field: false, state: true, commands: true, creation: false, generic: false, handles: true) == BlockPlan {
+      IsTerminal: true
+      InitialRecord: false
+      SeedState: true
+      Commands: true
+      CommandReplay: true
+      Facts: true
+    }
+    (whole: false, initial: false, field: false, state: false, commands: true, creation: true, generic: false, handles: false) == BlockPlan {
+      IsTerminal: true
+      InitialRecord: false
+      SeedState: false
+      Commands: true
+      CommandReplay: true
+      Facts: false
+    }
+    (whole: false, initial: false, field: true, state: true, commands: true, creation: true, generic: false, handles: false) == BlockPlan {
+      IsTerminal: true
+      InitialRecord: false
+      SeedState: false
+      Commands: true
+      CommandReplay: false
+      Facts: false
+    }
+    (whole: false, initial: false, field: false, state: false, commands: true, creation: false, generic: false, handles: false) == BlockPlan {
+      IsTerminal: true
+      InitialRecord: false
+      SeedState: false
+      Commands: true
+      CommandReplay: false
+      Facts: false
+    }
+    (whole: false, initial: false, field: false, state: true, commands: false, creation: false, generic: true, handles: true) == BlockPlan {
+      IsTerminal: true
+      InitialRecord: false
+      SeedState: true
+      Commands: false
+      CommandReplay: false
+      Facts: false
+    }
+    (whole: true, initial: false, field: false, state: false, commands: false, creation: false, generic: false, handles: true) == BlockPlan {
+      IsTerminal: false
+      InitialRecord: false
+      SeedState: false
+      Commands: false
+      CommandReplay: false
+      Facts: true
+    }
+  }
+}

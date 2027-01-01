@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Lowering.ConstructorPolicy;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -20,11 +21,7 @@ public static class BuiltInConstructors
             "A zone chosen at run time arrives as a `Zone` parameter.",
             "`.Text` renders one. A zone chosen at run time arrives as a `Zone` parameter. "
                 + "To read a civil component, project an `Instant` with `.in(zone)`.",
-            [
-                new("Utc", 0, IsValue: true),
-                new("FixedOffset", 2, IsValue: false),
-                new("Of", 1, IsValue: false),
-            ]),
+            MembersOf("Zone")),
         new(
             "CalendarDuration",
             "A span is added to a calendar day with `date.plus(span)`, which rejects the day "
@@ -32,24 +29,27 @@ public static class BuiltInConstructors
                 + "takes it back to the last day the month does have.",
             "`.Text` renders one. A span is added to a calendar day with `date.plus(span)` or "
                 + "`date.plusClamping(span)`, and `a.calendarDurationUntil(b)` measures one.",
-            [
-                new("Of", 3, IsValue: false),
-                new("Years", 1, IsValue: false),
-                new("Months", 1, IsValue: false),
-                new("Days", 1, IsValue: false),
-            ]),
+            MembersOf("CalendarDuration")),
     ];
+
+    private static Constructor[] MembersOf(string owner) =>
+        ConstructorPolicyFunctions.ConstructorsOf(owner)
+            .Select(m => new Constructor(m.Name, (int)m.Arity.Value, m.Call.IsNone)).ToArray();
 
     public static IReadOnlyList<string> Owners { get; } =
         All.Select(o => o.Name).ToList();
 
+    private static readonly Dictionary<string, Owner> ByOwner = All.ToDictionary(o => o.Name);
+
+    private static readonly Dictionary<(string Owner, string Member), Constructor> ByName =
+        All.SelectMany(o => o.Constructors.Select(c => (o.Name, Item: c)))
+            .ToDictionary(pair => (pair.Name, pair.Item.Name), pair => pair.Item);
+
     public static Owner? Of(string? owner) =>
-        owner is null ? null : All.Cast<Owner?>().FirstOrDefault(o => o!.Value.Name == owner);
+        owner is not null && ByOwner.TryGetValue(owner, out var item) ? item : null;
 
     public static Constructor? Named(string? owner, string? member) =>
-        member is null || Of(owner) is not { } found
-            ? null
-            : found.Constructors.Cast<Constructor?>().FirstOrDefault(c => c!.Value.Name == member);
+        owner is not null && member is not null && ByName.TryGetValue((owner, member), out var item) ? item : null;
 
     public static IReadOnlyCollection<(string Owner, string Member)> CallNames { get; } =
         All.SelectMany(o => o.Constructors.Where(c => !c.IsValue).Select(c => (o.Name, c.Name)))

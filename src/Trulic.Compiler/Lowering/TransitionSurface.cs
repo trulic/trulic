@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Lowering.TransitionPolicy;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
@@ -23,23 +24,10 @@ internal static class TransitionSurface
         return VariantDomains.UnionNamed(module, simple, moduleLookup);
     }
 
-    internal sealed record BlockPlan(
-        bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
-
-    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, Hir.BoundTransitions block)
-    {
-        var initialRecord = block.GeneratesInitial(typeParams) && block.InitRecord is not null;
-        var seedState = !initialRecord && block.TargetField is null && block.InitState is not null;
-        var commands = block.GeneratesCommands(typeParams);
-        return new BlockPlan(
-            IsTerminal: !block.WholeRecord,
-            InitialRecord: initialRecord,
-            SeedState: seedState,
-            Commands: commands,
-            CommandReplay: commands
-                && (initialRecord || seedState || (block.TargetField is null && block.Entries.Any(e => e.IsCreation))),
-            Facts: typeParams.Count == 0 && block.Handles.Length > 0);
-    }
+    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, Hir.BoundTransitions block) =>
+        TransitionPolicyFunctions.Plan(block.WholeRecord, block.GeneratesInitial(typeParams),
+            block.TargetField is not null, block.InitState is not null, block.GeneratesCommands(typeParams),
+            block.Entries.Any(e => e.IsCreation), typeParams.Count != 0, block.Handles.Length > 0);
 
     internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
         string declName, IReadOnlyList<string> typeParams, Hir.BoundTransitions block) =>

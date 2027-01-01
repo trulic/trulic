@@ -1,44 +1,23 @@
 using System.Collections.ObjectModel;
+using Trulic.Compiler.Lowering.ConstructorPolicy;
 
 namespace Trulic.Compiler.Lowering;
 
 /// <summary>The built-in constructors and values a qualified name like <c>Bytes.FromHex</c> or
 /// <c>Uuid.Empty</c> denotes: each one's arity, type, and lowering kind.</summary>
-internal enum IntrinsicConstructorKind
-{
-    ListRepeat,
-    BytesFromHex,
-    BytesFromString,
-    ZoneFixedOffset,
-    ZoneOf,
-    CalendarDurationOf,
-    CalendarDurationYears,
-    CalendarDurationMonths,
-    CalendarDurationDays,
-}
-
 internal static class IntrinsicConstructorTable
 {
     internal sealed record Signature(IntrinsicConstructorKind Kind, int? Arity, string? Denotes);
 
-    private static readonly Dictionary<(string Head, string Member), Signature> Constructors = new()
-    {
-        [("List", "Repeat")] = new(IntrinsicConstructorKind.ListRepeat, 2, null),
-        [("Bytes", "FromHex")] = new(IntrinsicConstructorKind.BytesFromHex, null, "Bytes"),
-        [("Bytes", "FromString")] = new(IntrinsicConstructorKind.BytesFromString, null, "Bytes"),
-        [("Zone", "FixedOffset")] = new(IntrinsicConstructorKind.ZoneFixedOffset, 2, "Zone"),
-        [("Zone", "Of")] = new(IntrinsicConstructorKind.ZoneOf, 1, "Zone"),
-        [("CalendarDuration", "Of")] = new(IntrinsicConstructorKind.CalendarDurationOf, 3, "CalendarDuration"),
-        [("CalendarDuration", "Years")] = new(IntrinsicConstructorKind.CalendarDurationYears, 1, "CalendarDuration"),
-        [("CalendarDuration", "Months")] = new(IntrinsicConstructorKind.CalendarDurationMonths, 1, "CalendarDuration"),
-        [("CalendarDuration", "Days")] = new(IntrinsicConstructorKind.CalendarDurationDays, 1, "CalendarDuration"),
-    };
+    private static readonly Dictionary<(string Head, string Member), Signature> Constructors =
+        ConstructorPolicyFunctions.Members.Where(m => m.Call.IsSome).ToDictionary(
+            m => (m.Owner, m.Name),
+            m => new Signature(m.Call.Value, m.Arity.IsSome ? (int)m.Arity.Value : null,
+                m.Denotes.IsSome ? m.Denotes.Value : null));
 
-    private static readonly Dictionary<(string Head, string Member), string> Values = new()
-    {
-        [("Bytes", "Empty")] = "Bytes",
-        [("Uuid", "Empty")] = "Uuid",
-    };
+    private static readonly Dictionary<(string Head, string Member), string> Values =
+        ConstructorPolicyFunctions.Members.Where(m => m.Call.IsNone && Analysis.BuiltInConstructors.Of(m.Owner) is null)
+            .ToDictionary(m => (m.Owner, m.Name), m => m.Denotes.Value);
 
     internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicConstructorNames { get; } =
         new ReadOnlyCollection<(string, string)>([.. Constructors.Keys]);

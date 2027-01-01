@@ -1,0 +1,70 @@
+module Trulic.Compiler.Hir.OverloadPolicy
+
+/// A host call can supply an open slot, build a value with a cast, convert it implicitly or pass its exact type.
+private enum InputFit {
+  NoFit
+  Open
+  Lands
+  Converts
+  Exact
+}
+
+private pure Rank(fit: InputFit): Integer {
+  return match fit {
+    InputFit.NoFit => 0
+    InputFit.Open => 1
+    InputFit.Lands => 2
+    InputFit.Converts => 3
+    InputFit.Exact => 4
+  }
+
+  verify "a closer input has a higher rank" {
+    (InputFit.NoFit) == 0
+    (InputFit.Open) == 1
+    (InputFit.Lands) == 2
+    (InputFit.Converts) == 3
+    (InputFit.Exact) == 4
+  }
+}
+
+/// If both slots accept an implicit conversion, prefer the slot that converts to the other alone.
+private pure Closer(left: InputFit, right: InputFit, forward: Boolean, backward: Boolean): Boolean {
+  return Rank(left) > Rank(right) || left == InputFit.Converts && right == InputFit.Converts && forward && !backward
+
+  verify "conversion direction breaks a tie between implicit conversions" {
+    (left: InputFit.Exact, right: InputFit.Converts, forward: false, backward: false) == true
+    (left: InputFit.Converts, right: InputFit.Exact, forward: true, backward: false) == false
+    (left: InputFit.Lands, right: InputFit.Converts, forward: true, backward: false) == false
+    (left: InputFit.Converts, right: InputFit.Lands, forward: false, backward: false) == true
+    (left: InputFit.Open, right: InputFit.Open, forward: true, backward: false) == false
+    (left: InputFit.Converts, right: InputFit.Converts, forward: true, backward: false) == true
+    (left: InputFit.Converts, right: InputFit.Converts, forward: true, backward: true) == false
+    (left: InputFit.Converts, right: InputFit.Converts, forward: false, backward: true) == false
+    (left: InputFit.Converts, right: InputFit.Converts, forward: false, backward: false) == false
+    (left: InputFit.Exact, right: InputFit.Exact, forward: true, backward: false) == false
+  }
+}
+
+/// A written parameter beats an inferred parameter only for identical slots with no closer input.
+private pure Prefer(
+  closerLeft: Boolean,
+  closerRight: Boolean,
+  sameSlots: Boolean,
+  writtenLeft: Boolean,
+  writtenRight: Boolean
+): Boolean {
+  if (closerLeft || closerRight) {
+    return !closerRight
+  }
+  return sameSlots && writtenLeft && !writtenRight
+
+  verify "no worse on any input and better on one" {
+    (closerLeft: true, closerRight: false, sameSlots: false, writtenLeft: false, writtenRight: true) == true
+    (closerLeft: true, closerRight: true, sameSlots: true, writtenLeft: true, writtenRight: false) == false
+    (closerLeft: false, closerRight: true, sameSlots: true, writtenLeft: true, writtenRight: false) == false
+    (closerLeft: false, closerRight: false, sameSlots: true, writtenLeft: true, writtenRight: false) == true
+    (closerLeft: false, closerRight: false, sameSlots: true, writtenLeft: true, writtenRight: true) == false
+    (closerLeft: false, closerRight: false, sameSlots: true, writtenLeft: false, writtenRight: false) == false
+    (closerLeft: false, closerRight: false, sameSlots: false, writtenLeft: true, writtenRight: false) == false
+  }
+}

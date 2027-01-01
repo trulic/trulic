@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Lowering.ConstructorPolicy;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 

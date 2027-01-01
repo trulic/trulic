@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Lowering.TransitionPolicy;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -228,19 +229,18 @@ public static class TransitionOwnership
     public const string CommandUnion = "Command";
 
     public static bool GeneratesCommands(TransitionsBlockSyntax block, IReadOnlyList<string> typeParams, bool decorated = false) =>
-        typeParams.Count == 0 && block.Entries.Count > 0 && CommandsAreNamed(block) && !decorated;
+        TransitionPolicyFunctions.GeneratesCommands(typeParams.Count != 0, block.Entries.Count > 0,
+            CommandsAreNamed(block), decorated);
 
     internal static bool GeneratesCommands(Hir.BoundTransitions block, IReadOnlyList<string> typeParams) =>
-        typeParams.Count == 0
-        && (block.Decorating ? block.Lent.Length : block.Entries.Length) > 0
-        && CommandsAreNamed(block)
-        && !block.Decorated;
+        TransitionPolicyFunctions.GeneratesCommands(typeParams.Count != 0,
+            (block.Decorating ? block.Lent.Length : block.Entries.Length) > 0, CommandsAreNamed(block), block.Decorated);
 
     public static bool GeneratesInitial(TransitionsBlockSyntax block, IReadOnlyList<string> typeParams) =>
-        typeParams.Count == 0 && block.InitRecord is not null;
+        TransitionPolicyFunctions.GeneratesInitial(typeParams.Count != 0, block.InitRecord is not null);
 
     internal static bool GeneratesInitial(Hir.BoundTransitions block, IReadOnlyList<string> typeParams) =>
-        typeParams.Count == 0 && block.InitRecord is not null;
+        TransitionPolicyFunctions.GeneratesInitial(typeParams.Count != 0, block.InitRecord is not null);
 
     public static readonly IReadOnlyList<string> StatusColumnMembers = ["Name", "Parse"];
 }
