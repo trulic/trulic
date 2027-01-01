@@ -612,6 +612,10 @@ internal sealed class DocRedaction
         }
     }
 
+    public bool CallsProtectedDecision(BoundModule module, BoundExpr value) =>
+        !Results.IsEmpty && HirWalk.DescendantsAndSelf(value).OfType<BoundCall>()
+            .Any(call => Callee(module, call) is var (owner, callee) && Decides(owner, callee));
+
     private static (BoundModule Owner, BoundFunctionDecl Function)? Callee(BoundModule module, BoundCall call) =>
         call.Target is BoundDeclarationSymbol symbol && module.Analysis.FunctionIn(symbol.Module, symbol.Name) is { } declared
             && module.Declaring(declared.Module) is var owner && owner.Declaration<BoundFunctionDecl>(declared.Name) is { } function

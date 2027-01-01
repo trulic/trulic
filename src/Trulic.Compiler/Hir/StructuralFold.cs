@@ -37,6 +37,58 @@ internal sealed record StructuralFold(BoundType Input, BoundType Result, string?
                 yield return (binder, route);
     }
 
+    /// <summary>Follows just the child fields of constructors. A computed subtree can contain any case, so
+    /// its case is unknown and the expression that supplies it determines its structure.</summary>
+    internal IEnumerable<(BoundExpr Value, string? Case)> InputNodes(BoundModule module, BoundExpr subject)
+    {
+        var seen = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        var pending = new Stack<BoundExpr>();
+        pending.Push(subject);
+        while (pending.Count > 0)
+        {
+            var value = HirBinder.UnwrapConversions(pending.Pop());
+            if (!seen.Add(value.Syntax)) continue;
+            switch (value)
+            {
+                case BoundLocalReference { Symbol: BoundLocalSymbol local } when module.Node(local.Declaration) is BoundLet let:
+                    pending.Push(let.Value);
+                    continue;
+                case BoundList list:
+                    foreach (var element in list.Elements) pending.Push(element);
+                    continue;
+                case BoundSome some:
+                    pending.Push(some.Value);
+                    continue;
+                case BoundNone:
+                    continue;
+            }
+            var name = value switch
+            {
+                BoundCall { Target: BoundVariantSymbol variant } => variant.Name,
+                BoundRecord record => Shape ?? record.Written.CaseName,
+                BoundVariantReference { Symbol: BoundVariantSymbol variant } => variant.Name,
+                _ => null,
+            };
+            if (name is null || !Children.TryGetValue(name, out var children))
+            {
+                yield return (value, null);
+                continue;
+            }
+            yield return (value, name);
+            foreach (var child in children)
+            {
+                var next = value switch
+                {
+                    BoundCall call when child.Index < call.Arguments.Length => call.Arguments[child.Index],
+                    BoundRecord record => record.Fields.FirstOrDefault(f => f.Path is [var field] && field == child.Field)?.Value,
+                    _ => null,
+                };
+                if (next is null) yield return (value, null);
+                else pending.Push(next);
+            }
+        }
+    }
+
     internal static BoundType Project(BoundType field, BoundType input, BoundType result, ModuleAnalysis analysis) =>
         RouteOf(field, input) switch
         {

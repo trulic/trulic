@@ -131,10 +131,13 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
 
     private bool ReadsUnder(BoundNode node, HashSet<string> hidden)
     {
-        if (DocRowDisclosure.ReadsHiddenAt(node, hidden, redaction.Results, module, redaction.Fields))
+        if (DocRowDisclosure.ReadsHiddenAt(node, hidden, redaction.Results, module, redaction.Fields)
+            || _foldBinders.Count > 0 && node is BoundExpr value && redaction.Results.HidesFoldRead(function, value))
             return true;
         switch (node)
         {
+            case BoundMemberAccess member when _foldBinders.Count > 0 && !IsNamePath(member.Object):
+                return ReadsUnder(member.Object, hidden);
             case BoundMemberAccess member:
                 return redaction.Results.AnyRead(module, member, read =>
                     DocRowDisclosure.ReadsHiddenAt(read, hidden, redaction.Results, module, redaction.Fields));
@@ -172,15 +175,15 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
         var hidden = Reads(match.Subject, bound);
         var children = new HashSet<SyntaxNode>(match.Arms.SelectMany(arm => fold.ChildBindings(arm.Pattern))
             .Select(child => child.Binder.Syntax));
-        var hidesResult = false;
+        // A protected value can choose a case or the number of children without supplying any payload.
+        var hidesResult = fold.InputNodes(module, match.Subject).Any(node => node.Case is null
+            && (Reads(node.Value, bound) || redaction.CallsProtectedDecision(module, node.Value)));
         foreach (var arm in match.Arms)
         {
             var names = Binders(arm.Pattern);
             foreach (var binder in arm.Pattern.Binders)
             {
-                if (redaction.Results.HidesFoldBinder(function, binder.Syntax)
-                    || hidden && !children.Contains(binder.Syntax))
-                    names.Add(binder.Name);
+                if (hidden && !children.Contains(binder.Syntax)) names.Add(binder.Name);
                 _foldBinders[binder.Syntax] = names.Contains(binder.Name);
             }
             hidesResult |= Reads(arm.Body, With(bound, names));

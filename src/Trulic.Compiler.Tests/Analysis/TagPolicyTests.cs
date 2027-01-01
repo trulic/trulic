@@ -209,6 +209,31 @@ public class TagPolicyTests
     }
 
     [Fact]
+    public void StructuralFoldProjectsTheSelectedFieldAcrossCollectionFolds()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates
+            tag Public
+            shape Tree { Label: String, Other: String, Parts: List<Tree> }
+            pure Read(email: @Contact String): @Public String {
+              let tree = [1].fold(Tree { Label: "", Other: email, Parts: [] },
+                (a, _) => Tree { Label: a.Other, Other: "", Parts: [] })
+              return fold tree { Tree { Label: s } => s }
+              verify "read" { ("private") == "private" }
+            }
+            shape Box { @Contact Email: String, Id: String }
+            union Group { Leaf(Data: Box), More(Child: Group) }
+            pure Id(t: Group): @Public String {
+              return fold t { Leaf(b) => b.Id, More(o) => o }
+              verify "read" { (More(Leaf(Box { Email: "a", Id: "b" }))) == "b" }
+            }
+            """)]);
+        Assert.Equal([("TRULIC2046", 8)], analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Fact]
     public void StructuralFoldChecksTheReturnContractOnFieldsOfALocalTree()
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
