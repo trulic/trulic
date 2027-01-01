@@ -520,8 +520,8 @@ The exit status of a comparison of two pure rules.
 
 ## Verification work
 
-- `Trulic.Verification.ExplorationPolicy.Prioritize` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 7, Draw 4. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.ExplorationPolicy.PreferDraft` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 10, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.ExplorationPolicy.Prioritize` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 7, Draw 9. Independent draws 2. Generator 5, seed 42.
+- `Trulic.Verification.ExplorationPolicy.PreferDraft` arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 5, Boundary 13, Draw 2. Independent draws 2. Generator 5, seed 42.
 - `Trulic.Verification.ExplorationPolicy.AfterTraversal` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.ExplorationPolicy.CompareCalls` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.ExplorationPolicy.Confirm` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.
@@ -529,7 +529,7 @@ The exit status of a comparison of two pure rules.
 - `Trulic.Verification.ExplorationPolicy.Replay` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.ExplorationPolicy.CompareRules` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 8, failures 0, unresolved 2.
-- Inputs from the budget 103. Evaluator calls 103, emitted calls 0, reused observations 0.
+- Inputs from the budget 111. Evaluator calls 111, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

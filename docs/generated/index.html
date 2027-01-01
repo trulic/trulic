@@ -453,12 +453,12 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <tr><td><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy/declarations/function/41727469636c654f66"><code>Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf</code></a></td><td>No proof. The search checked 15 inputs</td><td>Add a <code>forall</code> claim, or increase <code>verify.explore.budget</code></td></tr>
 </tbody>
 </table>
-<p>148 more rules in <a href="docs.json">docs.json</a>. The <strong>Verification work</strong> section of each module page gives the details.</p>
+<p>144 more rules in <a href="docs.json">docs.json</a>. The <strong>Verification work</strong> section of each module page gives the details.</p>
 <h2>Verification work</h2>
 <ul>
 <li>Results from 54 of 58 modules.</li>
 <li>Recorded claims 16, unanswered 0, missing independent checks 0.</li>
-<li>Exploration · questions 291, failures 0, unresolved 173, of which 2 checked no input.</li>
+<li>Exploration · questions 291, failures 0, unresolved 169, of which 2 checked no input.</li>
 </ul>
 <ul>
 <li><a href="#m-Patterns.Money"><code>Patterns.Money</code></a> <span class="badge verified">verified</span> — Currency-safe monetary arithmetic: every operation either matches currencies or rejects, and allocation never creates or destroys a minor unit.</li>
@@ -561,7 +561,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <h2>Engine measurements</h2>
 <details class="fold evidence"><summary>Show engine measurements</summary>
 <ul>
-<li>Inputs from the budget 7000. Evaluator calls 7630, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 7000. Evaluator calls 7637, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 <li>Claim samples 11 · evaluator calls 2126, reused observations 0.</li>
 </ul>
@@ -11725,7 +11725,7 @@ UNSAT-dead one, and a variant only a callee raises from either.</p>
 <li><code>Trulic.Verification.VerificationPolicy.RejectionState</code> arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.VerificationPolicy.BuildOutcome</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.VerificationPolicy.RouteEvidence</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.VerificationPolicy.LandingDiagnostic</code> arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.VerificationPolicy.LandingDiagnostic</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
 <li>Exploration · questions 24, failures 0, unresolved 3.</li>
 </ul>
 <p>Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.</p>
@@ -12019,7 +12019,7 @@ UNSAT-dead one, and a variant only a callee raises from either.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.ChangePolicy.Satisfies</code> arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.ChangePolicy.Satisfies</code> arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.ChangePolicy.Applies</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.ChangePolicy.Conclude</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
 <li>Exploration · questions 3, failures 0, unresolved 1.</li>
@@ -12028,10 +12028,10 @@ UNSAT-dead one, and a variant only a callee raises from either.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.ChangePolicy.Satisfies</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 6, Draw 11. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.ChangePolicy.Satisfies</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 8, Boundary 6, Draw 18. Independent draws 2. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.ChangePolicy.Applies</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.ChangePolicy.Conclude</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 24. Evaluator calls 24, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 28. Evaluator calls 28, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -13331,35 +13331,35 @@ match trust {
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.CheckPolicy.ValidateCheckOptions</code> arguments · changed rule · reached the input budget. Population 1024 before admission. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.EvaluateTrust</code> arguments · changed rule · reached the input budget. Population 1536 before admission. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.CheckExitCode</code> arguments · changed rule · reached the input budget. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.ClassifyEntryInvalidation</code> arguments · changed rule · reached the input budget. Population 256 before admission. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.EntryDetail</code> arguments · changed rule · reached the input budget. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.Compatible</code> arguments · changed rule · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.MustWiden</code> arguments · changed rule · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.WideningReason</code> arguments · changed rule · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.InvalidationReasonText</code> arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.ClassifyGlobalInvalidation</code> arguments · changed rule · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.CheckPolicy.GlobalDetail</code> arguments · changed rule · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.ValidateCheckOptions</code> arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.EvaluateTrust</code> arguments · routine check · reached the input budget. Population 1536 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.CheckExitCode</code> arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.ClassifyEntryInvalidation</code> arguments · routine check · reached the input budget. Population 256 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.EntryDetail</code> arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.Compatible</code> arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.MustWiden</code> arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.WideningReason</code> arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.InvalidationReasonText</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.ClassifyGlobalInvalidation</code> arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CheckPolicy.GlobalDetail</code> arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
 <li>Exploration · questions 11, failures 0, unresolved 5.</li>
 </ul>
 <p>Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.CheckPolicy.ValidateCheckOptions</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 15, Boundary 8, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.CheckPolicy.EvaluateTrust</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 12, Boundary 11, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.CheckPolicy.CheckExitCode</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 8, Boundary 15, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.CheckPolicy.ClassifyEntryInvalidation</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 14, Boundary 9, Draw 3. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.CheckPolicy.EntryDetail</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 21, Boundary 2, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.CheckPolicy.ValidateCheckOptions</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 15, Boundary 3, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.CheckPolicy.EvaluateTrust</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 12, Boundary 6, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.CheckPolicy.CheckExitCode</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 8, Boundary 10, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.CheckPolicy.ClassifyEntryInvalidation</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 14, Boundary 5, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.CheckPolicy.EntryDetail</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 18, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.CheckPolicy.Compatible</code> arguments. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.CheckPolicy.MustWiden</code> arguments. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.CheckPolicy.WideningReason</code> arguments. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.CheckPolicy.InvalidationReasonText</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.CheckPolicy.ClassifyGlobalInvalidation</code> arguments. Evaluator calls 18. Evaluator only. Sources Example 11, Enumeration 18, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.CheckPolicy.GlobalDetail</code> arguments. Evaluator calls 18. Evaluator only. Sources Example 10, Enumeration 18, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 196. Evaluator calls 196, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 171. Evaluator calls 171, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -13708,7 +13708,7 @@ first.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.CoveragePolicy.EvidenceOf</code> arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.CoveragePolicy.EvidenceOf</code> arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.CoveragePolicy.CountsInReport</code> arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.CoveragePolicy.MeetsObligation</code> arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0.</li>
 <li>Exploration · questions 3, failures 0, unresolved 1.</li>
@@ -13717,10 +13717,10 @@ first.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.CoveragePolicy.EvidenceOf</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.CoveragePolicy.EvidenceOf</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 20, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.CoveragePolicy.CountsInReport</code> arguments. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.CoveragePolicy.MeetsObligation</code> arguments. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 28. Evaluator calls 28, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 32. Evaluator calls 32, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -14083,7 +14083,7 @@ first.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.DecisionPolicy.FirstOffset</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.DecisionPolicy.FirstOffset</code> arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.DecisionPolicy.Status</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.DecisionPolicy.Approval</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.DecisionPolicy.CanReview</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
@@ -14094,12 +14094,12 @@ first.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.DecisionPolicy.FirstOffset</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 4, Draw 12. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.DecisionPolicy.FirstOffset</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 6, Boundary 4, Draw 16. Independent draws 2. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.DecisionPolicy.Status</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.DecisionPolicy.Approval</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.DecisionPolicy.CanReview</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.DecisionPolicy.PendingChange</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 40. Evaluator calls 40, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 44. Evaluator calls 44, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -14660,10 +14660,10 @@ first.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.DiscoveryPolicy.Judge</code> arguments · changed rule · reached the input budget. Population 36 before admission. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.DiscoveryPolicy.CheckResultType</code> arguments · changed rule · reached the input budget. Population 32 before admission. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.DiscoveryPolicy.AlreadyStated</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.DiscoveryPolicy.Interrupted</code> arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.DiscoveryPolicy.Judge</code> arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.DiscoveryPolicy.CheckResultType</code> arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.DiscoveryPolicy.AlreadyStated</code> arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.DiscoveryPolicy.Interrupted</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.DiscoveryPolicy.Saves</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
 <li>Exploration · questions 5, failures 0, unresolved 3.</li>
 </ul>
@@ -14671,12 +14671,12 @@ first.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.DiscoveryPolicy.Judge</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 12, Boundary 7, Draw 24. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.DiscoveryPolicy.CheckResultType</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 7, Boundary 7, Draw 24. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.DiscoveryPolicy.AlreadyStated</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.DiscoveryPolicy.Judge</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 12, Boundary 7, Draw 9. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.DiscoveryPolicy.CheckResultType</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 7, Draw 18. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.DiscoveryPolicy.AlreadyStated</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 18, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.DiscoveryPolicy.Interrupted</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.DiscoveryPolicy.Saves</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 82. Evaluator calls 82, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 76. Evaluator calls 76, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -15392,8 +15392,8 @@ first.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.ExplorationPolicy.Prioritize</code> arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.ExplorationPolicy.PreferDraft</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.ExplorationPolicy.Prioritize</code> arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.ExplorationPolicy.PreferDraft</code> arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.AfterTraversal</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.CompareCalls</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.Confirm</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -15406,15 +15406,15 @@ first.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.ExplorationPolicy.Prioritize</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 7, Draw 4. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.ExplorationPolicy.PreferDraft</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 10, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.ExplorationPolicy.Prioritize</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 7, Draw 9. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.ExplorationPolicy.PreferDraft</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 5, Boundary 13, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.AfterTraversal</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.CompareCalls</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.Confirm</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.Turns</code> arguments. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.Replay</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 6, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.CompareRules</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 6, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 103. Evaluator calls 103, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 111. Evaluator calls 111, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -15931,23 +15931,23 @@ placeholder; a value at a tagged field is masked apart from this.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.MutationDisclosurePolicy.TextOf</code> arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsEdit</code> arguments · routine check · reached the input budget. Population 18 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationDisclosurePolicy.HidesText</code> arguments · changed rule · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows</code> arguments · changed rule · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsReference</code> arguments · changed rule · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
-<li>Exploration · questions 5, failures 0, unresolved 2.</li>
+<li><code>Trulic.Verification.MutationDisclosurePolicy.TextOf</code> arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsEdit</code> arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationDisclosurePolicy.HidesText</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsReference</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
+<li>Exploration · questions 5, failures 0, unresolved 1.</li>
 </ul>
 <p>Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.MutationDisclosurePolicy.TextOf</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsEdit</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 6, Draw 16. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationDisclosurePolicy.TextOf</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 18, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsEdit</code> arguments. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationDisclosurePolicy.HidesText</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsReference</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 68. Evaluator calls 68, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 74. Evaluator calls 74, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -17651,49 +17651,49 @@ none of them can disagree.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.MutationPolicy.CombineSignals</code> arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.Classify</code> arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.ApplyProofTier</code> arguments · routine check · reached the input budget. Population 18 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.GuidanceForComparison</code> arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.ApplyEquivalence</code> arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.MutateMeasurementLoss</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic</code> arguments · routine check · reached the input budget. Population 18 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.ReuseEvidence</code> arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.Measures</code> arguments · changed rule · reached the input budget. Population 108 before admission. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.Plan</code> arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.CombineSignals</code> arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.Classify</code> arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.GuidanceForComparison</code> arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.ApplyEquivalence</code> arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.MutateMeasurementLoss</code> arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.Measures</code> arguments · routine check · reached the input budget. Population 108 before admission. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.Plan</code> arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.MutationPolicy.SignalOf</code> arguments · routine check · checked the full admitted domain. Population 12 before admission. Distinct inputs 12 of 12, checked 12, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.MutationPolicy.ProofFlipDistinguishes</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.ApplyProofTier</code> arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.MutationPolicy.ChannelCountsInDenominator</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic</code> arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.MutationPolicy.CountsInDenominator</code> arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.ExecutedRowReason</code> arguments · changed rule · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.StopsArmMoves</code> arguments · changed rule · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.MutationPolicy.OpenExchange</code> arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.ExecutedRowReason</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.ReuseEvidence</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.StopsArmMoves</code> arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.MutationPolicy.OpenExchange</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.MutationPolicy.ProgressTallyOf</code> arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0.</li>
-<li>Exploration · questions 18, failures 0, unresolved 10.</li>
+<li>Exploration · questions 18, failures 0, unresolved 7.</li>
 </ul>
 <p>Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.MutationPolicy.CombineSignals</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 9, Boundary 7, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.Classify</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 8, Draw 2. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.ApplyProofTier</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 10, Draw 13. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.GuidanceForComparison</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 8, Draw 8. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.ApplyEquivalence</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 12, Draw 2. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.MutateMeasurementLoss</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 10, Draw 8. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.ReuseEvidence</code> arguments. Evaluator calls 15. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.Measures</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 6, Boundary 13, Draw 6. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.MutationPolicy.Plan</code> arguments. Evaluator calls 15. Evaluator only. Sources Example 10, Boundary 5, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.CombineSignals</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 9, Boundary 11, Draw 7. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.Classify</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 8, Draw 15. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.GuidanceForComparison</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 8, Draw 15. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.ApplyEquivalence</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 6, Boundary 12, Draw 9. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.MutateMeasurementLoss</code> arguments. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 11, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.Measures</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 6, Boundary 12, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.Plan</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 10, Boundary 11, Draw 3. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationPolicy.SignalOf</code> arguments. Evaluator calls 12. Evaluator only. Sources Example 12, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationPolicy.ProofFlipDistinguishes</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.ApplyProofTier</code> arguments. Evaluator calls 18. Evaluator only. Sources Example 5, Enumeration 17, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationPolicy.ChannelCountsInDenominator</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic</code> arguments. Evaluator calls 18. Evaluator only. Sources Example 7, Enumeration 17, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationPolicy.CountsInDenominator</code> arguments. Evaluator calls 9. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationPolicy.ExecutedRowReason</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 7, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.MutationPolicy.ReuseEvidence</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 16, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationPolicy.StopsArmMoves</code> arguments. Evaluator calls 18. Evaluator only. Sources Example 11, Enumeration 9, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationPolicy.OpenExchange</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.MutationPolicy.ProgressTallyOf</code> arguments. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 247. Evaluator calls 247, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 270. Evaluator calls 270, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -17902,7 +17902,7 @@ none of them can disagree.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid</code> arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid</code> arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.NumericEvidencePolicy.AdmitsModel</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
 <li>Exploration · questions 3, failures 0, unresolved 1.</li>
@@ -17911,10 +17911,10 @@ none of them can disagree.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid</code> arguments. Evaluator calls 15. Evaluator only. Sources Example 6, Boundary 12, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 6, Boundary 13, Draw 4. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.NumericEvidencePolicy.AdmitsModel</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 27. Evaluator calls 27, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 31. Evaluator calls 31, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -19047,14 +19047,14 @@ nothing of that kind rather than that the census cannot see it.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Verification.SmtEncodingPolicy.SortFamily</code> arguments · changed rule · reached the input budget. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor</code> arguments · changed rule · reached the input budget. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality</code> arguments · changed rule · reached the input budget. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain</code> arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth</code> arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.TimelineOf</code> arguments · changed rule · reached the input budget. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.IsTimeline</code> arguments · changed rule · reached the input budget. Distinct inputs 25 of 25, checked 25, excluded 0, lost 0.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality</code> arguments · changed rule · checked the full admitted domain. Population 5 before admission. Distinct inputs 5 of 5, checked 5, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.SortFamily</code> arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor</code> arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality</code> arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain</code> arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth</code> arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.TimelineOf</code> arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.IsTimeline</code> arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality</code> arguments · routine check · checked the full admitted domain. Population 5 before admission. Distinct inputs 5 of 5, checked 5, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation</code> arguments · routine check · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf</code> arguments · routine check · checked the full admitted domain. Population 15 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0.</li>
 <li>Exploration · questions 10, failures 0, unresolved 7.</li>
@@ -19063,17 +19063,17 @@ nothing of that kind rather than that the census cannot see it.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Verification.SmtEncodingPolicy.SortFamily</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 17, Trace 2, Boundary 11, Draw 10. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 7, Boundary 17, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 21, Trace 2, Boundary 12, Draw 2. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain</code> arguments. Evaluator calls 15. Evaluator only. Sources Example 3, Boundary 3, Draw 13. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth</code> arguments. Evaluator calls 15. Evaluator only. Sources Example 8, Boundary 6, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.TimelineOf</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 7, Trace 2, Boundary 6, Draw 20. Independent draws 2. Generator 5, seed 42.</li>
-<li><code>Trulic.Verification.SmtEncodingPolicy.IsTimeline</code> arguments. Evaluator calls 25. Evaluator only. Sources Example 6, Trace 2, Boundary 6, Draw 21. Independent draws 2. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.SortFamily</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 17, Trace 1, Boundary 1, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 7, Boundary 11, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 18, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 3, Boundary 3, Draw 17. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 8, Boundary 10, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.TimelineOf</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 7, Trace 1, Boundary 6, Draw 15. Independent draws 1. Generator 5, seed 42.</li>
+<li><code>Trulic.Verification.SmtEncodingPolicy.IsTimeline</code> arguments. Evaluator calls 19. Evaluator only. Sources Example 6, Trace 1, Boundary 6, Draw 16. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality</code> arguments. Evaluator calls 5. Evaluator only. Sources Example 5, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation</code> arguments. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf</code> arguments. Evaluator calls 15. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 185. Evaluator calls 185, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 163. Evaluator calls 163, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -20014,8 +20014,8 @@ match the workspace as it stands now.</p>
 <li><code>Trulic.Lsp.MutationFeedbackPolicy.DecideAdmission</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Lsp.MutationFeedbackPolicy.SchedulingLane</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
 <li><code>Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild</code> arguments · changed rule · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0.</li>
-<li><code>Trulic.Lsp.MutationFeedbackPolicy.DisplayState</code> arguments · changed rule · checked the full admitted domain. Population 20 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
+<li><code>Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild</code> arguments · routine check · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0.</li>
+<li><code>Trulic.Lsp.MutationFeedbackPolicy.DisplayState</code> arguments · routine check · checked the full admitted domain. Population 20 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0.</li>
 <li>Exploration · questions 6, failures 0, unresolved 0.</li>
 </ul>
 <p>Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.</p>
@@ -20683,10 +20683,10 @@ the Z3 proof checker. Generation alone cannot satisfy the request.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Cli.CliPolicy.NeedsCompileDefault</code> arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.CliPolicy.ReportKindOf</code> arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.CliPolicy.MemberSource</code> arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.CliPolicy.SupportsMigration</code> arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.CliPolicy.NeedsCompileDefault</code> arguments · routine check · reached the input budget. Distinct inputs 77 of 77, checked 77, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.CliPolicy.ReportKindOf</code> arguments · routine check · reached the input budget. Distinct inputs 77 of 77, checked 77, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.CliPolicy.MemberSource</code> arguments · routine check · reached the input budget. Distinct inputs 77 of 77, checked 77, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.CliPolicy.SupportsMigration</code> arguments · routine check · reached the input budget. Distinct inputs 77 of 77, checked 77, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.CliPolicy.ProofArtifactIsChecked</code> arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.CliPolicy.PlanInstructions</code> arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0.</li>
 <li>Exploration · questions 6, failures 0, unresolved 4.</li>
@@ -20695,13 +20695,13 @@ the Z3 proof checker. Generation alone cannot satisfy the request.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Cli.CliPolicy.NeedsCompileDefault</code> arguments. Evaluator calls 59. Evaluator only. Sources Example 8, Boundary 5, Draw 55. Independent draws 5. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.CliPolicy.ReportKindOf</code> arguments. Evaluator calls 59. Evaluator only. Sources Example 7, Boundary 7, Draw 57. Independent draws 5. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.CliPolicy.MemberSource</code> arguments. Evaluator calls 59. Evaluator only. Sources Example 9, Boundary 9, Draw 49. Independent draws 5. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.CliPolicy.SupportsMigration</code> arguments. Evaluator calls 59. Evaluator only. Sources Example 4, Boundary 7, Draw 55. Independent draws 5. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.CliPolicy.NeedsCompileDefault</code> arguments. Evaluator calls 77. Evaluator only. Sources Example 8, Boundary 5, Draw 73. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.CliPolicy.ReportKindOf</code> arguments. Evaluator calls 77. Evaluator only. Sources Example 7, Boundary 7, Draw 75. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.CliPolicy.MemberSource</code> arguments. Evaluator calls 77. Evaluator only. Sources Example 9, Boundary 9, Draw 67. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.CliPolicy.SupportsMigration</code> arguments. Evaluator calls 77. Evaluator only. Sources Example 4, Boundary 7, Draw 74. Independent draws 7. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.CliPolicy.ProofArtifactIsChecked</code> arguments. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.CliPolicy.PlanInstructions</code> arguments. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 248. Evaluator calls 248, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 320. Evaluator calls 320, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -21651,35 +21651,35 @@ A changed expectation is a decision that the author already wrote.</p>
 <section class="verification-work">
 <ul>
 <li><code>Trulic.Cli.ComparePolicy.Weaker</code> at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.</li>
-<li><code>Trulic.Cli.ComparePolicy.DomainOf</code> arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ComparePolicy.Weaker</code> arguments · changed rule · reached the input budget. Distinct inputs 112 of 112, checked 112, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ComparePolicy.FindingOf</code> arguments · changed rule · reached the input budget. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ComparePolicy.Fails</code> arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ComparePolicy.Route</code> arguments · changed rule · reached the input budget. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ComparePolicy.Strength</code> arguments · changed rule · incomplete search. Reason · draw limit reached. Distinct inputs 55 of 111, checked 55, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ComparePolicy.Weaker</code> claim at 84:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 34 of 112, checked 34, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.DomainOf</code> arguments · routine check · reached the input budget. Distinct inputs 77 of 77, checked 77, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.Weaker</code> arguments · routine check · reached the input budget. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.FindingOf</code> arguments · routine check · reached the input budget. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.Fails</code> arguments · routine check · reached the input budget. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.Route</code> arguments · routine check · reached the input budget. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.Strength</code> arguments · routine check · incomplete search. Reason · draw limit reached. Distinct inputs 46 of 76, checked 46, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.Weaker</code> claim at 84:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 24 of 76, checked 24, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.ComparePolicy.FindingOfExpectation</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.ComparePolicy.LosesVariant</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ComparePolicy.NewAssumptions</code> arguments · changed rule · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ComparePolicy.FindingOfDomain</code> arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.NewAssumptions</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ComparePolicy.FindingOfDomain</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
 <li>Exploration · questions 11, failures 0, unresolved 6.</li>
 </ul>
 <p>Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Cli.ComparePolicy.DomainOf</code> arguments. Evaluator calls 59. Evaluator only. Sources Example 5, Boundary 14, Draw 43. Independent draws 5. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.ComparePolicy.Weaker</code> arguments. Evaluator calls 112. Evaluator only. Sources Example 10, Trace 5, Boundary 19, Draw 105. Independent draws 11. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.ComparePolicy.FindingOf</code> arguments. Evaluator calls 111. Evaluator only. Sources Example 10, Boundary 23, Draw 87. Independent draws 11. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.ComparePolicy.Fails</code> arguments. Evaluator calls 59. Evaluator only. Sources Example 3, Boundary 13, Draw 45. Independent draws 5. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.ComparePolicy.Route</code> arguments. Evaluator calls 111. Evaluator only. Sources Example 10, Boundary 14, Draw 97. Independent draws 11. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.ComparePolicy.Strength</code> arguments. Evaluator calls 55. Evaluator only. Sources Example 4, Boundary 18, Draw 54. Independent draws 10. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.ComparePolicy.Weaker</code> claim at 84:3, assertion 1 bindings. Evaluator calls 34. Evaluator only. Sources Example 4, Trace 2, Boundary 10, Draw 33. Independent draws 0. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.ComparePolicy.DomainOf</code> arguments. Evaluator calls 77. Evaluator only. Sources Example 5, Boundary 14, Draw 61. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.ComparePolicy.Weaker</code> arguments. Evaluator calls 76. Evaluator only. Sources Example 10, Trace 5, Boundary 19, Draw 68. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.ComparePolicy.FindingOf</code> arguments. Evaluator calls 76. Evaluator only. Sources Example 10, Boundary 23, Draw 46. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.ComparePolicy.Fails</code> arguments. Evaluator calls 76. Evaluator only. Sources Example 3, Boundary 13, Draw 62. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.ComparePolicy.Route</code> arguments. Evaluator calls 76. Evaluator only. Sources Example 10, Boundary 14, Draw 59. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.ComparePolicy.Strength</code> arguments. Evaluator calls 46. Evaluator only. Sources Example 4, Boundary 18, Draw 45. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.ComparePolicy.Weaker</code> claim at 84:3, assertion 1 bindings. Evaluator calls 24. Evaluator only. Sources Example 4, Trace 2, Boundary 10, Draw 23. Independent draws 0. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.ComparePolicy.FindingOfExpectation</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 5, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.ComparePolicy.LosesVariant</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 8, Enumeration 12, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.ComparePolicy.NewAssumptions</code> arguments. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 15, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.ComparePolicy.FindingOfDomain</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 555. Evaluator calls 589, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 475. Evaluator calls 499, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -22164,7 +22164,7 @@ source line. GitHub has no info level, so info is a notice.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Cli.OutputPolicy.HeartbeatDue</code> arguments · routine check · reached the input budget. Distinct inputs 115 of 115, checked 115, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.OutputPolicy.HeartbeatDue</code> arguments · routine check · reached the input budget. Distinct inputs 106 of 106, checked 106, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.OutputPolicy.ProgressStyleOf</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.OutputPolicy.AnnotationCommandOf</code> arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0.</li>
 <li>Exploration · questions 3, failures 0, unresolved 1.</li>
@@ -22173,10 +22173,10 @@ source line. GitHub has no info level, so info is a notice.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
-<li><code>Trulic.Cli.OutputPolicy.HeartbeatDue</code> arguments. Evaluator calls 115. Evaluator only. Sources Example 6, Boundary 73, Draw 37. Independent draws 11. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.OutputPolicy.HeartbeatDue</code> arguments. Evaluator calls 106. Evaluator only. Sources Example 6, Boundary 73, Draw 28. Independent draws 10. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.OutputPolicy.ProgressStyleOf</code> arguments. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.OutputPolicy.AnnotationCommandOf</code> arguments. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
-<li>Inputs from the budget 122. Evaluator calls 122, emitted calls 0, reused observations 0.</li>
+<li>Inputs from the budget 113. Evaluator calls 113, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 </ul>
 </details>
@@ -22410,8 +22410,8 @@ files.</p>
 <section class="verification-work">
 <ul>
 <li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 1, lost 0. Completed checks per assertion #1 = 199.</li>
-<li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0.</li>
-<li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 128 before admission. Distinct inputs 59 of 59, checked 58, excluded 1, lost 0.</li>
+<li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0.</li>
+<li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 128 before admission. Distinct inputs 76 of 76, checked 75, excluded 1, lost 0.</li>
 <li>Exploration · questions 2, failures 0, unresolved 1.</li>
 </ul>
 <p>Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.</p>
@@ -22419,9 +22419,9 @@ files.</p>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
 <li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> at 82:3. Evaluator calls 199, reused observations 0.</li>
-<li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> arguments. Evaluator calls 59. Evaluator only. Sources Example 8, Boundary 23, Draw 37. Independent draws 5. Generator 5, seed 42.</li>
-<li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> claim at 82:3, assertion 1 bindings. Evaluator calls 58. Evaluator only. Sources Example 8, Boundary 23, Draw 37. Independent draws 0. Generator 5, seed 42.</li>
-<li>Inputs from the budget 59. Evaluator calls 117, emitted calls 0, reused observations 0.</li>
+<li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> arguments. Evaluator calls 76. Evaluator only. Sources Example 8, Boundary 23, Draw 61. Independent draws 7. Generator 5, seed 42.</li>
+<li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> claim at 82:3, assertion 1 bindings. Evaluator calls 75. Evaluator only. Sources Example 8, Boundary 23, Draw 61. Independent draws 0. Generator 5, seed 42.</li>
+<li>Inputs from the budget 76. Evaluator calls 151, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
 <li>Claim samples 1 · evaluator calls 199, reused observations 0.</li>
 </ul>

@@ -25,13 +25,13 @@ The build checked these rules least. Start with the first.
 | [`Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
 | [`Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf`](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
 
-148 more rules in [docs.json](docs.json). The **Verification work** section of each module page gives the details.
+144 more rules in [docs.json](docs.json). The **Verification work** section of each module page gives the details.
 
 ## Verification work
 
 - Results from 54 of 58 modules.
 - Recorded claims 16, unanswered 0, missing independent checks 0.
-- Exploration · questions 291, failures 0, unresolved 173, of which 2 checked no input.
+- Exploration · questions 291, failures 0, unresolved 169, of which 2 checked no input.
 
 - [`Patterns.Money`](Patterns.Money.md) _[verified]_ — Currency-safe monetary arithmetic: every operation either matches currencies or rejects, and allocation never creates or destroys a minor unit.
 
@@ -135,6 +135,6 @@ The build checked these rules least. Start with the first.
 
 ## Engine measurements
 
-- Inputs from the budget 7000. Evaluator calls 7630, emitted calls 0, reused observations 0.
+- Inputs from the budget 7000. Evaluator calls 7637, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 - Claim samples 11 · evaluator calls 2126, reused observations 0.

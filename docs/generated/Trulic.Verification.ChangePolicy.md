@@ -145,11 +145,11 @@ A replayed violation stands even if another check could not finish.
 
 ## Verification work
 
-- `Trulic.Verification.ChangePolicy.Satisfies` arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 6, Draw 11. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.ChangePolicy.Satisfies` arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 8, Boundary 6, Draw 18. Independent draws 2. Generator 5, seed 42.
 - `Trulic.Verification.ChangePolicy.Applies` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.ChangePolicy.Conclude` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 24. Evaluator calls 24, emitted calls 0, reused observations 0.
+- Inputs from the budget 28. Evaluator calls 28, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

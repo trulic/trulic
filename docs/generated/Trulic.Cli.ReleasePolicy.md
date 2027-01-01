@@ -183,10 +183,10 @@ The inputs that the package shares with the evidence.
 ## Verification work
 
 - `Trulic.Cli.ReleasePolicy.VerdictOf` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 1, lost 0. Completed checks per assertion #1 = 199. Evaluator calls 199, reused observations 0.
-- `Trulic.Cli.ReleasePolicy.VerdictOf` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0. Evaluator calls 59. Evaluator only. Sources Example 8, Boundary 23, Draw 37. Independent draws 5. Generator 5, seed 42.
-- `Trulic.Cli.ReleasePolicy.VerdictOf` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 128 before admission. Distinct inputs 59 of 59, checked 58, excluded 1, lost 0. Evaluator calls 58. Evaluator only. Sources Example 8, Boundary 23, Draw 37. Independent draws 0. Generator 5, seed 42.
+- `Trulic.Cli.ReleasePolicy.VerdictOf` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0. Evaluator calls 76. Evaluator only. Sources Example 8, Boundary 23, Draw 61. Independent draws 7. Generator 5, seed 42.
+- `Trulic.Cli.ReleasePolicy.VerdictOf` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 128 before admission. Distinct inputs 76 of 76, checked 75, excluded 1, lost 0. Evaluator calls 75. Evaluator only. Sources Example 8, Boundary 23, Draw 61. Independent draws 0. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 1.
-- Inputs from the budget 59. Evaluator calls 117, emitted calls 0, reused observations 0.
+- Inputs from the budget 76. Evaluator calls 151, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 - Claim samples 1 · evaluator calls 199, reused observations 0.
 

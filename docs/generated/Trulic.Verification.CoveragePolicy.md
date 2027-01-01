@@ -210,11 +210,11 @@ first.
 
 ## Verification work
 
-- `Trulic.Verification.CoveragePolicy.EvidenceOf` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.CoveragePolicy.EvidenceOf` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 20, Draw 2. Independent draws 2. Generator 5, seed 42.
 - `Trulic.Verification.CoveragePolicy.CountsInReport` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.CoveragePolicy.MeetsObligation` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 28. Evaluator calls 28, emitted calls 0, reused observations 0.
+- Inputs from the budget 32. Evaluator calls 32, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
