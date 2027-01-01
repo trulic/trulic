@@ -69,6 +69,12 @@ internal sealed partial class CoreInterpreter
                 return TrulicMath.ModInteger(AsLong(value, call), AsLong(Eval(arguments[0], frame), call));
             case "rem":
                 return TrulicMath.RemInteger(AsLong(value, call), AsLong(Eval(arguments[0], frame), call));
+            case "IsAsciiDigit": return TrulicString.IsAsciiDigit(Text(value, call));
+            case "IsAsciiLetter": return TrulicString.IsAsciiLetter(Text(value, call));
+            case "IsAsciiLetterOrDigit": return TrulicString.IsAsciiLetterOrDigit(Text(value, call));
+            case "IsAsciiHexDigit": return TrulicString.IsAsciiHexDigit(Text(value, call));
+            case "indexOf" when owner == "String":
+                return TrulicString.IndexOf(Text(value, call), Text(Eval(arguments[0], frame), call)).Map<object?>(i => i);
             case "startsWith":
                 return TrulicString.StartsWith(Text(value, call), Text(Eval(arguments[0], frame), call));
             case "endsWith":
@@ -212,6 +218,32 @@ internal sealed partial class CoreInterpreter
                 };
             case "remove":
                 return AsMap(receiver, call).Remove(Inspected(Argument(0))!);
+            case "indexOf":
+                return AsList(Inspected(receiver), call).IndexOf(Inspected(Argument(0))).Map<object?>(i => i);
+            case "concat":
+            {
+                var left = AsList(receiver, call);
+                var right = AsList(Argument(0), call);
+                _budget.Expand((long)left.Length + right.Length);
+                return left.Concat(right);
+            }
+            case "zip":
+            {
+                var right = AsList(Argument(0), call);
+                var selector = Callback(1);
+                return AsList(receiver, call).Zip(right, (a, b) => selector.Invoke([a, b])).Map<object?>(items => items);
+            }
+            case "groupBy":
+            {
+                var selector = Callback(0);
+                var groups = AsList(receiver, call).GroupBy(item => Inspected(selector.Invoke([item]))!);
+                var map = TrulicMap.Empty<object, object?>();
+                foreach (var group in groups)
+                    map = map.Set(group.Key, group.Value);
+                return map;
+            }
+            case "Entries":
+                return TrulicList.From(Sequence(receiver, call));
             case "Distinct":
                 return AsList(Inspected(receiver), call).Distinct();
             case "map":
@@ -346,6 +378,16 @@ internal sealed partial class CoreInterpreter
         long Whole(int i) => AsLong(Eval(call.Arguments[i], frame), call);
         switch (call.Name, call.Arguments.Length)
         {
+            case ("List.Range", 2):
+                return TrulicList.Range(Whole(0), Whole(1)).Map<object?>(items =>
+                {
+                    _budget.Expand(items.Length);
+                    return TrulicList.From(items.Cast<object?>());
+                });
+            case ("Integer.tryParse", 1):
+                return TrulicString.TryParseInteger(Text(Eval(call.Arguments[0], frame), call)).Map<object?>(n => n);
+            case ("Decimal.tryParse", 1):
+                return TrulicString.TryParseDecimal(Text(Eval(call.Arguments[0], frame), call)).Map<object?>(n => n);
             case ("List.Repeat", 2):
             {
                 var item = Eval(call.Arguments[0], frame);

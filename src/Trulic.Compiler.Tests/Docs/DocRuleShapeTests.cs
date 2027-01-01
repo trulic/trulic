@@ -87,6 +87,31 @@ public sealed class DocRuleShapeTests
         }
         """;
 
+    [Fact]
+    public void DocumentedOperations_DescribeOnlyTheOperationsInTheRule()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Orders
+            pure Orders(prices: Map<String, Integer>): List<Option<Integer>> {
+              return prices.Entries.map(row => Integer.tryParse(row.Key))
+
+              verify "numeric code" { (Map { "3": 5 }) == [Some(3)] }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.Empty(analysis.Diagnostics);
+        var system = DocSystemBuilder.Build([module], analysis,
+            config: TrulicProjectConfig.Empty with { Docs = DocsConfig.Default with { Source = DocsConfig.Embedded } }).System;
+        var orders = Assert.Single(system.Modules);
+        var notes = Assert.Single(orders.Functions).Operations;
+        Assert.Equal(["Integer.tryParse", "Map.Entries"], notes.Select(note => note.Name));
+        var markdown = Trulic.Compiler.CodeGen.DocumentationMarkdownEmitter.Emit(system, orders);
+        Assert.Equal(["`Integer.tryParse` An optional sign and ASCII digits must fit an Integer. Other inputs give None.",
+            "`Map.Entries` Each MapEntry holds its Key and Value. Entries follow ascending key order."],
+            markdown.Split('\n').Where(line => line.StartsWith("`Integer.tryParse`", StringComparison.Ordinal)
+                || line.StartsWith("`Map.Entries`", StringComparison.Ordinal)));
+    }
+
     private static DocRule? RuleOf(string name)
     {
         var module = TrulicParser.Parse(Source);

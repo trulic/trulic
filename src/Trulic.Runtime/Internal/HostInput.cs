@@ -53,6 +53,11 @@ public static class HostInput
             trait.ValidateInput(parameter);
         else if (value is IHeldValues held)
             held.ValidateInput(parameter);
+        else if ((typeof(T) == typeof(object) || typeof(T).IsGenericType) && TrulicMap.EntryOf(value) is { } pair)
+        {
+            Require(pair.Key, parameter);
+            Require(pair.Value, parameter);
+        }
         else if (value is Enum member && !Enum.IsDefined(member.GetType(), member))
             throw new ArgumentOutOfRangeException(parameter);
     }

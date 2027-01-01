@@ -22,6 +22,55 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     public int Length => Items.Length;
 
+    public Option<long> IndexOf(T item)
+    {
+        if (item is null) throw new ArgumentNullException(nameof(item));
+        var index = Array.IndexOf(Items, item);
+        return index < 0 ? Option.None<long>() : Option.Some((long)index);
+    }
+
+    public TrulicList<T> Concat(TrulicList<T> other)
+    {
+        if (Length == 0) return other;
+        if (other.Length == 0) return this;
+        var items = new T[checked(Length + other.Length)];
+        Items.CopyTo(items, 0);
+        other.Items.CopyTo(items, Length);
+        return new(items);
+    }
+
+    public Option<TrulicList<TResult>> Zip<TOther, TResult>(
+        TrulicList<TOther> other, Func<T, TOther, TResult> selector)
+    {
+        if (selector is null) throw new ArgumentNullException(nameof(selector));
+        if (Length != other.Length) return Option.None<TrulicList<TResult>>();
+        var items = new TResult[Length];
+        for (var i = 0; i < items.Length; i++)
+        {
+            var item = selector(Items[i], other.Items[i]);
+            if (item is null) throw new InvalidOperationException("Zip selector returned null.");
+            items[i] = item;
+        }
+        return Option.Some(TrulicList<TResult>.CreateOwned(items));
+    }
+
+    public TrulicMap<TKey, TrulicList<T>> GroupBy<TKey>(Func<T, TKey> selector) where TKey : notnull
+    {
+        if (selector is null) throw new ArgumentNullException(nameof(selector));
+        var groups = new SortedDictionary<TKey, List<T>>(TrulicOrdering.ComparerOf<TKey>());
+        foreach (var item in Items)
+        {
+            var key = selector(item);
+            if (!groups.TryGetValue(key, out var group))
+                groups.Add(key, group = new List<T>());
+            group.Add(item);
+        }
+        var result = TrulicMap.Empty<TKey, TrulicList<T>>();
+        foreach (var group in groups)
+            result = result.Set(group.Key, CreateOwned(group.Value.ToArray()));
+        return result;
+    }
+
     // No-null element policy (#475): list elements are never null, rejected at
     // every write boundary with an exception naming the parameter — the same
     // contract as Option (#511) and TrulicMap (#517).
@@ -276,6 +325,17 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
 public static class TrulicList
 {
+    public static Option<TrulicList<long>> Range(long start, long count)
+    {
+        if (count <= 0) return Option.Some(Empty<long>());
+        if (count > 1_000_000 || start > long.MaxValue - (count - 1))
+            return Option.None<TrulicList<long>>();
+        var items = new long[(int)count];
+        for (var i = 0; i < items.Length; i++)
+            items[i] = start + i;
+        return Option.Some(TrulicList<long>.CreateOwned(items));
+    }
+
     public static TrulicList<T> Empty<T>() => TrulicList<T>.CreateEmpty();
     public static TrulicList<T> Of<T>(params T[] items) => TrulicList<T>.CreateFrom(items);
 

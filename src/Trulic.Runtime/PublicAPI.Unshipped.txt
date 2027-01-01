@@ -618,3 +618,16 @@ Trulic.Runtime.Internal.TrulicRuleAttribute.Module.get -> string!
 Trulic.Runtime.Internal.TrulicRuleAttribute.Owner.get -> string?
 Trulic.Runtime.Internal.TrulicRuleAttribute.Key.get -> string!
 Trulic.Runtime.Internal.TrulicRuleAttribute.Question.get -> bool
+Trulic.Runtime.TrulicList<T>.IndexOf(T item) -> Trulic.Runtime.Option<long>
+Trulic.Runtime.TrulicList<T>.Concat(Trulic.Runtime.TrulicList<T> other) -> Trulic.Runtime.TrulicList<T>
+Trulic.Runtime.TrulicList<T>.Zip<TOther, TResult>(Trulic.Runtime.TrulicList<TOther> other, System.Func<T, TOther, TResult>! selector) -> Trulic.Runtime.Option<Trulic.Runtime.TrulicList<TResult>>
+Trulic.Runtime.TrulicList<T>.GroupBy<TKey>(System.Func<T, TKey>! selector) -> Trulic.Runtime.TrulicMap<TKey, Trulic.Runtime.TrulicList<T>>
+Trulic.Runtime.TrulicMap<TKey, TValue>.Entries.get -> Trulic.Runtime.TrulicList<System.Collections.Generic.KeyValuePair<TKey, TValue>>
+static Trulic.Runtime.TrulicList.Range(long start, long count) -> Trulic.Runtime.Option<Trulic.Runtime.TrulicList<long>>
+static Trulic.Runtime.Internal.TrulicString.IndexOf(string! value, string! part) -> Trulic.Runtime.Option<long>
+static Trulic.Runtime.Internal.TrulicString.IsAsciiDigit(string! value) -> bool
+static Trulic.Runtime.Internal.TrulicString.IsAsciiLetter(string! value) -> bool
+static Trulic.Runtime.Internal.TrulicString.IsAsciiLetterOrDigit(string! value) -> bool
+static Trulic.Runtime.Internal.TrulicString.IsAsciiHexDigit(string! value) -> bool
+static Trulic.Runtime.Internal.TrulicString.TryParseInteger(string! value) -> Trulic.Runtime.Option<long>
+static Trulic.Runtime.Internal.TrulicString.TryParseDecimal(string! value) -> Trulic.Runtime.Option<decimal>

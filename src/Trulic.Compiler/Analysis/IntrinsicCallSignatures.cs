@@ -18,6 +18,7 @@ internal enum IntrinsicReceiverKind
 internal enum IntrinsicArgumentKind
 {
     Exact,
+    ListOfElement,
     MapKey,
     MapValue,
     Element,
@@ -56,6 +57,7 @@ internal enum CollectionCallbackKind
     None,
     Element,
     Fold,
+    Zip,
     Reduce,
 }
 
@@ -63,6 +65,8 @@ internal enum CollectionResultKind
 {
     Receiver,
     Walk,
+    Groups,
+    Zipped,
     LambdaList,
     StringList,
     MapKeys,
@@ -90,7 +94,7 @@ internal sealed record CollectionOperationContract(
     public int CallbackArity => CallbackKind switch
     {
         CollectionCallbackKind.Element => 1,
-        CollectionCallbackKind.Fold or CollectionCallbackKind.Reduce => 2,
+        CollectionCallbackKind.Fold or CollectionCallbackKind.Reduce or CollectionCallbackKind.Zip => 2,
         _ => 0,
     };
 
@@ -98,7 +102,7 @@ internal sealed record CollectionOperationContract(
     public string CallbackHead => CallbackKind switch
     {
         CollectionCallbackKind.Fold => "(acc, x)",
-        CollectionCallbackKind.Reduce => "(a, b)",
+        CollectionCallbackKind.Reduce or CollectionCallbackKind.Zip => "(a, b)",
         _ => "x",
     };
 }
@@ -266,6 +270,8 @@ internal static class IntrinsicCallSignatures
         SourceLocation location) => argument.Kind switch
         {
             IntrinsicArgumentKind.Exact => analysis.BuiltInType(argument.Type!, location),
+            IntrinsicArgumentKind.ListOfElement when element is not null =>
+                analysis.BuiltInType("List", [element], location),
             IntrinsicArgumentKind.MapKey => mapKey,
             IntrinsicArgumentKind.MapValue => mapValue,
             IntrinsicArgumentKind.Element => element,
@@ -286,6 +292,11 @@ internal static class IntrinsicCallSignatures
                 ? found.Value.Select(FromPolicy).ToList()
                 : null;
 
+    public static IReadOnlyList<IntrinsicArgument>? ConstructorArguments(string owner, string member) =>
+        Lowering.IntrinsicConstructorTable.IntrinsicConstructorNames.Contains((owner, member))
+            ? ArgumentsOf(owner, member)
+            : null;
+
     public static BoundType? KeyedResult(
         BoundType receiver, string member, int arity, SourceLocation location, ModuleAnalysis analysis)
     {
@@ -299,6 +310,8 @@ internal static class IntrinsicCallSignatures
         return found.Value switch
         {
             Policy.ResultContract.Variants.Exact exact => analysis.BuiltInType(exact.TypeName, location),
+            Policy.ResultContract.Variants.IndexOption =>
+                analysis.BuiltInType("Option", [analysis.BuiltInType("Integer", location)], location),
             Policy.ResultContract.Variants.OptionOfElement when list is not null =>
                 analysis.BuiltInType("Option", [list[0]], location),
             Policy.ResultContract.Variants.OptionOfMapValue when map is not null =>
@@ -314,6 +327,7 @@ internal static class IntrinsicCallSignatures
     private static IntrinsicArgument FromPolicy(Policy.ArgumentContract argument) => argument switch
     {
         Policy.ArgumentContract.Variants.Exact exact => new IntrinsicArgument(IntrinsicArgumentKind.Exact, exact.TypeName),
+        Policy.ArgumentContract.Variants.ListOfElement => new IntrinsicArgument(IntrinsicArgumentKind.ListOfElement),
         Policy.ArgumentContract.Variants.MapKey => new IntrinsicArgument(IntrinsicArgumentKind.MapKey),
         Policy.ArgumentContract.Variants.MapValue => new IntrinsicArgument(IntrinsicArgumentKind.MapValue),
         Policy.ArgumentContract.Variants.Element => new IntrinsicArgument(IntrinsicArgumentKind.Element),
@@ -383,7 +397,27 @@ internal static class IntrinsicCallSignatures
             Policy.ResultContract.Variants.ListOfNestedElement => (IntrinsicResultKind.ListOfNestedElement, (string?)null),
             _ => throw new InvalidOperationException("Unknown intrinsic result contract."),
         };
-        var (mutationKind, mutationMember) = policy.Mutation switch
+        var (mutationKind, mutationMember) = MutationFromPolicy(policy.Mutation);
+        return new IntrinsicCallSignature(
+            name,
+            receiverKind,
+            receiverType,
+            arguments,
+            resultKind,
+            resultType,
+            policy.AllowsProperty,
+            policy.RequiresDeclaredEquality,
+            mutationKind,
+            mutationMember);
+    }
+
+    public static IntrinsicMutationKind? CollectionMutation(string member) =>
+        Policy.IntrinsicCallPolicyFunctions.CollectionMutation(member) is { IsSome: true } mutation
+            ? MutationFromPolicy(mutation.Value).Kind
+            : null;
+
+    private static (IntrinsicMutationKind Kind, string? Member) MutationFromPolicy(Policy.MutationContract mutation) =>
+        mutation switch
         {
             Policy.MutationContract.Variants.ReplaceMember replace =>
                 (IntrinsicMutationKind.ReplaceMember, replace.Name),
@@ -397,18 +431,6 @@ internal static class IntrinsicCallSignatures
                 (IntrinsicMutationKind.ReplaceWithEquality, (string?)null),
             _ => throw new InvalidOperationException("Unknown intrinsic mutation contract."),
         };
-        return new IntrinsicCallSignature(
-            name,
-            receiverKind,
-            receiverType,
-            arguments,
-            resultKind,
-            resultType,
-            policy.AllowsProperty,
-            policy.RequiresDeclaredEquality,
-            mutationKind,
-            mutationMember);
-    }
 
     private static CollectionOperationContract CollectionOperationFromPolicy(
         string name, Policy.CollectionOperationContract policy)
@@ -431,6 +453,8 @@ internal static class IntrinsicCallSignatures
                 (CollectionCallbackKind.Element, checked((int)element.ArgumentIndex), -1),
             Policy.CallbackContract.Variants.Fold fold =>
                 (CollectionCallbackKind.Fold, checked((int)fold.ArgumentIndex), checked((int)fold.SeedIndex)),
+            Policy.CallbackContract.Variants.Zip zip =>
+                (CollectionCallbackKind.Zip, checked((int)zip.ArgumentIndex), -1),
             Policy.CallbackContract.Variants.Reduce reduce =>
                 (CollectionCallbackKind.Reduce, checked((int)reduce.ArgumentIndex), -1),
             _ => throw new InvalidOperationException("Unknown collection callback contract."),
@@ -441,6 +465,10 @@ internal static class IntrinsicCallSignatures
                 (CollectionResultKind.Receiver, -1),
             Policy.CollectionResultContract.Variants.WalkResult =>
                 (CollectionResultKind.Walk, -1),
+            Policy.CollectionResultContract.Variants.Groups groups =>
+                (CollectionResultKind.Groups, checked((int)groups.ArgumentIndex)),
+            Policy.CollectionResultContract.Variants.Zipped zipped =>
+                (CollectionResultKind.Zipped, checked((int)zipped.ArgumentIndex)),
             Policy.CollectionResultContract.Variants.LambdaList list =>
                 (CollectionResultKind.LambdaList, checked((int)list.ArgumentIndex)),
             Policy.CollectionResultContract.Variants.StringList =>

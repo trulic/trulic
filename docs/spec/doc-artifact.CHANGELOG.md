@@ -18,6 +18,11 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.86 — Collection and text operations
+
+A function can include `operations` for the built-ins that determine order, exactness or absence in its rule.
+Each entry gives the operation name and its behavior. The guide omits the list for withheld rules.
+
 ## 0.85 — Prohibited destinations
 
 Tag declarations and the declarations in `tagGovernance` list the destination tags in `blocks` when present.

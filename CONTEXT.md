@@ -331,7 +331,7 @@ _Avoid_: attestation, signature (the record is not signed).
 
 **Orderability**:
 The recursive analysis decision that permits a type in a `Map` key or as a
-`sort` selector result. Shapes order fields lexicographically in declaration
+`sort` or `groupBy` selector result. Shapes order fields lexicographically in declaration
 order. Unions order variants in declaration order, then payloads recursively.
 Generated `IComparable<T>` provides the runtime mechanism; analysis decides
 eligibility for each concrete use. Source relational operators remain

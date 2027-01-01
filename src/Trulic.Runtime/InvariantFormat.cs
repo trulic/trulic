@@ -36,7 +36,7 @@ internal static class InvariantFormat
             IFormattable f when format is null && (provider is null || ReferenceEquals(provider, CultureInfo.InvariantCulture)) =>
                 f.ToString(CanonicalFormat(value), CultureInfo.InvariantCulture),
             IFormattable f => f.ToString(format, provider ?? CultureInfo.InvariantCulture),
-            _ when EntryOf(value) is var (key, entryValue) =>
+            _ when TrulicMap.EntryOf(value) is var (key, entryValue) =>
                 $"{Field(key, format, provider)}: {Field(entryValue, format, provider)}",
             _ => value.ToString() ?? string.Empty,
         };
@@ -77,14 +77,4 @@ internal static class InvariantFormat
         IStringAlias alias => LiteralText.Quote(alias.Text),
         _ => FormatValue(value, format, provider),
     };
-
-    /// <summary>The key and value of a map's entry, which renders as the map
-    /// renders it: <c>key: value</c> (#1103). Null for any other value.</summary>
-    private static (object? Key, object? Value)? EntryOf(object value)
-    {
-        var type = value.GetType();
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(KeyValuePair<,>))
-            return null;
-        return (type.GetProperty("Key")!.GetValue(value), type.GetProperty("Value")!.GetValue(value));
-    }
 }

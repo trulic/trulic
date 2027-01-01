@@ -1114,6 +1114,14 @@ public static partial class TaintAnalyzer
             : Project(receiver, step, func, ctx, locals);
         Func<string, HashSet<string>>? select = receiver is null || ctx.Policy is null ? null
             : path => Project(receiver, step + "|" + path, func, ctx, locals);
+        if (Operation(call) is { CallbackKind: CollectionCallbackKind.Zip } && call.Arguments.Length == 2)
+        {
+            var right = call.Arguments[0];
+            var other = ctx.Policy is null ? InferExpressionTags(right, func, ctx, locals)
+                : Project(right, Element, func, ctx, locals);
+            return LambdaScope(lambda, other, locals, ctx, elements,
+                path => Project(right, Element + "|" + path, func, ctx, locals), select);
+        }
         if (ctx.Policy is null || Operation(call) is not { CallbackKind: CollectionCallbackKind.Fold or CollectionCallbackKind.Reduce } operation)
             return LambdaScope(lambda, elements, locals, ctx, select: select);
 
@@ -1455,7 +1463,7 @@ public static partial class TaintAnalyzer
                         or CollectionResultKind.ElementOption or CollectionResultKind.StringList))
                     tags.UnionWith(InferExpressionTags(walk.Object, func, ctx, locals));
                 else if (ctx.Policy is not null && Operation(call) is
-                    { ResultKind: CollectionResultKind.LambdaList or CollectionResultKind.NumericSelector
+                    { ResultKind: CollectionResultKind.LambdaList or CollectionResultKind.Zipped or CollectionResultKind.NumericSelector
                         or CollectionResultKind.FoldSeed or CollectionResultKind.ReduceElement } operation
                     && operation.CallbackArgumentIndex < call.Arguments.Length && operation.CallbackArgumentIndex >= 0
                     && HirBinder.Unwrap(call.Arguments[operation.CallbackArgumentIndex]) is BoundLambda callback)

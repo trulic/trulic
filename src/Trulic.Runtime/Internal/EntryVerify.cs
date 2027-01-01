@@ -59,6 +59,10 @@ public static class EntryVerify
                 return;
             case string:
                 return;
+            case object entry when TrulicMap.EntryOf(entry) is { } pair:
+                Value(pair.Key);
+                Value(pair.Value);
+                return;
             case IEnumerable items:
                 foreach (var item in items)
                     Value(item);

@@ -56,6 +56,30 @@ public class CollectionMapIntrinsicsE2ETests
     // -----------------------------------------------------------------
 
     [Fact]
+    public void MapEntry_PublicHelpersCheckTheKeyAndValueAtAnyDepth()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Boundary
+            shape Receipt { Line: MapEntry<String, Integer> }
+            pure Code(rows: List<MapEntry<String, Integer>>): List<String> {
+              return rows.map(row => row.Key)
+
+              verify "empty" { ([]) == [] }
+            }
+            """);
+        var method = GetFunction(asm, "Test.Boundary", "Code");
+        var lines = TrulicList.Of(new KeyValuePair<string, long>("A", 2));
+        Assert.Equal(TrulicList.Of("A"), method.Invoke(null, [lines]));
+        var bad = TrulicList.Of(default(KeyValuePair<string, long>));
+        var error = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [bad]));
+        Assert.IsType<ArgumentNullException>(error.InnerException);
+        var receipt = asm.GetType("Test.Boundary.Receipt", throwOnError: true)!;
+        var parsed = System.Text.Json.JsonSerializer.Deserialize("""{"Line":{"Key":"A","Value":2}}""", receipt);
+        Assert.Equal("""{"Line":{"Key":"A","Value":2}}""", System.Text.Json.JsonSerializer.Serialize(parsed, receipt));
+        Assert.Equal(lines[0], receipt.GetProperty("Line")!.GetValue(parsed));
+    }
+
+    [Fact]
     public void Add_AppendsItemToList()
     {
         var asm = CompileToAssembly("""

@@ -5,6 +5,35 @@ namespace Trulic.Compiler.Tests.Runtime;
 public class TrulicListTests
 {
     [Fact]
+    public void Range_AdmitsTheExactLimitsAndNoPartialResult()
+    {
+        var full = TrulicList.Range(long.MaxValue - 999_999, 1_000_000).Value;
+        Assert.Equal(1_000_000, full.Length);
+        Assert.Equal(long.MaxValue - 999_999, full[0]);
+        Assert.Equal(long.MaxValue, full[999_999]);
+        Assert.True(TrulicList.Range(long.MaxValue - 999_998, 1_000_000).IsNone);
+        Assert.True(TrulicList.Range(long.MinValue, 1_000_001).IsNone);
+        Assert.Equal(TrulicList.Empty<long>(), TrulicList.Range(long.MinValue, long.MinValue).Value);
+    }
+
+    [Fact]
+    public void Zip_ChecksBothLengthsBeforeCallingTheSelector()
+    {
+        var left = TrulicList.Of(1, 2);
+        Assert.True(left.Zip<string, int>(TrulicList.Of("x"), (_, _) => throw new InvalidOperationException()).IsNone);
+    }
+
+    [Fact]
+    public void GroupBy_UsesTheMapOrderAndKeepsTheOrderOfEqualKeys()
+    {
+        var groups = TrulicList.Of(1.0m, 0m, 1.00m).GroupBy(x => x);
+        Assert.Equal(2, groups.Length);
+        Assert.Equal(TrulicList.Of(1m, 1m), groups.Get(1m).Value);
+        var text = TrulicList.Of("🚚", "\uE000", "Z").GroupBy(x => x);
+        Assert.Equal(["Z", "\uE000", "🚚"], text.Entries.Select(row => row.Key));
+    }
+
+    [Fact]
     public void Empty_HasZeroLength() =>
         Assert.Equal(0, TrulicList.Empty<int>().Length);
 

@@ -17,7 +17,7 @@ _Project: `src/Trulic.Verification`_
 - an unknown answer cannot contradict a model · `Compare` · verified
 - an incomplete theory is distinct from an interruption · `ClassifyUnknown` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `24082048d634`
 
 - **Build:** passed
 - **Examples:** 35 passed ([ConfiguredMode](Trulic.Verification.SolverPolicy.md#/declarations/function/436f6e666967757265644d6f6465) 8, [EffectiveMode](Trulic.Verification.SolverPolicy.md#/declarations/function/4566666563746976654d6f6465) 6, [Limit](Trulic.Verification.SolverPolicy.md#/declarations/function/4c696d6974) 7, [TryInternal](Trulic.Verification.SolverPolicy.md#/declarations/function/547279496e7465726e616c) 6, [Compare](Trulic.Verification.SolverPolicy.md#/declarations/function/436f6d70617265) 4, [ClassifyUnknown](Trulic.Verification.SolverPolicy.md#/declarations/function/436c617373696679556e6b6e6f776e) 4)

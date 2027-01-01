@@ -120,6 +120,7 @@ public sealed class SymbolTable
             ["List"] = 1,
             ["Option"] = 1,
             ["Map"] = 2,
+            [MapEntry.TypeName] = 2,
             ["Result"] = 2,
         };
 

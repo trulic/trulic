@@ -6,6 +6,28 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public sealed class IntrinsicCallAnalyzerTests
 {
+    [Theory]
+    [InlineData("List.Range(2)", "TRULIC2120", "`Range` on a value of type `List` takes 2 arguments, and this call passes 1.")]
+    [InlineData("Integer.tryParse(23)", "TRULIC2132", "`tryParse` on an `Integer` takes a `String` argument, and `23` has type `Integer`.")]
+    [InlineData("xs.zip(2, (x, y) => x)", "TRULIC2120", "`zip` takes a list as its first argument, and `2` has type `Integer`.")]
+    [InlineData("xs.zip([1], x => x)", "TRULIC2120", "`zip` calls its callback with 2 values, and this lambda takes 1; write `(a, b) => ...`")]
+    [InlineData("xs.groupBy(x => [x])", "TRULIC2125", "`groupBy` key `List<Integer>` is not orderable: `List` is not orderable.")]
+    [InlineData("xs.concat([true])", "TRULIC2132", "`concat` on a value of type `List` takes a list of type `List<Integer>`, and `[true]` has type `List<Boolean>`.")]
+    [InlineData("xs.indexOf(true)", "TRULIC2132", "`indexOf` on a value of type `List` takes an element of type `Integer`, and `true` has type `Boolean`.")]
+    public void CollectionAndParseCalls_CheckTheirInputs(string expression, string code, string message)
+    {
+        var refusal = Assert.Single(Errors($$"""
+            module Test.Items
+            pure Check(xs: List<Integer>): Integer {
+              let _result = {{expression}}
+              return xs.Length
+
+              verify "empty" { ([]) == 0 }
+            }
+            """));
+        Assert.Equal((code, message), (refusal.Code, refusal.Message));
+    }
+
     [Fact]
     public void CollatedSort_UsesTheDeclaredCapabilityAndAStringSelector()
     {
@@ -121,7 +143,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'FirstOrNone' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).",
+            "'FirstOrNone' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new SourceLocation(5, 11), diagnostic.Location);
     }
@@ -343,7 +365,7 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """).Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
 
-        const string NotOnString = "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).";
+        const string NotOnString = "'Keys' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).";
         Assert.Equal(
             [
                 $"TRULIC2122|5:11|{NotOnString}",
@@ -388,7 +410,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
         Assert.Equal(
             [
-                "TRULIC2122|12:11|'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).",
+                "TRULIC2122|12:11|'Keys' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).",
                 "TRULIC2122|13:11|'Keys' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
                 "TRULIC2122|14:11|'Keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'Text'.",
                 "TRULIC2122|15:11|'Keys' is not a member of 'Boolean'. 'Boolean' carries no intrinsic member; every value carries 'Text'.",
@@ -522,7 +544,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'startsWith' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, LastOrNone, Length, Reverse and 18 more (the reference lists them).",
+            "'startsWith' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, LastOrNone, Length, Reverse and 22 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new SourceLocation(13, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -931,7 +953,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2122", diagnostic.Code);
                 Assert.Equal(
-                    "'remove' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, LastOrNone, Length, Reverse and 18 more (the reference lists them).",
+                    "'remove' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, LastOrNone, Length, Reverse and 22 more (the reference lists them).",
                     diagnostic.Message);
                 Assert.Equal(30, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
@@ -1036,7 +1058,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'LastOrNone' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).",
+            "'LastOrNone' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new SourceLocation(10, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -1445,10 +1467,10 @@ public sealed class IntrinsicCallAnalyzerTests
     /// carry is TRULIC2122, and a carried one is silent.
     /// </summary>
     [Theory]
-    [InlineData("Subject.Sample.Label.Keys", "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).")]
-    [InlineData("Zone.Utc.Text.Keys", "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.Values.Length", "'Values' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.FirstOrNone", "'FirstOrNone' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.Keys", "'Keys' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).")]
+    [InlineData("Zone.Utc.Text.Keys", "'Keys' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.Values.Length", "'Values' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.FirstOrNone", "'FirstOrNone' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).")]
     [InlineData("Zone.Utc.Text.Length", null)]
     public void APathFromADeclarationOrARendering_IsJudgedLikeAValue(string expression, string? message)
     {

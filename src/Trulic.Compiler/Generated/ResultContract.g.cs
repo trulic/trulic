@@ -52,6 +52,10 @@ internal closed record ResultContract : global::System.IComparable<ResultContrac
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        public sealed record IndexOption() : ResultContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         public sealed record OptionOfElement() : ResultContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -74,18 +78,20 @@ internal closed record ResultContract : global::System.IComparable<ResultContrac
         {
             Variants.Exact _ => 0,
             Variants.ReceiverResult _ => 1,
-            Variants.OptionOfElement _ => 2,
-            Variants.OptionOfMapValue _ => 3,
-            Variants.ListOfNestedElement _ => 4,
+            Variants.IndexOption _ => 2,
+            Variants.OptionOfElement _ => 3,
+            Variants.OptionOfMapValue _ => 4,
+            Variants.ListOfNestedElement _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.Exact _ => 0,
             Variants.ReceiverResult _ => 1,
-            Variants.OptionOfElement _ => 2,
-            Variants.OptionOfMapValue _ => 3,
-            Variants.ListOfNestedElement _ => 4,
+            Variants.IndexOption _ => 2,
+            Variants.OptionOfElement _ => 3,
+            Variants.OptionOfMapValue _ => 4,
+            Variants.ListOfNestedElement _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -105,6 +111,7 @@ internal closed record ResultContract : global::System.IComparable<ResultContrac
 
     public static ResultContract Exact(string typeName) => new Variants.Exact(typeName);
     public static readonly ResultContract ReceiverResult = new Variants.ReceiverResult();
+    public static readonly ResultContract IndexOption = new Variants.IndexOption();
     public static readonly ResultContract OptionOfElement = new Variants.OptionOfElement();
     public static readonly ResultContract OptionOfMapValue = new Variants.OptionOfMapValue();
     public static readonly ResultContract ListOfNestedElement = new Variants.ListOfNestedElement();

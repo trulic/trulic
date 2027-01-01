@@ -20,7 +20,7 @@ _Project: `src/Trulic.Cli`_
 - only a project can contain host files · `ValidLayout` · verified
 - an omitted option keeps the project value · `Effective` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `24082048d634`
 
 - **Build:** passed
 - **Examples:** 75 passed ([Explore](Trulic.Cli.CommandPolicy.md#/declarations/function/4578706c6f7265) 19, [Discover](Trulic.Cli.CommandPolicy.md#/declarations/function/446973636f766572) 4, [DiscoveryFault](Trulic.Cli.CommandPolicy.md#/declarations/function/446973636f766572794661756c74) 4, [Fix](Trulic.Cli.CommandPolicy.md#/declarations/function/466978) 8, [Replay](Trulic.Cli.CommandPolicy.md#/declarations/function/5265706c6179) 4, [Inspect](Trulic.Cli.CommandPolicy.md#/declarations/function/496e7370656374) 8, [Review](Trulic.Cli.CommandPolicy.md#/declarations/function/526576696577) 5, [IncludeDecision](Trulic.Cli.CommandPolicy.md#/declarations/function/496e636c7564654465636973696f6e) 11, [DecisionFails](Trulic.Cli.CommandPolicy.md#/declarations/function/4465636973696f6e4661696c73) 4, [ValidLayout](Trulic.Cli.CommandPolicy.md#/declarations/function/56616c69644c61796f7574) 4, [Effective](Trulic.Cli.CommandPolicy.md#/declarations/function/456666656374697665) 4)

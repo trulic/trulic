@@ -7,6 +7,7 @@ public static class IntrinsicMemberCalls
 {
     private static readonly string[] CollectionAndStringNames =
     [
+        "indexOf", "concat", "zip", "groupBy",
         "add", "contains", "containsKey", "get", "set", "remove",
         "map", "filter", "sort", "Distinct", "Flatten", "split", "slice", "startsWith", "endsWith",
         "Trim", "replace", "join", "equalsIgnoringCase",
@@ -14,7 +15,8 @@ public static class IntrinsicMemberCalls
         "sum", "count", "min", "max",
         "FirstOrNone", "LastOrNone", "Length", "Text",
         "take", "drop", "Reverse",
-        "Keys", "Values",
+        "Keys", "Values", "Entries",
+        "IsAsciiDigit", "IsAsciiLetter", "IsAsciiLetterOrDigit", "IsAsciiHexDigit",
         "toLower", "toUpper", "toDecimalExact", "toIntegerExact",
         "mod", "rem",
     ];
@@ -24,6 +26,7 @@ public static class IntrinsicMemberCalls
 
     private static readonly HashSet<string> BooleanResults = new(StringComparer.Ordinal)
     {
+        "IsAsciiDigit", "IsAsciiLetter", "IsAsciiLetterOrDigit", "IsAsciiHexDigit",
         "contains", "containsKey", "startsWith", "endsWith", "equalsIgnoringCase",
         "any", "all",
     };
@@ -31,7 +34,8 @@ public static class IntrinsicMemberCalls
     private static readonly HashSet<string> ZeroArity = new(StringComparer.Ordinal)
     {
         "FirstOrNone", "LastOrNone", "Distinct", "Flatten", "Length", "Text", "Reverse", "Trim",
-        "Keys", "Values",
+        "Keys", "Values", "Entries",
+        "IsAsciiDigit", "IsAsciiLetter", "IsAsciiLetterOrDigit", "IsAsciiHexDigit",
     };
 
     private static readonly HashSet<string> Universal = new(StringComparer.Ordinal)

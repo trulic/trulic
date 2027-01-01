@@ -390,11 +390,13 @@ public static class Input
                     .MakeGenericMethod(args[0]);
                 return token => (Delegate)m.Invoke(null, [innerBuilder(token)])!;
             }
-            if (def == typeof(TrulicMap<,>))
+            if (def == typeof(TrulicMap<,>) || def == typeof(KeyValuePair<,>))
             {
                 var keyBuilder = ElementParserForRestore(args[0]);
                 var valBuilder = ElementParserForRestore(args[1]);
-                var m = typeof(Input).GetMethod(nameof(CreateMapElementParser), BindingFlags.NonPublic | BindingFlags.Static)!
+                var m = typeof(Input).GetMethod(def == typeof(TrulicMap<,>)
+                        ? nameof(CreateMapElementParser) : nameof(CreateEntryElementParser),
+                    BindingFlags.NonPublic | BindingFlags.Static)!
                     .MakeGenericMethod(args[0], args[1]);
                 return token => (Delegate)m.Invoke(null, [keyBuilder(token), valBuilder(token)])!;
             }
@@ -619,11 +621,13 @@ public static class Input
                     .MakeGenericMethod(args[0]);
                 return (Delegate)helper.Invoke(null, [inner])!;
             }
-            if (def == typeof(TrulicMap<,>))
+            if (def == typeof(TrulicMap<,>) || def == typeof(KeyValuePair<,>))
             {
                 var keyParser = ElementParsers.GetOrAdd(args[0], static t => BuildElementParser(t));
                 var valParser = ElementParsers.GetOrAdd(args[1], static t => BuildElementParser(t));
-                var helper = typeof(Input).GetMethod(nameof(CreateMapElementParser), BindingFlags.NonPublic | BindingFlags.Static)!
+                var helper = typeof(Input).GetMethod(def == typeof(TrulicMap<,>)
+                        ? nameof(CreateMapElementParser) : nameof(CreateEntryElementParser),
+                    BindingFlags.NonPublic | BindingFlags.Static)!
                     .MakeGenericMethod(args[0], args[1]);
                 return (Delegate)helper.Invoke(null, [keyParser, valParser])!;
             }
@@ -756,6 +760,35 @@ public static class Input
             return errors.Count == 0
                 ? draft ? default : ParseResult.Success(TrulicList.Of(acc.ToArray()))
                 : ParseResult.Failure<TrulicList<TElem>>(errors);
+        };
+
+    private static Func<object?, string, bool, ParseResult<KeyValuePair<TKey, TValue>>> CreateEntryElementParser<TKey, TValue>(
+        Func<object?, string, bool, ParseResult<TKey>> keyParser,
+        Func<object?, string, bool, ParseResult<TValue>> valueParser) =>
+        (raw, path, draft) =>
+        {
+            if (!TrulicParseSupport.AsMap(raw, out var fields))
+                return ParseResult.Failure<KeyValuePair<TKey, TValue>>(new ParseError(path, "InvalidFormat"));
+            var errors = new List<ParseError>();
+            var key = Field("Key", keyParser);
+            var value = Field("Value", valueParser);
+            if (errors.Count != 0) return ParseResult.Failure<KeyValuePair<TKey, TValue>>(errors);
+            return draft ? default : ParseResult.Success(new KeyValuePair<TKey, TValue>(key.Value, value.Value));
+
+            ParseResult<T> Field<T>(string name, Func<object?, string, bool, ParseResult<T>> parse)
+            {
+                var fieldPath = TrulicParseSupport.Combine(path, name);
+                var present = fields.TryGetValue(name, out var item);
+                if (draft && !present) return default;
+                if (TrulicParseSupport.IsNull(item) && !TrulicJson.AllowsNullArgument<T>())
+                {
+                    errors.Add(new ParseError(fieldPath, "MissingRequired"));
+                    return default;
+                }
+                var result = parse(item, fieldPath, draft);
+                if (!result.IsSuccess) errors.AddRange(result.Errors);
+                return result;
+            }
         };
 
     private static Func<object?, string, bool, ParseResult<TrulicMap<TKey, TVal>>> CreateMapElementParser<TKey, TVal>(

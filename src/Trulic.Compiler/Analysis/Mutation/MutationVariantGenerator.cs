@@ -758,37 +758,51 @@ internal static class MutationVariantGenerator
             return;
         }
 
-        if (signature is null || !(resolved.Called || signature.AllowsProperty) || resolvedReceiver is null)
-            return;
-
-        var slots = IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver, analysis);
         var argumentTypes = new BoundType?[resolved.Arguments.Length];
-        for (var i = 0; i < resolved.Arguments.Length; i++)
-            argumentTypes[i] = MemberCallAnalyzer.ReadType(resolved.Arguments[i], scope, analysis);
-        if (slots.Count != argumentTypes.Length)
-            return;
-        for (var i = 0; i < slots.Count; i++)
+        int aliasHops;
+        IntrinsicMutationKind mutation;
+        if (collection is not null && resolvedCollection is not null
+            && (resolved.Called || collection.AllowsProperty)
+            && IntrinsicCallSignatures.Accepts(collection, resolved.Arguments.Length)
+            && IntrinsicCallSignatures.CollectionMutation(resolved.MemberName) is { } change)
         {
-            var slot = slots[i];
-            var value = argumentTypes[i];
-            if (slot is null || value is null) return;
-            var argNode = HirBinder.Unwrap(resolved.Arguments[i]);
-            var argView = argNode.View;
-            var conv = ConversionLattice.Spelling(
-                    analysis.Facts.ConversionChecked(argNode.Syntax, value, slot)
-                    ?? ConversionLattice.Between(value, slot, analysis), value, slot, analysis)
-                ?? (argView is not null && IntrinsicCallSignatures.ConstantSpellsSlot(argView, slot, analysis)
-                    ? ConversionLattice.Spelling(Conversion.None.Instance, slot, slot, analysis)
-                    : null);
-            if (conv is null) return;
+            mutation = change;
+            aliasHops = resolvedCollection.AliasHops;
+        }
+        else
+        {
+            if (signature is null || !(resolved.Called || signature.AllowsProperty) || resolvedReceiver is null)
+                return;
+            mutation = signature.MutationKind;
+            aliasHops = resolvedReceiver.AliasHops;
+            var slots = IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver, analysis);
+            for (var i = 0; i < resolved.Arguments.Length; i++)
+                argumentTypes[i] = MemberCallAnalyzer.ReadType(resolved.Arguments[i], scope, analysis);
+            if (slots.Count != argumentTypes.Length)
+                return;
+            for (var i = 0; i < slots.Count; i++)
+            {
+                var slot = slots[i];
+                var value = argumentTypes[i];
+                if (slot is null || value is null) return;
+                var argNode = HirBinder.Unwrap(resolved.Arguments[i]);
+                var argView = argNode.View;
+                var conv = ConversionLattice.Spelling(
+                        analysis.Facts.ConversionChecked(argNode.Syntax, value, slot)
+                        ?? ConversionLattice.Between(value, slot, analysis), value, slot, analysis)
+                    ?? (argView is not null && IntrinsicCallSignatures.ConstantSpellsSlot(argView, slot, analysis)
+                        ? ConversionLattice.Spelling(Conversion.None.Instance, slot, slot, analysis)
+                        : null);
+                if (conv is null) return;
+            }
+
         }
 
-        var aliasHops = resolvedReceiver.AliasHops;
         var receiverExpr = resolved.ReceiverExpr;
 
-        Func<MutationSource, IReadOnlyList<TextChange>?>? edit = signature.MutationKind switch
+        Func<MutationSource, IReadOnlyList<TextChange>?>? edit = mutation switch
         {
-            IntrinsicMutationKind.ReplaceMember => source => source.Rename(node, signature.MutationMember!),
+            IntrinsicMutationKind.ReplaceMember => source => source.Rename(node, signature!.MutationMember!),
             IntrinsicMutationKind.ReplaceWithReceiver => source => source.ReplaceWithReceiver(node, receiverExpr, aliasHops),
             IntrinsicMutationKind.ReverseResult => source => source.ReverseResult(node),
             IntrinsicMutationKind.ReverseReceiver => source => source.ReverseReceiver(node, receiverExpr),
@@ -799,9 +813,9 @@ internal static class MutationVariantGenerator
                 source => source.ReplaceWithEquality(node, receiverExpr, aliasHops, HirBinder.Unwrap(eqCall.Arguments[0]), otherBase.AliasHops),
             _ => null,
         };
-        BoundExpr? replacement = signature.MutationKind switch
+        BoundExpr? replacement = mutation switch
         {
-            IntrinsicMutationKind.ReplaceMember => RenameMember(node, signature.MutationMember!),
+            IntrinsicMutationKind.ReplaceMember => RenameMember(node, signature!.MutationMember!),
             IntrinsicMutationKind.ReplaceWithReceiver => UnwrapReceiver(receiverExpr, aliasHops),
             IntrinsicMutationKind.ReverseResult =>
                 new BoundMemberAccess(Synthesis.NoSyntax, null, node, "Reverse", null) { Synthesized = true },
@@ -845,7 +859,7 @@ internal static class MutationVariantGenerator
                 edit: edit);
         }
 
-        if (signature.Name is "mod" or "rem"
+        if (signature?.Name is "mod" or "rem"
             && node is BoundCall { Arguments.Length: 1 } remainderCall)
         {
             var divisor = HirBinder.Unwrap(remainderCall.Arguments[0]);

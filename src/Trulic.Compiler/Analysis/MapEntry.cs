@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class MapEntry
 {
-    public const string TypeName = "Entry";
+    public const string TypeName = "MapEntry";
 
     public static IReadOnlyList<string> FieldNames { get; } = ["Key", "Value"];
 
@@ -20,7 +20,7 @@ internal static class MapEntry
     public static string? Describe(BoundType type, char quote = '`') =>
         Describe(type, Is, t => t.Name.Head, t => t.TypeArguments, t => t.Name.Format(), quote);
 
-    public const string AggregateHead = "Map." + TypeName;
+    public const string AggregateHead = TypeName;
 
     public static string SpellAggregate(BoundType type)
     {

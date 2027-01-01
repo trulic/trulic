@@ -18,7 +18,7 @@ _Project: `src/Trulic.Cli`_
 - both inspection and the checker can refuse a log · `AfterCheck` · verified
 - a failed artifact blocks publication even if other claims supplied queries · `Manifest` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `24082048d634`
 
 - **Build:** passed
 - **Examples:** 17 passed ([Generation](Trulic.Cli.ProofChecking.md#/declarations/function/47656e65726174696f6e) 6, [CheckResult](Trulic.Cli.ProofChecking.md#/declarations/function/436865636b526573756c74) 3, [AfterCheck](Trulic.Cli.ProofChecking.md#/declarations/function/4166746572436865636b) 4, [Manifest](Trulic.Cli.ProofChecking.md#/declarations/function/4d616e6966657374) 4)

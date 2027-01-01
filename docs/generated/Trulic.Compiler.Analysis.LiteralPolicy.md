@@ -9,7 +9,7 @@ _Project: `src/Trulic.Compiler`_
 - between one and 48 characters · `LabelLength` · verified
 - complete bytes · `HexPairs` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `24082048d634`
 
 - **Build:** passed
 - **Examples:** 10 passed ([LabelLength](Trulic.Compiler.Analysis.LiteralPolicy.md#/declarations/alias/4c6162656c4c656e677468) 5, [HexPairs](Trulic.Compiler.Analysis.LiteralPolicy.md#/declarations/alias/4865785061697273) 5)

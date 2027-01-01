@@ -82,6 +82,24 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void ConcatenationAndGrouping_ObserveBothListsAndTheOrderInsideEachGroup()
+    {
+        using var runner = new MutationRunner();
+        var result = runner.Run(Baseline("""
+            module Test.Delivery
+            pure Routes(a: List<String>, b: List<String>): Map<Integer, List<String>> {
+              return a.concat(b).groupBy(code => code.Length)
+              verify "keep order" {
+                (a: ["zz", "a"], b: ["bb"]) == Map<Integer, List<String>> { 1: ["a"], 2: ["zz", "bb"] }
+              }
+            }
+            """));
+        var calls = result.Variants.Where(v => v.Variant.Op == MutationOp.IntrinsicCallReplacement).ToList();
+        Assert.Equal(2, calls.Count);
+        Assert.All(calls, variant => Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome));
+    }
+
+    [Fact]
     public void BranchSelection_Allocations_StayLocal_WhenUnrelatedFunctionsGrow()
     {
         var small = Allocated(0);

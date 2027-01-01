@@ -324,6 +324,12 @@ public static partial class TaintAnalyzer
                     else selected.UnionWith(AssignedTags(operation.Arguments[^1]));
                     return selected;
                 }
+                if (access.Member == "concat" && operation.Arguments.Length == 1)
+                {
+                    selected.UnionWith(Project(access.Object, selection, caller, context, scope));
+                    selected.UnionWith(Project(operation.Arguments[0], selection, caller, context, scope));
+                    return selected;
+                }
                 if (access.Member == "remove")
                     return Project(access.Object, selection, caller, context, scope);
                 if (behavior?.ResultKind == CollectionResultKind.StringList)

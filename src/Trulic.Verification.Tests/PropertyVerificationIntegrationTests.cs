@@ -39,6 +39,48 @@ public class PropertyVerificationIntegrationTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
     [Theory]
+    [InlineData("items.groupBy(x => x).Length", "2", "groupBy")]
+    [InlineData("items.concat(items).Length", "4", "concat")]
+    public void ListOperations_KeepTheProofBoundary(string body, string expected, string member)
+    {
+        WriteSource("Items.trulic", $$"""
+            module Test.Items
+            pure Count(items: List<Integer>): Integer {
+              return {{body}}
+              verify "pair" { ([1, 2]) == {{expected}} }
+              verify "nonnegative" forall (items) { (items) >= 0 }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Analysis!.Diagnostics);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Refused, claim.State);
+        Assert.Equal(0, claim.SampledCases);
+        Assert.Equal($"`{member}` is refused: {SmtExprEncoder.RefusalReasonFor(member)}; "
+            + "the sampler did not answer either: binding `items` is of type `List` for which no generator exists yet",
+            claim.Message);
+    }
+
+    [Fact]
+    public void Range_GivesSampleEvidenceForAnIntegerBinding()
+    {
+        WriteSource("Numbers.trulic", """
+            module Test.Numbers
+            pure Single(n: Integer): Option<List<Integer>> {
+              return List.Range(n, 1)
+              verify "one" { (1) == Some([1]) }
+              verify "singleton" forall (n) { (n) == Some([n]) }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Analysis!.Diagnostics);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Equal(200, claim.SampledCases);
+        Assert.Single(run.Diagnostics, d => d.Code == "TRULIC3006");
+    }
+
+    [Theory]
     [InlineData("Option<Integer>", "None", "Some(1)")]
     [InlineData("Mark", "Blank", "Score(1)")]
     [InlineData("Option<DayOfWeek>", "None", "Some(DayOfWeek.Monday)")]

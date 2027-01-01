@@ -109,7 +109,9 @@ The sort keeps the original order for a tie, so cup comes before tea even
 though the literal lists tea first. The last row of `CheapestTwo` shows that price
 takes priority over the product code.
 
-- `prices.Keys` and `prices.Values` give lists in key order.
+- `prices.Keys`, `prices.Values` and `prices.Entries` give lists in key order.
+  Pass a pair to a helper as a `MapEntry<String, Decimal>`. Read `row.Key`
+  and `row.Value`. For a map that can be empty, match `prices.Entries.FirstOrNone`.
 - `prices.set("cup", 3.00)` inserts or replaces one price in a new map.
   `prices.remove("cup")` returns a map without that key.
 - `take(2)` keeps up to two items. To read the next page, use
@@ -129,6 +131,41 @@ Two products with the same entity identity count as one even if the price
 changed. The earlier product wins. To check which price survived, compare
 the prices with `products.Distinct.map(p => p.Price)`. A comparison of the
 entities alone misses the difference. See `trulic guide types`.
+
+Join two pages with `first.concat(second)` to keep every item in order.
+Use `codes.indexOf("tea")` for the first zero-based position. A missing code gives `None`.
+To group the codes by length, use `codes.groupBy(code => code.Length)`.
+Each group keeps the input order. The map lists shorter lengths first.
+
+## Pair each invoice line with a number
+
+```trulic emit
+module Shop.Invoice
+
+pure Numbered(codes: List<String>, numbers: List<Integer>): Option<List<String>> {
+    return codes.zip(numbers, (code, n) => n.Text + " " + code)
+
+    verify "one number per line" {
+        (["tea", "cup"], [3, 4]) == Some(["3 tea", "4 cup"])
+        (["cup"], []) == None
+        ([], []) == Some([])
+    }
+}
+
+pure Numbers(count: Integer): Option<List<Integer>> {
+    return List.Range(3, count)
+
+    verify "start at three" {
+        (5) == Some([3, 4, 5, 6, 7])
+        (0) == Some([])
+        (1000001) == None
+    }
+}
+```
+
+`zip` checks the lengths before it calls the selector. A missing number
+cannot silently remove a line. `List.Range` takes a count. A nonpositive
+count gives an empty list. An overflow or more than 1,000,000 items gives `None`.
 
 ## Choose a total or a reduction
 

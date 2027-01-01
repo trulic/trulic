@@ -165,6 +165,13 @@ public static class CommonEmitter
             return $"{expr}.ToUniversalTime()";
 
         var arguments = type.Arguments;
+        if (type is { Head: Analysis.MapEntry.TypeName, Arity: 2 })
+        {
+            var key = NormalizeInstantExpr(arguments[0], expr + ".Key", spell, depth + 1);
+            var value = NormalizeInstantExpr(arguments[1], expr + ".Value", spell, depth + 1);
+            return key is null && value is null ? null
+                : $"new {spell(type)}({key ?? expr + ".Key"}, {value ?? expr + ".Value"})";
+        }
         var element = (type.Head, arguments.Length) switch
         {
             ("Option" or "List", 1) => arguments[0],

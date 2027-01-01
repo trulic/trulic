@@ -256,6 +256,10 @@ public static class IntrinsicCallAnalyzer
 
         var named = IntrinsicCallSignatures.Named(memberName);
         var collection = IntrinsicCallSignatures.CollectionOperation(memberName);
+        if (memberName == "indexOf" && receiver is not null
+            && analysis.ResolveBaseType(receiver)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var item] }
+            && !analysis.HasDeclaredEquality(item))
+            Add($"`indexOf` requires an element type with declared equality, and {MapEntry.Spell(item)} has none.");
         if (named.Count == 0 && collection is null) return;
         if (receiver is not null && analysis.DeclaresMember(receiver, memberName)) return;
 
@@ -310,6 +314,9 @@ public static class IntrinsicCallAnalyzer
                     }
                     Add($"`{memberName}` takes {collection.Arity} {Arguments(collection.Arity)}, and this call passes {arguments.Length}.");
                 }
+                else if (memberName == "zip" && MemberCallAnalyzer.ReadType(arguments[0], scope, analysis) is { } other
+                    && analysis.ResolveBaseType(other)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "List" })
+                    Add($"`zip` takes a list as its first argument, and `{arguments[0].Spelling}` {MapEntry.TypeClause(other)}.");
                 else
                     CheckCallbackResult(node, memberName, arguments, resolvedCollection, scope, hir, diagnostics);
             }
@@ -423,6 +430,11 @@ public static class IntrinsicCallAnalyzer
     {
         var analysis = hir.Analysis;
         var callee = HirBinder.Unwrap(call.Callee);
+        if (call.WrittenCallPath is [var ownerName, var methodName]
+            && call.Target is not BoundDeclarationSymbol
+            && scope?.BoundTypes.ContainsKey(ownerName) != true
+            && IntrinsicCallSignatures.ConstructorArguments(ownerName, methodName) is { } arguments)
+            return (methodName, analysis.BuiltInType(ownerName, call.Location), ownerName, arguments);
         string memberName;
         BoundType? receiver;
         if (callee.WrittenMemberAccess is (var obj, var accessName))
@@ -602,6 +614,7 @@ public static class IntrinsicCallAnalyzer
             var (argumentName, slotName) = TypeProse.Spellings(argument, slot);
             var requirement = expected[i].Kind switch
             {
+                IntrinsicArgumentKind.ListOfElement => $"a list of type `{slotName}`{position}",
                 IntrinsicArgumentKind.MapKey => $"a key {MapEntry.SlotClause(slot, slotName)}{position}",
                 IntrinsicArgumentKind.MapValue => $"a value {MapEntry.SlotClause(slot, slotName)}{position}",
                 IntrinsicArgumentKind.Element => MapEntry.Describe(slot) is { } entry

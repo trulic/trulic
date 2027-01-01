@@ -545,6 +545,35 @@ public static class ParserEmitter
             EmitListParse(sb, ind, rawExpr, pathExpr, type.Arguments[0], assignTo, registry, typeParams, render, redact, okFlag, ctr);
             return;
         }
+        if (Registry.IsBuiltIn(type, MapEntry.TypeName) && type.Arity == 2)
+        {
+            sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsMap({rawExpr}, out {EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> __pair{t})) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
+            sb.AppendLine($"{ind}else");
+            sb.AppendLine($"{ind}{{");
+            for (var i = 0; i < MapEntry.FieldNames.Count; i++)
+            {
+                var name = MapEntry.FieldNames[i];
+                var part = type.Arguments[i];
+                var raw = $"__raw{name}{t}";
+                var field = $"__{name}{t}";
+                var ok = $"__{name}Ok{t}";
+                var path = CombineExpr(pathExpr, name);
+                sb.AppendLine($"{ind}    {render(part)} {field} = default!;");
+                sb.AppendLine($"{ind}    bool {ok} = false;");
+                sb.AppendLine($"{ind}    bool __has{name}{t} = __pair{t}.TryGetValue({Quote(name)}, out object? {raw});");
+                sb.AppendLine($"{ind}    if (!draft || __has{name}{t})");
+                sb.AppendLine($"{ind}    {{");
+                sb.AppendLine($"{ind}        if ({NullExpr(raw)} && !{EmittedTypeNames.TrulicJson}.AllowsNullArgument<{render(part)}>()) errors.Add(new {EmittedTypeNames.ParseError}({path}, \"MissingRequired\"));");
+                sb.AppendLine($"{ind}        else");
+                sb.AppendLine($"{ind}        {{");
+                EmitParseValue(sb, ind + "            ", raw, path, part, field, registry, typeParams, render, redact, ok, ctr);
+                sb.AppendLine($"{ind}        }}");
+                sb.AppendLine($"{ind}    }}");
+            }
+            sb.AppendLine($"{ind}    if (__KeyOk{t} && __ValueOk{t}) {{ if (!draft) {assignTo} = new {render(type)}(__Key{t}, __Value{t}); {okFlag} = true; }}");
+            sb.AppendLine($"{ind}}}");
+            return;
+        }
         if (Registry.IsBuiltIn(type, "Map") && type.Arity == 2)
         {
             var (key, value) = (type.Arguments[0], type.Arguments[1]);
@@ -1382,7 +1411,8 @@ public static class ParserEmitter
             sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out {scalarCs} {assignTo})) {{ {onFail(Quote("InvalidFormat"))} }}");
             return;
         }
-        if ((Registry.IsBuiltIn(baseType, "List") || Registry.IsBuiltIn(baseType, "Map"))
+        if ((Registry.IsBuiltIn(baseType, "List") || Registry.IsBuiltIn(baseType, "Map")
+             || Registry.IsBuiltIn(baseType, MapEntry.TypeName))
             && baseType.Arity > 0)
         {
             var containerCs = registry.Render(baseType);

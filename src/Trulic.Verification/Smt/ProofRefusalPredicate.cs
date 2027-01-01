@@ -273,6 +273,9 @@ public static class ProofRefusalPredicate
 
         private Refusal? WalkCallTarget(BoundCall call)
         {
+            if (call.Target is BoundIntrinsicSymbol { Name: var intrinsic } && !call.IsReceiverCall
+                && SmtExprEncoder.RefusalReasonFor(intrinsic) is { } reason)
+                return _taintOnly ? null : new Refusal($"`{intrinsic}` is refused: {reason}", call.Location);
             if (SmtTimeLiteral.Of(call) is not null) return null;
             var callee = HirBinder.Unwrap(call.Callee);
             if (callee is BoundPath { Parts.Length: 2 } spelling

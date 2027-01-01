@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -8,6 +9,35 @@ namespace Trulic.Compiler.Docs;
 
 public static partial class DocSystemBuilder
 {
+    private static IReadOnlyList<DocOperation> OperationsOf(ModuleScope scope, BoundFunctionDecl function)
+    {
+        if (scope.Context.Evaluator.Program.Function(scope.Name, function.Name)?.Core.Body is not { } body)
+            return [];
+        var operations = new SortedDictionary<string, DocOperation>(StringComparer.Ordinal);
+        foreach (var call in CoreWalk.DescendantsAndSelf(body.Block).OfType<CoreIntrinsicCall>())
+        {
+            var name = call.Owner?.Identity is BoundTypeIdentity.BuiltIn owner
+                ? owner.Name + "." + call.Name : call.Name;
+            var behavior = name switch
+            {
+                "List.Range" => "A nonpositive count gives an empty list. More than 1,000,000 items or an integer overflow gives None.",
+                "List.concat" => "The left list comes first. The result keeps duplicates.",
+                "List.zip" => "Unequal lengths give None. Equal lengths give one result per pair, in input order.",
+                "List.groupBy" => "Groups follow key order. Each group keeps input order.",
+                "Map.Entries" => "Each MapEntry holds its Key and Value. Entries follow ascending key order.",
+                "List.indexOf" => "The first match gives its zero-based position. No match gives None.",
+                "String.indexOf" => "The first match gives its zero-based position in code points. No match gives None.",
+                "Integer.tryParse" => "An optional sign and ASCII digits must fit an Integer. Other inputs give None.",
+                "Decimal.tryParse" => "An optional sign, ASCII digits and an optional decimal fraction must fit a Decimal exactly. Other inputs give None.",
+                "String.IsAsciiDigit" or "String.IsAsciiLetter" or "String.IsAsciiLetterOrDigit" or "String.IsAsciiHexDigit" =>
+                    "The text must contain exactly one character of this class.",
+                _ => null,
+            };
+            if (behavior is not null) operations[name] = new DocOperation(name, behavior);
+        }
+        return [.. operations.Values];
+    }
+
     private static DocRule? Rule(ModuleScope scope, BoundFunctionDecl function, string target)
     {
         if (function.Body is not { } body)

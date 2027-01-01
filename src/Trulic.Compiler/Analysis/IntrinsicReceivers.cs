@@ -31,7 +31,7 @@ public static class IntrinsicReceivers
     private static readonly Dictionary<(string Kind, string Member), string> Migrations = new()
     {
         [("Map", "contains")] =
-            "A map's element is an entry, which no expression builds, so a map takes no 'contains'; test a key with "
+            "A map takes no 'contains'. Use 'Entries.contains' for an entry or test a key with "
             + "'containsKey'.",
     };
 
@@ -59,10 +59,12 @@ public static class IntrinsicReceivers
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
         ("String", ["Length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
-            "Trim", "replace", "equalsIgnoringCase",
+            "Trim", "replace", "equalsIgnoringCase", "indexOf",
+            "IsAsciiDigit", "IsAsciiLetter", "IsAsciiLetterOrDigit", "IsAsciiHexDigit",
             .. SequenceMembers.Except(UntypedOnAString)]),
-        ("List", ["add", "get", "set", "Length", "LastOrNone", "Distinct", "Flatten", "join", .. SequenceMembers]),
-        ("Map", ["containsKey", "get", "Keys", "Length", "set", "Values", "remove",
+        ("List", ["add", "get", "set", "Length", "LastOrNone", "Distinct", "Flatten", "join",
+            "indexOf", "concat", "zip", "groupBy", .. SequenceMembers]),
+        ("Map", ["containsKey", "get", "Keys", "Length", "set", "Values", "Entries", "remove",
             .. SequenceMembers.Except(UntypedOnAMap)]),
         ("Instant", ["add"]),
         ("LocalDateTime", ["add"]),
@@ -91,6 +93,15 @@ public static class IntrinsicReceivers
             ["add"] = [new(1, "(1)"), new(1, "(dur)")],
             ["contains"] = [new(1, "(1)"), new(1, "(\"a\")")],
             ["containsKey"] = [new(1, "(\"a\")")],
+            ["Entries"] = [new(0, "()")],
+            ["indexOf"] = [new(1, "(1)"), new(1, "(\"a\")")],
+            ["concat"] = [new(1, "([1])")],
+            ["groupBy"] = [new(1, "(e => 1)")],
+            ["zip"] = [new(2, "([1], (a, b) => a)")],
+            ["IsAsciiDigit"] = [new(0, "()")],
+            ["IsAsciiLetter"] = [new(0, "()")],
+            ["IsAsciiLetterOrDigit"] = [new(0, "()")],
+            ["IsAsciiHexDigit"] = [new(0, "()")],
             ["startsWith"] = [new(1, "(\"a\")")],
             ["endsWith"] = [new(1, "(\"a\")")],
             ["slice"] = [new(2, "(0, 1)")],

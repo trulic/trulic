@@ -623,6 +623,14 @@ public static class CompletionProvider
             ?? (receiverType is null ? null : hir.BindWritten(receiverType));
         var receiverHead = receiverBoundType?.Name.Head ?? receiverType?.Head;
 
+        if (beforeIdent?.Kind != TokenKind.Dot && typedReceiver is null
+            && symbolTable.ResolveType(identBeforeDot.Value) is null or { IsBuiltIn: true })
+        {
+            foreach (var (head, member) in Trulic.Compiler.Lowering.IntrinsicConstructorTable.IntrinsicConstructorNames)
+                if (head == identBeforeDot.Value && IntrinsicCallSignatures.ConstructorArguments(head, member) is not null)
+                    completions.Add(new CompletionItem(member + "()", CompletionItemKind.Function, head));
+        }
+
         // A binding typed as the owner itself (`Zone: Zone`) still reaches the constructors, as in BuiltInConstructorAnalyzer.
         if (beforeIdent?.Kind != TokenKind.Dot
             && BuiltInConstructors.Of(identBeforeDot.Value) is { } owner

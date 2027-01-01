@@ -20,6 +20,7 @@ private union ReceiverContract {
 
 private union ArgumentContract {
   Exact(TypeName: String)
+  ListOfElement
   MapKey
   MapValue
   Element
@@ -28,6 +29,7 @@ private union ArgumentContract {
 private union ResultContract {
   Exact(TypeName: String)
   ReceiverResult
+  IndexOption
   OptionOfElement
   OptionOfMapValue
   ListOfNestedElement
@@ -57,6 +59,38 @@ private union SignatureLookup {
 
 private pure Lookup(name: String): SignatureLookup {
   return match name {
+    "IsAsciiDigit" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("IsAsciiLetter")
+    })
+    "IsAsciiLetter" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("IsAsciiDigit")
+    })
+    "IsAsciiHexDigit" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("IsAsciiDigit")
+    })
+    "IsAsciiLetterOrDigit" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("IsAsciiLetter")
+    })
     "startsWith" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.Exact("String")
       Arguments: [ArgumentContract.Exact("String")]
@@ -221,6 +255,38 @@ private pure Lookup(name: String): SignatureLookup {
       RequiresDeclaredEquality: false
       Mutation: MutationContract.ReplaceMember("mod")
     })
+    ("IsAsciiDigit") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("IsAsciiLetter")
+    })
+    ("IsAsciiLetter") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("IsAsciiDigit")
+    })
+    ("IsAsciiHexDigit") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("IsAsciiDigit")
+    })
+    ("IsAsciiLetterOrDigit") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("IsAsciiLetter")
+    })
     ("startsWith") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.Exact("String")
       Arguments: [ArgumentContract.Exact("String")]
@@ -337,6 +403,7 @@ private union CallbackContract {
   NoCallback
   Element(ArgumentIndex: Integer)
   Fold(SeedIndex: Integer, ArgumentIndex: Integer)
+  Zip(ArgumentIndex: Integer)
   Reduce(ArgumentIndex: Integer)
 }
 
@@ -346,6 +413,8 @@ private union CallbackContract {
 private union CollectionResultContract {
   ReceiverResult
   WalkResult
+  Groups(ArgumentIndex: Integer)
+  Zipped(ArgumentIndex: Integer)
   LambdaList(ArgumentIndex: Integer)
   StringList
   MapKeys
@@ -373,6 +442,34 @@ private union CollectionOperationLookup {
 
 private pure CollectionOperationOf(name: String): CollectionOperationLookup {
   return match name {
+    "Entries" => CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.MapReceiver
+      Arity: 0
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.WalkResult
+      AllowsProperty: true
+    })
+    "concat" => CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver
+      Arity: 1
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.ReceiverResult
+      AllowsProperty: false
+    })
+    "zip" => CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver
+      Arity: 2
+      Callback: CallbackContract.Zip(1)
+      Returns: CollectionResultContract.Zipped(1)
+      AllowsProperty: false
+    })
+    "groupBy" => CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.Groups(0)
+      AllowsProperty: false
+    })
     "add" => CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListReceiver
       Arity: 1
@@ -517,6 +614,34 @@ private pure CollectionOperationOf(name: String): CollectionOperationLookup {
   }
 
   verify "all emitted collection contracts" {
+    ("Entries") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.MapReceiver
+      Arity: 0
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.WalkResult
+      AllowsProperty: true
+    })
+    ("concat") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver
+      Arity: 1
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.ReceiverResult
+      AllowsProperty: false
+    })
+    ("zip") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver
+      Arity: 2
+      Callback: CallbackContract.Zip(1)
+      Returns: CollectionResultContract.Zipped(1)
+      AllowsProperty: false
+    })
+    ("groupBy") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.Groups(0)
+      AllowsProperty: false
+    })
     ("add") == CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListReceiver
       Arity: 1
@@ -690,6 +815,12 @@ private pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
     ("Rational", "toIntegerExact") => ArgumentLookup.Found([])
     ("Integer", "mod") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     ("Integer", "rem") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("List", "concat") => ArgumentLookup.Found([ArgumentContract.ListOfElement])
+    ("List", "indexOf") => ArgumentLookup.Found([ArgumentContract.Element])
+    ("String", "indexOf") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("List", "Range") => ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
+    ("Integer", "tryParse") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("Decimal", "tryParse") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
     ("String", "contains") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
     ("String", "startsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
     ("String", "endsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
@@ -730,6 +861,12 @@ private pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
     (kind: "Rational", member: "toDecimalExact") == ArgumentLookup.Found([])
     (kind: "Integer", member: "mod") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     (kind: "Integer", member: "rem") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "List", member: "concat") == ArgumentLookup.Found([ArgumentContract.ListOfElement])
+    (kind: "List", member: "indexOf") == ArgumentLookup.Found([ArgumentContract.Element])
+    (kind: "String", member: "indexOf") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    (kind: "List", member: "Range") == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
+    (kind: "Integer", member: "tryParse") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    (kind: "Decimal", member: "tryParse") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
     (kind: "String", member: "contains") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
     (kind: "String", member: "startsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
     (kind: "String", member: "endsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
@@ -782,6 +919,8 @@ private pure ResultOf(kind: String, member: String): ResultLookup {
     ("Rational", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
     ("Integer", "mod") => ResultLookup.Found(ResultContract.Exact("Integer"))
     ("Integer", "rem") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("List", "indexOf") => ResultLookup.Found(ResultContract.IndexOption)
+    ("String", "indexOf") => ResultLookup.Found(ResultContract.IndexOption)
     ("String", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("String", "toLower") => ResultLookup.Found(ResultContract.Exact("String"))
     ("String", "toUpper") => ResultLookup.Found(ResultContract.Exact("String"))
@@ -805,6 +944,8 @@ private pure ResultOf(kind: String, member: String): ResultLookup {
     (kind: "Rational", member: "toDecimalExact") == ResultLookup.Found(ResultContract.Exact("Decimal"))
     (kind: "Integer", member: "mod") == ResultLookup.Found(ResultContract.Exact("Integer"))
     (kind: "Integer", member: "rem") == ResultLookup.Found(ResultContract.Exact("Integer"))
+    (kind: "List", member: "indexOf") == ResultLookup.Found(ResultContract.IndexOption)
+    (kind: "String", member: "indexOf") == ResultLookup.Found(ResultContract.IndexOption)
     (kind: "String", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
     (kind: "String", member: "toLower") == ResultLookup.Found(ResultContract.Exact("String"))
     (kind: "String", member: "toUpper") == ResultLookup.Found(ResultContract.Exact("String"))
@@ -895,5 +1036,23 @@ private pure HostSpelling(
     (name: "Equals", comparison: "Ordinal", arguments: 2, onString: false) == HostSpellingLookup.Unknown
     (name: "Equals", comparison: "", arguments: 1, onString: false) == HostSpellingLookup.Unknown
     (name: "Distinct", comparison: "", arguments: 0, onString: false) == HostSpellingLookup.Unknown
+  }
+}
+
+private pure CollectionMutation(member: String): Option<MutationContract> {
+  return match member {
+    "concat" => Some(MutationContract.ReplaceWithReceiver)
+    "groupBy" => Some(MutationContract.ReverseReceiver)
+    "zip" => Some(MutationContract.ReverseReceiver)
+    "Entries" => Some(MutationContract.ReverseResult)
+    _ => None
+  }
+
+  verify "drop a list or change the order" {
+    ("concat") == Some(MutationContract.ReplaceWithReceiver)
+    ("groupBy") == Some(MutationContract.ReverseReceiver)
+    ("zip") == Some(MutationContract.ReverseReceiver)
+    ("Entries") == Some(MutationContract.ReverseResult)
+    ("Length") == None
   }
 }

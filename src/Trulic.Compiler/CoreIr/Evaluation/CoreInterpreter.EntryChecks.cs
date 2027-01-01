@@ -70,6 +70,12 @@ internal sealed partial class CoreInterpreter
                 else
                     WalkChecks(type.TypeArguments[1], result.Error, analysis, at);
                 return;
+            case BoundTypeIdentity.BuiltIn { Name: MapEntry.TypeName } when type.TypeArguments.Count == 2:
+                if (value is not KeyValuePair<object, object?> pair)
+                    throw Refuse(at, "a map entry without a key and value");
+                WalkChecks(type.TypeArguments[0], pair.Key, analysis, at);
+                WalkChecks(type.TypeArguments[1], pair.Value, analysis, at);
+                return;
             case BoundTypeIdentity.BuiltIn { Name: "Map" } when type.TypeArguments.Count == 2:
                 if (value is not TrulicMap<object, object?> map)
                     throw Refuse(at, $"a check walk over a {type.Name.Head} that holds no map");

@@ -103,6 +103,10 @@ internal sealed partial class ExpressionEmitSession
                 }
                 return;
             }
+            case BoundTypeIdentity.BuiltIn { Name: MapEntry.TypeName } when type.TypeArguments.Count == 2:
+                Walk(sb, type.TypeArguments[0], $"{value}.Key", indent, analysis, verifierOf, ref counter);
+                Walk(sb, type.TypeArguments[1], $"{value}.Value", indent, analysis, verifierOf, ref counter);
+                return;
             case BoundTypeIdentity.BuiltIn { Name: "Map" } when type.TypeArguments.Count == 2:
             {
                 var entry = $"__entry{counter++}";

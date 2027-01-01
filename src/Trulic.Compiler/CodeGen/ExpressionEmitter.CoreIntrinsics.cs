@@ -318,6 +318,11 @@ internal sealed partial class ExpressionEmitSession
             case "toIntegerExact": return $"((global::Trulic.Runtime.Rational)({written})).ToIntegerExact()";
             case "mod": return $"{EmittedTypeNames.TrulicMath}.ModInteger({written}, {Value(arguments[0])})";
             case "rem": return $"{EmittedTypeNames.TrulicMath}.RemInteger({written}, {Value(arguments[0])})";
+            case "Entries": return $"{value}.Entries";
+            case "IsAsciiDigit" or "IsAsciiLetter" or "IsAsciiLetterOrDigit" or "IsAsciiHexDigit":
+                return $"{EmittedTypeNames.TrulicString}.{call.Name}({written})";
+            case "indexOf" when owner == "String":
+                return $"{EmittedTypeNames.TrulicString}.IndexOf({written}, {Value(arguments[0])})";
             case "startsWith": return $"{EmittedTypeNames.TrulicString}.StartsWith({written}, {Value(arguments[0])})";
             case "endsWith": return $"{EmittedTypeNames.TrulicString}.EndsWith({written}, {Value(arguments[0])})";
             case "slice": return $"{EmittedTypeNames.TrulicString}.Slice({written}, {Value(arguments[0])}, {Value(arguments[1])})";

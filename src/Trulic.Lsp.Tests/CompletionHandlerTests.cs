@@ -267,7 +267,7 @@ public class CompletionHandlerTests
     [Theory]
     [InlineData("String", "Length,Reverse,Text")]
     [InlineData("List<Integer>", "Distinct,FirstOrNone,LastOrNone,Length,Reverse,Text")]
-    [InlineData("Map<String, Integer>", "Keys,Length,Text,Values")]
+    [InlineData("Map<String, Integer>", "Entries,Keys,Length,Text,Values")]
     [InlineData("Date", "Day,DayOfWeek,DaysInMonth,EndOfMonth,Month,StartOfMonth,Text,Year")]
     [InlineData("Bag", "Length,Text")]
     public void Handle_AfterDot_OffersEveryValueMemberAsAField(string receiverType, string members)
@@ -319,9 +319,10 @@ public class CompletionHandlerTests
 
         string[] expected =
         [
+            "IsAsciiDigit", "IsAsciiHexDigit", "IsAsciiLetter", "IsAsciiLetterOrDigit",
             "Length", "Reverse", "Text", "Trim",
             "all()", "any()", "contains()", "count()", "drop()", "endsWith()", "equalsIgnoringCase()",
-            "fold()", "reduce()", "replace()", "slice()",
+            "fold()", "indexOf()", "reduce()", "replace()", "slice()",
             "split()", "startsWith()", "sum()", "take()", "toLower()", "toUpper()",
         ];
         var intrinsic = completions
@@ -350,6 +351,10 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("IsAsciiDigit", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiHexDigit", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiLetter", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiLetterOrDigit", CompKind.Field, "String"),
                 new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
                 new CompletionItem("equalsIgnoringCase()", CompKind.Function, "String"),
@@ -414,6 +419,10 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("IsAsciiDigit", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiHexDigit", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiLetter", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiLetterOrDigit", CompKind.Field, "String"),
                 new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
                 new CompletionItem("equalsIgnoringCase()", CompKind.Function, "String"),
@@ -446,6 +455,10 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("IsAsciiDigit", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiHexDigit", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiLetter", CompKind.Field, "String"),
+                new CompletionItem("IsAsciiLetterOrDigit", CompKind.Field, "String"),
                 new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
                 new CompletionItem("equalsIgnoringCase()", CompKind.Function, "String"),

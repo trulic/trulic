@@ -992,6 +992,8 @@ public static partial class DocSystemBuilder
             protect ? [] : foralls,
             protect || credit is null ? null : new DocCallerRows(credit.Summary, credit.Quotes.ToList()))
         {
+            Operations = rule is null || scope.Context.Redaction.Restricts(scope.Hir, function)
+                ? [] : OperationsOf(scope, function),
             Tags = TagUses(scope, function.Tags),
             DiscoveredLimits = run.Limits.TryGetValue(target, out var limits) && !scope.Context.Redaction.Restricts(scope.Hir, function) ? limits : [],
             Protected = protect ? new DocProtectedImplementation(
