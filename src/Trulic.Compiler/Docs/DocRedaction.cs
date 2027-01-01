@@ -612,9 +612,15 @@ internal sealed class DocRedaction
         }
     }
 
-    public bool CallsProtectedDecision(BoundModule module, BoundExpr value) =>
-        !Results.IsEmpty && HirWalk.DescendantsAndSelf(value).OfType<BoundCall>()
+    public bool CallsProtectedDecision(BoundModule module, BoundExpr value)
+    {
+        if (Results.IsEmpty) return false;
+        var inputs = new HashSet<SyntaxNode> { value.Syntax };
+        HideCalculations(module, inputs);
+        return inputs.Select(syntax => module.Node(syntax)).OfType<BoundNode>()
+            .SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundCall>()
             .Any(call => Callee(module, call) is var (owner, callee) && Decides(owner, callee));
+    }
 
     private static (BoundModule Owner, BoundFunctionDecl Function)? Callee(BoundModule module, BoundCall call) =>
         call.Target is BoundDeclarationSymbol symbol && module.Analysis.FunctionIn(symbol.Module, symbol.Name) is { } declared

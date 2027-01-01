@@ -953,6 +953,7 @@ public static partial class TaintAnalyzer
                 var protection = scope.GetDirectTags(binder.Name);
                 HashSet<string> Select(string path)
                 {
+                    if (route == StructuralFold.Route.List && path == Cardinality) return new(protection);
                     var tags = route == StructuralFold.Route.Direct ? results.Read(path)
                         : path.StartsWith(Element + "|", StringComparison.Ordinal)
                             ? results.Read(path.Substring(Element.Length + 1)) : new(results.Tags);
@@ -1556,6 +1557,11 @@ public static partial class TaintAnalyzer
                     && HirBinder.Unwrap(call.Arguments[operation.CallbackArgumentIndex]) is BoundLambda callback)
                 {
                     var scope = CallbackScope(call, callback, func, ctx, locals);
+                    // The number of callback invocations can affect the result even when the element is ignored.
+                    if (HirBinder.Unwrap(call.Callee) is BoundMemberAccess collection)
+                        tags.UnionWith(Project(collection.Object, Cardinality, func, ctx, locals));
+                    if (operation.CallbackKind == CollectionCallbackKind.Zip && call.Arguments.Length == 2)
+                        tags.UnionWith(Project(call.Arguments[0], Cardinality, func, ctx, locals));
                     tags.UnionWith(LambdaResult(callback, func, ctx, scope));
                     if (operation.SeedArgumentIndex >= 0 && operation.SeedArgumentIndex < call.Arguments.Length)
                         tags.UnionWith(InferExpressionTags(call.Arguments[operation.SeedArgumentIndex], func, ctx, locals));

@@ -173,6 +173,7 @@ public static partial class TaintAnalyzer
     }
 
     private const string FoldNode = "<node>";
+    private const string Cardinality = "<count>";
     private const string Element = "[]";
     private const string Entry = "{}";
 
@@ -260,9 +261,12 @@ public static partial class TaintAnalyzer
             return selected;
         }
         var foldCase = name.StartsWith(FoldNode, StringComparison.Ordinal) ? name.Substring(FoldNode.Length) : null;
-        var projectsField = declared is not null || entryField || name is Element or Entry || foldCase is not null;
+        var projectsField = declared is not null || entryField || name is Element or Entry or Cardinality || foldCase is not null;
         if (source is BoundMemberAccess member && projectsField)
         {
+            if (name == Cardinality && IntrinsicMemberCalls.IsReserved(member.Member)
+                && member.Object.Type is { } container && !context.Analysis.DeclaresMember(container, member.Member))
+                return Project(member.Object, Cardinality, caller, context, scope);
             if (name == Element && member.Member is "Keys" or "Values" or "Entries" && CallbackElement(member.Object, caller, context, scope) == Entry)
             {
                 var mapped = member.Member switch
@@ -303,6 +307,7 @@ public static partial class TaintAnalyzer
             && HirBinder.Unwrap(aggregate.Arguments[index]) is BoundLambda combine
             && HirBinder.Unwrap(aggregate.Callee) is BoundMemberAccess reduction)
         {
+            selected.UnionWith(Project(reduction.Object, Cardinality, caller, context, scope));
             if (contract.SeedArgumentIndex >= 0 && contract.SeedArgumentIndex < aggregate.Arguments.Length)
                 selected.UnionWith(Project(aggregate.Arguments[contract.SeedArgumentIndex], selection, caller, context, scope));
             else
@@ -311,6 +316,22 @@ public static partial class TaintAnalyzer
             var callbackScope = CallbackScope(aggregate, combine, caller, context, scope);
             selected.UnionWith(LambdaResult(combine, caller, context, callbackScope, selection));
             return selected;
+        }
+        if (name == Cardinality)
+        {
+            if (source is BoundList or BoundMap) return selected;
+            if (source is BoundCall split && Operation(split)?.ResultKind == CollectionResultKind.StringList
+                && HirBinder.Unwrap(split.Callee) is BoundMemberAccess text)
+                return InferExpressionTags(text.Object, caller, context, scope);
+            if (source is BoundCall transform && HirBinder.Unwrap(transform.Callee) is BoundMemberAccess receiver
+                && (receiver.Member == "remove" || Operation(transform)?.ResultKind is CollectionResultKind.LambdaList
+                    or CollectionResultKind.Walk or CollectionResultKind.Receiver or CollectionResultKind.Groups))
+            {
+                selected.UnionWith(Project(receiver.Object, Cardinality, caller, context, scope));
+                if (receiver.Member == "concat" && transform.Arguments.Length == 1)
+                    selected.UnionWith(Project(transform.Arguments[0], Cardinality, caller, context, scope));
+                return selected;
+            }
         }
         if (name is Element or Entry)
         {
@@ -345,7 +366,12 @@ public static partial class TaintAnalyzer
                         tail = AfterStep(tail);
                     }
                     else if (behavior.ResultKind == CollectionResultKind.Zipped)
+                    {
+                        if (tail == Cardinality && operation.Arguments.Length == 2)
+                            return [.. Project(access.Object, Cardinality, caller, context, scope),
+                                .. Project(operation.Arguments[0], Cardinality, caller, context, scope)];
                         tail = AfterStep(tail);
+                    }
                     return LambdaResult(callback, caller, context, CallbackScope(operation, callback, caller, context, scope), tail);
                 }
                 if (behavior?.ResultKind == CollectionResultKind.Receiver && access.Member is "add" or "set"
@@ -437,7 +463,14 @@ public static partial class TaintAnalyzer
                     if (write.Path == readPath || write.Path.StartsWith(readPath + "|", StringComparison.Ordinal))
                         selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
                     else if (readPath.StartsWith(write.Path + "|", StringComparison.Ordinal))
-                        selected.UnionWith(Project(write.Value, readPath.Substring(write.Path.Length + 1), caller, context, scope));
+                    {
+                        var remaining = readPath.Substring(write.Path.Length + 1);
+                        // A replacement of Parts supplies both its size here and the Parts at lower levels.
+                        var field = write.Path.Substring(write.Path.LastIndexOf('|') + 1);
+                        if (remaining == Element + "|" + FoldNode + "|" + field)
+                            selected.UnionWith(Project(write.Value, Cardinality, caller, context, scope));
+                        selected.UnionWith(Project(write.Value, remaining, caller, context, scope));
+                    }
                     else continue;
                     // Replacing a field at one depth leaves the same field on other nodes intact.
                     replaced |= part is BoundFieldInit && readPath == path && write.Path.Length <= path.Length;
@@ -466,8 +499,12 @@ public static partial class TaintAnalyzer
             // A fold reads the same field on each descendant, including after a let or a helper call.
             if (value.Type is { } held && StructuralFold.RouteOf(context.Analysis.AtItsUnion(held),
                 context.Analysis.AtItsUnion(owner)) is { } route)
+            {
+                if (route == StructuralFold.Route.List && tail == field && (foldCase.Length == 0 || foldCase == caseName))
+                    selected.UnionWith(Project(value, Cardinality, caller, context, scope));
                 selected.UnionWith(Project(value, route == StructuralFold.Route.Direct ? path : Element + "|" + path,
                     caller, context, scope));
+            }
             else if (foldCase.Length > 0 && foldCase != caseName)
                 return;
             else if (tail == field)
@@ -574,6 +611,7 @@ public static partial class TaintAnalyzer
         foreach (var step in path.Split('|'))
         {
             if (owner is null) break;
+            if (step == Cardinality) return tags;
             if (step.StartsWith(FoldNode, StringComparison.Ordinal))
             {
                 foldInput = context.Analysis.UnionOfCase(owner) ?? owner;

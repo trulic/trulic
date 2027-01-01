@@ -208,6 +208,52 @@ public class TagPolicyTests
             .Select(d => (d.Code, d.Location.Line)));
     }
 
+    [Theory]
+    [InlineData("ps.sum(_ => 1)")]
+    [InlineData("ps.map(_ => 1).Length")]
+    [InlineData("ps.fold(0, (a, _) => a + 1)")]
+    [InlineData("ps.fold(Box { N: 0 }, (a, _) => Box { N: a.N + 1 }).N")]
+    public void StructuralFoldProtectsACountEvenWhenTheCallbackIgnoresEachChild(string count)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module App
+            tag Secret propagates
+            tag Public
+            shape Tree { @Secret Parts: List<Tree> }
+            shape Box { N: Integer }
+            pure Read(t: Tree): @Public Integer {
+              return fold t { Tree { Parts: ps } => {{count}} }
+              verify "read" { (Tree { Parts: [Tree { Parts: [] }] }) == 1 }
+            }
+            """)]);
+        Assert.Equal([("TRULIC2046", 7)], analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Fact]
+    public void StructuralFoldCountsTheListThatSuppliedTheChildren()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { Parts: List<Tree> }
+            private pure Show(x: @Analytics Integer): Integer { return x }
+            private pure Build(xs: List<Integer>): Tree {
+              return Tree { Parts: xs.map(_ => Tree { Parts: [] }) }
+            }
+            pure Count(xs: @Contact List<Integer>): Integer {
+              return fold Build(xs) { Tree { Parts: ps } => Show(ps.sum(_ => 1)) }
+            }
+            pure Update(t: Tree, xs: @Contact List<Integer>): Integer {
+              return fold (t with { Parts: xs.map(_ => t) }) { Tree { Parts: ps } => Show(ps.sum(_ => 1)) }
+            }
+            pure Fixed(n: @Contact Integer): Integer {
+              return fold Build([n]) { Tree { Parts: ps } => Show(ps.sum(_ => 1)) }
+            }
+            """, (10, "Show.x"), (13, "Show.x"));
+    }
+
     [Fact]
     public void StructuralFoldProjectsTheSelectedFieldAcrossCollectionFolds()
     {

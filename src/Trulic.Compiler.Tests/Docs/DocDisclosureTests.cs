@@ -139,6 +139,45 @@ public sealed class DocDisclosureTests
     }
 
     [Fact]
+    public void StructuralFoldHidesTheCountOfProtectedChildren()
+    {
+        var function = Build("""
+            module Probe.Trees
+            tag Secret redacts
+            shape Tree { Parts: List<Tree> }
+            pure Read(t: @Secret Tree): Integer {
+              return fold t { Tree { Parts: ps } => ps.sum(_ => 1) }
+              verify "read" { (Tree { Parts: [Tree { Parts: [] }] }) == 1 }
+            }
+            """).Functions.Single();
+        var example = Assert.Single(Assert.Single(function.Verifications).Assertions);
+        Assert.IsType<DocValue.Redacted>(Assert.IsType<DocExpected.Compares>(example.Expected).Value);
+    }
+
+    [Fact]
+    public void StructuralFoldHidesAComparisonAfterALocalDecisionSelectsTheCase()
+    {
+        var function = Build("""
+            module Probe.Trees
+            tag Secret redacts
+            shape Config { @Secret Pin: Integer }
+            union Tree { Leaf, More(Child: Tree) }
+            private pure Choose(c: Config): Boolean { return c.Pin == 4711 ? true : false }
+            pure Depth(c: Config): Integer {
+              let choice = Choose(c)
+              let flag = choice
+              return fold More(flag ? More(Leaf) : Leaf) {
+                Leaf => 1
+                More(s) => s == 2 ? 42 : s + 1
+              }
+              verify "depth" { (Config { Pin: 4711 }) == 42 }
+            }
+            """).Functions.Single(f => f.Name == "Depth");
+        var rule = Assert.IsType<DocRule.Cases>(function.Rule);
+        Assert.Equal<DocValue>([new DocValue.Shown("1", null), new DocValue.Redacted()], rule.Arms.Select(arm => arm.Result));
+    }
+
+    [Fact]
     public void StructuralFoldHidesAComparisonWithAProtectedChildCount()
     {
         var function = Build("""
