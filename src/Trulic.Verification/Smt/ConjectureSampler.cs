@@ -805,6 +805,8 @@ public sealed partial class ConjectureSampler
     private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, BoundModule hir, int depth,
         EquivalenceSeeds? equivalenceSeeds = null, Queue<BoundType>? truncated = null)
     {
+        if (depth > MaxRecordDepth)
+            return (null, $"which nests records, options or unions deeper than {MaxRecordDepth}");
         var built = GenForType(type, hir, depth, equivalenceSeeds, truncated);
         return built.Gen is { } gen ? (gen with { Type = type }, null) : built;
     }
@@ -836,8 +838,6 @@ public sealed partial class ConjectureSampler
         }
         if (baseName is not null && HostScalar.Named(baseName) is { Finite: true } host)
             return (new MemberGen(host.Values), null);
-        if (depth >= MaxRecordDepth)
-            return (null, $"which nests records, options or unions deeper than {MaxRecordDepth}");
         var basis = resolved.Base;
         if (basis is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] })
         {

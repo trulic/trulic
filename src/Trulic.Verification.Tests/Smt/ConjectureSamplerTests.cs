@@ -491,10 +491,11 @@ pure F(c: Color): Color
     {
         var result = Sample("""
             module Test.Tree
-            shape Tree { Children: List<Tree> }
+            union Kind { Book, Toy }
+            shape Tree { Children: List<Tree>, Kind: Kind }
             pure Count(t: Tree): Integer {
               return t.Children.Length
-              verify "leaf" { (Tree { Children: [] }) == 0 }
+              verify "leaf" { (Tree { Children: [], Kind: Book }) == 0 }
               verify "nonnegative" forall (t) { (t) >= 0 }
             }
             """);
