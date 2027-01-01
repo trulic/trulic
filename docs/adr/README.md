@@ -39,6 +39,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0072. Evaluate operands once in source order](0072-operands-run-once-in-source-order.md)
 - [0082. Call declared functions by name](0082-call-declared-functions-by-name.md)
 - [0083. Bind labelled arguments by name and evaluate them in source order](0083-bind-call-arguments-by-name.md)
+- [0139. Let the input bound a structural fold](0139-structural-folds.md)
 
 ## Values, decisions and transitions
 

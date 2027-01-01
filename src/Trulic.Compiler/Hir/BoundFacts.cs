@@ -370,6 +370,10 @@ internal sealed class BoundFacts
 
     /// <summary>Records the rejection handling a <c>match</c> over a rejecting call takes: the form a rewrite marked
     /// on it, or the form its callee's contract gives an unmarked one.</summary>
+    private readonly NodeTable<StructuralFold> _folds = new();
+    internal void RecordFold(MatchExpressionSyntax match, StructuralFold fold) => _folds[match.Node] = fold;
+    internal StructuralFold? FoldOf(MatchExpressionSyntax match) => _folds.TryGetValue(match.Node, out var fold) ? fold : null;
+
     internal void RecordHandling(MatchExpressionSyntax match, RejectionHandling handling) => _handlings[match.Node] = handling;
 
     internal RejectionHandling? HandlingOf(MatchExpressionSyntax match) =>

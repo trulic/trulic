@@ -641,6 +641,7 @@ internal sealed partial class CoreInterpreter
 
     private Completion DecisionReturn(CoreDecision decision, Frame frame)
     {
+        if (decision.IsFold) return new Completion(ResultOk(FoldValue(decision, frame), frame));
         var staged = Stage(decision, frame);
         var taken = Taken(staged, frame);
         RecordBranch(staged.Site, taken.SourceIndex);
@@ -675,6 +676,7 @@ internal sealed partial class CoreInterpreter
 
     private object? DecisionValue(CoreDecision decision, Frame frame)
     {
+        if (decision.IsFold) return FoldValue(decision, frame);
         var meta = MetaOf(decision);
         if (meta.IsDirectBoolean)
         {

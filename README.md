@@ -326,7 +326,7 @@ Trulic is also built with Trulic. The toolchain's own decision logic, such as ve
 
 ## What Trulic guarantees
 
-- Every function terminates. Recursion is rejected.
+- Every function terminates. A [structural fold](docs/language-reference.md#structural-folds) can visit a finite tree. Recursive calls remain illegal.
 - Every function is deterministic. Time and identity arrive only as declared capabilities, never ambiently.
 - A value that exists is valid. The one exception is a host `default(T)` of a constrained alias, which runs no check ([§3.3](docs/language-reference.md#33-constrained-aliases-validated-types)).
 - A value never changes after it exists. What crosses the host boundary, in either direction, is copied or read-only.

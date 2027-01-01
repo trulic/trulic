@@ -655,3 +655,6 @@ static Trulic.Runtime.TrulicSet.Of<T>(params T[]! items) -> Trulic.Runtime.Truli
 static Trulic.Runtime.TrulicSet<T>.operator !=(Trulic.Runtime.TrulicSet<T> left, Trulic.Runtime.TrulicSet<T> right) -> bool
 static Trulic.Runtime.TrulicSet<T>.operator ==(Trulic.Runtime.TrulicSet<T> left, Trulic.Runtime.TrulicSet<T> right) -> bool
 static Trulic.Runtime.Internal.HostInput.Require<T>(Trulic.Runtime.TrulicSet<T> value, string! parameter) -> void
+Trulic.Runtime.Internal.TrulicTree
+static Trulic.Runtime.Internal.TrulicTree.Walk<TNode>(TNode! root, System.Func<TNode!, System.Collections.Generic.IEnumerable<TNode!>!>! visit) -> void
+static Trulic.Runtime.Internal.TrulicTree.Fold<TNode, TResult>(TNode! root, System.Func<TNode!, System.Collections.Generic.List<TNode!>!, System.Func<System.Collections.Generic.Queue<TResult>!, TResult>!>! visit) -> TResult

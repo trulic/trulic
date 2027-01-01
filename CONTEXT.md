@@ -12,6 +12,10 @@ Out of scope: general programming concepts (lexer, parser combinator, AST, sourc
 The default function kind. Cannot access time, identity, randomness, or any system state — outputs depend only on declared inputs. Marked with `pure`.
 _Avoid_: deterministic function, side-effect-free function.
 
+**Structural fold**
+A pure function uses [`return fold`](docs/language-reference.md#structural-folds) to compute one value for a finite tree.
+Each parent receives the results for its children. The input bounds the traversal.
+
 **Contextual function**:
 A boundary function that may read explicitly declared **capabilities** via a `using [...]` clause. Still deterministic given its inputs and capability values. Marked with `contextual`. Who may call one is stated by [`docs/language-reference.md` §4.4](docs/language-reference.md#44-capability-access-in-contextual-functions) and refused as TRULIC2119.
 _Avoid_: impure function, effectful function.

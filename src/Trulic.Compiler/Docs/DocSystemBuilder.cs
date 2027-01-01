@@ -1252,7 +1252,7 @@ public static partial class DocSystemBuilder
                 BoundSet set => Delimited(set.Written.Spelling + " { ", " }", set.Elements.Select(e => Expr(e, redacted)), HasTrailingComma(set)),
                 BoundList list => Delimited("[", "]", list.Elements.Select(e => Expr(e, redacted)), HasTrailingComma(list)),
                 BoundLambda lambda => SyntaxSpelling.LambdaHead([.. lambda.ParameterNames]) + " => " + Expr(lambda.Body, redacted),
-                BoundMatch match => "match " + Expr(match.Subject, redacted) + " {\n"
+                BoundMatch match => (match.IsFold ? "fold " : "match ") + Expr(match.Subject, redacted) + " {\n"
                     + string.Join("\n", match.Arms.Select(a => MatchArm(a, redacted))) + "\n}",
                 BoundTable table => "match (" + string.Join(", ", table.Inputs.Select(i => Expr(i, redacted))) + ") {\n"
                     + string.Join("\n", table.Rows.Select(r => TableRow(r, redacted))) + "\n}",

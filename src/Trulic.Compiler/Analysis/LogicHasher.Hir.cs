@@ -565,7 +565,7 @@ public static partial class LogicHasher
                     Nodes(with.Updates);
                     break;
                 case BoundMatch match:
-                    _out.Open("match");
+                    _out.Open(match.IsFold ? "fold" : "match");
                     Node(match.Subject);
                     Nodes(match.Arms);
                     if (!_structural)

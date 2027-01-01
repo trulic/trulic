@@ -384,6 +384,8 @@ public sealed class MatchExpressionSyntax : ExpressionSyntax
 
     internal MatchExpressionSyntax(SyntaxNode node) : base(node) { }
 
+    public bool IsFold => Token(TokenKind.Fold) is not null;
+
     public SyntaxView? Subject => ValueAt(0);
 
     public IReadOnlyList<MatchArmSyntax> Arms => _arms ??= Children<MatchArmSyntax>(SyntaxKind.MatchArm);

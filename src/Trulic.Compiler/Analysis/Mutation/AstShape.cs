@@ -266,6 +266,7 @@ internal static class AstShape
                     ?? ArrayDifference(l.Updates, r.Updates, $"{path}.Updates");
 
             case (BoundMatch l, BoundMatch r):
+                if (l.IsFold != r.IsFold) return $"{path}.IsFold";
                 return BoundDifference(l.Subject, r.Subject, $"{path}.Subject")
                     ?? ArrayDifference(l.Arms, r.Arms, $"{path}.Arms");
 

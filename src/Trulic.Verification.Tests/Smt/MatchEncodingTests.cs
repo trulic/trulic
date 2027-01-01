@@ -71,6 +71,27 @@ public class MatchEncodingTests
         Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
     }
 
+    [Fact]
+    public void AClaimThatCallsAFoldThroughAHelperCanOnlyPassBySample()
+    {
+        var run = Verify("""
+            module Check.Depth
+            union Tree { Leaf, More(Child: Tree) }
+            private pure Depth(tree: Tree): Integer {
+              return fold tree { Leaf => 1, More(n) => n + 1 }
+            }
+            pure Count(tree: Tree): Integer {
+              return Depth(tree)
+              verify "one" { (Leaf) == 1 }
+              verify "positive" forall (tree) { (tree) >= 1 }
+              verify "too small" forall (tree) { (tree) == 1 }
+            }
+            """);
+        var claims = run.Results.Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal([(VerificationState.Verified, true), (VerificationState.Failed, true)],
+            claims.Select(c => (c.State, c.SampledCases > 0)));
+    }
+
     // ---- through the real pipeline -----------------------------------------
 
     /// <summary>A match over a scalar subject with a literal arm discharges.</summary>

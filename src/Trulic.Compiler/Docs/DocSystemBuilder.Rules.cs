@@ -130,7 +130,7 @@ public static partial class DocSystemBuilder
                             arm.Guard is null ? null : disclosure.Value(arm.Guard, bound, ModuleScope.FormatExpression),
                             disclosure.Result(arm.Body, bound, ModuleScope.FormatArmBody),
                             Outcome(target, match.Location, BranchSiteKind.Match, ordinal));
-                    })]);
+                    })]) { IsFold = match.IsFold };
             }
             case null:
                 return null;

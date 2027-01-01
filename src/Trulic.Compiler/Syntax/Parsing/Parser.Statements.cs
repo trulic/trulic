@@ -186,12 +186,30 @@ public sealed partial class Parser
             ParseDecisions();
     }
 
+    private bool StartsFoldSubject()
+    {
+        var index = NextNonNewlineIndex(_pos + 1);
+        var token = TokenAt(index);
+        if (token.Kind != TokenKind.Identifier) return token.Kind is TokenKind.TypeIdentifier or TokenKind.LParen;
+        // A return of a local named fold can precede a verify block or continue with a value update.
+        return token.Value switch
+        {
+            "verify" when TokenAt(index + 1).Kind is TokenKind.StringLiteral or TokenKind.LBrace => false,
+            "with" when NextNonNewlineToken(index + 1).Kind == TokenKind.LBrace => false,
+            "rounded" => false,
+            _ => true,
+        };
+    }
+
     private void ParseReturnStatement(bool inArm)
     {
         using var node = Node(SyntaxKind.ReturnStatement);
         Advance(); // return
         SkipNewlines();
-        _ = ParseExpr();
+        if (IsContextual("fold") && StartsFoldSubject())
+            ParseMatchExpr(fold: true);
+        else
+            _ = ParseExpr();
         if (!inArm)
             ParseDecisions();
     }

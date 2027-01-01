@@ -73,6 +73,20 @@ pure PartCodes(box: Package): List<String> {
         (Package { Code: "B", Parts: [Package { Code: "A", Parts: [] }] }) == ["A"]
     }
 }
+
+pure Count(box: Package): Integer {
+    return fold box {
+        Package { Parts: counts } => 1 + counts.sum(n => n)
+    }
+
+    verify "count the box too" {
+        (Package { Code: "A", Parts: [] }) == 1
+        (Package {
+            Code: "C"
+            Parts: [Package { Code: "B", Parts: [Package { Code: "A", Parts: [] }] }]
+        }) == 3
+    }
+}
 ```
 
 `Stamp` reads `Grams` from either record. The letter supplies the field directly.
@@ -114,9 +128,16 @@ when the records choose different field names.
 
 `Package` can contain smaller packages. The list can be empty, so
 the first example describes a leaf. The second puts one leaf in a box.
-`PartCodes` visits one level. A grandchild would require another step.
+Use `PartCodes` for the immediate contents. Use `return fold` to count
+packages at every level. Trulic starts at the leaves. Each box gets
+a list of the counts for its parts. An empty list sums to zero, so
+a leaf counts as one. Box C contains B, which contains A. The result is three.
 
-Use a collection to end the chain of nested values. A required field
-of the very same shape would demand another package at every level.
-Recursive data does not permit a function to call itself. For a known
-number of levels, use `map` and `Flatten` as in `trulic guide collections`.
+Write one arm per case in a pure function. A child of the same type
+gives one result. A list gives a list of results. An optional child
+gives `Some(result)` or `None`. Other fields keep their values.
+Check the input before the fold if the rule can reject.
+
+The input must be a finite tree. Functions still cannot call themselves.
+A sample can find a box that breaks a claim. It cannot prove the claim
+at every depth.

@@ -234,6 +234,7 @@ TRULIC2233	InvalidDecision
 TRULIC2234	InvalidDecisionReference
 TRULIC2235	ProhibitedTagFlow
 TRULIC2236	UncheckedTagFlow
+TRULIC2237	InvalidStructuralFold
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

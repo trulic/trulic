@@ -1353,7 +1353,11 @@ public static partial class DocumentationMarkdownEmitter
                     sb.Append("_No run joined these rows to examples._\n\n");
                 break;
             case DocRule.Cases cases:
-                sb.Append("**Rule:** cases of ").Append(CodeSpan(cases.Subject)).Append("\n\n");
+                if (cases.IsFold)
+                    sb.Append("**Rule:** fold ").Append(CodeSpan(cases.Subject))
+                        .Append(". Each child gives its result before the parent uses it.\n\n");
+                else
+                    sb.Append("**Rule:** cases of ").Append(CodeSpan(cases.Subject)).Append("\n\n");
                 WriteTable(sb,
                     [("case", "---", false), ("when", "---", true), ("result", "---", false), ("shown by", "---", true)],
                     [.. cases.Arms.Select(arm => new[]

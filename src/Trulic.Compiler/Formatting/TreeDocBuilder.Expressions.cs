@@ -332,7 +332,7 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildMatch(SyntaxNode mt)
     {
-        var header = Doc.Concat(T("match "), Expr(mt.ChildNodes().First()));
+        var header = Doc.Concat(T(mt.ChildToken(TokenKind.Fold) is null ? "match " : "fold "), Expr(mt.ChildNodes().First()));
         var arms = mt.ChildNodes(SyntaxKind.MatchArm).Select(a => Member(a, () => BuildMatchArm(a))).ToList();
         return BracedMembers(header, LineOf(mt), arms, Closing(mt));
     }

@@ -61,6 +61,7 @@ public static class EmittedTypeNames
     public const string TrulicRounding = RuntimeNamespace + "TrulicRounding";
     public const string TrulicSequence = RuntimeInternalNamespace + "TrulicSequence";
     public const string TrulicString = RuntimeInternalNamespace + "TrulicString";
+    public const string TrulicTree = RuntimeInternalNamespace + "TrulicTree";
     public const string TrulicText = RuntimeInternalNamespace + "TrulicText";
     public const string TrulicJson = RuntimeInternalNamespace + "TrulicJson";
     public const string TrulicTagAttribute = RuntimeNamespace + "TrulicTagAttribute";

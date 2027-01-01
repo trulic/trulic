@@ -32,6 +32,9 @@ internal sealed partial class CoreLowerer
             var (test, bindings) = match.Handled is { } form && handling is not null
                 ? HandledArm(arm.Pattern, value, form, handling)
                 : Test(arm.Pattern, value);
+            if (match.Fold is { } fold && MatchArmSubsumption.VariantName(arm.Pattern) is { } name
+                && fold.Children.TryGetValue(name, out var children))
+                bindings = FoldBindings(fold, value, name, children, bindings);
             var guard = arm.Guard is null ? null : LowerExpr(arm.Guard);
             return new CoreBranch(CoreOrigin.Of(arm), index, test, bindings, guard, LowerExpr(arm.Body))
             {
@@ -39,8 +42,37 @@ internal sealed partial class CoreLowerer
             };
         }).ToImmutableArray();
         return new CoreDecision(
-            origin, GivenType(match.Type, branches), CoreDecisionKind.Match, [new CoreScrutinee(CoreOrigin.Of(match.Subject), scrutinee, subject)],
-            branches, handling);
+            origin, match.Fold?.Result ?? GivenType(match.Type, branches), CoreDecisionKind.Match, [new CoreScrutinee(CoreOrigin.Of(match.Subject), scrutinee, subject)],
+            branches, handling) { IsFold = match.Fold is not null };
+    }
+
+    private ImmutableArray<CoreBinding> FoldBindings(StructuralFold fold, CoreLocalRef value, string name,
+        StructuralFold.Child[] children, ImmutableArray<CoreBinding> bindings)
+    {
+        if (children.Length == 0) return bindings;
+        var ordered = new List<CoreBinding>(bindings);
+        foreach (var child in children)
+        {
+            var binding = bindings.FirstOrDefault(b => (b.Value switch
+            {
+                CorePayload payload => payload.Field,
+                CoreMember member => member.Member,
+                _ => null,
+            }) == child.Field);
+            if (binding is not null)
+                ordered.Remove(binding);
+            else
+            {
+                // Even an omitted field or a wildcard must evaluate its children.
+                CoreExpr read = _analysis.DeclarationOf(fold.Input)?.IsRecord == true
+                    ? new CoreMember(value.Origin, child.Type, value, child.Field)
+                    : new CorePayload(value.Origin, child.Type, value, fold.Input, name, child.Index, child.Field);
+                var local = Declare("_", StructuralFold.Project(child.Type, fold.Input, fold.Result, _analysis), CoreLocalKind.Temporary, null);
+                binding = new CoreBinding(value.Origin, local, read);
+            }
+            ordered.Add(binding with { Child = child.Route });
+        }
+        return [.. ordered];
     }
 
     private static BoundType? GivenType(BoundType? joined, ImmutableArray<CoreBranch> branches) =>

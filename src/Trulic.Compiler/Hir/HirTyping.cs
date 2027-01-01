@@ -6526,6 +6526,18 @@ internal sealed partial class HirTyping
         {
             // A match inside a dead arm is dead as a whole; restore that state on the way out.
             var outerDead = _deadArm;
+            var fold = match.IsFold ? StructuralFold.Bind(match, subject, _analysis,
+                (node, message) => Hole(node, message, DiagnosticCodes.InvalidStructuralFold)) : null;
+            if (fold is not null) _typed.RecordFold(match, fold);
+
+            void ProjectChildren(HashSet<SyntaxNode> binders)
+            {
+                if (fold is null) return;
+                foreach (var binder in binders)
+                    if (_typed.PatternSlotOf(binder) is { } field)
+                        _typed.RecordType(binder, StructuralFold.Project(field, fold.Input, fold.Result, _analysis));
+            }
+
             var form = HandlingOf(match);
             var errors = form is not null ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule) : null;
             if (form is not null)
@@ -6561,6 +6573,7 @@ internal sealed partial class HirTyping
                 typer._handledErrors = form is not null && ReferenceEquals(armSubject, errors) ? errors : null;
                 if (arm.Pattern is not null)
                     Pattern(arm.Pattern, armSubject, binders, bodySite);
+                ProjectChildren(binders);
                 typer._handledErrors = null;
                 contexts.Add((arm, binders, armEnv, bodySite, armSubject, start, _holes.Count));
             }
@@ -6578,6 +6591,7 @@ internal sealed partial class HirTyping
                 typer._handledErrors = form is not null && ReferenceEquals(context.Subject, errors) ? errors : null;
                 if (context.Arm.Pattern is not null)
                     Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
+                ProjectChildren(context.Binders);
                 typer._handledErrors = null;
             }
             _deadArm = outerDead;

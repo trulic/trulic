@@ -207,6 +207,8 @@ public static class ProofRefusalPredicate
                     return WalkNode(fa.Value);
 
                 case BoundMatch match:
+                    if (!_taintOnly && match.IsFold)
+                        return new Refusal("a structural fold can visit a tree of arbitrary depth", match.Location);
                     if (WalkNode(match.Subject) is { } subjRefusal) return subjRefusal;
                     var arms = _taintOnly
                         ? match.Arms.AsEnumerable()

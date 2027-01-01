@@ -64,7 +64,7 @@ in the source for your CLI version.
 - `trulic guide options`: how do I tell a missing name from a request to clear it?
 - `trulic guide branching`: how does a rule choose between cases?
 - `trulic guide updates`: how do I change one item in a record?
-- `trulic guide reuse`: how can two types share a rule?
+- `trulic guide reuse`: how can two types share a rule? How do I count every package in a tree?
 - `trulic guide transitions`: which state changes are allowed?
 - `trulic guide machines`: how does a record add checks to a lifecycle?
 - `trulic guide events`: how does a read model follow a payment?

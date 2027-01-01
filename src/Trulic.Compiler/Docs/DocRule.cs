@@ -4,7 +4,7 @@ using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Docs;
 
-[Description("The rule a function's body states: one formula, a conditional, a decision table, the cases of a match, or the source of any other body.")]
+[Description("The rule a function's body states: one formula, a conditional, a decision table, the cases of a match or structural fold, or the source of any other body.")]
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(Formula), "formula")]
 [JsonDerivedType(typeof(Conditional), "conditional")]
@@ -51,13 +51,18 @@ public abstract record DocRule
         [property: Description("Every row the source writes, in source order, a row no run can reach included.")]
         IReadOnlyList<DocRuleRow> Rows) : DocRule;
 
-    [Description("A body that returns a `match` over one input, or is a statement `match`: its subject and its cases, in source order. A `match` over two or more inputs is a rule of the kind `table`.")]
+    [Description("A body that returns a `match` or `fold` over one input, or is a statement `match`: its subject and its cases, in source order. A `match` over two or more inputs is a rule of the kind `table`.")]
     public sealed record Cases(
         [property: Description("The value the cases match.")]
         DocValue Subject,
         [property: DocNonEmpty]
         [property: Description("Every case the source writes, in source order, a case no run can reach included.")]
-        IReadOnlyList<DocRuleCase> Arms) : DocRule;
+        IReadOnlyList<DocRuleCase> Arms) : DocRule
+    {
+        [DocOptional, Description("True for a structural fold. Child fields bind the results for those children. Absent for an ordinary match.")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool IsFold { get; init; }
+    }
 
     [Description("The whole body when the guide cannot separate its calculations from one result.")]
     public sealed record Source(

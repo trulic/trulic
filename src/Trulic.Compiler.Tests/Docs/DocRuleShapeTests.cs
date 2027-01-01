@@ -85,6 +85,12 @@ public sealed class DocRuleShapeTests
             (3) == 3
           }
         }
+
+        union Tree { Leaf, More(Child: Tree) }
+        pure Depth(tree: Tree): Integer {
+          return fold tree { Leaf => 1, More(n) => n + 1 }
+          verify "one" { (Leaf) == 1 }
+        }
         """;
 
     [Fact]
@@ -139,7 +145,17 @@ public sealed class DocRuleShapeTests
     {
         var rule = Assert.IsType<DocRule.Cases>(RuleOf("MatchWithReject"));
 
+        Assert.False(rule.IsFold);
         Assert.Equal(["1", "reject E.Off"], rule.Arms.Select(arm => Assert.IsType<DocValue.Shown>(arm.Result).Text));
+    }
+
+    [Fact]
+    public void AStructuralFoldDescribesChildResults()
+    {
+        var rule = Assert.IsType<DocRule.Cases>(RuleOf("Depth"));
+        Assert.True(rule.IsFold);
+        Assert.Equal(new DocValue.Shown("tree", null), rule.Subject);
+        Assert.Equal(["1", "n + 1"], rule.Arms.Select(arm => Assert.IsType<DocValue.Shown>(arm.Result).Text));
     }
 
     [Fact]

@@ -354,7 +354,10 @@ internal sealed record CoreDecision(
     CoreDecisionKind Kind,
     ImmutableArray<CoreScrutinee> Scrutinees,
     ImmutableArray<CoreBranch> Branches,
-    CoreHandling? Handled) : CoreExpr(Origin, Type);
+    CoreHandling? Handled) : CoreExpr(Origin, Type)
+{
+    public bool IsFold { get; init; }
+}
 
 internal enum CoreDecisionKind
 {
@@ -393,7 +396,10 @@ internal sealed record CoreBranch(
     };
 }
 
-internal sealed record CoreBinding(CoreOrigin Origin, CoreLocal Local, CoreExpr Value) : CoreNode(Origin);
+internal sealed record CoreBinding(CoreOrigin Origin, CoreLocal Local, CoreExpr Value) : CoreNode(Origin)
+{
+    internal StructuralFold.Route? Child { get; init; }
+}
 
 /// <summary>The rejection handling of a <c>match</c> over a call that rejects: the scrutinee is the call's result, and
 /// each branch tests whether it is ok or an error first. <see cref="Owners"/> holds the per-owner channels when an alias
