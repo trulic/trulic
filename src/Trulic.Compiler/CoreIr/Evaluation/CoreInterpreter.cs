@@ -337,6 +337,11 @@ internal sealed partial class CoreInterpreter
                 var item = Eval(update.Value, frame);
                 return map.Set(key!, item);
             }
+            case CoreSetLiteral set:
+            {
+                var element = set.Type!.TypeArguments[0];
+                return TrulicSet.From(set.Elements.Select(item => Inspected(ElementAt(item, element, frame))!));
+            }
             case CoreListLiteral list:
                 return ListValue(list, list.Type, frame);
             case CoreMapLiteral map:
@@ -383,6 +388,9 @@ internal sealed partial class CoreInterpreter
     internal static TrulicList<object?> AsList(object? value, CoreNode at) =>
         value is TrulicList<object?> list ? list : throw Refuse(at, $"{Kind(value)} where a list goes");
 
+    internal static TrulicSet<object> AsSet(object? value, CoreNode at) =>
+        value is TrulicSet<object> set ? set : throw Refuse(at, $"{Kind(value)} where a set goes");
+
     internal static TrulicMap<object, object?> AsMap(object? value, CoreNode at) =>
         value is TrulicMap<object, object?> map ? map : throw Refuse(at, $"{Kind(value)} where a map goes");
 
@@ -413,6 +421,7 @@ internal sealed partial class CoreInterpreter
         long or int => "an Integer",
         decimal => "a Decimal",
         TrulicList<object?> => "a List",
+        TrulicSet<object> => "a Set",
         TrulicMap<object, object?> => "a Map",
         Option<object?> => "an Option",
         Result<object?, object?> => "a Result",

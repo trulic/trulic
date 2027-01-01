@@ -146,6 +146,8 @@ public static class HostTypeMapping
                 return $"{EmittedTypeNames.Option}<{arguments[0]}>";
             case ("Result", 2):
                 return $"{EmittedTypeNames.Result}<{arguments[0]}, {arguments[1]}>";
+            case ("Set", 1):
+                return $"{EmittedTypeNames.TrulicSet}<{arguments[0]}>";
             case ("List", 1):
                 return $"{EmittedTypeNames.TrulicList}<{arguments[0]}>";
             case (Analysis.MapEntry.TypeName, 2):

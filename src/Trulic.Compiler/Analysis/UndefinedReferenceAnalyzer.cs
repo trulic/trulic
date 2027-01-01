@@ -180,7 +180,7 @@ public static class UndefinedReferenceAnalyzer
         }
     }
 
-    private static IEnumerable<EvaluatedRoot> ReferenceRoots(BoundModule hir)
+    private static IEnumerable<EvaluatedRoot> ReferenceRoots(BoundModule hir, bool valueReferencesOnly = false)
     {
         foreach (var argument in hir.DeclarationTagArguments())
             yield return new EvaluatedRoot(argument, EmptyEntryScope);
@@ -209,7 +209,7 @@ public static class UndefinedReferenceAnalyzer
                         yield return new EvaluatedRoot(check.Rejects, EmptyEntryScope);
                     }
                     if (record.Transitions is { } recordTransitions)
-                        foreach (var root in TransitionEmittedRoots(recordTransitions, record.Fields))
+                        foreach (var root in TransitionEmittedRoots(recordTransitions, record.Fields, valueReferencesOnly))
                             yield return root;
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
@@ -217,7 +217,7 @@ public static class UndefinedReferenceAnalyzer
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var root in TransitionEmittedRoots(unionTransitions, ImmutableArray<BoundField>.Empty))
+                    foreach (var root in TransitionEmittedRoots(unionTransitions, ImmutableArray<BoundField>.Empty, valueReferencesOnly))
                         yield return root;
                     break;
 
@@ -238,7 +238,8 @@ public static class UndefinedReferenceAnalyzer
 
     private static IEnumerable<EvaluatedRoot> TransitionEmittedRoots(
         BoundTransitions transitions,
-        ImmutableArray<BoundField> fields)
+        ImmutableArray<BoundField> fields,
+        bool valueReferencesOnly)
     {
         if (transitions.InitRecord is { } initFields)
             foreach (var field in initFields)
@@ -307,7 +308,7 @@ public static class UndefinedReferenceAnalyzer
 
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var node in RowNodes(row, transitions.WholeRecord))
+                foreach (var node in RowNodes(row, transitions.WholeRecord, transitionRows: true, valueReferencesOnly))
                     yield return new EvaluatedRoot(node, EmptyEntryScope);
     }
 
@@ -569,8 +570,8 @@ public static class UndefinedReferenceAnalyzer
         ModuleAnalysis analysis,
         Context context)
     {
-        var roots = ReferenceRoots(hir).Select(r => r.Node)
-            .Concat(ClaimRoots(hir, valueReferencesOnly: false));
+        var roots = ReferenceRoots(hir, valueReferencesOnly: true).Select(r => r.Node)
+            .Concat(ClaimRoots(hir, valueReferencesOnly: true));
         foreach (var root in roots)
         foreach (var node in EvaluatedNodes(root))
         {
@@ -1783,6 +1784,10 @@ public static class UndefinedReferenceAnalyzer
             case BoundMap map:
                 foreach (var entry in map.Entries)
                     Walk(entry, scope, context);
+                break;
+            case BoundSet set:
+                foreach (var element in set.Elements)
+                    Walk(element, scope, context);
                 break;
             case BoundList list:
                 foreach (var element in list.Elements)

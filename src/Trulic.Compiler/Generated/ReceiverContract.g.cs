@@ -68,7 +68,7 @@ internal closed record ReceiverContract : global::System.IComparable<ReceiverCon
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record MapReceiver() : ReceiverContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record KeyCollectionReceiver() : ReceiverContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
@@ -85,7 +85,7 @@ internal closed record ReceiverContract : global::System.IComparable<ReceiverCon
             Variants.ListReceiver _ => 2,
             Variants.StringListReceiver _ => 3,
             Variants.NestedListReceiver _ => 4,
-            Variants.MapReceiver _ => 5,
+            Variants.KeyCollectionReceiver _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
@@ -95,7 +95,7 @@ internal closed record ReceiverContract : global::System.IComparable<ReceiverCon
             Variants.ListReceiver _ => 2,
             Variants.StringListReceiver _ => 3,
             Variants.NestedListReceiver _ => 4,
-            Variants.MapReceiver _ => 5,
+            Variants.KeyCollectionReceiver _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -118,5 +118,5 @@ internal closed record ReceiverContract : global::System.IComparable<ReceiverCon
     public static readonly ReceiverContract ListReceiver = new Variants.ListReceiver();
     public static readonly ReceiverContract StringListReceiver = new Variants.StringListReceiver();
     public static readonly ReceiverContract NestedListReceiver = new Variants.NestedListReceiver();
-    public static readonly ReceiverContract MapReceiver = new Variants.MapReceiver();
+    public static readonly ReceiverContract KeyCollectionReceiver = new Variants.KeyCollectionReceiver();
 }

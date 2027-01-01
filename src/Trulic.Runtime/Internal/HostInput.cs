@@ -19,6 +19,8 @@ public interface IHostInput<T>
 public static class HostInput
 {
     // A constrained call avoids boxing a container at each typed entry.
+    public static void Require<T>(TrulicSet<T> value, string parameter) where T : notnull => CheckHeld(value, parameter);
+
     public static void Require<T>(TrulicList<T> value, string parameter) => CheckHeld(value, parameter);
 
     public static void Require<TKey, TValue>(TrulicMap<TKey, TValue> value, string parameter) where TKey : notnull =>

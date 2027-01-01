@@ -463,6 +463,8 @@ internal static class StructuralHir
                     conditional.Condition is null ? MissingExpr(conditional.Location) : Expression(conditional.Condition),
                     conditional.ThenBranch is null ? MissingExpr(conditional.Location) : Expression(conditional.ThenBranch),
                     conditional.ElseBranch is null ? MissingExpr(conditional.Location) : Expression(conditional.ElseBranch));
+            case SetExpressionSyntax set:
+                return new BoundSet(syntax, null, TypeRef(set.Type), [.. set.Elements.Select(Expression)]);
             case ListExpressionSyntax list:
                 return new BoundList(syntax, null, [.. list.Elements.Select(Expression)]);
             case ListPatternSyntax listPat:
@@ -1166,7 +1168,7 @@ internal sealed class MutationSource
     public string Postfix(SyntaxNode node, bool member = false) =>
         node.Kind is SyntaxKind.NameExpression or SyntaxKind.MemberAccessExpression or SyntaxKind.CallExpression
             or SyntaxKind.IndexExpression or SyntaxKind.ParenthesizedExpression or SyntaxKind.ItExpression
-            or SyntaxKind.ListExpression or SyntaxKind.SomeExpression
+            or SyntaxKind.ListExpression or SyntaxKind.SetExpression or SyntaxKind.SomeExpression
         || !member && node.Kind is SyntaxKind.QualifiedNameExpression or SyntaxKind.LiteralExpression
             ? Text(node)
             : $"({Text(node)})";

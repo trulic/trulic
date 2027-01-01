@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>Trulic.Runtime</RootNamespace>
     <PackageId>Trulic.Runtime</PackageId>
-    <Description>Runtime support types (Option, Result, TrulicList, TrulicMap) referenced by code generated from the Trulic domain logic DSL.</Description>
+    <Description>Runtime support types (Option, Result, TrulicList, TrulicMap, TrulicSet) referenced by code generated from the Trulic domain logic DSL.</Description>
     <PackageTags>trulic;dsl;domain;runtime</PackageTags>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_BundleHostAnalyzers</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>

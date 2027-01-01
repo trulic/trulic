@@ -266,6 +266,8 @@ internal sealed partial class HirReader
             && ComposeList(list, scope, types, boundTypes, analysis, binders).ElementType is { } element)
             return analysis.BuiltInType("List", [element], list.Location);
 
+        if (node is SetExpressionSyntax set)
+            return analysis.BindType(set.Type);
         if (node is ConstructExpressionSyntax { Type: { } constructType })
             return analysis.ConstructType(constructType)
                    ?? (constructType.Name is { } constructName
@@ -430,7 +432,7 @@ internal sealed partial class HirReader
         if (memberName == "Length"
             && objectType is not null
             && analysis.ResolveBaseType(objectType)?.Base.Identity is
-                BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
+                BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" or "Set" })
         {
             type = analysis.BuiltInType("Integer", location);
             return true;
@@ -904,7 +906,7 @@ internal sealed partial class HirReader
         if (memberName == "Length"
             && objectType is not null
             && analysis.ResolveBaseType(objectType)?.Base.Identity is
-                BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
+                BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" or "Set" })
             return analysis.BuiltInType("Integer", location);
         if (objectType is not null)
         {

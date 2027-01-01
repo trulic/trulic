@@ -1113,7 +1113,7 @@ form, so a file whose name the filesystem reports in a decomposed spelling
 
 **Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
 one canonical spelling. Type and value constructors are PascalCase (`Option`,
-`Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
+`Result`, `List`, `Map`, `Set`, `Some`, `None`); the boolean literals are lowercase
 (`true`, `false`). An off-casing such as `option` or `True` is an ordinary
 identifier, not a reserved word. Case-based classification means a script
 without case (Hangul, CJK) yields identifiers, not type names.
@@ -1122,7 +1122,7 @@ without case (Hangul, CJK) yields identifiers, not type names.
 
 - Structural and control words: `module`, `import`, `pure`, `contextual`, `extern`, `shape`, `entity`, `union`, `enum`, `error`, `trait`, `type`, `let`, `if`, `else`, `match`, `table` (retired, §4.7.2), `return`, `reject`, `emit`, `true`, `false`
 - Visibility modifiers: `private`, `public`
-- Built-in type and option constructors: `Some`, `None`, `Option`, `Result`, `List`, `Map`
+- Built-in type and option constructors: `Some`, `None`, `Option`, `Result`, `List`, `Map`, `Set`
 
 Every other keyword in the grammar — including clause words (`as`, `check`,
 `rejects`, `emits`, `with`, `using`, `because`, `when`, `where`, `on`, `to`,
@@ -2564,7 +2564,7 @@ alias reads the field of the base, through every alias of a chain: over
 A record construction builds a shape, an entity or a variant with named
 fields. A union, an enum, a trait or an alias over one of them there is
 `TRULIC2152`. The same holds for an `error` declaration, and for a built-in
-other than `List<T> { }` and a `Map<K, V> { … }` literal: `Integer { }` and
+other than `List<T> { }`, `Set<T> { … }` and `Map<K, V> { … }` literals: `Integer { }` and
 `Option<Integer> { }` are `TRULIC2152`. Only a `Map` has entries, so
 `Item { "Count": 1 }` over a shape is a parse error. A field with no value
 in the braces is `TRULIC2153`, also in a construction without a name (`{ Count: n }` at a slot of the shape)
@@ -5096,7 +5096,7 @@ public sealed record Invoice : ITaxable {
 
 ## 3.9 Generic Types
 
-Trulic supports generic types through two mechanisms: **standard library containers** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`, `MapEntry<K, V>`) and **user-defined generic envelopes** (generic `shape` and `union` definitions). Both are instantiated with concrete domain types, preserving narrative readability.
+Trulic supports generic types through two mechanisms: **standard library containers** (`List<T>`, `Set<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`, `MapEntry<K, V>`) and **user-defined generic envelopes** (generic `shape` and `union` definitions). Both are instantiated with concrete domain types, preserving narrative readability.
 
 ### 3.9.1 Design Philosophy: Data Envelopes, Not Generic Logic
 
@@ -5104,7 +5104,7 @@ Trulic supports generic types through two mechanisms: **standard library contain
 
 This constraint enforces a clear separation between structure and logic:
 
-- **Standard Library**: Provides generic containers as **language intrinsics** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`, `MapEntry<K, V>`)
+- **Standard Library**: Provides generic containers as **language intrinsics** (`List<T>`, `Set<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`, `MapEntry<K, V>`)
 - **User-Defined Envelopes**: Users can define generic `shape` and `union` types for reusable structural patterns (`Page<T>`, `Range<T>`, `AsyncState<T>`)
 - **Functions**: Must always operate on **concrete types**. Generic functions are not allowed.
 
@@ -5157,6 +5157,7 @@ The following generic types are provided as **language intrinsics**:
 | `Result<T, E>` | A stored success or error | See [§4.1](#extern-functions) for extern returns |
 | `List<T>`      | Immutable sequence of values           | `.get()`, `.map()`, `.filter()`, `.fold()`, etc. |
 | `MapEntry<K, V>` | One key and its value | `.Key`, `.Value` |
+| `Set<T>`       | Distinct values in ascending order     | `.contains()`, `.union()`, `.except()`, `.Values` |
 | `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.containsKey()`, `.set()`, `.Keys`, `.Values` |
 
 **Type Parameter Constraints:**
@@ -5445,6 +5446,22 @@ A list lookup uses a zero-based index. Like a map lookup, it gives `Some(value)`
 for a hit and `None` for a miss. An empty list, a negative index and an index
 at or above `Length` all give `None`. See §3.12 for the change from `xs[i]`.
 
+**Set<T> (Sets)**
+
+Write the element type even for an empty set, as in `Set<Integer> { }`.
+A set keeps each value once. Two sets of the same type are equal if they
+have the same members. Input order and duplicates do not affect equality.
+A set keeps its element type. Operations on two sets require the same element
+type. See §3.12 for the members.
+
+`Set<String> { "x", "x", "a" }.Values` gives the list `["a", "x"]`.
+Use this list to iterate or apply a selector. The C# type `TrulicSet<T>`
+enumerates in the same order. A set field reads a JSON array, discards
+duplicates and writes an array in ascending order. The proof model bounds the
+`Length` of a set input from zero to 2,147,483,647. It does not describe
+the elements or how an operation changes them. The sampler cannot draw a
+set for a `forall` binding. Use concrete examples to check results.
+
 **Map<K, V> (Dictionaries):** a map arrives from the host boundary or is
 written in source as a literal, `Map<K, V> { "a": 1 }`. The empty literal
 `Map<K, V> { }` seeds a `fold`. `get`/`containsKey` read a map, `set` returns a
@@ -5475,16 +5492,16 @@ since it orders nothing (`TRULIC2125`).
 Use `m.containsKey(k)` for a key or `m.Entries.contains(row)` for an entry.
 A map has no `contains` member (`TRULIC2122`).
 
-Every map key, `groupBy` key and one-argument `sort` key must be orderable.
+Every set element, map key, `groupBy` key and one-argument `sort` key must be orderable.
 Built-in runtime scalars are orderable except
 `Bytes`; `Locale`, `DayOfWeek`, `Zone`, `CalendarDuration`, `Collation`, and
 `ExternFault` are also orderless. A shape orders its fields lexicographically
 in declaration order. A union orders its variants in declaration order, then
 its payload fields recursively. Every nested field must be orderable. Entities,
-traits, `List`, `Option`, `Map`, a map's entry (§3.12), and `Result` are not
+traits, `List`, `Option`, `Map`, `Set`, a map's entry (§3.12), and `Result` are not
 orderable. An `Option` takes the relational operators over a payload that
 orders (§3.10), but it is not a map key or a `sort` key. Analysis reports
-TRULIC2125 at the map key or the `sort`, `min` or `max` selector and names the
+TRULIC2125 at the set element type, the map key or the `sort`, `min` or `max` selector and names the
 first unsupported leaf. A generic type is judged with its concrete arguments; a bare type
 parameter has no ordering constraint and is refused. A map literal accepts a
 key expression because the explicit `Map<K, V>` constructor resolves it as a
@@ -5726,7 +5743,7 @@ Trulic has **one** vocabulary for collection operations — there is no second
 collections or scalars; equality is structural. An unknown member call is an
 analyzer error with a "did you mean" suggestion, not a silent alternate name.
 
-**Note**: See section 3.9 for comprehensive details on `List<T>` and `Map<K, V>` as part of the generic type system.
+**Note**: See section 3.9 for comprehensive details on `List<T>`, `Set<T>` and `Map<K, V>` as part of the generic type system.
 
 The table below is the complete INTRINSIC member set, generated from the
 compiler's `IntrinsicMemberCalls` and pinned against it — a new intrinsic that
@@ -5949,12 +5966,12 @@ judged over that `Option`.
 | `IsAsciiLetterOrDigit` | String | Exactly one ASCII letter or digit → `Boolean` |
 | `Keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `LastOrNone` | List | Final element → `Option<T>`; an empty list returns `None` |
-| `Length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.Length` |
+| `Length` | Bytes / List / Map / Set / String | Code-point count (String, §3.1.2) / element count (List or Set) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.Length` |
 | `Reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `Text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.Text` |
 | `Trim` | String | Remove the Unicode `White_Space` code points at both ends → `String`; the language states the 25-code-point set, not the host (§3.1.2); written `x.Trim` |
-| `Values` | Map | The values, ordered by their keys → `List<V>` |
-| `add` | Duration / Instant / List / LocalDateTime / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it — a `Time` wraps and the other three throw (§3.1) |
+| `Values` | Map / Set | Map values in ascending key order → `List<V>`. Set elements in ascending order → `List<T>`. |
+| `add` | Duration / Instant / List / LocalDateTime / Set / Time | Include an element once in a new set. Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it — a `Time` wraps and the other three throw (§3.1) |
 | `all` | List / Map / String | Every element matches a predicate → `Boolean` |
 | `any` | List / Map / String | Some element matches a predicate → `Boolean` |
 | `at` | LocalDateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
@@ -5962,19 +5979,22 @@ judged over that `Option`.
 | `atLater` | LocalDateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
 | `calendarDurationUntil` | Date / LocalDateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `LocalDateTime` round trip keeps the receiver's clock (ADR-0029) |
 | `concat` | List | Append the other list in order and keep duplicates → `List<T>` |
-| `contains` | Bytes / List / String | Element-membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`; a `Map` tests a key with `containsKey` (§3.9.6) |
+| `contains` | Bytes / List / Set / String | Element-membership test (List or Set) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`; a `Map` tests a key with `containsKey` (§3.9.6) |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `count` | List / Map / String | Number of elements matching a predicate → `Integer` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
 | `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `equalsIgnoringCase` | String | Equality of the two `toUpper(Locale.Invariant)` mappings → `Boolean`; a case mapping, not a case fold (§3.1.2) |
+| `except` | Set | The elements of the first set that the second lacks → `Set<T>` |
 | `filter` | List / Map | Keep elements matching a predicate → `List<T>`, or a `List` of entries over a `Map` |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
 | `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Integer>` (0..255) |
 | `groupBy` | List | One list per orderable selector result → `Map<K, List<T>>`. Each list keeps input order. |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `LocalDateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `indexOf` | List / String | First zero-based position → `Option<Integer>`. Use declared equality for elements and ordinal substring search for text. Count code points. An empty substring matches at zero. No match gives `None`. |
+| `intersect` | Set | The elements in both sets → `Set<T>` |
+| `isSubsetOf` | Set | Each element of the first set occurs in the second → `Boolean`. The empty set is a subset of every set. |
 | `join` | List | Concatenate the parts of a `List<String>` with a separator between each two → `String`; an empty part keeps its place, and an empty list joins to `""` (§3.1.2) |
 | `map` | List / Map | Transform each element → `List<R>` of the results |
 | `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
@@ -5984,7 +6004,7 @@ judged over that `Option`.
 | `plusClamping` | Date / LocalDateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
 | `rem` | Integer | Truncated remainder with the sign of the dividend → `Integer`; requires a provably nonzero divisor (`TRULIC2053`), totalizes `d == -1` to `0` (§4.8) |
-| `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
+| `remove` | Map / Set | Return a new map without the key or a new set without the element. An absent key or element leaves the result unchanged. |
 | `replace` | String | Replace every ordinal occurrence of `old` with `new`, left to right and without overlap → `String`; an empty `old` returns the receiver unchanged (§3.1.2) |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
@@ -5997,6 +6017,7 @@ judged over that `Option`.
 | `toIntegerExact` | Decimal / Integer / Rational | Exact Integer representation; fails for a fraction or an out-of-range value (§4.8) |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 | `toUpper` | String | Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
+| `union` | Set | The elements in either set, each once → `Set<T>` |
 | `zip` | List | `a.zip(b, (x, y) => …)` → `Option<List<R>>`. Pair corresponding elements in order. Unequal lengths give `None` before the selector runs. Two empty lists give `Some([])`. |
 
 | Call | Result |

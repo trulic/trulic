@@ -178,6 +178,7 @@ internal static class Synthesis
         SyntaxKind.BoundCasePattern => "BindingPattern",
         SyntaxKind.TypeCasePattern => "TypeCasePattern",
         SyntaxKind.TernaryExpression => "IfExpr",
+        SyntaxKind.SetExpression => "SetExpr",
         SyntaxKind.ListExpression or SyntaxKind.ListPattern or SyntaxKind.VerifyFactSequence => "ListExpr",
         SyntaxKind.LambdaExpression => "LambdaExpr",
         SyntaxKind.RoundedExpression => "RoundedExpr",

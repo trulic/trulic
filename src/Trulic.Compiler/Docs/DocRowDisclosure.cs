@@ -129,7 +129,7 @@ internal static class DocRowDisclosure
     public static IEnumerable<BoundExpr> BesideProtected(BoundNode value, Func<BoundNode, bool> reads)
     {
         var part = value is BoundExpr written ? HirBinder.Unwrap(written) : value;
-        return part is not BoundExpr expression || expression is BoundRecord or BoundWith or BoundFieldInit or BoundMap or BoundList
+        return part is not BoundExpr expression || expression is BoundRecord or BoundWith or BoundFieldInit or BoundMap or BoundSet or BoundList
                 or BoundSome or BoundCall { Target: BoundVariantSymbol or BoundTransitionSymbol }
             ? HirWalk.Children(part).SelectMany(held => BesideProtected(held, reads))
             : reads(expression) ? Others(expression) : [];

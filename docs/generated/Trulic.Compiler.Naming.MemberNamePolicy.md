@@ -6,13 +6,14 @@ _Project: `src/Trulic.Compiler`_
 
 ## Scenarios
 
+- a wrapper reserves its own fields and methods · `IsWrapperMember` · verified
 - a transition block owns updates · `GeneratesWith` · verified
 - only a method can override a virtual method · `HidesVirtualMethod` · verified
 
-**Evidence in this build** · source `561451ec5a8d`
+**Evidence in this build** · source `ae7f33a8fe28`
 
 - **Build:** passed
-- **Examples:** 8 passed ([GeneratesWith](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/function/47656e65726174657357697468) 4, [HidesVirtualMethod](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/function/48696465735669727475616c4d6574686f64) 4)
+- **Examples:** 14 passed ([IsWrapperMember](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/function/4973577261707065724d656d626572) 6, [GeneratesWith](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/function/47656e65726174657357697468) 4, [HidesVirtualMethod](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/function/48696465735669727475616c4d6574686f64) 4)
 - **Claims about all inputs:** none
 - **Outcomes:** no branch outcomes to cover
 - **Would we notice a change?** [5 changes](Trulic.Compiler.Naming.MemberNamePolicy.md#/evidence) · 4 detected · 1 equivalent
@@ -74,17 +75,17 @@ Only this module uses these declarations: another module cannot import them, and
 
 ### `private const EqualityMembers`
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `["Equals", "GetHashCode", "ToString"]`
+**Defined as:** `Set<String> { "Equals", "GetHashCode", "ToString" }`
 
 <a id="/declarations/const/52657365727665644f626a6563744d656d62657273"></a>
 
 ### `private const ReservedObjectMembers`
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `["GetType", "MemberwiseClone", "ReferenceEquals"]`
+**Defined as:** `Set<String> { "GetType", "MemberwiseClone", "ReferenceEquals" }`
 
 <a id="/declarations/const/48696464656e4f626a6563744d656d62657273"></a>
 
@@ -92,9 +93,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.EqualityMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/457175616c6974794d656d62657273), [Trulic.Compiler.Naming.MemberNamePolicy.ReservedObjectMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/52657365727665644f626a6563744d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `[EqualityMembers, ReservedObjectMembers].Flatten`
+**Defined as:** `EqualityMembers.union(ReservedObjectMembers)`
 
 <a id="/declarations/const/4f626a6563744d656d62657273"></a>
 
@@ -102,7 +103,7 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.HiddenObjectMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/48696464656e4f626a6563744d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
 **Defined as:** `HiddenObjectMembers.add("Finalize")`
 
@@ -112,7 +113,7 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.EqualityMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/457175616c6974794d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
 **Defined as:** `EqualityMembers.add("PrintMembers").add("EqualityContract")`
 
@@ -122,7 +123,7 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.RecordMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/5265636f72644d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
 **Defined as:** `RecordMembers.add("Deconstruct")`
 
@@ -130,9 +131,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 ### `private const ParserMembers`
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `["Parse", "ParseInput", "ParseAt"]`
+**Defined as:** `Set<String> { "Parse", "ParseInput", "ParseAt" }`
 
 <a id="/declarations/const/53686170654d656d62657273"></a>
 
@@ -140,9 +141,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.ParserMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/5061727365724d656d62657273), [Trulic.Compiler.Naming.MemberNamePolicy.PositionalMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/506f736974696f6e616c4d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `[PositionalMembers, ParserMembers].Flatten.add("Create")`
+**Defined as:** `PositionalMembers.union(ParserMembers).add("Create")`
 
 <a id="/declarations/const/436865636b65644d656d62657273"></a>
 
@@ -150,7 +151,7 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.ShapeMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/53686170654d656d62657273), [Trulic.Compiler.Naming.MemberNamePolicy.WithMember](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/576974684d656d626572) = `"With"`
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
 **Defined as:** `ShapeMembers.add(WithMember)`
 
@@ -160,9 +161,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.EqualityMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/457175616c6974794d656d62657273), [Trulic.Compiler.Naming.MemberNamePolicy.ParserMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/5061727365724d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `[["Value", "Create", "CompareTo"], EqualityMembers, ["PrintMembers", "Deconstruct"], ParserMembers, ["Checked", "Validate"]].Flatten`
+**Defined as:** `Set<String> { "Value", "Create", "CompareTo", "PrintMembers", "Deconstruct", "Checked", "Validate" }.union(EqualityMembers).union(ParserMembers)`
 
 <a id="/declarations/const/577261707065724d656d62657273"></a>
 
@@ -170,9 +171,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.EqualityMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/457175616c6974794d656d62657273), [Trulic.Compiler.Naming.MemberNamePolicy.ParserMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/5061727365724d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `[["Value", "Case", "TryGet"], EqualityMembers, ParserMembers].Flatten`
+**Defined as:** `Set<String> { "Value", "Case", "TryGet" }.union(EqualityMembers).union(ParserMembers)`
 
 <a id="/declarations/const/577261707065724d6574686f6473"></a>
 
@@ -180,9 +181,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.ParserMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/5061727365724d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `[["TryGet"], ParserMembers].Flatten`
+**Defined as:** `ParserMembers.add("TryGet")`
 
 <a id="/declarations/const/54797065556e696f6e4d656d62657273"></a>
 
@@ -190,7 +191,7 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.InlineVariantsHolder](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/496e6c696e6556617269616e7473486f6c646572) = `"Variants"`, [Trulic.Compiler.Naming.MemberNamePolicy.WrapperMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/577261707065724d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
 **Defined as:** `WrapperMembers.add(InlineVariantsHolder)`
 
@@ -200,9 +201,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.InlineVariantsHolder](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/496e6c696e6556617269616e7473486f6c646572) = `"Variants"`, [Trulic.Compiler.Naming.MemberNamePolicy.ParserMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/5061727365724d656d62657273), [Trulic.Compiler.Naming.MemberNamePolicy.RecordMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/5265636f72644d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `[RecordMembers, ParserMembers].Flatten.add(InlineVariantsHolder)`
+**Defined as:** `RecordMembers.union(ParserMembers).add(InlineVariantsHolder)`
 
 <a id="/declarations/const/496e6c696e654d656d62657273"></a>
 
@@ -210,9 +211,33 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.MessageMember](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/4d6573736167654d656d626572) = `"Message"`, [Trulic.Compiler.Naming.MemberNamePolicy.RecordMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/5265636f72644d656d62657273)
 
-**Type:** `List<String>`
+**Type:** `Set<String>`
 
-**Defined as:** `[[MessageMember], RecordMembers].Flatten`
+**Defined as:** `RecordMembers.add(MessageMember)`
+
+<a id="/declarations/function/4973577261707065724d656d626572"></a>
+
+### `private pure IsWrapperMember`(name: `String`): `Boolean`
+
+`Set.contains` The result is true if the set contains the value.
+
+**Rule:** `WrapperMembers.contains(name)`
+
+**Reads constants:** [Trulic.Compiler.Naming.MemberNamePolicy.WrapperMembers](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/const/577261707065724d656d62657273)
+
+**Verified behaviors:**
+
+- **a wrapper reserves its own fields and methods** _[verified]_ — listed examples checked
+  - `"Value"` == true _[verified]_ — returned a value
+  - `"Equals"` == true _[verified]_ — returned a value
+  - `"ParseInput"` == true _[verified]_ — returned a value
+  - `"TryGet"` == true _[verified]_ — returned a value
+  - `"value"` == false _[verified]_ — returned a value
+  - `"Order"` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** No changes tested
 
 <a id="/declarations/function/47656e65726174657357697468"></a>
 
@@ -258,10 +283,11 @@ Only this module uses these declarations: another module cannot import them, and
 
 ## Verification work
 
+- `Trulic.Compiler.Naming.MemberNamePolicy.IsWrapperMember` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 6, Boundary 2, Draw 4. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Naming.MemberNamePolicy.GeneratesWith` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Naming.MemberNamePolicy.HidesVirtualMethod` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 2, failures 0, unresolved 0.
-- Inputs from the budget 8. Evaluator calls 8, emitted calls 0, reused observations 0.
+- Exploration · questions 3, failures 0, unresolved 1.
+- Inputs from the budget 18. Evaluator calls 18, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -270,7 +296,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** no branch outcomes to cover · CC 2
+**Evidence:** no branch outcomes to cover · CC 3
 
 **Mutation:** 5 changes · 4 caught by examples · 1 proved equivalent
 

@@ -399,7 +399,7 @@ public class RefusalReasonTests : IDisposable
                 // union's equality (#744).
                 ("DefectFreedomUnproven", 2),
                 ("EqualityInexpressible", 8),
-                ("RefusedOperator", 23),
+                ("RefusedOperator", 25),
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => (kv.Key, kv.Value))

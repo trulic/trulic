@@ -299,6 +299,10 @@ internal static class AstShape
                     ?? BoundDifference(l.Then, r.Then, $"{path}.Then")
                     ?? BoundDifference(l.Else, r.Else, $"{path}.Else");
 
+            case (BoundSet l, BoundSet r):
+                return BoundDifference(l.Written, r.Written, $"{path}.Written")
+                    ?? ArrayDifference(l.Elements, r.Elements, $"{path}.Elements");
+
             case (BoundList l, BoundList r):
                 return ArrayDifference(l.Elements, r.Elements, $"{path}.Elements");
 
@@ -542,6 +546,7 @@ internal static class AstShape
             BoundMap map => FormatMap(map),
             BoundSome some => $"Some({Format(some.Value)})",
             BoundNone => "None",
+            BoundSet set => $"{set.Written.Spelling} {{ {string.Join(", ", set.Elements.Select(Format))} }}",
             BoundList list => $"[{string.Join(", ", list.Elements.Select(Format))}]",
             BoundLambda lambda => $"{SyntaxSpelling.LambdaHead([.. lambda.ParameterNames])} => {Format(lambda.Body)}",
             BoundRounded rounded => FormatRounded(rounded),

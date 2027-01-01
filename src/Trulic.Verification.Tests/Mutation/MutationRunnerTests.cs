@@ -99,6 +99,87 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.All(calls, variant => Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome));
     }
 
+    [Theory]
+    [InlineData("a.sort(x => x) == b.sort(y => y)", false)]
+    [InlineData("a.sort(x => x) == b", true)]
+    [InlineData("[0].all(k => a.sort(x => x) == b.sort(y => k))", true)]
+    [InlineData("a.zip(b, (x, y) => x) != None", false)]
+    [InlineData("a.zip(b, (x, y) => x) == Some([2, 1])", true)]
+    public void ListParameterSwapsDependOnWhatTheComparisonReads(string comparison, bool directional)
+    {
+        using var runner = new MutationRunner();
+        var result = runner.Run(Baseline($$"""
+            module Test.Compare
+            pure Same(a: List<Integer>, b: List<Integer>): Boolean {
+              return {{comparison}}
+              verify "pair" { (a: [2, 1], b: [1, 2]) == true }
+            }
+            """));
+        var swaps = result.Variants.Where(v => v.Variant.Op == MutationOp.ParameterTransposition)
+            .Select(v => v.Outcome).ToArray();
+        Assert.Equal(directional ? [MutationVariantOutcome.DistinguishedByRowFailure] : Array.Empty<MutationVariantOutcome>(), swaps);
+    }
+
+    [Theory]
+    [InlineData("Level", "Level.Customer, Level.Staff, Level.Staff", "Level.Staff, Level.Customer", 1)]
+    [InlineData("Boolean", "true, false, false", "false, true", 1)]
+    [InlineData("Boolean", "false, false", "false", 2)]
+    public void SetEditsMustChangeMembership(string type, string items, string values, int edits)
+    {
+        using var runner = new MutationRunner();
+        var result = runner.Run(Baseline($$"""
+            module Test.Levels
+            union Level { Staff, Customer }
+            pure Levels(): List<{{type}}> {
+              return Set<{{type}}> { {{items}} }.Values
+              verify "distinct" { () == [{{values}}] }
+            }
+            """));
+        Assert.Equal(Enumerable.Repeat(MutationVariantOutcome.DistinguishedByRowFailure, edits),
+            result.Variants.Select(v => v.Outcome));
+    }
+
+    [Fact]
+    public void ASetElementStillNeedsExamplesForBothOperators()
+    {
+        using var runner = new MutationRunner();
+        var result = runner.Run(Baseline("""
+            module Test.Checks
+            pure Flags(a: Boolean, n: Integer): Set<Boolean> {
+              return Set<Boolean> { a && n > 0 }
+              verify "one" { (a: true, n: 5) == Set<Boolean> { true } }
+            }
+            """));
+        Assert.Equal(new[]
+        {
+            (MutationOp.RelationalSwap, MutationVariantOutcome.Indistinguishable),
+            (MutationOp.BooleanConnectiveSwap, MutationVariantOutcome.Indistinguishable),
+        }, result.Variants.Select(v => (v.Variant.Op, v.Outcome)).OrderBy(v => v.Op));
+    }
+
+    [Fact]
+    public void OnlyDirectionalSetOperationsNeedAParameterSwapExample()
+    {
+        using var runner = new MutationRunner();
+        var result = runner.Run(Baseline("""
+            module Test.Permissions
+            pure Shared(a: Set<Integer>, b: Set<Integer>): Integer {
+              return a.intersect(b).Length
+              verify "overlap" { (a: Set<Integer> { 2 }, b: Set<Integer> { 1, 2 }) == 1 }
+            }
+            pure Combine(a: Set<Integer>, b: Set<Integer>): Set<Integer> {
+              return a.union(b)
+              verify "both" { (a: Set<Integer> { 1 }, b: Set<Integer> { 2 }) == Set<Integer> { 1, 2 } }
+            }
+            pure Remaining(a: Set<Integer>, b: Set<Integer>): Set<Integer> {
+              return a.except(b)
+              verify "first only" { (a: Set<Integer> { 1 }, b: Set<Integer> { 2 }) == Set<Integer> { 1 } }
+            }
+            """));
+        var swap = Assert.Single(result.Variants.Where(v => v.Variant.Op == MutationOp.ParameterTransposition));
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, swap.Outcome);
+    }
+
     [Fact]
     public void MissingInputsChangeKeysAndPairCountsEvenWhenOrderDoesNotMatter()
     {

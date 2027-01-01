@@ -83,6 +83,7 @@ internal static class SyntaxViews
         SyntaxKind.SomeExpression => new SomeExpressionSyntax(node),
         SyntaxKind.NoneExpression => new NoneExpressionSyntax(node),
         SyntaxKind.ListExpression => new ListExpressionSyntax(node),
+        SyntaxKind.SetExpression => new SetExpressionSyntax(node),
         SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression => new ConstructExpressionSyntax(node),
         SyntaxKind.FieldAssignment or SyntaxKind.FieldPattern or SyntaxKind.MapEntry
             or SyntaxKind.VerifyLabeledInput => new FieldAssignmentSyntax(node),
@@ -121,7 +122,7 @@ internal static class SyntaxViews
             or SyntaxKind.BinaryExpression or SyntaxKind.RoundedExpression or SyntaxKind.WithExpression
             or SyntaxKind.MemberAccessExpression or SyntaxKind.IndexExpression or SyntaxKind.CallExpression
             or SyntaxKind.LambdaExpression or SyntaxKind.SomeExpression or SyntaxKind.NoneExpression
-            or SyntaxKind.ListExpression or SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression
+            or SyntaxKind.ListExpression or SyntaxKind.SetExpression or SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression
             or SyntaxKind.TernaryExpression or SyntaxKind.MatchExpression or SyntaxKind.TableExpression => true,
         SyntaxKind.WildcardPattern or SyntaxKind.NamePattern or SyntaxKind.CasePattern or SyntaxKind.CasePayloadPattern
             or SyntaxKind.BoundCasePattern or SyntaxKind.RecordPattern or SyntaxKind.TypeCasePattern

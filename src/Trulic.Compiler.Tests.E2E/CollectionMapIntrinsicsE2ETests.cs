@@ -56,6 +56,29 @@ public class CollectionMapIntrinsicsE2ETests
     // -----------------------------------------------------------------
 
     [Fact]
+    public void SetsHaveOneOrderInRulesHostIterationAndJson()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Access
+            shape Grants { Scopes: Set<String> }
+            pure Names(scopes: Set<String>): List<String> {
+              return scopes.Values
+              verify "one copy" { (Set<String> { "x", "x", "a" }) == ["a", "x"] }
+            }
+            """);
+        var type = asm.GetType("Test.Access.Grants", throwOnError: true)!;
+        var grants = System.Text.Json.JsonSerializer.Deserialize("""{"Scopes":["x","x","a"]}""", type);
+        var scopes = Assert.IsType<TrulicSet<string>>(type.GetProperty("Scopes")!.GetValue(grants));
+        Assert.Equal(["a", "x"], scopes.ToArray());
+        var names = GetFunction(asm, "Test.Access", "Names");
+        Assert.Equal(TrulicList.Of("a", "x"), names.Invoke(null, [scopes]));
+        Assert.Equal("""{"Scopes":["a","x"]}""", System.Text.Json.JsonSerializer.Serialize(grants, type));
+        var error = Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize("""{"Scopes":["x",null]}""", type));
+        Assert.Equal("not a Grants at 'Scopes[1]': MissingRequired", error.Message);
+    }
+
+    [Fact]
     public void MapEntry_PublicHelpersCheckTheKeyAndValueAtAnyDepth()
     {
         var asm = CompileToAssembly("""

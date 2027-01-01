@@ -165,7 +165,7 @@ internal sealed class ParseErrorSurface
             Read At(int argument) => new(type.TypeArguments[argument], read.In);
             if (IsBuiltIn(type, "Option") && type.TypeArguments.Count == 1)
                 return Value(At(0), path, redact, source);
-            if (IsBuiltIn(type, "List") && type.TypeArguments.Count == 1)
+            if ((IsBuiltIn(type, "List") || IsBuiltIn(type, "Set")) && type.TypeArguments.Count == 1)
                 return Slot(At(0), path.Add(new Step.Index()), redact).Prepend(new(path, InvalidFormat));
             if (IsBuiltIn(type, "Map") && type.TypeArguments.Count == 2)
             {

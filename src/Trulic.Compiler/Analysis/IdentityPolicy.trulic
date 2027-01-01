@@ -64,6 +64,7 @@ private enum IdentityField {
 private pure FieldKind(head: String, generic: Boolean): IdentityField {
   return match head {
     "Option" => IdentityField.Optional
+    "Set" => IdentityField.Collection
     "List" => IdentityField.Collection
     "Map" => IdentityField.Collection
     _ => generic ? IdentityField.Generic : IdentityField.Scalar
@@ -71,6 +72,7 @@ private pure FieldKind(head: String, generic: Boolean): IdentityField {
 
   verify "specific errors precede the general restriction" {
     ("Option", true) == IdentityField.Optional
+    ("Set", true) == IdentityField.Collection
     ("List", true) == IdentityField.Collection
     ("Map", true) == IdentityField.Collection
     ("Box", true) == IdentityField.Generic

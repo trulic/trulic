@@ -534,6 +534,7 @@ internal sealed partial class CoreInterpreter
         CoreListUpdate listUpdate => BuildsCheckedValue(listUpdate.List) || BuildsCheckedValue(listUpdate.Value),
         CoreMapUpdate mapUpdate => BuildsCheckedValue(mapUpdate.Map) || BuildsCheckedValue(mapUpdate.Value),
         CoreCaseConstruct construct => construct.Payload.Any(field => BuildsCheckedValue(field.Value)),
+        CoreSetLiteral set => set.Elements.Any(BuildsCheckedValue),
         CoreListLiteral list => list.Elements.Any(BuildsCheckedValue),
         CoreMapLiteral map => map.Entries.Any(entry => BuildsCheckedValue(entry.Key) || BuildsCheckedValue(entry.Value)),
         CoreSome some => BuildsCheckedValue(some.Value),

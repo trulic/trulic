@@ -133,73 +133,34 @@ public static class BytesMembers
     /// anchored at the same tree and position so all spans and locations stay exact.</summary>
     internal static SyntaxView Prefix(QualifiedNameExpressionSyntax path, int partCount)
     {
-        var children = path.Node.Green.Children;
-        var partsSeen = 0;
-        var dotIndex = -1;
-        for (var i = 0; i < children.Length; i++)
-        {
-            if (children[i] is GreenToken token && token.Kind != TokenKind.Dot)
-            {
-                if (partsSeen == partCount)
-                    break;
-                partsSeen++;
-            }
-            else if (children[i] is GreenToken { Kind: TokenKind.Dot } && partsSeen == partCount)
-            {
-                dotIndex = i;
-                break;
-            }
-        }
-        var prefixLen = dotIndex >= 0 ? dotIndex : children.Length;
-        var prefixElements = new GreenElement[prefixLen];
-        Array.Copy(children, 0, prefixElements, 0, prefixLen);
-        var kind = prefixLen == 1 && prefixElements[0] is GreenToken
-            ? SyntaxKind.NameExpression
-            : SyntaxKind.QualifiedNameExpression;
-        var green = new GreenNode(kind, prefixElements);
-        var node = new SyntaxNode(path.Node.Tree, green, parent: null, position: path.Node.Position);
-        return SyntaxView.Of(node)!;
+        var prefix = PrefixNode(path, partCount, out _);
+        return SyntaxView.Of(new SyntaxNode(path.Node.Tree, prefix, parent: null, position: path.Node.Position))!;
     }
 
-    /// <summary>The <paramref name="index"/>-th segment of <paramref name="path"/> as a
-    /// <see cref="MemberAccessExpressionSyntax"/> whose <c>Object</c> is the preceding prefix and whose
-    /// <c>MemberToken</c> is part <paramref name="index"/>, preserving exact tree locations and spans.</summary>
-    internal static MemberAccessExpressionSyntax Segment(QualifiedNameExpressionSyntax path, int index)
+    private static GreenNode PrefixNode(QualifiedNameExpressionSyntax path, int partCount, out int memberIndex)
     {
         var children = path.Node.Green.Children;
-        var partsSeen = 0;
-        var dotPos = -1;
-        var memberPos = -1;
-        for (var i = 0; i < children.Length; i++)
-        {
-            if (children[i] is GreenToken token)
-            {
-                if (token.Kind == TokenKind.Dot)
-                {
-                    if (partsSeen == index)
-                        dotPos = i;
-                }
-                else
-                {
-                    if (partsSeen == index)
-                    {
-                        memberPos = i;
-                        break;
-                    }
-                    partsSeen++;
-                }
-            }
-        }
-        var prefixLen = dotPos >= 0 ? dotPos : 0;
-        var prefixElements = new GreenElement[prefixLen];
-        Array.Copy(children, 0, prefixElements, 0, prefixLen);
-        var prefixKind = prefixLen == 1 && prefixElements[0] is GreenToken
-            ? SyntaxKind.NameExpression
-            : SyntaxKind.QualifiedNameExpression;
-        var prefixGreen = new GreenNode(prefixKind, prefixElements);
-        var memberGreen = new GreenNode(SyntaxKind.MemberAccessExpression, [prefixGreen, children[dotPos], children[memberPos]]);
-        var node = new SyntaxNode(path.Node.Tree, memberGreen, parent: null, position: path.Node.Position);
-        return (MemberAccessExpressionSyntax)SyntaxView.Of(node)!;
+        memberIndex = Array.IndexOf(path.Node.ChildrenArray, path.PartTokens[partCount]);
+        var end = memberIndex;
+        while (end > 0 && children[end - 1] is GreenToken { Kind: TokenKind.Dot or TokenKind.Newline })
+            end--;
+        var prefix = new GreenElement[end];
+        Array.Copy(children, prefix, end);
+        var kind = end == 1 && prefix[0] is GreenToken ? SyntaxKind.NameExpression : SyntaxKind.QualifiedNameExpression;
+        return new GreenNode(kind, prefix);
+    }
+
+    /// <summary>Keep the original separators so each member retains its source span across line breaks.</summary>
+    internal static MemberAccessExpressionSyntax Segment(QualifiedNameExpressionSyntax path, int index)
+    {
+        var prefix = PrefixNode(path, index, out var memberIndex);
+        var start = prefix.Children.Length;
+        var elements = new GreenElement[memberIndex - start + 2];
+        elements[0] = prefix;
+        Array.Copy(path.Node.Green.Children, start, elements, 1, elements.Length - 1);
+        var member = new GreenNode(SyntaxKind.MemberAccessExpression, elements);
+        return (MemberAccessExpressionSyntax)SyntaxView.Of(
+            new SyntaxNode(path.Node.Tree, member, parent: null, position: path.Node.Position))!;
     }
 
     private static MemberAccessExpressionSyntax? MemberPath(

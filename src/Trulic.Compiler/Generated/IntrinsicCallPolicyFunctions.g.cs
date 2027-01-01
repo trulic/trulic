@@ -28,7 +28,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static SignatureLookup Lookup__Body(string name)
     {
         #line default
-        #line 62 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 63 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject0 = name;
         switch (@__trulic_match_subject0)
         {
@@ -63,7 +63,7 @@ internal static class IntrinsicCallPolicyFunctions
             case "Flatten":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult));
             case "remove":
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.KeyCollectionReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
             case "toDecimalExact":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
             case "toIntegerExact":
@@ -89,7 +89,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static CollectionOperationLookup CollectionOperationOf__Body(string name)
     {
         #line default
-        #line 445 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 447 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject1 = name;
         switch (@__trulic_match_subject1)
         {
@@ -124,7 +124,7 @@ internal static class IntrinsicCallPolicyFunctions
             case "Keys":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true));
             case "Values":
-                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true));
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapOrSetReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true));
             case "fold":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold(0, 1), Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false));
             case "reduce":
@@ -161,7 +161,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static bool IsCollatedSort__Body(string name, long arity)
     {
         #line default
-        #line 792 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 794 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((name == "sort") && (arity == 2));
         #line default
     }
@@ -183,7 +183,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static ArgumentLookup ArgumentsOf__Body(string kind, string member)
     {
         #line default
-        #line 810 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 812 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column2 = kind;
         string @__trulic_match_column3 = member;
         {
@@ -315,6 +315,34 @@ internal static class IntrinsicCallPolicyFunctions
                 return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
         }
         {
+            if (@__trulic_match_column2 is "Set" && @__trulic_match_column3 is "contains")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Element));
+        }
+        {
+            if (@__trulic_match_column2 is "Set" && @__trulic_match_column3 is "add")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Element));
+        }
+        {
+            if (@__trulic_match_column2 is "Set" && @__trulic_match_column3 is "remove")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Element));
+        }
+        {
+            if (@__trulic_match_column2 is "Set" && @__trulic_match_column3 is "union")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.SetOfElement));
+        }
+        {
+            if (@__trulic_match_column2 is "Set" && @__trulic_match_column3 is "intersect")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.SetOfElement));
+        }
+        {
+            if (@__trulic_match_column2 is "Set" && @__trulic_match_column3 is "except")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.SetOfElement));
+        }
+        {
+            if (@__trulic_match_column2 is "Set" && @__trulic_match_column3 is "isSubsetOf")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.SetOfElement));
+        }
+        {
             if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "containsKey")
                 return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey));
         }
@@ -379,7 +407,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static ResultLookup ResultOf__Body(string kind, string member)
     {
         #line default
-        #line 914 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 930 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column4 = kind;
         string @__trulic_match_column5 = member;
         {
@@ -443,6 +471,34 @@ internal static class IntrinsicCallPolicyFunctions
                 return ResultLookup.Found(ResultContract.OptionOfElement);
         }
         {
+            if (@__trulic_match_column4 is "Set" && @__trulic_match_column5 is "contains")
+                return ResultLookup.Found(ResultContract.Exact("Boolean"));
+        }
+        {
+            if (@__trulic_match_column4 is "Set" && @__trulic_match_column5 is "add")
+                return ResultLookup.Found(ResultContract.ReceiverResult);
+        }
+        {
+            if (@__trulic_match_column4 is "Set" && @__trulic_match_column5 is "remove")
+                return ResultLookup.Found(ResultContract.ReceiverResult);
+        }
+        {
+            if (@__trulic_match_column4 is "Set" && @__trulic_match_column5 is "union")
+                return ResultLookup.Found(ResultContract.ReceiverResult);
+        }
+        {
+            if (@__trulic_match_column4 is "Set" && @__trulic_match_column5 is "intersect")
+                return ResultLookup.Found(ResultContract.ReceiverResult);
+        }
+        {
+            if (@__trulic_match_column4 is "Set" && @__trulic_match_column5 is "except")
+                return ResultLookup.Found(ResultContract.ReceiverResult);
+        }
+        {
+            if (@__trulic_match_column4 is "Set" && @__trulic_match_column5 is "isSubsetOf")
+                return ResultLookup.Found(ResultContract.Exact("Boolean"));
+        }
+        {
             if (@__trulic_match_column4 is "Map" && @__trulic_match_column5 is "containsKey")
                 return ResultLookup.Found(ResultContract.Exact("Boolean"));
         }
@@ -496,7 +552,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static HostSpellingLookup HostSpelling__Body(string name, string comparison, long arguments, bool onString)
     {
         #line default
-        #line 988 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 1018 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column6 = name;
         string @__trulic_match_column7 = comparison;
         long @__trulic_match_column8 = ((long)(arguments));
@@ -604,7 +660,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static global::Trulic.Runtime.Option<MutationContract> CollectionMutation__Body(string member)
     {
         #line default
-        #line 1044 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 1074 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject10 = member;
         switch (@__trulic_match_subject10)
         {

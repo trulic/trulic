@@ -824,7 +824,7 @@ internal static class SurfaceRulesAnalyzer
             switch (type.Identity)
             {
                 case BoundTypeIdentity.TypeParameter p: written.Add(p); return;
-                case BoundTypeIdentity.BuiltIn { Name: "Option" or "List" or "Map" }:
+                case BoundTypeIdentity.BuiltIn { Name: "Option" or "List" or "Map" or "Set" }:
                     foreach (var el in type.TypeArguments) WalkType(el, site);
                     return;
             }

@@ -338,6 +338,27 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_FindsTheElementAndTypeInASetLiteral()
+    {
+        const string uri = "file:///grants.trulic";
+        const string source = """
+            module Rn.Permissions
+            type Code: String
+            pure One(code: Code): Set<Code> {
+              return Set<Code> { code }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+        var value = RenameEngine.Rename(workspace, uri, 3, 11, "scope");
+        Assert.Null(value.Refusal);
+        Assert.Equal(new[] { 3, 4 }, value.Edits!.Select(e => e.Line).Order());
+        var type = RenameEngine.Rename(workspace, uri, 2, 7, "Scope");
+        Assert.Null(type.Refusal);
+        Assert.Equal(new[] { 2, 3, 3, 4 }, type.Edits!.Select(e => e.Line).Order());
+    }
+
+    [Fact]
     public void Rename_FunctionParameter_RewritesSameNamedForallBinding()
     {
         const string uri = "file:///claim-rename.trulic";

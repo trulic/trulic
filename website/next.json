@@ -1,6 +1,12 @@
 {
   "0.6": [
     {
+      "topic": "collections",
+      "section": "pair-each-invoice-line-with-a-number",
+      "title": "Catch a missing invoice number",
+      "description": "Pair each line with its number. If the lists differ in length, the rule gets None and can flag the incomplete invoice."
+    },
+    {
       "topic": "tooling",
       "section": "review-a-host-test",
       "title": "Find the wrong save before a retry hides it",

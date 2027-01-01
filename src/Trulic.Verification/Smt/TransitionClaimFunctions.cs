@@ -826,6 +826,11 @@ internal static class TransitionClaimFunctions
                         ? cond
                         : cond with { Condition = c, Then = t, Else = e };
                 }
+                case BoundSet set:
+                {
+                    var elements = RewriteList(set.Elements);
+                    return elements.Equals(set.Elements) ? set : set with { Elements = elements };
+                }
                 case BoundList list:
                 {
                     var elements = RewriteList(list.Elements);

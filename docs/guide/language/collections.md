@@ -137,6 +137,35 @@ Use `codes.indexOf("tea")` for the first zero-based position. A missing code giv
 To group the codes by length, use `codes.groupBy(code => code.Length)`.
 Each group keeps the input order. The map lists shorter lengths first.
 
+## Find the missing permissions
+
+An approver needs both `read` and `approve`. Use a set when a second grant
+of the same permission makes no difference. Write the element type even
+when the set is empty.
+
+```trulic emit
+module Shop.Access
+
+pure Missing(grants: Set<String>): List<String> {
+    let required = Set<String> { "read", "approve" }
+    return required.except(grants).Values
+
+    verify "which permissions does the approver still need?" {
+        (Set<String> { }) == ["approve", "read"]
+        (Set<String> { "read", "read" }) == ["approve"]
+        (Set<String> { "approve", "read", "print" }) == []
+    }
+}
+```
+
+`except` removes the grants from the required permissions. `Values` gives a
+list in ascending order, the same order as map keys. A C# caller sees that
+order when it reads a `TrulicSet<string>` or a JSON array from a set field.
+
+For a yes or no answer, use `required.isSubsetOf(grants)`. Test a single
+permission with `grants.contains("read")`. Use `union` for all permissions
+from either role and `intersect` for those the roles share.
+
 ## Pair each invoice line with a number
 
 ```trulic emit

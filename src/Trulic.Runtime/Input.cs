@@ -383,10 +383,12 @@ public static class Input
                     .MakeGenericMethod(args[0]);
                 return token => (Delegate)m.Invoke(null, [innerBuilder(token)])!;
             }
-            if (def == typeof(TrulicList<>))
+            if (def == typeof(TrulicList<>) || def == typeof(TrulicSet<>))
             {
                 var innerBuilder = ElementParserForRestore(args[0]);
-                var m = typeof(Input).GetMethod(nameof(CreateListElementParser), BindingFlags.NonPublic | BindingFlags.Static)!
+                var m = typeof(Input).GetMethod(def == typeof(TrulicSet<>)
+                        ? nameof(CreateSetElementParser) : nameof(CreateListElementParser),
+                    BindingFlags.NonPublic | BindingFlags.Static)!
                     .MakeGenericMethod(args[0]);
                 return token => (Delegate)m.Invoke(null, [innerBuilder(token)])!;
             }
@@ -602,7 +604,7 @@ public static class Input
             }
         }
 
-        // 2. Built-in Trulic containers (Option<T>, TrulicList<T>, TrulicMap<K, V>).
+        // 2. Built-in Trulic containers.
         if (type.IsGenericType)
         {
             var def = type.GetGenericTypeDefinition();
@@ -614,10 +616,12 @@ public static class Input
                     .MakeGenericMethod(args[0]);
                 return (Delegate)helper.Invoke(null, [inner])!;
             }
-            if (def == typeof(TrulicList<>))
+            if (def == typeof(TrulicList<>) || def == typeof(TrulicSet<>))
             {
                 var inner = ElementParsers.GetOrAdd(args[0], static t => BuildElementParser(t));
-                var helper = typeof(Input).GetMethod(nameof(CreateListElementParser), BindingFlags.NonPublic | BindingFlags.Static)!
+                var helper = typeof(Input).GetMethod(def == typeof(TrulicSet<>)
+                        ? nameof(CreateSetElementParser) : nameof(CreateListElementParser),
+                    BindingFlags.NonPublic | BindingFlags.Static)!
                     .MakeGenericMethod(args[0]);
                 return (Delegate)helper.Invoke(null, [inner])!;
             }
@@ -725,6 +729,20 @@ public static class Input
                 ? ParseResult.Success(Option.Some(parsed.Value))
                 : ParseResult.Failure<Option<TElem>>(parsed.Errors);
         };
+
+    private static Func<object?, string, bool, ParseResult<TrulicSet<T>>> CreateSetElementParser<T>(
+        Func<object?, string, bool, ParseResult<T>> inner) where T : notnull
+    {
+        var list = CreateListElementParser(inner);
+        return (raw, path, draft) =>
+        {
+            var result = list(raw, path, draft);
+            if (draft && result.Errors.Count == 0) return default;
+            return result.IsSuccess
+                ? ParseResult.Success(TrulicSet.From(result.Value))
+                : ParseResult.Failure<TrulicSet<T>>(result.Errors);
+        };
+    }
 
     private static Func<object?, string, bool, ParseResult<TrulicList<TElem>>> CreateListElementParser<TElem>(
         Func<object?, string, bool, ParseResult<TElem>> inner) =>

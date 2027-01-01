@@ -48,7 +48,7 @@ internal static class TypeUnionAnalyzer
             }
             foreach (var variant in union.Variants)
             {
-                if (ReservedMemberNames.WrapperMemberNames.Contains(variant.Name)
+                if (ReservedMemberNames.IsWrapperMember(variant.Name)
                     && !(variant.Fields.Length > 0 && ReservedMemberNames.WrapperMethodNames.Contains(variant.Name)))
                     yield return new Diagnostic(
                         DiagnosticCodes.HostMemberName,

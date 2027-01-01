@@ -1615,6 +1615,12 @@ internal sealed class DocumentSymbolWalker
                 WalkExpr(ifExpr.Else);
                 break;
 
+            case BoundSet set:
+                WalkTypeRef(set.Written);
+                foreach (var element in set.Elements)
+                    WalkExpr(element);
+                break;
+
             case BoundList list:
                 foreach (var element in list.Elements)
                     WalkExpr(element);

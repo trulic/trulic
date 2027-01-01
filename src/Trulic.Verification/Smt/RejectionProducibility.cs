@@ -284,6 +284,9 @@ internal static class RejectionProducibility
                 case BoundMap map:
                     foreach (var a in map.Entries) Walk(a, guards);
                     break;
+                case BoundSet set:
+                    foreach (var element in set.Elements) Walk(element, guards);
+                    break;
                 case BoundList le:
                     foreach (var e in le.Elements) Walk(e, guards);
                     break;

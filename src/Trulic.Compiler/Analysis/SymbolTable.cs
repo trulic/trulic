@@ -118,6 +118,7 @@ public sealed class SymbolTable
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["List"] = 1,
+            ["Set"] = 1,
             ["Option"] = 1,
             ["Map"] = 2,
             [MapEntry.TypeName] = 2,

@@ -174,7 +174,7 @@ public static class CommonEmitter
         }
         var element = (type.Head, arguments.Length) switch
         {
-            ("Option" or "List", 1) => arguments[0],
+            ("Option" or "List" or "Set", 1) => arguments[0],
             ("Map", 2) => arguments[1],
             _ => null,
         };
@@ -189,6 +189,8 @@ public static class CommonEmitter
         var e = spell(element);
         if (type.Head == "Option")
             return $"{expr}.Map<{e}>(static ({e} {item}) => {inner})";
+        if (type.Head == "Set")
+            return $"{EmittedTypeNames.TrulicSet}.From<{e}>({expr}.Select<{e}, {e}>(static ({e} {item}) => {inner}))";
         if (type.Head == "List")
             return $"{EmittedTypeNames.TrulicList}.Of<{e}>("
                    + $"{expr}.Select<{e}, {e}>(static ({e} {item}) => {inner}).ToArray<{e}>())";

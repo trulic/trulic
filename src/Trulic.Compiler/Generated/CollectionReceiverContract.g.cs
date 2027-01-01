@@ -32,6 +32,10 @@ internal closed record CollectionReceiverContract : global::System.IComparable<C
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        public sealed record MapOrSetReceiver() : CollectionReceiverContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         public sealed record StringReceiver() : CollectionReceiverContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -58,20 +62,22 @@ internal closed record CollectionReceiverContract : global::System.IComparable<C
         {
             Variants.ListReceiver _ => 0,
             Variants.MapReceiver _ => 1,
-            Variants.StringReceiver _ => 2,
-            Variants.ListOrMapReceiver _ => 3,
-            Variants.ListOrStringReceiver _ => 4,
-            Variants.SequenceReceiver _ => 5,
+            Variants.MapOrSetReceiver _ => 2,
+            Variants.StringReceiver _ => 3,
+            Variants.ListOrMapReceiver _ => 4,
+            Variants.ListOrStringReceiver _ => 5,
+            Variants.SequenceReceiver _ => 6,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.ListReceiver _ => 0,
             Variants.MapReceiver _ => 1,
-            Variants.StringReceiver _ => 2,
-            Variants.ListOrMapReceiver _ => 3,
-            Variants.ListOrStringReceiver _ => 4,
-            Variants.SequenceReceiver _ => 5,
+            Variants.MapOrSetReceiver _ => 2,
+            Variants.StringReceiver _ => 3,
+            Variants.ListOrMapReceiver _ => 4,
+            Variants.ListOrStringReceiver _ => 5,
+            Variants.SequenceReceiver _ => 6,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -80,6 +86,7 @@ internal closed record CollectionReceiverContract : global::System.IComparable<C
 
     public static readonly CollectionReceiverContract ListReceiver = new Variants.ListReceiver();
     public static readonly CollectionReceiverContract MapReceiver = new Variants.MapReceiver();
+    public static readonly CollectionReceiverContract MapOrSetReceiver = new Variants.MapOrSetReceiver();
     public static readonly CollectionReceiverContract StringReceiver = new Variants.StringReceiver();
     public static readonly CollectionReceiverContract ListOrMapReceiver = new Variants.ListOrMapReceiver();
     public static readonly CollectionReceiverContract ListOrStringReceiver = new Variants.ListOrStringReceiver();

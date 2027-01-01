@@ -80,7 +80,7 @@ internal static class MutationVariantGenerator
                     continue;
                 }
 
-                ctx.Claimed = ClaimedValues(sites, rootNode, root.Kind);
+                ctx.Claimed = ClaimedValues(ctx, sites, rootNode, root.Kind);
                 foreach (var site in sites)
                 {
                     AddSiteVariants(ctx, site, root.TargetFqn);
@@ -398,6 +398,10 @@ internal static class MutationVariantGenerator
                     Visit(conditional.Then);
                     Visit(conditional.Else);
                     break;
+                case BoundSet set:
+                    foreach (var element in set.Elements)
+                        Visit(element);
+                    break;
                 case BoundList list:
                     foreach (var element in list.Elements)
                         Visit(element);
@@ -469,7 +473,7 @@ internal static class MutationVariantGenerator
     }
 
     private static HashSet<BoundNode> ClaimedValues(
-        List<BoundNode> sites, BoundExpr root, CodeRootKind rootKind)
+        Context ctx, List<BoundNode> sites, BoundExpr root, CodeRootKind rootKind)
     {
         var claimed = new HashSet<BoundNode>(SameSyntax.Instance);
         if (rootKind is CodeRootKind.RejectionPayload or CodeRootKind.TransitionTarget)
@@ -482,6 +486,9 @@ internal static class MutationVariantGenerator
         {
             switch (desc)
             {
+                case BoundSet { Elements.Length: >= 3 } set:
+                    ClaimUnchangedSetSteps(ctx, set, claimed);
+                    break;
                 case BoundIf { Condition: var stmtCond }
                     when HirBinder.Unwrap(stmtCond) is BoundLiteral { Kind: LiteralKind.Boolean } stmtLit:
                     claimed.Add(stmtLit);
@@ -1093,19 +1100,42 @@ internal static class MutationVariantGenerator
             op, targetFqn, literal.Value, flipped, edit: source => source.Replace(literal, flipped));
     }
 
-    private static void AddVariantStep(
-        Context ctx, BoundExpr cell, BoundScope? scope, string targetFqn, MutationOp op)
+    // A replacement preserves membership only if another copy remains and the new value is already present.
+    private static void ClaimUnchangedSetSteps(Context ctx, BoundSet set, HashSet<BoundNode> claimed)
     {
-        var reference = ResolveVariantReference(ctx, cell, scope);
-        if (reference is not { } r) return;
+        var constants = new List<(BoundExpr Site, VariantDomain? Domain, string Name, string Next)>();
+        foreach (var item in set.Elements)
+        {
+            var site = HirBinder.Unwrap(item);
+            if (site is BoundLiteral { Kind: LiteralKind.Boolean } literal)
+                constants.Add((site, null, literal.Value, literal.Value == "true" ? "false" : "true"));
+            else if (site is BoundPath or BoundReference
+                && ResolveVariantReference(ctx, site, ctx.BoundModule.ScopeAt(site)) is { Payload.Count: 0 } variant
+                && NextVariant(variant) is { } next)
+                constants.Add((site, variant.Domain, variant.VariantName, next));
+        }
 
+        var counts = constants.GroupBy(c => (c.Domain, c.Name)).ToDictionary(g => g.Key, g => g.Count());
+        foreach (var (site, domain, name, next) in constants)
+            if (counts[(domain, name)] > 1 && counts.ContainsKey((domain, next)))
+                claimed.Add(site);
+    }
+
+    private static string? NextVariant(VariantReference r)
+    {
         var order = new List<string>();
         foreach (var v in r.Domain.EffectiveVariants)
             if (r.DeclaredNames.Contains(v.Name) && PayloadSignaturesMatch(r.Payload, v.Fields, r.Shape))
                 order.Add(v.Name);
         var index = order.IndexOf(r.VariantName);
-        if (index < 0 || order.Count < 2) return;
-        var next = order[(index + 1) % order.Count];
+        return index < 0 || order.Count < 2 ? null : order[(index + 1) % order.Count];
+    }
+
+    private static void AddVariantStep(
+        Context ctx, BoundExpr cell, BoundScope? scope, string targetFqn, MutationOp op)
+    {
+        var reference = ResolveVariantReference(ctx, cell, scope);
+        if (reference is not { } r || NextVariant(r) is not { } next) return;
 
         if (RenameVariant(cell, next) is not { } renamed) return;
         Emit(ctx, cell, renamed.Intended, op, targetFqn,
@@ -1502,33 +1532,60 @@ internal static class MutationVariantGenerator
                     : read.Name;
                 return $"SwappedParam[{spelled}]";
             }
-            if (child is BoundBinary binary && !binary.Synthesized && Commutes(binary))
+            string Pair(string operation, BoundExpr left, BoundExpr right)
             {
-                var leftForm = form(HirBinder.Unwrap(binary.Left));
-                var rightForm = form(HirBinder.Unwrap(binary.Right));
-                var ordered = string.CompareOrdinal(leftForm, rightForm) <= 0
-                    ? $"{leftForm},{rightForm}"
-                    : $"{rightForm},{leftForm}";
-                return $"Commuted{binary.Operator}[{ordered}]";
+                var a = form(HirBinder.Unwrap(left));
+                var b = form(HirBinder.Unwrap(right));
+                var ordered = string.CompareOrdinal(a, b) <= 0 ? $"{a},{b}" : $"{b},{a}";
+                return $"Commuted{operation}[{ordered}]";
+            }
+
+            if (child is BoundBinary { Synthesized: false } binary)
+            {
+                if (Commutes(binary)) return Pair(binary.Operator, binary.Left, binary.Right);
+                if (binary.Operator is "==" or "!=")
+                {
+                    var left = HirBinder.Unwrap(binary.Left);
+                    var right = HirBinder.Unwrap(binary.Right);
+                    if (SortedParameter(left) is { } a && SortedParameter(right) is { } b)
+                        return Pair(".sort" + binary.Operator, a, b);
+
+                    // A plain projection cannot fail. Only the two lengths decide whether zip returns None.
+                    var option = left is BoundNone ? right : right is BoundNone ? left : null;
+                    if (option is BoundCall
+                        {
+                            Target: BoundIntrinsicSymbol { Name: "zip" },
+                            Callee: BoundMemberAccess { Object: BoundParameterReference firstList },
+                            Arguments: [BoundParameterReference secondList, BoundLambda
+                                { Body: BoundBinderReference { Symbol: BoundLambdaParameterSymbol } }],
+                        })
+                        return Pair(".zipNone" + binary.Operator, firstList, secondList);
+                }
             }
             if (child is BoundCall { Arguments.Length: 1 } call
                 && !call.Synthesized
-                && call.DottedTarget is null
-                && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "equalsIgnoringCase" } member
+                && HirBinder.Unwrap(call.Callee) is BoundMemberAccess member
+                && (call.DottedTarget is null && member.Member == "equalsIgnoringCase"
+                    || call.Target is BoundIntrinsicSymbol { Name: "union" or "intersect" })
                 && CallsNothing(member.Object) && CallsNothing(call.Arguments[0]))
-            {
-                var leftForm = form(HirBinder.Unwrap(member.Object));
-                var rightForm = form(HirBinder.Unwrap(call.Arguments[0]));
-                var ordered = string.CompareOrdinal(leftForm, rightForm) <= 0
-                    ? $"{leftForm},{rightForm}"
-                    : $"{rightForm},{leftForm}";
-                return $"Commuted.equalsIgnoringCase[{ordered}]";
-            }
+                return Pair("." + member.Member, member.Object, call.Arguments[0]);
             return null;
         })));
 
         return string.Equals(Form(swap: false), Form(swap: true), StringComparison.Ordinal);
     }
+
+    private static BoundParameterReference? SortedParameter(BoundExpr expression) =>
+        expression is BoundCall
+        {
+            Target: BoundIntrinsicSymbol { Name: "sort" },
+            Callee: BoundMemberAccess { Object: BoundParameterReference parameter },
+            Arguments: [BoundLambda
+            {
+                Syntax: var selector,
+                Body: BoundBinderReference { Symbol: BoundLambdaParameterSymbol { Index: 0 } read },
+            }],
+        } && ReferenceEquals(read.Lambda.Node, selector) ? parameter : null;
 
     private static bool Commutes(BoundBinary binary) => binary.Operator switch
     {

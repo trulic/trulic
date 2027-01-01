@@ -154,8 +154,8 @@ describe("built-in generic names", () => {
     expect(() => parseBuiltInGenericNames("class Empty { }")).toThrow();
   });
 
-  it("reads the compiler's four containers", () => {
-    expect([...builtInGenericNames()].sort()).toEqual(["List", "Map", "Option", "Result"]);
+  it("reads the compiler's built-in containers", () => {
+    expect([...builtInGenericNames()].sort()).toEqual(["List", "Map", "Option", "Result", "Set"]);
   });
 });
 

@@ -652,7 +652,7 @@ public sealed partial class Parser
     public static readonly IReadOnlyCollection<TokenKind> KeywordMemberNames =
         new HashSet<TokenKind>
         {
-            TokenKind.Map, TokenKind.Some,
+            TokenKind.Map, TokenKind.Some, TokenKind.Union,
         };
 
     /// <summary>A parenthesized argument list, opening at the current <c>(</c>.</summary>
@@ -1392,17 +1392,22 @@ public sealed partial class Parser
 
     private void ParseListLiteral()
     {
+        using var node = Node(ExprOrPattern(SyntaxKind.ListExpression));
+        ParseSequenceLiteral(TokenKind.RBracket, "to close the list literal");
+    }
+
+    private void ParseSequenceLiteral(TokenKind close, string context)
+    {
         var savedCanFollow = _canFollowWithMatchGuard;
         _canFollowWithMatchGuard = false;
         try
         {
             using var newlines = Newlines(NewlineMode.Whitespace);
-            using var node = Node(ExprOrPattern(SyntaxKind.ListExpression));
-            Advance(); // [
+            Advance();
             SkipNewlines();
-            _ = ParseCommaSepTrailing(() => _ = ParseExpr(), TokenKind.RBracket);
+            _ = ParseCommaSepTrailing(() => _ = ParseExpr(), close);
             SkipNewlines();
-            Expect(TokenKind.RBracket, "to close the list literal");
+            Expect(close, context);
         }
         finally
         {
@@ -1435,13 +1440,14 @@ public sealed partial class Parser
 
         var typeArgCount = 0;
         var isMapConstructor = partCount == 1 && firstName.Value == "Map";
+        var isSetConstructor = partCount == 1 && firstName.Value == "Set";
         if (Kind == TokenKind.LessThan)
         {
             var speculatedCount = 0;
             if (Speculate(() =>
             {
                 speculatedCount = ParseGenericArgList();
-                if (!LooksLikeConstructorBlock(isMapConstructor) && !LooksLikeVariantAfterTypeArguments()
+                if (!LooksLikeConstructorBlock(isMapConstructor || isSetConstructor) && !LooksLikeVariantAfterTypeArguments()
                     && !LooksLikeTypeCaseEnd())
                     throw ParseFailureException.Instance;
             }))
@@ -1472,6 +1478,17 @@ public sealed partial class Parser
             }
             OpenAt(start, ExprOrPattern(SyntaxKind.CallExpression));
             _ = ParseArgumentList("to close the argument list");
+            CloseNode();
+            return default;
+        }
+
+        if (isSetConstructor && typeArgCount > 0 && LooksLikeConstructorBlock(true))
+        {
+            WrapFrom(start, SyntaxKind.TypeReference);
+            OpenAt(start, SyntaxKind.SetExpression);
+            SkipNewlines();
+            using (Node(SyntaxKind.ConstructFieldList))
+                ParseSequenceLiteral(TokenKind.RBrace, "to close the set literal");
             CloseNode();
             return default;
         }

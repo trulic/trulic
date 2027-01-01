@@ -14,12 +14,24 @@ public static partial class DocSystemBuilder
         if (scope.Context.Evaluator.Program.Function(scope.Name, function.Name)?.Core.Body is not { } body)
             return [];
         var operations = new SortedDictionary<string, DocOperation>(StringComparer.Ordinal);
-        foreach (var call in CoreWalk.DescendantsAndSelf(body.Block).OfType<CoreIntrinsicCall>())
+        foreach (var expression in CoreWalk.DescendantsAndSelf(body.Block))
         {
+            if (expression is CoreSetLiteral)
+                operations["Set"] = new DocOperation("Set", "A set keeps one copy of each value in ascending order.");
+            if (expression is not CoreIntrinsicCall call) continue;
             var name = call.Owner?.Identity is BoundTypeIdentity.BuiltIn owner
                 ? owner.Name + "." + call.Name : call.Name;
             var behavior = name switch
             {
+                "Set.Values" => "The list contains each value once in ascending order.",
+                "Set.Length" => "The count includes each distinct value once.",
+                "Set.contains" => "The result is true if the set contains the value.",
+                "Set.add" => "The result includes the value once, even if it was already present.",
+                "Set.remove" => "The result excludes the value, even if it was absent.",
+                "Set.union" => "The result contains each value in either set once.",
+                "Set.intersect" => "The result contains only values in both sets.",
+                "Set.except" => "The result contains only values in the first set that the second set lacks.",
+                "Set.isSubsetOf" => "The result is true if the second set contains every value in the first.",
                 "List.Range" => "A nonpositive count gives an empty list. More than 1,000,000 items or an integer overflow gives None.",
                 "List.concat" => "The left list comes first. The result keeps duplicates.",
                 "List.zip" => "Unequal lengths give None. Equal lengths give one result per pair, in input order.",

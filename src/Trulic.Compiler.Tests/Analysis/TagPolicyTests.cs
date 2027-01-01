@@ -528,6 +528,28 @@ public class TagPolicyTests
     }
 
     [Theory]
+    [InlineData("users")]
+    [InlineData("Set<User> { user }")]
+    [InlineData("Set<User> {}.union(users)")]
+    [InlineData("users.intersect(Set<User> { user })")]
+    [InlineData("users.except(Set<User> {})")]
+    public void SetValuesPreserveTheSelectedField(string set)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { Name: String, @Contact Email: String }
+            pure Safe(users: Set<User>, user: User): @Analytics List<String> {
+                return {{set}}.Values.map(u => u.Name)
+            }
+            pure Blocked(users: Set<User>, user: User): @Analytics List<String> {
+                return {{set}}.Values.map(u => u.Email)
+            }
+            """, (9, "Blocked.return"));
+    }
+
+    [Theory]
     [InlineData("users.Entries.map(e => e.Value.Name)", "users.Entries.map(e => e.Value.Email)")]
     [InlineData("users.map(e => Code(e))", "users.map(e => Email(e))")]
     [InlineData("people.groupBy(u => u.Name).Keys", "people.groupBy(u => u.Email).Keys")]

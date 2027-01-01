@@ -16,6 +16,50 @@ public sealed class ExplorationInputTests
         return run;
     }
 
+    [Theory]
+    [InlineData("Set<Integer>", "Set<Integer> { 2, 1 }", "xs.Length")]
+    [InlineData("MapEntry<String, Integer>", "Map { \"a\": 2 }.reduce((first, _) => first)", "xs.Value")]
+    public void TheEvaluatorRecognizesACollectionTypeCase(string type, string value, string read)
+    {
+        var run = Build($$"""
+            union Mix({{type}}, Integer)
+            pure Read(m: Mix): Integer {
+              return match m {
+                {{type}} xs => {{read}}
+                Integer n => n
+              }
+              verify "both" {
+                ({{value}}) == 2
+                (7) == 7
+              }
+            }
+            pure Count(n: Integer): Integer {
+              let item: Mix = {{value}}
+              return Read(item) + n
+              verify "one" { (1) == 3 }
+            }
+            """);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Rule: "Test.Fees.Count", Budget: 1, Engines: "both"), default));
+        Assert.Equal(1, check.Search.Checked);
+        Assert.Equal(ComparisonState.Agreement, Assert.Single(check.Search.Trials).Engines!.State);
+    }
+
+    [Theory]
+    [InlineData("Set<Integer>", "Set<Integer> { n, n }", "Set<Integer> { 1 }")]
+    [InlineData("List<Set<Integer>>", "[Set<Integer> { n }, Set<Integer> {}]", "[Set<Integer> { 1 }, Set<Integer> {}]")]
+    public void BothEnginesAgreeOnSetResults(string type, string body, string expected)
+    {
+        var run = Build($$"""
+            pure Grant(n: Integer): {{type}} {
+              return {{body}}
+              verify "one" { (1) == {{expected}} }
+            }
+            """);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 1, Engines: "both"), default));
+        Assert.Equal(1, check.Search.Checked);
+        Assert.Equal(ComparisonState.Agreement, Assert.Single(check.Search.Trials).Engines!.State);
+    }
+
     [Fact]
     public void ALongTraceLeavesRoomForAnOutcomeAndBoundaries()
     {

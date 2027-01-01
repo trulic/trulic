@@ -276,7 +276,7 @@ public static partial class TaintAnalyzer
                 && !context.Analysis.DeclaresMember(receiver, member.Member))
                 prefix = member.Member switch
                 {
-                    "FirstOrNone" or "LastOrNone" or "Reverse" or "Distinct" => "",
+                    "FirstOrNone" or "LastOrNone" or "Reverse" or "Distinct" or "Values" => "",
                     "Flatten" => Element + "|",
                     _ => prefix,
                 };
@@ -313,6 +313,8 @@ public static partial class TaintAnalyzer
         if (name is Element or Entry)
         {
             if (source is BoundSome some) return AssignedTags(some.Value);
+            if (source is BoundSet set)
+                return [.. set.Elements.SelectMany(AssignedTags)];
             if (source is BoundList list)
                 return [.. list.Elements.SelectMany(AssignedTags)];
             if (source is BoundMap map)
@@ -353,13 +355,13 @@ public static partial class TaintAnalyzer
                     else selected.UnionWith(AssignedTags(operation.Arguments[^1]));
                     return selected;
                 }
-                if (access.Member == "concat" && operation.Arguments.Length == 1)
+                if (access.Member is "concat" or "union" or "intersect" && operation.Arguments.Length == 1)
                 {
                     selected.UnionWith(Project(access.Object, selection, caller, context, scope));
                     selected.UnionWith(Project(operation.Arguments[0], selection, caller, context, scope));
                     return selected;
                 }
-                if (access.Member == "remove")
+                if (access.Member is "remove" or "except")
                     return Project(access.Object, selection, caller, context, scope);
                 if (behavior?.ResultKind == CollectionResultKind.StringList)
                     return InferExpressionTags(access.Object, caller, context, scope);

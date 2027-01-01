@@ -158,6 +158,16 @@ internal sealed partial class TreeDocBuilder
                 return T(TypeText(node.ChildNode(SyntaxKind.TypeReference)!));
             case SyntaxKind.TernaryExpression:
                 return BuildTernaryExpression(node);
+            case SyntaxKind.SetExpression:
+            {
+                var fields = node.ChildNode(SyntaxKind.ConstructFieldList)!;
+                var items = fields.ChildNodes().ToList();
+                var body = HoldsLineComment(fields)
+                    ? ItemLines(fields, items, Expr, separator: ",", trailingSeparator: true)
+                    : DelimitedList("{", "}", items.Select(Expr).ToList(),
+                        !_isFragment && HasTrailingComma(fields, TokenKind.RBrace), spaceWhenInline: true);
+                return Doc.Concat(T(TypeText(node.ChildNode(SyntaxKind.TypeReference)!) + " "), body);
+            }
             case SyntaxKind.ListExpression:
             case SyntaxKind.ListPattern:
             case SyntaxKind.VerifyFactSequence:

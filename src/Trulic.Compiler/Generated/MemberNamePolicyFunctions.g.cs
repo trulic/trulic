@@ -52,116 +52,132 @@ internal static class MemberNamePolicyFunctions
         internal static readonly string __value = "With";
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> EqualityMembers => __Constant_EqualityMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> EqualityMembers => __Constant_EqualityMembers.__value;
 
     private static class __Constant_EqualityMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Runtime.TrulicList.Of<string>("Equals", "GetHashCode", "ToString");
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Runtime.TrulicSet.Of<string>("Equals", "GetHashCode", "ToString");
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> ReservedObjectMembers => __Constant_ReservedObjectMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> ReservedObjectMembers => __Constant_ReservedObjectMembers.__value;
 
     private static class __Constant_ReservedObjectMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Runtime.TrulicList.Of<string>("GetType", "MemberwiseClone", "ReferenceEquals");
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Runtime.TrulicSet.Of<string>("GetType", "MemberwiseClone", "ReferenceEquals");
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> HiddenObjectMembers => __Constant_HiddenObjectMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> HiddenObjectMembers => __Constant_HiddenObjectMembers.__value;
 
     private static class __Constant_HiddenObjectMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Runtime.TrulicList.Flatten<string>(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Runtime.TrulicList<string>>(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.EqualityMembers, global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ReservedObjectMembers));
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.EqualityMembers.Union(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ReservedObjectMembers);
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> ObjectMembers => __Constant_ObjectMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> ObjectMembers => __Constant_ObjectMembers.__value;
 
     private static class __Constant_ObjectMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.HiddenObjectMembers.Add("Finalize");
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.HiddenObjectMembers.Add("Finalize");
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> RecordMembers => __Constant_RecordMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> RecordMembers => __Constant_RecordMembers.__value;
 
     private static class __Constant_RecordMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = (global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.EqualityMembers.Add("PrintMembers")).Add("EqualityContract");
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = (global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.EqualityMembers.Add("PrintMembers")).Add("EqualityContract");
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> PositionalMembers => __Constant_PositionalMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> PositionalMembers => __Constant_PositionalMembers.__value;
 
     private static class __Constant_PositionalMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.RecordMembers.Add("Deconstruct");
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.RecordMembers.Add("Deconstruct");
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> ParserMembers => __Constant_ParserMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> ParserMembers => __Constant_ParserMembers.__value;
 
     private static class __Constant_ParserMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Runtime.TrulicList.Of<string>("Parse", "ParseInput", "ParseAt");
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Runtime.TrulicSet.Of<string>("Parse", "ParseInput", "ParseAt");
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> ShapeMembers => __Constant_ShapeMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> ShapeMembers => __Constant_ShapeMembers.__value;
 
     private static class __Constant_ShapeMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = (global::Trulic.Runtime.TrulicList.Flatten<string>(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Runtime.TrulicList<string>>(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.PositionalMembers, global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers))).Add("Create");
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = (global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.PositionalMembers.Union(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers)).Add("Create");
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> CheckedMembers => __Constant_CheckedMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> CheckedMembers => __Constant_CheckedMembers.__value;
 
     private static class __Constant_CheckedMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ShapeMembers.Add(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.WithMember);
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ShapeMembers.Add(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.WithMember);
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> AliasMembers => __Constant_AliasMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> AliasMembers => __Constant_AliasMembers.__value;
 
     private static class __Constant_AliasMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Runtime.TrulicList.Flatten<string>(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Runtime.TrulicList<string>>(global::Trulic.Runtime.TrulicList.Of<string>("Value", "Create", "CompareTo"), global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.EqualityMembers, global::Trulic.Runtime.TrulicList.Of<string>("PrintMembers", "Deconstruct"), global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers, global::Trulic.Runtime.TrulicList.Of<string>("Checked", "Validate")));
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = (global::Trulic.Runtime.TrulicSet.Of<string>("Value", "Create", "CompareTo", "PrintMembers", "Deconstruct", "Checked", "Validate").Union(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.EqualityMembers)).Union(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers);
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> WrapperMembers => __Constant_WrapperMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> WrapperMembers => __Constant_WrapperMembers.__value;
 
     private static class __Constant_WrapperMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Runtime.TrulicList.Flatten<string>(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Runtime.TrulicList<string>>(global::Trulic.Runtime.TrulicList.Of<string>("Value", "Case", "TryGet"), global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.EqualityMembers, global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers));
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = (global::Trulic.Runtime.TrulicSet.Of<string>("Value", "Case", "TryGet").Union(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.EqualityMembers)).Union(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers);
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> WrapperMethods => __Constant_WrapperMethods.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> WrapperMethods => __Constant_WrapperMethods.__value;
 
     private static class __Constant_WrapperMethods
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Runtime.TrulicList.Flatten<string>(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Runtime.TrulicList<string>>(global::Trulic.Runtime.TrulicList.Of<string>("TryGet"), global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers));
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers.Add("TryGet");
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> TypeUnionMembers => __Constant_TypeUnionMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> TypeUnionMembers => __Constant_TypeUnionMembers.__value;
 
     private static class __Constant_TypeUnionMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.WrapperMembers.Add(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.InlineVariantsHolder);
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.WrapperMembers.Add(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.InlineVariantsHolder);
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> UnionMembers => __Constant_UnionMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> UnionMembers => __Constant_UnionMembers.__value;
 
     private static class __Constant_UnionMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = (global::Trulic.Runtime.TrulicList.Flatten<string>(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Runtime.TrulicList<string>>(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.RecordMembers, global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers))).Add(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.InlineVariantsHolder);
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = (global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.RecordMembers.Union(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.ParserMembers)).Add(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.InlineVariantsHolder);
     }
 
-    internal static global::Trulic.Runtime.TrulicList<string> InlineMembers => __Constant_InlineMembers.__value;
+    internal static global::Trulic.Runtime.TrulicSet<string> InlineMembers => __Constant_InlineMembers.__value;
 
     private static class __Constant_InlineMembers
     {
-        internal static readonly global::Trulic.Runtime.TrulicList<string> __value = global::Trulic.Runtime.TrulicList.Flatten<string>(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Runtime.TrulicList<string>>(global::Trulic.Runtime.TrulicList.Of<string>(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.MessageMember), global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.RecordMembers));
+        internal static readonly global::Trulic.Runtime.TrulicSet<string> __value = global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.RecordMembers.Add(global::Trulic.Compiler.Naming.MemberNamePolicy.MemberNamePolicyFunctions.MessageMember);
+    }
+
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.MemberNamePolicy", null, "IsWrapperMember", false)]
+    internal static bool IsWrapperMember(string name)
+    {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return IsWrapperMember__Body(name);
+    }
+
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.MemberNamePolicy", null, "IsWrapperMember", false)]
+    internal static bool IsWrapperMember__Body(string name)
+    {
+        #line default
+        #line 62 "src/Trulic.Compiler/Naming/MemberNamePolicy.trulic"
+        return WrapperMembers.Contains(name);
+        #line default
     }
 
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.MemberNamePolicy", null, "GeneratesWith", false)]
     internal static bool GeneratesWith(bool checkedRecord, bool transitionsPresent)
     {
         #line default
-        #line 46 "src/Trulic.Compiler/Naming/MemberNamePolicy.trulic"
+        #line 75 "src/Trulic.Compiler/Naming/MemberNamePolicy.trulic"
         return (checkedRecord && !(transitionsPresent));
         #line default
     }
@@ -170,7 +186,7 @@ internal static class MemberNamePolicyFunctions
     internal static bool HidesVirtualMethod(bool byMethod, bool virtualMethod)
     {
         #line default
-        #line 57 "src/Trulic.Compiler/Naming/MemberNamePolicy.trulic"
+        #line 86 "src/Trulic.Compiler/Naming/MemberNamePolicy.trulic"
         return (byMethod && virtualMethod);
         #line default
     }

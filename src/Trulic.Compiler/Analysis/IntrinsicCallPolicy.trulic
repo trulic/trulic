@@ -15,12 +15,13 @@ private union ReceiverContract {
   ListReceiver
   StringListReceiver
   NestedListReceiver
-  MapReceiver
+  KeyCollectionReceiver
 }
 
 private union ArgumentContract {
   Exact(TypeName: String)
   ListOfElement
+  SetOfElement
   MapKey
   MapValue
   Element
@@ -181,7 +182,7 @@ private pure Lookup(name: String): SignatureLookup {
       Mutation: MutationContract.ReverseResult
     })
     "remove" => SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.MapReceiver
+      Receiver: ReceiverContract.KeyCollectionReceiver
       Arguments: [ArgumentContract.MapKey]
       Returns: ResultContract.ReceiverResult
       AllowsProperty: false
@@ -377,7 +378,7 @@ private pure Lookup(name: String): SignatureLookup {
       Mutation: MutationContract.ReverseResult
     })
     ("remove") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.MapReceiver
+      Receiver: ReceiverContract.KeyCollectionReceiver
       Arguments: [ArgumentContract.MapKey]
       Returns: ResultContract.ReceiverResult
       AllowsProperty: false
@@ -394,6 +395,7 @@ private pure Lookup(name: String): SignatureLookup {
 private union CollectionReceiverContract {
   ListReceiver
   MapReceiver
+  MapOrSetReceiver
   StringReceiver
   ListOrMapReceiver
   ListOrStringReceiver
@@ -549,7 +551,7 @@ private pure CollectionOperationOf(name: String): CollectionOperationLookup {
       AllowsProperty: true
     })
     "Values" => CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.MapReceiver
+      Receiver: CollectionReceiverContract.MapOrSetReceiver
       Arity: 0
       Callback: CallbackContract.NoCallback
       Returns: CollectionResultContract.MapValues
@@ -721,7 +723,7 @@ private pure CollectionOperationOf(name: String): CollectionOperationLookup {
       AllowsProperty: true
     })
     ("Values") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.MapReceiver
+      Receiver: CollectionReceiverContract.MapOrSetReceiver
       Arity: 0
       Callback: CallbackContract.NoCallback
       Returns: CollectionResultContract.MapValues
@@ -840,6 +842,13 @@ private pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
     ("List", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     ("List", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     ("List", "join") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("Set", "contains") => ArgumentLookup.Found([ArgumentContract.Element])
+    ("Set", "add") => ArgumentLookup.Found([ArgumentContract.Element])
+    ("Set", "remove") => ArgumentLookup.Found([ArgumentContract.Element])
+    ("Set", "union") => ArgumentLookup.Found([ArgumentContract.SetOfElement])
+    ("Set", "intersect") => ArgumentLookup.Found([ArgumentContract.SetOfElement])
+    ("Set", "except") => ArgumentLookup.Found([ArgumentContract.SetOfElement])
+    ("Set", "isSubsetOf") => ArgumentLookup.Found([ArgumentContract.SetOfElement])
     ("Map", "containsKey") => ArgumentLookup.Found([ArgumentContract.MapKey])
     ("Map", "get") => ArgumentLookup.Found([ArgumentContract.MapKey])
     ("Map", "set") => ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
@@ -886,6 +895,13 @@ private pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
     (kind: "List", member: "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     (kind: "List", member: "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     (kind: "List", member: "join") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    (kind: "Set", member: "contains") == ArgumentLookup.Found([ArgumentContract.Element])
+    (kind: "Set", member: "add") == ArgumentLookup.Found([ArgumentContract.Element])
+    (kind: "Set", member: "remove") == ArgumentLookup.Found([ArgumentContract.Element])
+    (kind: "Set", member: "union") == ArgumentLookup.Found([ArgumentContract.SetOfElement])
+    (kind: "Set", member: "intersect") == ArgumentLookup.Found([ArgumentContract.SetOfElement])
+    (kind: "Set", member: "except") == ArgumentLookup.Found([ArgumentContract.SetOfElement])
+    (kind: "Set", member: "isSubsetOf") == ArgumentLookup.Found([ArgumentContract.SetOfElement])
     (kind: "Map", member: "containsKey") == ArgumentLookup.Found([ArgumentContract.MapKey])
     (kind: "Map", member: "get") == ArgumentLookup.Found([ArgumentContract.MapKey])
     (kind: "Map", member: "set") == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
@@ -927,6 +943,13 @@ private pure ResultOf(kind: String, member: String): ResultLookup {
     ("String", "toUpper") => ResultLookup.Found(ResultContract.Exact("String"))
     ("List", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("List", "get") => ResultLookup.Found(ResultContract.OptionOfElement)
+    ("Set", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("Set", "add") => ResultLookup.Found(ResultContract.ReceiverResult)
+    ("Set", "remove") => ResultLookup.Found(ResultContract.ReceiverResult)
+    ("Set", "union") => ResultLookup.Found(ResultContract.ReceiverResult)
+    ("Set", "intersect") => ResultLookup.Found(ResultContract.ReceiverResult)
+    ("Set", "except") => ResultLookup.Found(ResultContract.ReceiverResult)
+    ("Set", "isSubsetOf") => ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("Map", "containsKey") => ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("Map", "get") => ResultLookup.Found(ResultContract.OptionOfMapValue)
     ("Instant", "add") => ResultLookup.Found(ResultContract.Exact("Instant"))
@@ -952,6 +975,13 @@ private pure ResultOf(kind: String, member: String): ResultLookup {
     (kind: "String", member: "toUpper") == ResultLookup.Found(ResultContract.Exact("String"))
     (kind: "List", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
     (kind: "List", member: "get") == ResultLookup.Found(ResultContract.OptionOfElement)
+    (kind: "Set", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
+    (kind: "Set", member: "add") == ResultLookup.Found(ResultContract.ReceiverResult)
+    (kind: "Set", member: "remove") == ResultLookup.Found(ResultContract.ReceiverResult)
+    (kind: "Set", member: "union") == ResultLookup.Found(ResultContract.ReceiverResult)
+    (kind: "Set", member: "intersect") == ResultLookup.Found(ResultContract.ReceiverResult)
+    (kind: "Set", member: "except") == ResultLookup.Found(ResultContract.ReceiverResult)
+    (kind: "Set", member: "isSubsetOf") == ResultLookup.Found(ResultContract.Exact("Boolean"))
     (kind: "Map", member: "containsKey") == ResultLookup.Found(ResultContract.Exact("Boolean"))
     (kind: "Map", member: "get") == ResultLookup.Found(ResultContract.OptionOfMapValue)
     (kind: "Instant", member: "add") == ResultLookup.Found(ResultContract.Exact("Instant"))

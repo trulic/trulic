@@ -481,19 +481,15 @@ public static class IntrinsicCallAnalyzer
         {
             var scope = hir.ScopeAt(node);
             if (node is not BoundCall call
-                || KeyedRow(call, scope, hir) is not (_, var baseType, var kind, var expected)
+                || KeyedRow(call, scope, hir) is not (_, var baseType, _, var expected)
                 || expected.Count != call.Arguments.Length)
             {
                 continue;
             }
-            var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
-            var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
-                ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
-                : ((BoundType?)null, (BoundType?)null);
             for (var i = 0; i < expected.Count; i++)
             {
                 if (IntrinsicCallSignatures.ArgumentSlot(
-                        expected[i], element, mapKey, mapValue, analysis, call.Location) is not { } slot)
+                        expected[i], baseType, analysis, call.Location) is not { } slot)
                     continue;
                 var arg = HirBinder.Unwrap(call.Arguments[i]);
                 if (!arg.Synthesized
@@ -560,10 +556,6 @@ public static class IntrinsicCallAnalyzer
             && analysis.Facts.HasSiblingRefusalBelow(HirBinder.Unwrap(receiverObj).Syntax, analysis))
             return;
 
-        var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
-        var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
-            ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
-            : ((BoundType?)null, (BoundType?)null);
         // A container converts to its slot as at a declared slot, but not to the type that a list at an inferred slot has by itself.
         var own = analysis.Facts.JudgedReceiverOf(call.Syntax);
         for (var i = 0; i < expected.Count; i++)
@@ -573,7 +565,7 @@ public static class IntrinsicCallAnalyzer
             if ((own is null || call.ReceiverType is not { } built || ModuleAnalysis.SameType(own, built))
                 && analysis.IsFoldStepItem(argExpr.Syntax)) continue;
             var slot = IntrinsicCallSignatures.ArgumentSlot(
-                expected[i], element, mapKey, mapValue, analysis, call.Location);
+                expected[i], baseType, analysis, call.Location);
             if (analysis.Facts.HasSiblingRefusalBelow(argExpr.Syntax, analysis)) continue;
             var argument = MemberCallAnalyzer.ReadType(argExpr, scope, analysis);
             if (slot is not null && (argument is null || analysis.ValueFitsSlot(argument, slot))
@@ -614,6 +606,7 @@ public static class IntrinsicCallAnalyzer
             var (argumentName, slotName) = TypeProse.Spellings(argument, slot);
             var requirement = expected[i].Kind switch
             {
+                IntrinsicArgumentKind.SetOfElement => $"a set of type `{slotName}`{position}",
                 IntrinsicArgumentKind.ListOfElement => $"a list of type `{slotName}`{position}",
                 IntrinsicArgumentKind.MapKey => $"a key {MapEntry.SlotClause(slot, slotName)}{position}",
                 IntrinsicArgumentKind.MapValue => $"a value {MapEntry.SlotClause(slot, slotName)}{position}",
@@ -763,6 +756,7 @@ public static class IntrinsicCallAnalyzer
     {
         CollectionReceiverKind.List => "`List<T>`",
         CollectionReceiverKind.Map => "`Map<K, V>`",
+        CollectionReceiverKind.MapOrSet => "`Map<K, V>` or `Set<T>`",
         CollectionReceiverKind.String => "`String`",
         CollectionReceiverKind.ListOrMap => "`List<T>` or `Map<K, V>`",
         CollectionReceiverKind.ListOrString => "`List<T>` or `String`",

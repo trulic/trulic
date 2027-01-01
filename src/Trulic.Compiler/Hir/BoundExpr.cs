@@ -226,6 +226,9 @@ internal sealed record BoundConditional(SyntaxNode Syntax, BoundType? Type, Boun
             : Location;
 }
 
+internal sealed record BoundSet(SyntaxNode Syntax, BoundType? Type, BoundTypeRef Written, ImmutableArray<BoundExpr> Elements)
+    : BoundExpr(Syntax, Type);
+
 internal sealed record BoundList(SyntaxNode Syntax, BoundType? Type, ImmutableArray<BoundExpr> Elements) : BoundExpr(Syntax, Type);
 
 /// <summary>A lambda: its parameters, and a <c>Body</c> that is an expression or, for <c>x =&gt; { … }</c>, a

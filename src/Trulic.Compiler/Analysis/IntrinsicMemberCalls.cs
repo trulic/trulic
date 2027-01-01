@@ -7,6 +7,7 @@ public static class IntrinsicMemberCalls
 {
     private static readonly string[] CollectionAndStringNames =
     [
+        "union", "intersect", "except", "isSubsetOf",
         "indexOf", "concat", "zip", "groupBy",
         "add", "contains", "containsKey", "get", "set", "remove",
         "map", "filter", "sort", "Distinct", "Flatten", "split", "slice", "startsWith", "endsWith",
@@ -27,7 +28,7 @@ public static class IntrinsicMemberCalls
     private static readonly HashSet<string> BooleanResults = new(StringComparer.Ordinal)
     {
         "IsAsciiDigit", "IsAsciiLetter", "IsAsciiLetterOrDigit", "IsAsciiHexDigit",
-        "contains", "containsKey", "startsWith", "endsWith", "equalsIgnoringCase",
+        "isSubsetOf", "contains", "containsKey", "startsWith", "endsWith", "equalsIgnoringCase",
         "any", "all",
     };
 

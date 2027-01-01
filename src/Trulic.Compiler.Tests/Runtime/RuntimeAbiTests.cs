@@ -71,6 +71,27 @@ public class RuntimeAbiTests
     }
 
     [Fact]
+    public void SetsHaveValueEqualityAndKeepTheSourceUnchanged()
+    {
+        var empty = default(TrulicSet<string>);
+        var grants = TrulicSet.Of("ä", "Z", "ä", "a");
+        var same = empty.Add("a").Add("ä").Add("Z");
+        Assert.Equal(TrulicSet.Empty<string>(), empty);
+        Assert.True(empty.IsSubsetOf(grants));
+        Assert.Equal(same, grants);
+        Assert.True(same == grants);
+        Assert.Equal(same.GetHashCode(), grants.GetHashCode());
+        Assert.Equal(grants, grants.Remove("missing").Add("Z"));
+        Assert.Equal(empty, grants.Except(same));
+        Assert.Equal(TrulicSet.Of("Z"), grants.Intersect(TrulicSet.Of("Z", "X")));
+        Assert.Equal(TrulicSet.Of("ä", "Z", "a", "X"), grants.Union(TrulicSet.Of("Z", "X")));
+        Assert.Equal(new[] { "Z", "a", "ä" }, grants.ToArray());
+        Assert.Equal(3, grants.Length);
+        Assert.Throws<ArgumentNullException>(() => grants.Add(null!));
+        Assert.Throws<ArgumentException>(() => TrulicSet.Of("ok", null!));
+    }
+
+    [Fact]
     public void DefaultTrulicMap_BehavesAsEmpty()
     {
         var map = default(TrulicMap<string, int>);
@@ -495,6 +516,8 @@ public class RuntimeAbiTests
         "Trulic.Runtime.TrulicMap",
         "Trulic.Runtime.TrulicMap`2",
         "Trulic.Runtime.TrulicRounding",
+        "Trulic.Runtime.TrulicSet",
+        "Trulic.Runtime.TrulicSet`1",
         "Trulic.Runtime.TrulicTagAttribute",
         "Trulic.Runtime.TrulicTags",
         "Trulic.Runtime.Tzdb.ZoneDatabase",

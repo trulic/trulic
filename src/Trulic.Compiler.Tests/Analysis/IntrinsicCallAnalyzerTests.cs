@@ -7,6 +7,148 @@ namespace Trulic.Compiler.Tests.Analysis;
 public sealed class IntrinsicCallAnalyzerTests
 {
     [Theory]
+    [InlineData("List<Integer>", "xs.add(9223372036854775808)", "List<Integer>", "[1]")]
+    [InlineData("List<Integer>", "xs.add(9223372036854775808).add(0)", "List<Integer>", "[1, 0]")]
+    [InlineData("List<Integer>", "[1].add(9223372036854775808).add(0)", "List<Integer>", "[1, 2, 0]")]
+    [InlineData("List<Option<Integer>>", "xs.contains(Some(9223372036854775808))", "Boolean", "false")]
+    [InlineData("List<List<Integer>>", "xs.contains([1].add(9223372036854775808))", "Boolean", "false")]
+    [InlineData("List<Integer>", "xs.concat([9223372036854775808])", "List<Integer>", "[1]")]
+    [InlineData("List<Integer>", "xs.concat([1].add(9223372036854775808))", "List<Integer>", "[1, 2]")]
+    [InlineData("List<Integer>", "xs.add(9223372036854775808)", "Two", "[1]")]
+    public void ListOperationsReportOneErrorAtTheOutOfRangeLiteral(string input, string expression, string result, string expected)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            union Two(List<Integer>, String)
+            pure Check(xs: {{input}}): {{result}} {
+              return {{expression}}
+              verify "empty" { ([]) == {{expected}} }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal((4, 10 + expression.IndexOf("9223", StringComparison.Ordinal)), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("xs.add(9223372036854775808)")]
+    [InlineData("xs.remove(9223372036854775808)")]
+    [InlineData("xs.contains(9223372036854775808)")]
+    [InlineData("[1].add(9223372036854775808).Length")]
+    [InlineData("xs.Values.indexOf(9223372036854775808)")]
+    [InlineData("xs.Values.contains(9223372036854775808)")]
+    [InlineData("List.Range(9223372036854775808, 1)")]
+    [InlineData("List.Range(0, 9223372036854775808)")]
+    public void CollectionOperationsCheckTheIntegerArgumentRange(string expression)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            pure Check(xs: Set<Integer>): Integer {
+              let _result = {{expression}}
+              return xs.Length
+
+              verify "empty" { (Set<Integer> { }) == 0 }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal("integer literal `9223372036854775808` is outside the runtime range [-9223372036854775808, 9223372036854775807] of the `Integer` slot required here", diagnostic.Message);
+    }
+
+    [Theory]
+    [InlineData("Set<Mixed> { }.contains(9223372036854775808)", "Integer", 1)]
+    [InlineData("Set<Mixed> { 9223372036854775808 }.Length == 0", "Integer", 1)]
+    [InlineData("Set<Mixed> { }.add(9223372036854775808).Length == 0", "Count", 1)]
+    [InlineData("Set<Mixed> { }.add(9223372036854775808).Length == 0", "Decimal", 0)]
+    [InlineData("xs.contains(9223372036854775808)", "Integer", 1)]
+    public void CollectionItemRangeFollowsTheSelectedTypeCase(string expression, string number, int errors)
+    {
+        var actual = Errors($$"""
+            module App
+            type Count: Integer
+            union Mixed({{number}}, String)
+            pure Check(xs: List<Mixed>): Boolean {
+              return {{expression}}
+              verify "empty" { ([]) == false }
+            }
+            """);
+        Assert.Equal(errors, actual.Count);
+        Assert.All(actual, diagnostic => Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code));
+    }
+
+    [Theory]
+    [InlineData("x: Option<Integer>", "Boolean", "x == Some(9223372036854775808)", "(None) == false", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("x: Option<Integer>", "Boolean", "Some(9223372036854775808) != x", "(None) == true", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("x: Integer", "Option<Integer>", "Some(x)", "(1) == Some(9223372036854775808)", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("x: Integer", "Bytes", "[9223372036854775808]", "(1) == [0]", DiagnosticCodes.WholeNumberConstantOutsideSlotRange)]
+    [InlineData("xs: List<Integer>", "List<Integer>", "xs.fold([], (a, x) => a.add(9223372036854775808))", "([]) == []", DiagnosticCodes.IntegerCheckOutOfRange)]
+    public void ALiteralWithASpecificRangeErrorGetsOnlyThatError(string input, string result, string expression, string row, string code)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            pure Check({{input}}): {{result}} {
+              return {{expression}}
+              verify "one" { {{row}} }
+            }
+            """));
+        Assert.Equal(code, diagnostic.Code);
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("remove")]
+    [InlineData("contains")]
+    public void SetMethodsCheckTheOwnerOfABareCase(string method)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            union Status { Open, Closed(Why: String) }
+            union Other { Gone }
+            pure Pick(xs: Set<Status>): Integer {
+              let _result = xs.{{method}}(Gone)
+              return xs.Length
+
+              verify "empty" { (Set<Status> { }) == 0 }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, diagnostic.Code);
+        Assert.Equal((5, 21 + method.Length), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("Set<Status> { Gone }", "Set<Status>", "Set<Status> { Open }")]
+    [InlineData("Set<Status> { Gone }.Length", "Integer", "1")]
+    public void ASetChecksTheOwnerOfABareCase(string expression, string result, string expected)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            union Status { Open, Closed(Why: String) }
+            union Other { Gone }
+            pure Pick(): {{result}} {
+              return {{expression}}
+              verify "sample" { () == {{expected}} }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, diagnostic.Code);
+        Assert.Equal((5, 24), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Fact]
+    public void SetConstant_AllowsAPathAcrossLines() =>
+        Assert.Empty(Errors("""
+            module Test.Grants
+            private const Grants: Set<String> = Set<String> { "read" }
+            pure CountText(): String {
+              return Grants.Values
+                .Length.Text
+              verify "count" { () == "1" }
+            }
+            """));
+
+    [Theory]
+    [InlineData("Set<Integer> { 9223372036854775808 }", "TRULIC2054", "integer literal `9223372036854775808` is outside the runtime range [-9223372036854775808, 9223372036854775807] of the `Integer` slot required here")]
+    [InlineData("Set<List<Integer>> { [1] }", "TRULIC2125", "Set element `List<Integer>` is not orderable: `List` is not orderable.")]
+    [InlineData("Set<Integer> { true }", "TRULIC2115", "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, and this language defines no conversion between them.")]
+    [InlineData("Set<Integer> { 1 }.add(true)", "TRULIC2132", "`add` on a value of type `Set` takes an element of type `Integer`, and `true` has type `Boolean`.")]
+    [InlineData("Set<Integer> { 1 }.union([2])", "TRULIC2132", "`union` on a value of type `Set` takes a set of type `Set<Integer>`, and `[2]` has type `List<Integer>`.")]
     [InlineData("List.Range(2)", "TRULIC2120", "`Range` on a value of type `List` takes 2 arguments, and this call passes 1.")]
     [InlineData("Integer.tryParse(23)", "TRULIC2132", "`tryParse` on an `Integer` takes a `String` argument, and `23` has type `Integer`.")]
     [InlineData("xs.zip(2, (x, y) => x)", "TRULIC2120", "`zip` takes a list as its first argument, and `2` has type `Integer`.")]

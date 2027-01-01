@@ -519,6 +519,7 @@ internal sealed class ManifestEmitSession
         CoreMapUpdate mapUpdate => BuildRefuses(mapUpdate.Map) || BuildRefuses(mapUpdate.Value),
         CoreCaseConstruct construct => construct.Payload.Any(field => BuildRefuses(field.Value)),
         CoreListLiteral list => list.Elements.Any(BuildRefuses),
+        CoreSetLiteral set => set.Elements.Any(BuildRefuses),
         CoreMapLiteral map => map.Entries.Any(entry => BuildRefuses(entry.Key) || BuildRefuses(entry.Value)),
         CoreSome some => BuildRefuses(some.Value),
         CoreConversion conversion => BuildRefuses(conversion.Operand),
@@ -561,6 +562,10 @@ internal sealed class ManifestEmitSession
                 return;
             case CoreListLiteral list:
                 foreach (var element in list.Elements)
+                    MarkComputations(element, computed);
+                return;
+            case CoreSetLiteral set:
+                foreach (var element in set.Elements)
                     MarkComputations(element, computed);
                 return;
             case CoreMapLiteral map:

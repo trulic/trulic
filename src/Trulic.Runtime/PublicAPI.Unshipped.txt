@@ -631,3 +631,27 @@ static Trulic.Runtime.Internal.TrulicString.IsAsciiLetterOrDigit(string! value) 
 static Trulic.Runtime.Internal.TrulicString.IsAsciiHexDigit(string! value) -> bool
 static Trulic.Runtime.Internal.TrulicString.TryParseInteger(string! value) -> Trulic.Runtime.Option<long>
 static Trulic.Runtime.Internal.TrulicString.TryParseDecimal(string! value) -> Trulic.Runtime.Option<decimal>
+Trulic.Runtime.TrulicSet
+Trulic.Runtime.TrulicSet<T>
+Trulic.Runtime.TrulicSet<T>.Add(T item) -> Trulic.Runtime.TrulicSet<T>
+Trulic.Runtime.TrulicSet<T>.Contains(T item) -> bool
+Trulic.Runtime.TrulicSet<T>.Equals(Trulic.Runtime.TrulicSet<T> other) -> bool
+Trulic.Runtime.TrulicSet<T>.Except(Trulic.Runtime.TrulicSet<T> other) -> Trulic.Runtime.TrulicSet<T>
+Trulic.Runtime.TrulicSet<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<T>!
+Trulic.Runtime.TrulicSet<T>.Intersect(Trulic.Runtime.TrulicSet<T> other) -> Trulic.Runtime.TrulicSet<T>
+Trulic.Runtime.TrulicSet<T>.IsSubsetOf(Trulic.Runtime.TrulicSet<T> other) -> bool
+Trulic.Runtime.TrulicSet<T>.Length.get -> int
+Trulic.Runtime.TrulicSet<T>.Remove(T item) -> Trulic.Runtime.TrulicSet<T>
+Trulic.Runtime.TrulicSet<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Trulic.Runtime.TrulicSet<T>.TrulicSet() -> void
+Trulic.Runtime.TrulicSet<T>.Union(Trulic.Runtime.TrulicSet<T> other) -> Trulic.Runtime.TrulicSet<T>
+Trulic.Runtime.TrulicSet<T>.Values.get -> Trulic.Runtime.TrulicList<T>
+override Trulic.Runtime.TrulicSet<T>.Equals(object? obj) -> bool
+override Trulic.Runtime.TrulicSet<T>.GetHashCode() -> int
+override Trulic.Runtime.TrulicSet<T>.ToString() -> string!
+static Trulic.Runtime.TrulicSet.Empty<T>() -> Trulic.Runtime.TrulicSet<T>
+static Trulic.Runtime.TrulicSet.From<T>(System.Collections.Generic.IEnumerable<T>! items) -> Trulic.Runtime.TrulicSet<T>
+static Trulic.Runtime.TrulicSet.Of<T>(params T[]! items) -> Trulic.Runtime.TrulicSet<T>
+static Trulic.Runtime.TrulicSet<T>.operator !=(Trulic.Runtime.TrulicSet<T> left, Trulic.Runtime.TrulicSet<T> right) -> bool
+static Trulic.Runtime.TrulicSet<T>.operator ==(Trulic.Runtime.TrulicSet<T> left, Trulic.Runtime.TrulicSet<T> right) -> bool
+static Trulic.Runtime.Internal.HostInput.Require<T>(Trulic.Runtime.TrulicSet<T> value, string! parameter) -> void

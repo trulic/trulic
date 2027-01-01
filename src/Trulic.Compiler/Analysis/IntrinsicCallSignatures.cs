@@ -12,13 +12,14 @@ internal enum IntrinsicReceiverKind
     List,
     StringList,
     NestedList,
-    Map,
+    KeyCollection,
 }
 
 internal enum IntrinsicArgumentKind
 {
     Exact,
     ListOfElement,
+    SetOfElement,
     MapKey,
     MapValue,
     Element,
@@ -48,6 +49,7 @@ internal enum CollectionReceiverKind
     List,
     Map,
     String,
+    MapOrSet,
     ListOrMap,
     ListOrString,
     Sequence,
@@ -221,7 +223,9 @@ internal static class IntrinsicCallSignatures
                 new ResolvedBoundIntrinsicReceiver(
                     receiver, baseReceiver, resolved.AliasHops,
                     outer[0], nested[0], inner.AliasHops),
-            IntrinsicReceiverKind.Map when BuiltInArguments(baseReceiver, "Map", 2) is { } map =>
+            IntrinsicReceiverKind.KeyCollection when BuiltInArguments(baseReceiver, "Set", 1) is { } set =>
+                new ResolvedBoundIntrinsicReceiver(receiver, baseReceiver, resolved.AliasHops, MapKey: set[0]),
+            IntrinsicReceiverKind.KeyCollection when BuiltInArguments(baseReceiver, "Map", 2) is { } map =>
                 new ResolvedBoundIntrinsicReceiver(
                     receiver, baseReceiver, resolved.AliasHops,
                     MapKey: map[0], MapValue: map[1]),
@@ -263,6 +267,15 @@ internal static class IntrinsicCallSignatures
             : null;
 
     public static BoundType? ArgumentSlot(
+        IntrinsicArgument argument, BoundType receiver, ModuleAnalysis analysis, SourceLocation location)
+    {
+        var element = receiver is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Set" }, TypeArguments: [var item] }
+            ? item : null;
+        var map = BuiltInArguments(receiver, "Map", 2);
+        return ArgumentSlot(argument, element, map?[0], map?[1], analysis, location);
+    }
+
+    public static BoundType? ArgumentSlot(
         IntrinsicArgument argument,
         BoundType? element,
         BoundType? mapKey,
@@ -273,6 +286,8 @@ internal static class IntrinsicCallSignatures
             IntrinsicArgumentKind.Exact => analysis.BuiltInType(argument.Type!, location),
             IntrinsicArgumentKind.ListOfElement when element is not null =>
                 analysis.BuiltInType("List", [element], location),
+            IntrinsicArgumentKind.SetOfElement when element is not null =>
+                analysis.BuiltInType("Set", [element], location),
             IntrinsicArgumentKind.MapKey => mapKey,
             IntrinsicArgumentKind.MapValue => mapValue,
             IntrinsicArgumentKind.Element => element,
@@ -311,6 +326,7 @@ internal static class IntrinsicCallSignatures
         return found.Value switch
         {
             Policy.ResultContract.Variants.Exact exact => analysis.BuiltInType(exact.TypeName, location),
+            Policy.ResultContract.Variants.ReceiverResult => analysis.Relocate(baseType, location),
             Policy.ResultContract.Variants.IndexOption =>
                 analysis.BuiltInType("Option", [analysis.BuiltInType("Integer", location)], location),
             Policy.ResultContract.Variants.OptionOfElement when list is not null =>
@@ -329,6 +345,7 @@ internal static class IntrinsicCallSignatures
     {
         Policy.ArgumentContract.Variants.Exact exact => new IntrinsicArgument(IntrinsicArgumentKind.Exact, exact.TypeName),
         Policy.ArgumentContract.Variants.ListOfElement => new IntrinsicArgument(IntrinsicArgumentKind.ListOfElement),
+        Policy.ArgumentContract.Variants.SetOfElement => new IntrinsicArgument(IntrinsicArgumentKind.SetOfElement),
         Policy.ArgumentContract.Variants.MapKey => new IntrinsicArgument(IntrinsicArgumentKind.MapKey),
         Policy.ArgumentContract.Variants.MapValue => new IntrinsicArgument(IntrinsicArgumentKind.MapValue),
         Policy.ArgumentContract.Variants.Element => new IntrinsicArgument(IntrinsicArgumentKind.Element),
@@ -350,11 +367,13 @@ internal static class IntrinsicCallSignatures
         if (resolved is null) return null;
         var list = BuiltInArguments(resolved.Base, "List", 1);
         var map = BuiltInArguments(resolved.Base, "Map", 2);
+        var set = BuiltInArguments(resolved.Base, "Set", 1);
         var text = BuiltInArguments(resolved.Base, "String", 0) is not null;
         var matches = contract.ReceiverKind switch
         {
             CollectionReceiverKind.List => list is not null,
             CollectionReceiverKind.Map => map is not null,
+            CollectionReceiverKind.MapOrSet => map is not null || set is not null,
             CollectionReceiverKind.String => text,
             CollectionReceiverKind.ListOrMap => list is not null || map is not null,
             CollectionReceiverKind.ListOrString => list is not null || text,
@@ -367,7 +386,7 @@ internal static class IntrinsicCallSignatures
             ?? (text ? analysis.BuiltInType("String", receiver.Location) : null);
         return new ResolvedBoundCollectionReceiver(
             receiver, resolved.Base, resolved.AliasHops,
-            element, map?[0], map?[1]);
+            element, map?[0], map?[1] ?? set?[0]);
     }
 
     public static BoundType WalkResult(
@@ -385,7 +404,7 @@ internal static class IntrinsicCallSignatures
             Policy.ReceiverContract.Variants.ListReceiver => (IntrinsicReceiverKind.List, "List<T>"),
             Policy.ReceiverContract.Variants.StringListReceiver => (IntrinsicReceiverKind.StringList, "List<String>"),
             Policy.ReceiverContract.Variants.NestedListReceiver => (IntrinsicReceiverKind.NestedList, "List<List<T>>"),
-            Policy.ReceiverContract.Variants.MapReceiver => (IntrinsicReceiverKind.Map, "Map<K, V>"),
+            Policy.ReceiverContract.Variants.KeyCollectionReceiver => (IntrinsicReceiverKind.KeyCollection, "Map<K, V> or Set<T>"),
             _ => throw new InvalidOperationException("Unknown intrinsic receiver contract."),
         };
         var arguments = policy.Arguments.Select(FromPolicy).ToList();
@@ -442,6 +461,7 @@ internal static class IntrinsicCallSignatures
         {
             Policy.CollectionReceiverContract.Variants.ListReceiver => CollectionReceiverKind.List,
             Policy.CollectionReceiverContract.Variants.MapReceiver => CollectionReceiverKind.Map,
+            Policy.CollectionReceiverContract.Variants.MapOrSetReceiver => CollectionReceiverKind.MapOrSet,
             Policy.CollectionReceiverContract.Variants.StringReceiver => CollectionReceiverKind.String,
             Policy.CollectionReceiverContract.Variants.ListOrMapReceiver => CollectionReceiverKind.ListOrMap,
             Policy.CollectionReceiverContract.Variants.ListOrStringReceiver => CollectionReceiverKind.ListOrString,

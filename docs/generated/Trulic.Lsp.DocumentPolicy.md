@@ -11,7 +11,7 @@ _Project: `src/Trulic.Lsp`_
 - delete while open · `Document` · verified
 - only an editor can save or close · `Document` · verified
 
-**Evidence in this build** · source `561451ec5a8d`
+**Evidence in this build** · source `ae7f33a8fe28`
 
 - **Build:** passed
 - **Examples:** 25 passed ([IsOpen](Trulic.Lsp.DocumentPolicy.md#/declarations/function/49734f70656e) 4, [Document](Trulic.Lsp.DocumentPolicy.md#/declarations/union/446f63756d656e74) 21)

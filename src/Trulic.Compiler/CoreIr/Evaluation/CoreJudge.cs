@@ -213,7 +213,7 @@ internal sealed class CoreJudge
         var programModule = _program.Module(bound.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
         var lowered = CoreLowerer.LowerValue(bound, landed ? expression : BeforeLanding(expression));
         if (!landed && lowered.Type is { } type && programModule.Analysis.ResolveBaseType(type) is { AliasHops: > 0, Base: var root }
-            && lowered is CoreListLiteral or CoreMapLiteral or CoreSome or CoreNone or CoreLiteral or CoreLanding { ContainerElements: true })
+            && lowered is CoreListLiteral or CoreSetLiteral or CoreMapLiteral or CoreSome or CoreNone or CoreLiteral or CoreLanding { ContainerElements: true })
             lowered = lowered with { Type = root };
         _interpreter.BeginRun();
         return (true, _interpreter.Closed(lowered, programModule), lowered);

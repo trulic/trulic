@@ -63,21 +63,26 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         ? type.GetGenericTypeDefinition().FullName + "<" + string.Join(",", type.GetGenericArguments().Select(TypeName)) + ">"
         : type.FullName ?? type.Name;
 
-    internal static string ScenarioValue(object? value) => Value(value, scenario: true);
+    private enum Observation { Approval, Scenario, ReplayInput, ReplayOutput }
 
-    internal static string ReplayIdentity(object? value) => Value(value, scenario: true, replay: true);
+    internal static string ScenarioValue(object? value) => Value(value, Observation.Scenario);
+
+    internal static string ReplayInputIdentity(object? value) => Value(value, Observation.ReplayInput);
+
+    internal static string ReplayIdentity(object? value) => Value(value, Observation.ReplayOutput);
 
     // Generated records hide protected fields in display text. Digest their stored values before the assembly unloads.
-    private static string Value(object? value, int depth = 0, bool scenario = false, bool replay = false)
+    private static string Value(object? value, Observation observation = Observation.Approval, int depth = 0)
     {
         if (value is null) return Digest("absent");
         var type = value.GetType();
         if (depth >= 64) throw new ObservationTooDeepException();
-        string Nested(object? item) => Value(item, depth + 1, scenario, replay);
+        var replay = observation is Observation.ReplayInput or Observation.ReplayOutput;
+        string Nested(object? item) => Value(item, observation, depth + 1);
         IEnumerable<KeyValuePair<string, string>> Fields(IReadOnlyList<string> names, object?[] fields) =>
             names.Select((name, i) => new KeyValuePair<string, string>(name, Nested(fields[i]))).OrderBy(f => f.Key, StringComparer.Ordinal);
         // An authored 20.010 answers a question about 20.01. Approval still records the original representation.
-        if (scenario && value is decimal amount) return Digest(Rational.FromDecimal(amount).ToString());
+        if (observation != Observation.Approval && value is decimal amount) return Digest(Rational.FromDecimal(amount).ToString());
         switch (value)
         {
             // Replay compares named fields across declarations. Approval fingerprints keep the original layout.
@@ -112,8 +117,14 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         }
         var name = TypeName(type);
         var generic = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
-        if (value is IEnumerable items && (generic == typeof(TrulicList<>) || generic == typeof(TrulicMap<,>)))
-            return Digest(new { name, Elements = items.Cast<object?>().Select(Nested) });
+        if (value is IEnumerable items && (generic == typeof(TrulicList<>) || generic == typeof(TrulicSet<>) || generic == typeof(TrulicMap<,>)))
+        {
+            var elements = items.Cast<object?>().Select(Nested);
+            // A change to case order must replay the same members. The returned order remains observable.
+            if (observation == Observation.ReplayInput && generic == typeof(TrulicSet<>))
+                elements = elements.Order(StringComparer.Ordinal);
+            return Digest(new { name, Elements = elements });
+        }
         if (generic == typeof(DomainOutcome<>))
             return Digest(new
             {

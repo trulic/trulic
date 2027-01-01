@@ -33,6 +33,7 @@ internal sealed partial class CoreInterpreter
                 return Eval(receiverNode, frame) switch
                 {
                     string text => TrulicString.Length(text),
+                    TrulicSet<object> set => (long)set.Length,
                     TrulicList<object?> list => (long)list.Length,
                     TrulicMap<object, object?> map => TrulicString.Length(map),
                     var other => throw Refuse(call, $"the Length of {Kind(other)}"),
@@ -192,6 +193,22 @@ internal sealed partial class CoreInterpreter
     {
         object? Argument(int i) => Eval(arguments[i], frame);
         EvaluatedFunction Callback(int i) => Argument(i) as EvaluatedFunction ?? throw Refuse(call, $"the callback of {call.Name} is no function");
+        if (receiver is TrulicSet<object> set)
+        {
+            TrulicSet<object> Other() => AsSet(Argument(0), call);
+            return call.Name switch
+            {
+                "contains" => set.Contains(Inspected(Argument(0))!),
+                "add" => set.Add(Inspected(Argument(0))!),
+                "remove" => set.Remove(Inspected(Argument(0))!),
+                "union" => set.Union(Other()),
+                "intersect" => set.Intersect(Other()),
+                "except" => set.Except(Other()),
+                "isSubsetOf" => set.IsSubsetOf(Other()),
+                "Values" => set.Values,
+                _ => throw Refuse(call, $"set operation `{call.Name}`"),
+            };
+        }
         switch (call.Name)
         {
             case "add" when IsTimeValue(receiver):

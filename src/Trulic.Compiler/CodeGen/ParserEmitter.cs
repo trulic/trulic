@@ -540,9 +540,10 @@ public static class ParserEmitter
             return;
         }
 
-        if (Registry.IsBuiltIn(type, "List") && type.Arity == 1)
+        if ((Registry.IsBuiltIn(type, "List") || Registry.IsBuiltIn(type, "Set")) && type.Arity == 1)
         {
-            EmitListParse(sb, ind, rawExpr, pathExpr, type.Arguments[0], assignTo, registry, typeParams, render, redact, okFlag, ctr);
+            EmitSequenceParse(sb, ind, rawExpr, pathExpr, type.Arguments[0], assignTo, registry, typeParams, render, redact, okFlag, ctr,
+                type.Head == "Set" ? EmittedTypeNames.TrulicSet : EmittedTypeNames.TrulicList);
             return;
         }
         if (Registry.IsBuiltIn(type, MapEntry.TypeName) && type.Arity == 2)
@@ -690,10 +691,10 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}}}");
     }
 
-    private static void EmitListParse(
+    private static void EmitSequenceParse(
         StringBuilder sb, string ind, string rawExpr, string pathExpr, BoundTypeRef elem,
         string assignTo, Registry registry, HashSet<string> typeParams, Func<BoundTypeRef, string> render,
-        bool redact, string okFlag, Ctr ctr)
+        bool redact, string okFlag, Ctr ctr, string container)
     {
         var t = ctr.Next();
         var elemCs = render(elem);
@@ -713,19 +714,19 @@ public static class ParserEmitter
         {
             sb.AppendLine($"{ind}        if (__elemOk{t}) {{ if (!draft) __acc{t}.Add(__elem{t}); }} else __listOk{t} = false;");
             sb.AppendLine($"{ind}    }}");
-            sb.AppendLine($"{ind}    if (__listOk{t}) {{ if (!draft) {assignTo} = {EmittedTypeNames.TrulicList}.Of<{elemCs}>(__acc{t}.ToArray()); {okFlag} = true; }}");
+            sb.AppendLine($"{ind}    if (__listOk{t}) {{ if (!draft) {assignTo} = {container}.Of<{elemCs}>(__acc{t}.ToArray()); {okFlag} = true; }}");
         }
         else if (TypeContainsTypeParameter(elem.Type, typeParams))
         {
             sb.AppendLine($"{ind}        if (__elemOk{t}) {{ if (!draft || typeof({elemCs}).IsValueType || !object.ReferenceEquals(__elem{t}, null)) __acc{t}.Add(__elem{t}); else __listOk{t} = false; }} else __listOk{t} = false;");
             sb.AppendLine($"{ind}    }}");
-            sb.AppendLine($"{ind}    if (__listOk{t}) {{ {assignTo} = {EmittedTypeNames.TrulicList}.Of<{elemCs}>(__acc{t}.ToArray()); {okFlag} = true; }}");
+            sb.AppendLine($"{ind}    if (__listOk{t}) {{ {assignTo} = {container}.Of<{elemCs}>(__acc{t}.ToArray()); {okFlag} = true; }}");
         }
         else
         {
             sb.AppendLine($"{ind}        if (__elemOk{t}) __acc{t}.Add(__elem{t}); else __listOk{t} = false;");
             sb.AppendLine($"{ind}    }}");
-            sb.AppendLine($"{ind}    if (__listOk{t}) {{ {assignTo} = {EmittedTypeNames.TrulicList}.Of<{elemCs}>(__acc{t}.ToArray()); {okFlag} = true; }}");
+            sb.AppendLine($"{ind}    if (__listOk{t}) {{ {assignTo} = {container}.Of<{elemCs}>(__acc{t}.ToArray()); {okFlag} = true; }}");
         }
         sb.AppendLine($"{ind}}}");
     }
@@ -1392,7 +1393,7 @@ public static class ParserEmitter
             sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out {scalarCs} {assignTo})) {{ {onFail(Quote("InvalidFormat"))} }}");
             return;
         }
-        if ((Registry.IsBuiltIn(baseType, "List") || Registry.IsBuiltIn(baseType, "Map")
+        if ((Registry.IsBuiltIn(baseType, "List") || Registry.IsBuiltIn(baseType, "Set") || Registry.IsBuiltIn(baseType, "Map")
              || Registry.IsBuiltIn(baseType, MapEntry.TypeName))
             && baseType.Arity > 0)
         {

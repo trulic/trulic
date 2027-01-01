@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Runtime;
 using ReplayKind = Trulic.Verification.ProofPolicy.ReplayKind;
 
@@ -199,7 +200,40 @@ public sealed partial class ConjectureSampler
 
         private string ShownCompletion() => _completed is not { } values ? "the input is outside its type"
             : string.Join(", ", _scope.Block.Binders.Select((binder, i) =>
-                $"{binder.SourceName} = {Show(SampleValues.FromEvaluator(values[i]))}"));
+                $"{binder.SourceName} = {ShowInput(values[i], binder.Type!)}"));
+
+        private string ShowInput(object? value, BoundType type)
+        {
+            var analysis = Module.Analysis;
+            var basis = analysis.ResolveBaseType(type)?.Base ?? type;
+            return value switch
+            {
+                EvaluatedAlias alias => ShowInput(alias.Value, basis),
+                TrulicSet<object> set when set.Length == 0 => basis.Name.Format() + " { }",
+                EvaluatedTypeUnion { CaseType: null } union => ShowInput(union.Value, basis),
+                EvaluatedTypeUnion { CaseType: { } held } union =>
+                    union.Value is EvaluatedRecord or TrulicSet<object>
+                        ? ShowInput(union.Value, held)
+                        : $"{union.CaseTag}({ShowInput(union.Value, held)})",
+                EvaluatedCase { Values.Length: > 0 } variant
+                    when analysis.DeclarationOf(basis) is { Kind: TypeDeclarationKind.Union } declaration
+                    && CheckCarriers.CasesOf(basis, declaration, analysis)
+                        .FirstOrDefault(c => !c.TypeCase && c.Name == variant.CaseName) is { } item
+                    && item.Payload.Count == variant.Values.Length =>
+                    VariantValue.Format(variant.CaseName, variant.FieldNames,
+                        [.. item.Payload.Select((field, i) => ShowInput(variant.Values[i], field.Type))]),
+                EvaluatedRecord record => record.HostTypeName + " { " +
+                    string.Join(", ", record.FieldNames.Select((name, i) => name + ": " +
+                        (analysis.MemberTypeOf(basis, name) is { } field
+                            ? ShowInput(record.Values[i], field)
+                            : Show(SampleValues.FromEvaluator(record.Values[i]))))) + " }",
+                TrulicList<object?> list when basis.TypeArguments is [var item] =>
+                    "[" + string.Join(", ", list.Select(entry => ShowInput(entry, item))) + "]",
+                Trulic.Runtime.Option<object?> { IsSome: true } option when basis.TypeArguments is [var item] =>
+                    $"Some({ShowInput(option.Value, item)})",
+                _ => Show(SampleValues.FromEvaluator(value)),
+            };
+        }
 
         // The first completion takes the plainest value of each open part, and the later ones draw.
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",
@@ -234,6 +268,7 @@ public sealed partial class ConjectureSampler
             "Option" => Trulic.Runtime.Option.None<object?>(),
             "List" => Array.Empty<object>(),
             "Map" => new MapValue([]),
+            "Set" => TrulicSet.Empty<object>(),
             _ => null,
         };
 

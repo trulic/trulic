@@ -74,6 +74,45 @@ public sealed class CompareRevisionsTests : IDisposable
     }
 
     [Fact]
+    public void ReplayUsesTheSameMembersWhenTheOrderOfCasesChanges()
+    {
+        const string source = """
+            module Orders
+            union Color { Red, Blue }
+            pure Colors(xs: Set<Color>): List<Color> {
+                return xs.Values
+                verify "both" { (Set<Color> { Color.Red, Color.Blue }) == [Color.Red, Color.Blue] }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("Red, Blue", "Blue, Red").Replace("[Color.Red, Color.Blue]", "[Color.Blue, Color.Red]"));
+        var replay = Compare("Orders.Colors", 1)["replay"]!;
+        var example = Assert.Single(replay["cases"]!.AsArray())!;
+        Assert.Equal("xs = Set<Color> { Orders.Color.Red, Orders.Color.Blue }", (string?)example["input"]);
+        Assert.Equal("[Orders.Color.Red, Orders.Color.Blue]", (string?)example["baseline"]!["value"]);
+        Assert.Equal("[Orders.Color.Blue, Orders.Color.Red]", (string?)example["candidate"]!["value"]);
+    }
+
+    [Fact]
+    public void ReplayKeepsSetsDistinctFromLists()
+    {
+        const string source = """
+            module Orders
+            pure Grants(xs: Set<String>): Set<String> {
+                return xs.add("a")
+                verify "grant" { (Set<String> { "b", "b" }) == Set<String> { "a", "b" } }
+            }
+            """;
+        Write("old", source);
+        Write("new", source.Replace("\"a\"", "\"c\""));
+        var replay = Compare("Orders.Grants", 1)["replay"]!;
+        var example = Assert.Single(replay["cases"]!.AsArray())!;
+        Assert.Equal("""xs = Set<String> { "b" }""", (string?)example["input"]);
+        Assert.Equal("""Set<String> { "a", "b" }""", (string?)example["baseline"]!["value"]);
+        Assert.Equal("""Set<String> { "b", "c" }""", (string?)example["candidate"]!["value"]);
+    }
+
+    [Fact]
     public void ThePaymentApprovalDoesNotApplyToShipping()
     {
         var orders = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "examples", "Orders.trulic")).ReplaceLineEndings("\n")

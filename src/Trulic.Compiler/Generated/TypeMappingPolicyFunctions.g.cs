@@ -151,6 +151,8 @@ internal static class TypeMappingPolicyFunctions
         string @__trulic_match_subject2 = name;
         switch (@__trulic_match_subject2)
         {
+            case "Set":
+                return true;
             case "Map":
                 return true;
             case "Rational":
@@ -178,11 +180,13 @@ internal static class TypeMappingPolicyFunctions
     internal static bool NeedsBoundaryFieldConverter__Body(string name, bool genericCase)
     {
         #line default
-        #line 139 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
+        #line 142 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject3 = name;
         switch (@__trulic_match_subject3)
         {
             case "Option":
+                return true;
+            case "Set":
                 return true;
             case "List":
                 return true;
@@ -218,7 +222,7 @@ internal static class TypeMappingPolicyFunctions
     internal static bool IsTimeScalar__Body(string name)
     {
         #line default
-        #line 174 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
+        #line 180 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject4 = name;
         switch (@__trulic_match_subject4)
         {

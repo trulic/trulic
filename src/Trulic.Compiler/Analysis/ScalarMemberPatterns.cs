@@ -54,7 +54,7 @@ public static class ScalarMemberPatterns
         var resolvedBase = analysis.ResolveBaseType(scalar);
         var baseType = resolvedBase?.Base;
         if (string.Equals(member, "Length", StringComparison.Ordinal)
-            && baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" } })
+            && baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" or "Set" } })
         {
             return analysis.BuiltInType("Integer", location);
         }

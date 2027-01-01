@@ -263,6 +263,7 @@ internal sealed partial class ExpressionEmitSession
 
     private string EmitLength(string receiver, Analysis.BoundType? receiverType)
     {
+        if (BuiltInNameOf(receiverType) == "Set") return $"((long)({receiver}).Length)";
         var types = CollectionTypes.Of(this, receiverType);
         var arguments = types.Key is not null ? $"<{types.Key}, {types.Value}>"
             : types.Element is not null && !types.Text ? $"<{types.Element}>"
@@ -688,6 +689,10 @@ internal sealed partial class ExpressionEmitSession
 
     private static readonly MemberLowering[] MemberLowerings =
     [
+        new(".union", ".Union", MemberLoweringRoute.Native, MemberContractOwner.Other),
+        new(".intersect", ".Intersect", MemberLoweringRoute.Native, MemberContractOwner.Other),
+        new(".except", ".Except", MemberLoweringRoute.Native, MemberContractOwner.Other),
+        new(".isSubsetOf", ".IsSubsetOf", MemberLoweringRoute.Native, MemberContractOwner.Other),
         new(".concat", ".Concat", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
         new(".zip", ".Zip", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
         new(".groupBy", ".GroupBy", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),

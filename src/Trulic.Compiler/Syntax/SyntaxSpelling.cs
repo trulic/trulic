@@ -271,6 +271,9 @@ internal static class SyntaxSpelling
                     else
                         Add(lambda.Body);
                     break;
+                case SetExpressionSyntax set:
+                    Construct(set.Type, set.Elements);
+                    break;
                 case ListExpressionSyntax list:
                     List(list.Elements);
                     break;

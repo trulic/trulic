@@ -243,7 +243,7 @@ internal static class HostMemberNameAnalyzer
         IReadOnlyCollection<string> holderMethods, SourceLocation at)
     {
         // A member of a type union's struct is TypeUnionAnalyzer's refusal.
-        if (!inRecord && ReservedMemberNames.WrapperMemberNames.Contains(caseName))
+        if (!inRecord && ReservedMemberNames.IsWrapperMember(caseName))
             return null;
         var declares = hasFields ? ReservedMemberNames.PositionalRecordMembers : ReservedMemberNames.RecordMembers;
         if (declares.Contains(caseName))

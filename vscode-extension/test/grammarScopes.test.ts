@@ -25,6 +25,12 @@ function grammarJson(): { repository: Record<string, Record<string, unknown>> } 
 
 let grammar: textmate.IGrammar;
 
+it("paints a set literal and treats union after a dot as a member", () => {
+  const all = tokens('let both = Set<String> { "read" }.union(grants)');
+  expect(scopesOf(all, "Set")).toEqual(["support.type.generic.trulic"]);
+  expect(scopesOf(all, "union")).toEqual(["variable.other.member.trulic"]);
+});
+
 it.each(["union", "error", "enum"])("distinguishes built-in spellings in a %s variant declaration from type uses", (kind) => {
   const members = kind === "enum" ? ["  Integer = 1", "  Decimal = 2"] : ["  Integer", "  Decimal(Value: Integer)"];
   const all = tokens([`${kind} NumericKind {`, ...members, "}", "pure After(value: Integer): Boolean"].join("\n"));

@@ -75,6 +75,8 @@ internal static class IdentityPolicyFunctions
         {
             case "Option":
                 return IdentityField.Optional;
+            case "Set":
+                return IdentityField.Collection;
             case "List":
                 return IdentityField.Collection;
             case "Map":

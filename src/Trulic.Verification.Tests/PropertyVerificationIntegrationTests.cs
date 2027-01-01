@@ -38,6 +38,66 @@ public class PropertyVerificationIntegrationTests : IDisposable
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
+    [Fact]
+    public void ASetLiteralInAClaimCanRunOnASampledInteger()
+    {
+        WriteSource("Items.trulic", """
+            module Test.Items
+            pure Includes(items: Set<Integer>, n: Integer): Boolean {
+              return items.contains(n)
+              verify "hit" { (Set<Integer> { 1 }, 1) == true }
+              verify "membership" forall (n) { (Set<Integer> { n }, n) == true }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Analysis!.Diagnostics);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.True(claim.SampledCases > 0, claim.Message);
+    }
+
+    [Fact]
+    public void SetLengthRetainsTheHostSizeBounds()
+    {
+        WriteSource("Items.trulic", """
+            module Test.Items
+            pure Count(items: Set<Integer>): Integer {
+              return items.Length
+              verify "pair" { (Set<Integer> { 1, 2 }) == 2 }
+              verify "nonnegative" forall (items) { (items) >= 0 }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Analysis!.Diagnostics);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Null(claim.SampledCases);
+    }
+
+    [Theory]
+    [InlineData("items.union(items).Length", "2", "union")]
+    [InlineData("items.Values.Length", "2", "Values")]
+    [InlineData("items.remove(2).Length", "1", "remove")]
+    public void SetsReportTheLimitsOfBothProofAndSampling(string body, string expected, string member)
+    {
+        WriteSource("Items.trulic", $$"""
+            module Test.Items
+            pure Count(items: Set<Integer>): Integer {
+              return {{body}}
+              verify "pair" { (Set<Integer> { 1, 2 }) == {{expected}} }
+              verify "nonnegative" forall (items) { (items) >= 0 }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Analysis!.Diagnostics);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Refused, claim.State);
+        Assert.Equal(0, claim.SampledCases);
+        Assert.Equal($"`{member}` is refused: the proof model does not encode set operations (ADR-0028); "
+            + "the sampler did not answer either: binding `items` is of type `Set` for which no generator exists yet",
+            claim.Message);
+    }
+
     [Theory]
     [InlineData("items.groupBy(x => x).Length", "2", "groupBy")]
     [InlineData("items.concat(items).Length", "4", "concat")]
@@ -745,6 +805,12 @@ public class PropertyVerificationIntegrationTests : IDisposable
     [Theory]
     [InlineData("x: Line", "Line { Name: \"a\", Tags: [], Rush: false }", "x.Name.Length > 0 || x.Rush", VerificationState.Failed, "x = Line { Name: \"\", Tags: [], Rush: false }")]
     [InlineData("x: String", "\"\"", "x.Length <= 100", VerificationState.Failed, "x = String { Length: 101 }")]
+    [InlineData("x: Mixed, y: Boolean", "x: Access { Grants: Set<Integer> { 1 } }, y: true", "y", VerificationState.Failed, "x = Access { Grants: Set<Integer> { } }, y = false")]
+    [InlineData("x: RightsCase, y: Boolean", "x: Set<Integer> { 1 }, y: true", "y", VerificationState.Failed, "x = Set<Integer> { }, y = false")]
+    [InlineData("x: Rights", "Has(Set<Integer> { 1 })", "match x { Has(grants) => grants.Length >= 1 }", VerificationState.Failed, "x = Has(Set<Integer> { })")]
+    [InlineData("x: Held", "Held.Nope", "x == Held.Nope", VerificationState.Failed, "x = Box { Grants: Set<Integer> { }, Access: Access { Grants: Set<Integer> { } } }")]
+    [InlineData("x: Access", "Access { Grants: Set<Integer> { 1 } }", "x.Grants.Length >= 1", VerificationState.Failed, "x = Access { Grants: Set<Integer> { } }")]
+    [InlineData("x: Set<Integer>", "Set<Integer> { 1 }", "x.Length >= 1", VerificationState.Failed, "x = Set<Integer> { }")]
     [InlineData("x: List<Integer>", "[]", "x.Length < 2", VerificationState.Failed, "x = [0, 0]")]
     [InlineData("x: List<Large>", "[]", "x.Length < 2", VerificationState.Failed, "x = [101, 101]")]
     [InlineData("x: String, y: String", "x: \"\", y: \"\"", "x == y", VerificationState.Failed, "x = \"B\", y = \"A\"")]
@@ -768,6 +834,11 @@ public class PropertyVerificationIntegrationTests : IDisposable
               check value > 100 rejects TextError.Refused
             type Day: Date
               check value >= "2024-02-28" && value <= "2024-03-01" rejects TextError.Refused
+            shape Access { Grants: Set<Integer> }
+            union Rights { Has(Grants: Set<Integer>) }
+            union Mixed(Access, Integer)
+            union RightsCase(Set<Integer>, Integer)
+            union Held { Box(Grants: Set<Integer>, Access: Access), Nope }
             shape Line {
               Name: String
               Tags: List<String>

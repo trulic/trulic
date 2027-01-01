@@ -308,6 +308,10 @@ internal static class HirWalk
                 destination.Add(conditional.Then);
                 destination.Add(conditional.Else);
                 break;
+            case BoundSet set:
+                destination.Add(set.Written);
+                AddAll(set.Elements, destination);
+                break;
             case BoundList list:
                 AddAll(list.Elements, destination);
                 break;

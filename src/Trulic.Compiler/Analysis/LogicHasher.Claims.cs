@@ -550,6 +550,11 @@ public static partial class LogicHasher
                     Node(conditional.Then);
                     Node(conditional.Else);
                     break;
+                case BoundSet set:
+                    _out.Open("set");
+                    Node(set.Written);
+                    Nodes(set.Elements);
+                    break;
                 case BoundList list:
                     _out.Open("list");
                     Nodes(list.Elements);

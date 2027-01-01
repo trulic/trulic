@@ -12,6 +12,26 @@ namespace Trulic.Compiler.Tests.E2E;
 public class ManifestCoreRowE2ETests
 {
     [Fact]
+    public void ARefusedSetElementFailsEqualityAndPassesInequality()
+    {
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows("""
+            module Probe.Quantities
+            error Invalid { NotPositive }
+            shape Quantity { N: Integer, check N > 0 rejects Invalid.NotPositive }
+            pure Make(): Set<Quantity> {
+              return Set<Quantity> { Quantity { N: 1 } }
+              verify "checked quantities" {
+                () == Set<Quantity> { Quantity { N: 1 } }
+                () == Set<Quantity> { Quantity { N: -1 } }
+                () != Set<Quantity> { Quantity { N: -1 } }
+              }
+            }
+            """);
+        Assert.Equal([VerifyOutcome.Pass, VerifyOutcome.Fail, VerifyOutcome.Pass],
+            rows.Where(row => row.Name.StartsWith("Make_", StringComparison.Ordinal)).Select(row => row.Outcome));
+    }
+
+    [Fact]
     public void AnExpectedValueTheAliasRefuses_FailsTheRow_InAFieldAndBesideEvents()
     {
         const string source = """

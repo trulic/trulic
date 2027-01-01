@@ -172,6 +172,10 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
                     budget.Expand(list.Length);
                     foreach (var item in list) ChargeEquality(item, depth + 1);
                     break;
+                case TrulicSet<object> set:
+                    budget.Expand(set.Length);
+                    foreach (var item in set) ChargeEquality(item, depth + 1);
+                    break;
                 case TrulicMap<object, object?> map:
                     budget.Expand(2L * map.Length);
                     foreach (var item in map)

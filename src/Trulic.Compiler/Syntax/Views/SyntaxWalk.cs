@@ -149,6 +149,9 @@ public static class SyntaxWalk
                 if (idx.Collection is not null) into.Add(idx.Collection);
                 if (idx.Index is not null) into.Add(idx.Index);
                 break;
+            case SetExpressionSyntax set:
+                into.AddRange(set.Elements);
+                break;
             case ListExpressionSyntax list:
                 into.AddRange(list.Elements);
                 break;

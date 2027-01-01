@@ -180,7 +180,7 @@ public sealed partial class TypeChecker
                 _siteBinders = null;
                 continue;
             }
-            if (node is BoundReturn or BoundWith or BoundRecord or BoundCall
+            if (node is BoundReturn or BoundWith or BoundRecord or BoundSet or BoundCall
                 or BoundBinary { Operator: "==" or "!=" })
             {
                 var scope = hir.ScopeAt(node);
@@ -762,6 +762,11 @@ public sealed partial class TypeChecker
                 }
                 break;
             }
+
+            case BoundSet { Written.Type.TypeArguments: [var element] } set:
+                foreach (var item in set.Elements)
+                    CheckValueAgainst(item, SlotTypeOf(element), "the set element type", scopeNames);
+                break;
 
             case BoundRecord construct:
                 CheckConstruction(construct, scopeNames, analysis);
