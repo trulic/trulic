@@ -19,8 +19,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ScalarClassWireForm))]
-public closed record ScalarClass : global::System.IComparable<ScalarClass>
+internal closed record ScalarClass : global::System.IComparable<ScalarClass>
 {
     private ScalarClass() { }
 
@@ -31,32 +30,26 @@ public closed record ScalarClass : global::System.IComparable<ScalarClass>
     /// </summary>
     public static class Variants
     {
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ScalarClass4BoolCaseWireForm))]
         public sealed record Bool() : ScalarClass, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ScalarClass8IntegralCaseWireForm))]
         public sealed record Integral() : ScalarClass, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ScalarClass10FractionalCaseWireForm))]
         public sealed record Fractional() : ScalarClass, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ScalarClass4TextCaseWireForm))]
         public sealed record Text() : ScalarClass, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ScalarClass6OpaqueCaseWireForm))]
         public sealed record Opaque() : ScalarClass, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ScalarClass12UnclassifiedCaseWireForm))]
         public sealed record Unclassified() : ScalarClass, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -97,352 +90,4 @@ public closed record ScalarClass : global::System.IComparable<ScalarClass>
     public static readonly ScalarClass Text = new Variants.Text();
     public static readonly ScalarClass Opaque = new Variants.Opaque();
     public static readonly ScalarClass Unclassified = new Variants.Unclassified();
-
-    public static global::Trulic.Runtime.ParseResult<ScalarClass> Parse(object? input) => input is global::Trulic.Runtime.Input<ScalarClass> __in ? Parse(__in) : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ScalarClass> Parse(global::Trulic.Runtime.Input<ScalarClass>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
-    public static global::Trulic.Runtime.Input<ScalarClass> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<ScalarClass>(input, ParseAt);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<ScalarClass> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<ScalarClass> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
-
-    internal static global::Trulic.Runtime.ParseResult<ScalarClass> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
-
-    private static global::Trulic.Runtime.ParseResult<ScalarClass> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ScalarClass>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Bool, Integral, Fractional, Text, Opaque, Unclassified" })); return global::Trulic.Runtime.ParseResult.Failure<ScalarClass>(errors); }
-        switch (__tag)
-        {
-            case "Bool":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-            }
-            case "Integral":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-            }
-            case "Fractional":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-            }
-            case "Text":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-            }
-            case "Opaque":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-            }
-            case "Unclassified":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-            }
-            default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Bool, Integral, Fractional, Text, Opaque, Unclassified" }));
-                return global::Trulic.Runtime.ParseResult.Failure<ScalarClass>(errors);
-        }
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic11ScalarClassWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>
-{
-    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass> parsed;
-        try
-        {
-            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.ParseAt(document.RootElement, "", false));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        __Write0(writer, value, options);
-    }
-
-    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a ScalarClass");
-        writer.WriteStartObject();
-        switch (value)
-        {
-            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool __w0:
-                writer.WriteString("$type", "Bool");
-                break;
-            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral __w1:
-                writer.WriteString("$type", "Integral");
-                break;
-            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional __w2:
-                writer.WriteString("$type", "Fractional");
-                break;
-            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text __w3:
-                writer.WriteString("$type", "Text");
-                break;
-            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque __w4:
-                writer.WriteString("$type", "Opaque");
-                break;
-            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified __w5:
-                writer.WriteString("$type", "Unclassified");
-                break;
-        }
-        writer.WriteEndObject();
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic11ScalarClass4BoolCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool>
-{
-    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Bool", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ScalarClass.Bool.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic11ScalarClass8IntegralCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral>
-{
-    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Integral", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ScalarClass.Integral.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic11ScalarClass10FractionalCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional>
-{
-    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Fractional", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ScalarClass.Fractional.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic11ScalarClass4TextCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text>
-{
-    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Text", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ScalarClass.Text.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic11ScalarClass6OpaqueCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque>
-{
-    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Opaque", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ScalarClass.Opaque.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic11ScalarClass12UnclassifiedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified>
-{
-    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Unclassified", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ScalarClass.Unclassified.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified());
-    }
 }

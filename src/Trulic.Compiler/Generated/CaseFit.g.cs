@@ -11,8 +11,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7CaseFitWireForm))]
-public closed record CaseFit : global::System.IComparable<CaseFit>
+internal closed record CaseFit : global::System.IComparable<CaseFit>
 {
     private CaseFit() { }
 
@@ -26,7 +25,6 @@ public closed record CaseFit : global::System.IComparable<CaseFit>
         /// <summary>
         /// The case whose type is the value&apos;s own type.
         /// </summary>
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7CaseFit7OwnTypeCaseWireForm))]
         public sealed record OwnType() : CaseFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -34,7 +32,6 @@ public closed record CaseFit : global::System.IComparable<CaseFit>
         /// <summary>
         /// The one case the value converts to in one step.
         /// </summary>
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7CaseFit9ConvertedCaseWireForm))]
         public sealed record Converted() : CaseFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -43,7 +40,6 @@ public closed record CaseFit : global::System.IComparable<CaseFit>
         /// Two or more cases the value converts to, and none is its own type: an
         /// error at the use that names each.
         /// </summary>
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7CaseFit9AmbiguousCaseWireForm))]
         public sealed record Ambiguous() : CaseFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -51,7 +47,6 @@ public closed record CaseFit : global::System.IComparable<CaseFit>
         /// <summary>
         /// No case holds the value.
         /// </summary>
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7CaseFit6NoCaseCaseWireForm))]
         public sealed record NoCase() : CaseFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -86,256 +81,4 @@ public closed record CaseFit : global::System.IComparable<CaseFit>
     public static readonly CaseFit Converted = new Variants.Converted();
     public static readonly CaseFit Ambiguous = new Variants.Ambiguous();
     public static readonly CaseFit NoCase = new Variants.NoCase();
-
-    public static global::Trulic.Runtime.ParseResult<CaseFit> Parse(object? input) => input is global::Trulic.Runtime.Input<CaseFit> __in ? Parse(__in) : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CaseFit> Parse(global::Trulic.Runtime.Input<CaseFit>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
-    public static global::Trulic.Runtime.Input<CaseFit> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CaseFit>(input, ParseAt);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<CaseFit> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<CaseFit> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
-
-    internal static global::Trulic.Runtime.ParseResult<CaseFit> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
-
-    private static global::Trulic.Runtime.ParseResult<CaseFit> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CaseFit>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "OwnType, Converted, Ambiguous, NoCase" })); return global::Trulic.Runtime.ParseResult.Failure<CaseFit>(errors); }
-        switch (__tag)
-        {
-            case "OwnType":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.OwnType);
-            }
-            case "Converted":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Converted);
-            }
-            case "Ambiguous":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Ambiguous);
-            }
-            case "NoCase":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.NoCase);
-            }
-            default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "OwnType, Converted, Ambiguous, NoCase" }));
-                return global::Trulic.Runtime.ParseResult.Failure<CaseFit>(errors);
-        }
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic7CaseFitWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit>
-{
-    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit> parsed;
-        try
-        {
-            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.ParseAt(document.RootElement, "", false));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        __Write0(writer, value, options);
-    }
-
-    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a CaseFit");
-        writer.WriteStartObject();
-        switch (value)
-        {
-            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType __w0:
-                writer.WriteString("$type", "OwnType");
-                break;
-            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted __w1:
-                writer.WriteString("$type", "Converted");
-                break;
-            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous __w2:
-                writer.WriteString("$type", "Ambiguous");
-                break;
-            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase __w3:
-                writer.WriteString("$type", "NoCase");
-                break;
-        }
-        writer.WriteEndObject();
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic7CaseFit7OwnTypeCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType>
-{
-    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.OwnType", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid CaseFit.OwnType.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic7CaseFit9ConvertedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted>
-{
-    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.Converted", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid CaseFit.Converted.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic7CaseFit9AmbiguousCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous>
-{
-    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.Ambiguous", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid CaseFit.Ambiguous.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic7CaseFit6NoCaseCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase>
-{
-    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.NoCase", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid CaseFit.NoCase.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase());
-    }
 }

@@ -5,7 +5,7 @@ rationale {
   Each rule has one row, with its worst cause and one step that helps.
 }
 
-enum Weakness {
+private enum Weakness {
   Covered = 0
   NotChecked = 1
   Survivor = 2
@@ -15,7 +15,7 @@ enum Weakness {
 /// A check that never ran says less than a change that every example accepts.
 /// The build already reports a confirmed failure, so only a change that
 /// survives keeps such a rule on the list.
-pure Weakest(
+private pure Weakest(
   failed: Boolean,
   uncheckedClaim: Boolean,
   checkedInput: Boolean,
@@ -52,7 +52,7 @@ pure Weakest(
 }
 
 /// The step that lets the search run, by the reason it gave.
-pure AfterNoInput(reason: String): String {
+private pure AfterNoInput(reason: String): String {
   return match reason {
     "no initial entry" => "Declare `init`"
     "no start value found" => "Add an `example` in the state that `init` names"

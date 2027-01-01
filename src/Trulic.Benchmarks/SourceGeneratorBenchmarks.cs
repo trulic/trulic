@@ -171,12 +171,12 @@ public class SourceGeneratorBenchmarks
             $"Bench.Gen{i}.Alias0.g.cs", $"Bench.Gen{i}.Alias1.g.cs",
             $"Bench.Gen{i}.ITrait0.g.cs", $"Bench.Gen{i}.Status0.g.cs",
             $"Bench.Gen{i}.Entity0.g.cs", $"Bench.Gen{i}.Entity1.g.cs", $"Bench.Gen{i}.Entity2.g.cs",
-            $"Bench.Gen{i}.__TrulicParseSupport.g.cs", $"Gen{i}Functions.g.cs",
+            $"Gen{i}Functions.g.cs",
             $"Bench.Gen{i}.__TrulicVerificationManifest.g.cs"
-        }).Order(StringComparer.Ordinal);
-        if (result.GeneratedTrees.Length != moduleCount * 10 ||
+        }).Append("__TrulicParseSupport.g.cs").Order(StringComparer.Ordinal);
+        if (result.GeneratedTrees.Length != moduleCount * 9 + 1 ||
             !sources.Keys.Order(StringComparer.Ordinal).SequenceEqual(expectedHints, StringComparer.Ordinal))
-            throw new InvalidOperationException($"Generator corpus must produce exactly 10 named files per module ({moduleCount} modules).");
+            throw new InvalidOperationException($"Generator corpus must produce 9 files per module and one shared parser helper ({moduleCount} modules).");
         return sources;
     }
 

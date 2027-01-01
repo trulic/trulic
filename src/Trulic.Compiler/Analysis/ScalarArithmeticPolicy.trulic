@@ -14,7 +14,7 @@ rationale {
 /// How much a numeric slot holds. Integer is the only whole number
 /// (ADR-0038) and Decimal holds every Integer. NotNumeric is every other
 /// name, and such a name fits a slot only by identity.
-union NumericWidth {
+private union NumericWidth {
   Whole
   Real
   NotNumeric
@@ -22,21 +22,21 @@ union NumericWidth {
 
 /// Arithmetic distinguishes whole operands from fractional operands.
 /// Decimal names the fractional class, which includes Rational.
-union NumericKind {
+private union NumericKind {
   Integer
   Decimal
 }
 
 /// What an operator over two scalars denotes. Refused is a positive
 /// statement that no value of any type is denoted, not "unknown".
-union ArithmeticResult {
+private union ArithmeticResult {
   Denotes(TypeName: String)
   Refused
 }
 
 /// The width of a numeric scalar name, and the single owner of which names
 /// are numbers.
-pure WidthOf(name: String): NumericWidth {
+private pure WidthOf(name: String): NumericWidth {
   return match name {
     "Integer" => NumericWidth.Whole
     "Decimal" => NumericWidth.Real
@@ -54,7 +54,7 @@ pure WidthOf(name: String): NumericWidth {
 }
 
 /// Whether the name is one of the numeric scalars.
-pure IsNumeric(name: String): Boolean {
+private pure IsNumeric(name: String): Boolean {
   return match WidthOf(name) {
     NotNumeric => false
     _ => true
@@ -69,7 +69,7 @@ pure IsNumeric(name: String): Boolean {
 
 /// The operators that ask for an ordering, so the arithmetic tables, the
 /// analyzers that read them and the row rule ask one set (#908).
-pure IsOrderingOperator(op: String): Boolean {
+private pure IsOrderingOperator(op: String): Boolean {
   return match op {
     "<" => true
     "<=" => true
@@ -91,7 +91,7 @@ pure IsOrderingOperator(op: String): Boolean {
 /// What an operator over two numeric scalars denotes (#882). Every pairing
 /// carries +, -, *, / and ordering. Division and arithmetic with any
 /// fractional operand denote Rational; Integer-only +, -, * stay checked.
-pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult {
+private pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult {
   return match op {
     "/" => ArithmeticResult.Denotes("Rational")
     "+" => SumResult(left, right)
@@ -115,7 +115,7 @@ pure NumericResult(op: String, left: NumericKind, right: NumericKind): Arithmeti
 }
 
 /// The type a sum, difference or product over two numbers denotes.
-pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult {
+private pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult {
   if (left == NumericKind.Decimal || right == NumericKind.Decimal) {
     return ArithmeticResult.Denotes("Rational")
   }
@@ -129,7 +129,7 @@ pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult {
 }
 
 /// Boolean for an ordering, refused for every other operator.
-pure OrderingResult(op: String): ArithmeticResult {
+private pure OrderingResult(op: String): ArithmeticResult {
   if (IsOrderingOperator(op)) {
     return ArithmeticResult.Denotes("Boolean")
   }
@@ -143,7 +143,7 @@ pure OrderingResult(op: String): ArithmeticResult {
 
 /// What an operator over two Strings denotes: + concatenates and ordering is
 /// by code point (section 3.1.2, ADR-0032). There is no String - String.
-pure TextResult(op: String): ArithmeticResult {
+private pure TextResult(op: String): ArithmeticResult {
   if (op == "+") {
     return ArithmeticResult.Denotes("String")
   }
@@ -162,7 +162,7 @@ pure TextResult(op: String): ArithmeticResult {
 /// Instant and Duration do, and so do two values of ONE civil name
 /// (ADR-0029). CalendarDuration does not: one month and thirty days agree on
 /// no date (#798).
-pure OrdersOnTimeline(name: String): Boolean {
+private pure OrdersOnTimeline(name: String): Boolean {
   return match name {
     "Instant" => true
     "Duration" => true
@@ -189,7 +189,7 @@ pure OrdersOnTimeline(name: String): Boolean {
 /// side, and two values of one timeline name order. Everything else with a
 /// temporal operand is refused: Duration + Instant has no meaning, and
 /// Duration / Integer would round with no rounding mode named.
-pure TemporalResult(op: String, left: String, right: String): ArithmeticResult {
+private pure TemporalResult(op: String, left: String, right: String): ArithmeticResult {
   return match (op, left, right) {
     ("+", "Instant", "Duration") => ArithmeticResult.Denotes("Instant")
     ("-", "Instant", "Duration") => ArithmeticResult.Denotes("Instant")
@@ -229,7 +229,7 @@ pure TemporalResult(op: String, left: String, right: String): ArithmeticResult {
 /// operator, so the table's last row is the only way here. The table does not
 /// sit under `if (IsOrderingOperator(op))`: a table below a guard the
 /// decision-table encoder cannot read refuses its reachability claims (#751).
-pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult {
+private pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult {
   if (IsOrderingOperator(op)) {
     if (left == right) {
       if (OrdersOnTimeline(left)) {
@@ -249,7 +249,7 @@ pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticRes
 
 /// A Duration scaled by a whole number is a Duration. A Decimal factor would
 /// round, and the language names no rounding mode there.
-pure ScaledDuration(factor: String): ArithmeticResult {
+private pure ScaledDuration(factor: String): ArithmeticResult {
   return match WidthOf(factor) {
     Whole => ArithmeticResult.Denotes("Duration")
     _ => ArithmeticResult.Refused
@@ -263,7 +263,7 @@ pure ScaledDuration(factor: String): ArithmeticResult {
 }
 
 /// The checked runtime operation for Integer arithmetic.
-pure IntegerMethod(op: String): String {
+private pure IntegerMethod(op: String): String {
   return match op {
     "+" => "AddInteger"
     "-" => "SubtractInteger"
@@ -280,7 +280,7 @@ pure IntegerMethod(op: String): String {
 }
 
 /// Whether a comparison against the bound's exact sign excludes zero.
-pure GuardExcludesZero(op: String, boundSign: Integer): Boolean {
+private pure GuardExcludesZero(op: String, boundSign: Integer): Boolean {
   return match op {
     "!=" => boundSign == 0
     "==" => boundSign != 0
@@ -315,7 +315,7 @@ pure GuardExcludesZero(op: String, boundSign: Integer): Boolean {
 }
 
 /// The comparison with its operands exchanged.
-pure MirrorComparison(op: String): String {
+private pure MirrorComparison(op: String): String {
   return match op {
     "<" => ">"
     ">" => "<"

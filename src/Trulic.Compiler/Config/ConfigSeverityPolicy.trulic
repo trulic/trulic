@@ -12,7 +12,7 @@ rationale {
 }
 
 /// A recognized trulic.json severity override value.
-union ConfigSeverity {
+private union ConfigSeverity {
   Error
   Warning
   Info
@@ -21,13 +21,13 @@ union ConfigSeverity {
 
 /// Result of parsing a trulic.json severity token (already lowercased at
 /// the boundary).
-union SeverityParse {
+private union SeverityParse {
   Recognized(Value: ConfigSeverity)
   Unrecognized
 }
 
 /// Severity vocabulary a rendered diagnostic can carry.
-union RenderedSeverity {
+private union RenderedSeverity {
   Error
   Warning
   Info
@@ -35,13 +35,13 @@ union RenderedSeverity {
 
 /// What applying an override does to a diagnostic: Suppressed drops it,
 /// anything else adjusts its severity.
-union OverrideEffect {
+private union OverrideEffect {
   Dropped
   Adjusted(Severity: RenderedSeverity)
 }
 
 /// Parse a lowercased trulic.json severity token.
-pure ParseSeverityToken(token: String): SeverityParse {
+private pure ParseSeverityToken(token: String): SeverityParse {
   return match token {
     "error" => SeverityParse.Recognized(ConfigSeverity.Error)
     "warning" => SeverityParse.Recognized(ConfigSeverity.Warning)
@@ -62,7 +62,7 @@ pure ParseSeverityToken(token: String): SeverityParse {
 /// How an override value renders as a diagnostic severity. Suppressed
 /// never renders — its diagnostics are dropped before rendering — so it
 /// maps to the weakest severity to keep the function total.
-pure RenderSeverity(o: ConfigSeverity): RenderedSeverity {
+private pure RenderSeverity(o: ConfigSeverity): RenderedSeverity {
   return match o {
     Error => RenderedSeverity.Error
     Warning => RenderedSeverity.Warning
@@ -78,7 +78,7 @@ pure RenderSeverity(o: ConfigSeverity): RenderedSeverity {
 }
 
 /// What applying a configured override does to a diagnostic.
-pure ApplyOverride(o: ConfigSeverity): OverrideEffect {
+private pure ApplyOverride(o: ConfigSeverity): OverrideEffect {
   return match o {
     Suppressed => OverrideEffect.Dropped
     _ => OverrideEffect.Adjusted(RenderSeverity(o))
@@ -96,7 +96,7 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect {
 /// Syntax and semantic errors are locked except for the four advisory
 /// or project boundary checks below. A project cannot waive required
 /// evidence, a failed proof gate or a failure to build the program.
-pure IsOverridable(band: Integer, code: String): Boolean {
+private pure IsOverridable(band: Integer, code: String): Boolean {
   return match (band, code) {
     (1, _) => false
     (2, "TRULIC2030") => true

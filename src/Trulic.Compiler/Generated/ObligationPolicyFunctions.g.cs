@@ -22,14 +22,14 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class ObligationPolicyFunctions
+internal static class ObligationPolicyFunctions
 {
     /// <summary>
     /// The verify rows a function owes of its own: one for a public function,
     /// none for a private one.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "OwnRowsOwed", false)]
-    public static long OwnRowsOwed(bool isPublic)
+    internal static long OwnRowsOwed(bool isPublic)
     {
         #line default
         #line 30 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
@@ -42,7 +42,7 @@ public static class ObligationPolicyFunctions
     /// rows of its own than it owes has nothing guarding it.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "JudgeOwnRows", false)]
-    public static HappyPathObligation JudgeOwnRows(bool isPublic, long ownHappyPaths)
+    internal static HappyPathObligation JudgeOwnRows(bool isPublic, long ownHappyPaths)
     {
         #line default
         #line 41 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
@@ -61,7 +61,7 @@ public static class ObligationPolicyFunctions
     /// regardless of visibility or the number of rows that ran the body.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "JudgeRun", false)]
-    public static HappyPathObligation JudgeRun(long untakenOutcomes)
+    internal static HappyPathObligation JudgeRun(long untakenOutcomes)
     {
         #line default
         #line 58 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
@@ -79,10 +79,10 @@ public static class ObligationPolicyFunctions
     /// An alias or record rejection outside a function&apos;s clause is not a false claim.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "RefuseForeignOwnedRow", false)]
-    public static bool RefuseForeignOwnedRow(bool isFunction, bool isForeign, bool isOwned)
+    internal static bool RefuseForeignOwnedRow(bool isFunction, bool isForeign, bool isOwned)
     {
         #line default
-        #line 72 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 76 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return ((isFunction && isForeign) && isOwned);
         #line default
     }
@@ -91,10 +91,10 @@ public static class ObligationPolicyFunctions
     /// A rejection value must be an error whose members the clause carries.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "CarriesRejectionValue", false)]
-    public static bool CarriesRejectionValue(bool isError, bool carriesEveryMember)
+    internal static bool CarriesRejectionValue(bool isError, bool carriesEveryMember)
     {
         #line default
-        #line 88 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 92 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return (isError && carriesEveryMember);
         #line default
     }
@@ -103,10 +103,10 @@ public static class ObligationPolicyFunctions
     /// Function checks read members of bound values without admitting bare parameter heads.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ObligationPolicy", null, "FunctionCheckReadsMemberValue", false)]
-    public static bool FunctionCheckReadsMemberValue(bool isMemberAccess, bool isBoundValuePath)
+    internal static bool FunctionCheckReadsMemberValue(bool isMemberAccess, bool isBoundValuePath)
     {
         #line default
-        #line 100 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 107 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return (isMemberAccess || isBoundValuePath);
         #line default
     }

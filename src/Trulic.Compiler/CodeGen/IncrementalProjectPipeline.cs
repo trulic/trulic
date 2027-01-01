@@ -42,7 +42,7 @@ internal static class IncrementalProjectPipeline
 
     internal sealed record CachedDomainFile(string HintName, string SourceText, BranchIdSlot[]? BranchSlots);
 
-    internal sealed record DomainEmitSnapshot(CachedDomainFile[] Files, int BranchIdStart, int BranchIdCount, bool CanRebase);
+    internal sealed record DomainEmitSnapshot(string SupportNamespace, CachedDomainFile[] Files, int BranchIdStart, int BranchIdCount, bool CanRebase);
 
     internal sealed class ModuleEmitCache
     {
@@ -515,6 +515,7 @@ internal static class IncrementalProjectPipeline
         var currentBranchId = 0;
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>(totalModules * 4);
 
+        var supportNamespace = EmitNamespaceResolver.Resolve(globalOrder[0].Module, plan.Config);
         for (var i = 0; i < globalOrder.Length; i++)
         {
             var (comp, localIndex, module, _) = globalOrder[i];
@@ -522,6 +523,8 @@ internal static class IncrementalProjectPipeline
             var modEmit = emitCache.Modules[localIndex];
 
             var snapshot = modEmit.TryGetDomainSnapshot();
+            if (snapshot?.SupportNamespace != supportNamespace)
+                snapshot = null;
             if (snapshot is not null && (isProduction || currentBranchId == snapshot.BranchIdStart || snapshot.BranchIdCount == 0))
             {
                 for (var d = 0; d < snapshot.Files.Length; d++)
@@ -557,7 +560,7 @@ internal static class IncrementalProjectPipeline
                 var builtFiles = new List<CachedDomainFile>();
                 var canRebase = !isProduction;
                 foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(
-                    modEmit.Prepared,
+                    modEmit.Prepared, supportNamespace,
                     branches,
                     isProductionEmit: isProduction,
                     keepAllCheckParameters: false,
@@ -585,7 +588,7 @@ internal static class IncrementalProjectPipeline
                 if (snapshot is null)
                 {
                     modEmit.PublishDomainSnapshotIfUnset(
-                        new DomainEmitSnapshot(builtFiles.ToArray(), startBranchId, currentBranchId - startBranchId, canRebase));
+                        new DomainEmitSnapshot(supportNamespace, builtFiles.ToArray(), startBranchId, currentBranchId - startBranchId, canRebase));
                 }
             }
 

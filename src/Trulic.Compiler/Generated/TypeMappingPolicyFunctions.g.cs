@@ -25,13 +25,13 @@ namespace Trulic.Compiler.Naming.TypeMappingPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class TypeMappingPolicyFunctions
+internal static class TypeMappingPolicyFunctions
 {
     /// <summary>
     /// The C# type a Trulic scalar type name emits as.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "CsType", false)]
-    public static string CsType(string name)
+    internal static string CsType(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return CsType__Body(name);
@@ -124,7 +124,7 @@ public static class TypeMappingPolicyFunctions
     /// Bytes stays orderless although its host wrapper could gain unrelated members.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "IsOrderable", false)]
-    public static bool IsOrderable(string name)
+    internal static bool IsOrderable(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return IsOrderable__Body(name);
@@ -193,7 +193,7 @@ public static class TypeMappingPolicyFunctions
     /// the boundary text rule of a time scalar (IsTimeScalar).
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "NeedsFieldConverter", false)]
-    public static bool NeedsFieldConverter(string name, bool opaque)
+    internal static bool NeedsFieldConverter(string name, bool opaque)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return NeedsFieldConverter__Body(name, opaque);
@@ -230,7 +230,7 @@ public static class TypeMappingPolicyFunctions
     /// or in a generic union case.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "NeedsBoundaryFieldConverter", false)]
-    public static bool NeedsBoundaryFieldConverter(string name, bool genericCase)
+    internal static bool NeedsBoundaryFieldConverter(string name, bool genericCase)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return NeedsBoundaryFieldConverter__Body(name, genericCase);
@@ -284,7 +284,7 @@ public static class TypeMappingPolicyFunctions
     /// host&apos;s own JSON converter does not follow.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Naming.TypeMappingPolicy", null, "IsTimeScalar", false)]
-    public static bool IsTimeScalar(string name)
+    internal static bool IsTimeScalar(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return IsTimeScalar__Body(name);

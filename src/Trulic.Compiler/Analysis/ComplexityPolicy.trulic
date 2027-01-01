@@ -5,7 +5,7 @@ rationale {
   Coverage obligations do not depend on this decision.
 }
 
-pure Exceeds(cc: Integer, maximum: Integer): Boolean {
+private pure Exceeds(cc: Integer, maximum: Integer): Boolean {
   return cc > maximum
 
   verify "Strict ceiling" {

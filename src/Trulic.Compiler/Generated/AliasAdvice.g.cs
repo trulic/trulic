@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Analysis.AliasHelpPolicy;
 /// The advice a refusal gives.
 /// </summary>
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public enum AliasAdvice
+internal enum AliasAdvice
 {
     UnwrapOperands,
     UnwrapOperandsAndElements,
@@ -30,12 +30,12 @@ public enum AliasAdvice
 }
 
 /// <summary>
-/// Boundary parsers and text conversions for <see cref="AliasAdvice"/>. A C# enum
+/// Text conversions for <see cref="AliasAdvice"/>. A C# enum
 /// holds no members, so they live beside it.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class AliasAdviceBoundary
+internal static class AliasAdviceBoundary
 {
     /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
     public static string Format(AliasAdvice value) => value switch
@@ -79,97 +79,4 @@ public static class AliasAdviceBoundary
         "PassExpected" => global::Trulic.Runtime.Option.Some<AliasAdvice>(AliasAdvice.PassExpected),
         _ => global::Trulic.Runtime.Option.None<AliasAdvice>(),
     };
-
-    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(object? input) => input is global::Trulic.Runtime.Input<AliasAdvice> __in ? Parse(__in) : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(global::Trulic.Runtime.Input<AliasAdvice>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
-    public static global::Trulic.Runtime.Input<AliasAdvice> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<AliasAdvice>(input, ParseAt);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<AliasAdvice> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<AliasAdvice> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
-
-    internal static global::Trulic.Runtime.ParseResult<AliasAdvice> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
-
-    private static global::Trulic.Runtime.ParseResult<AliasAdvice> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors); }
-        if (__TrulicParseSupport.TryString(input, out string __text))
-        {
-            switch (__text)
-            {
-                case "UnwrapOperands":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapOperands);
-                case "UnwrapOperandsAndElements":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapOperandsAndElements);
-                case "UnwrapContained":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapContained);
-                case "UnwrapContainedAndElements":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapContainedAndElements);
-                case "NoEquality":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.NoEquality);
-                case "UnwrapBase":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapBase);
-                case "UnwrapContainedBase":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapContainedBase);
-                case "UnwrapContainerAlias":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapContainerAlias);
-                case "UnwrapBuilderSource":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapBuilderSource);
-                case "UseOrValidate":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UseOrValidate);
-                case "UseOrRevalidate":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UseOrRevalidate);
-                case "UseExpected":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UseExpected);
-                case "PassOrRevalidate":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassOrRevalidate);
-                case "PassOrRevalidateElements":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassOrRevalidateElements);
-                case "PassExpected":
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassExpected);
-                default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "UnwrapOperands, UnwrapOperandsAndElements, UnwrapContained, UnwrapContainedAndElements, NoEquality, UnwrapBase, UnwrapContainedBase, UnwrapContainerAlias, UnwrapBuilderSource, UseOrValidate, UseOrRevalidate, UseExpected, PassOrRevalidate, PassOrRevalidateElements, PassExpected" })); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors);
-            }
-        }
-        if (__TrulicParseSupport.TryLong(input, out long __number))
-        {
-            switch (__number)
-            {
-                case 0:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapOperands);
-                case 1:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapOperandsAndElements);
-                case 2:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapContained);
-                case 3:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapContainedAndElements);
-                case 4:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.NoEquality);
-                case 5:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapBase);
-                case 6:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapContainedBase);
-                case 7:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapContainerAlias);
-                case 8:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UnwrapBuilderSource);
-                case 9:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UseOrValidate);
-                case 10:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UseOrRevalidate);
-                case 11:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UseExpected);
-                case 12:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassOrRevalidate);
-                case 13:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassOrRevalidateElements);
-                case 14:
-                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassExpected);
-                default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "UnwrapOperands, UnwrapOperandsAndElements, UnwrapContained, UnwrapContainedAndElements, NoEquality, UnwrapBase, UnwrapContainedBase, UnwrapContainerAlias, UnwrapBuilderSource, UseOrValidate, UseOrRevalidate, UseExpected, PassOrRevalidate, PassOrRevalidateElements, PassExpected" })); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors);
-            }
-        }
-        errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors);
-    }
 }

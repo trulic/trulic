@@ -12,7 +12,7 @@ rationale {
 }
 
 /// The advice a refusal gives.
-enum AliasAdvice {
+private enum AliasAdvice {
   UnwrapOperands
   UnwrapOperandsAndElements
   UnwrapContained
@@ -33,7 +33,7 @@ enum AliasAdvice {
 /// The advice for two sibling aliases that meet at an equality, as operands
 /// or inside them. Unwrapping helps only where the raw values have an
 /// equality, and it must reach the aliases the unwrapped values still hold.
-pure SiblingAdvice(inside: Boolean, elements: Boolean, comparable: Boolean): AliasAdvice {
+private pure SiblingAdvice(inside: Boolean, elements: Boolean, comparable: Boolean): AliasAdvice {
   if (!comparable) {
     return AliasAdvice.NoEquality
   }
@@ -54,7 +54,7 @@ pure SiblingAdvice(inside: Boolean, elements: Boolean, comparable: Boolean): Ali
 
 /// The advice for an alias beside its own base: inside the operands, at a
 /// container the alias renames, or at the operands.
-pure BaseAdvice(inside: Boolean, container: Boolean): AliasAdvice {
+private pure BaseAdvice(inside: Boolean, container: Boolean): AliasAdvice {
   if (inside) {
     return AliasAdvice.UnwrapContainedBase
   }
@@ -71,7 +71,7 @@ pure BaseAdvice(inside: Boolean, container: Boolean): AliasAdvice {
 /// The advice for a value a builder converts to an alias it does not
 /// widen to. Validating the source helps only where its raw value converts
 /// to the target alias.
-pure BuilderAdvice(sourceAlias: Boolean, converts: Boolean): AliasAdvice {
+private pure BuilderAdvice(sourceAlias: Boolean, converts: Boolean): AliasAdvice {
   if (!converts) {
     return AliasAdvice.UseExpected
   }
@@ -88,7 +88,7 @@ pure BuilderAdvice(sourceAlias: Boolean, converts: Boolean): AliasAdvice {
 /// The advice for an argument of a sibling alias of its parameter.
 /// Revalidating helps only where the argument's raw value converts to the
 /// parameter's alias, and must reach the alias elements the argument holds.
-pure ArgumentAdvice(elements: Boolean, converts: Boolean): AliasAdvice {
+private pure ArgumentAdvice(elements: Boolean, converts: Boolean): AliasAdvice {
   if (!converts) {
     return AliasAdvice.PassExpected
   }
@@ -105,7 +105,7 @@ pure ArgumentAdvice(elements: Boolean, converts: Boolean): AliasAdvice {
 /// The help text of an advice. The reason says why no conversion helps: the
 /// two raw values for NoEquality, the refused conversion for UseExpected and
 /// PassExpected. Every other advice reads no reason.
-pure Text(advice: AliasAdvice, reason: String): String {
+private pure Text(advice: AliasAdvice, reason: String): String {
   return match advice {
     AliasAdvice.UnwrapOperands => "unwrap every alias layer on both operands before comparing the underlying values"
     AliasAdvice.UnwrapOperandsAndElements => "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"

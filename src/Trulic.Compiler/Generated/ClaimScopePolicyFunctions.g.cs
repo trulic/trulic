@@ -15,10 +15,10 @@ namespace Trulic.Compiler.Docs.ClaimScopePolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class ClaimScopePolicyFunctions
+internal static class ClaimScopePolicyFunctions
 {
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.ClaimScopePolicy", null, "Describe", false)]
-    public static string Describe(string result)
+    internal static string Describe(string result)
     {
         if (result is null) throw new global::System.ArgumentNullException(nameof(result));
         return Describe__Body(result);
@@ -55,7 +55,7 @@ public static class ClaimScopePolicyFunctions
     }
 
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.ClaimScopePolicy", null, "BadgeClass", false)]
-    public static string BadgeClass(string result)
+    internal static string BadgeClass(string result)
     {
         if (result is null) throw new global::System.ArgumentNullException(nameof(result));
         return BadgeClass__Body(result);

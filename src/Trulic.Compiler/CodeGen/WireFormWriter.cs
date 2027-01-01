@@ -429,11 +429,6 @@ internal static class WireFormWriter
     private static string ConverterName(IReadOnlyList<string> parts, string suffix) =>
         "__Trulic" + string.Concat(parts.Select(part => part.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + part)) + suffix;
 
-    internal static bool HasFieldConverters(IEnumerable<WireField> fields, ParserEmitter.Registry? registry, bool timeOnly = false) =>
-        registry is not null
-        && fields.Any(field => field.Type.Type is { } type
-            && TakesConverter(field.Type, type, registry.Analysis, timeOnly));
-
     private static BoundTypeDeclaration? InlineUnionOf(BoundType type, ModuleAnalysis analysis) =>
         analysis.DeclarationOf(type) is { Kind: TypeDeclarationKind.Union or TypeDeclarationKind.Error, TypeCaseCount: 0 } union ? union : null;
 

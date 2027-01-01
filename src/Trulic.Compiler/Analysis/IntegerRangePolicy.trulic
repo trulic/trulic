@@ -6,7 +6,7 @@ rationale {
   retains advisory diagnostics for representable dead constraints.
 }
 
-union RangeJudgment {
+private union RangeJudgment {
   Accepted
   Unrepresentable
   DeadBoundary
@@ -15,7 +15,7 @@ union RangeJudgment {
 /// One range: Integer is the only whole number and runs as a long
 /// (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
 /// representable literal can only make a boundary comparison dead.
-pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment {
+private pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment {
   return match (outsideHostRange, deadBoundary) {
     (true, _) => RangeJudgment.Unrepresentable
     (false, true) => RangeJudgment.DeadBoundary

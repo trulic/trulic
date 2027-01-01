@@ -7,7 +7,7 @@ rationale {
   claim never takes the colour of a proven one.
 }
 
-pure Describe(result: String): String {
+private pure Describe(result: String): String {
   return match result {
     "verified" => "listed examples checked"
     "proven" => "proved for every input in the stated scope; value comparisons assume applicable preconditions"
@@ -30,7 +30,7 @@ pure Describe(result: String): String {
   }
 }
 
-pure BadgeClass(result: String): String {
+private pure BadgeClass(result: String): String {
   return match result {
     "verified" => "verified"
     "proven" => "proven"

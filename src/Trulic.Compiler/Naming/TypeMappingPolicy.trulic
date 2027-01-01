@@ -18,7 +18,7 @@ rationale {
 }
 
 /// The C# type a Trulic scalar type name emits as.
-pure CsType(name: String): String {
+private pure CsType(name: String): String {
   return match name {
     "Integer" => "long"
     "Decimal" => "decimal"
@@ -64,7 +64,7 @@ pure CsType(name: String): String {
 
 /// Whether the runtime type for a built-in scalar implements IComparable.
 /// Bytes stays orderless although its host wrapper could gain unrelated members.
-pure IsOrderable(name: String): Boolean {
+private pure IsOrderable(name: String): Boolean {
   return match name {
     "Integer" => true
     "Decimal" => true
@@ -104,7 +104,7 @@ pure IsOrderable(name: String): Boolean {
 
 /// Field types that need Trulic wire handling, exact numeric validation, or
 /// the boundary text rule of a time scalar (IsTimeScalar).
-pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean {
+private pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean {
   return match name {
     "Map" => true
     "Rational" => true
@@ -135,7 +135,7 @@ pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean {
 
 /// Fields whose wire form needs the boundary parser in a shape or entity,
 /// or in a generic union case.
-pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean {
+private pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean {
   return match name {
     "Option" => true
     "List" => true
@@ -170,7 +170,7 @@ pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean {
 /// The time scalars, whose boundary text rule (an Instant only with an
 /// offset, a LocalDateTime only without one, an ISO 8601 Duration) the
 /// host's own JSON converter does not follow.
-pure IsTimeScalar(name: String): Boolean {
+private pure IsTimeScalar(name: String): Boolean {
   return match name {
     "Instant" => true
     "LocalDateTime" => true

@@ -21,7 +21,7 @@ rationale {
 /// vocabulary this table reasons over — a union, a shape, an entity, a
 /// generic instantiation (Option, Result, List, Map), an error type, or any
 /// user-declared name.
-union ScalarClass {
+private union ScalarClass {
   Bool
   Integral
   Fractional
@@ -31,7 +31,7 @@ union ScalarClass {
 }
 
 /// Whether a literal pattern of one class can match a subject of another.
-union LiteralPatternFit {
+private union LiteralPatternFit {
   Compatible
   Incompatible
   Undetermined
@@ -43,7 +43,7 @@ union LiteralPatternFit {
 ///
 /// The remedy is a property of the class, so it lives beside the
 /// classification rather than as a branch in the analyzer.
-union LiteralRemedy {
+private union LiteralRemedy {
   LiteralOrComparison
   LiteralOnly
   NoLiteral
@@ -67,7 +67,7 @@ union LiteralRemedy {
 /// Duration left this block when it gained its row. It emits TimeSpan,
 /// which has no constant-pattern spelling, so it is Opaque with Date and
 /// Time, and CalendarDuration and Zone join them for the same reason.
-pure ClassOfType(name: String): ScalarClass {
+private pure ClassOfType(name: String): ScalarClass {
   return match name {
     "Boolean" => ScalarClass.Bool
     "Integer" => ScalarClass.Integral
@@ -118,7 +118,7 @@ pure ClassOfType(name: String): ScalarClass {
 /// `0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
 /// Integer literal does. None declines because the parser never builds one:
 /// `none` parses to NoneExpr, so LiteralKind.None reaches no arm.
-pure ClassOfLiteral(kind: String): ScalarClass {
+private pure ClassOfLiteral(kind: String): ScalarClass {
   return match kind {
     "Boolean" => ScalarClass.Bool
     "Integer" => ScalarClass.Integral
@@ -154,7 +154,7 @@ pure ClassOfLiteral(kind: String): ScalarClass {
 /// Compatible means the CLASSES agree, not that the arm will match. A
 /// literal outside the subject's host range is a second question with a
 /// second answer, rather than per-width classes squaring this table.
-pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit {
+private pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit {
   return match (literal, subject) {
     (Unclassified, _) => LiteralPatternFit.Undetermined
     (_, Unclassified) => LiteralPatternFit.Undetermined
@@ -218,7 +218,7 @@ pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): Literal
 /// The Opaque row is true and REACHED by a program that COMPILES, which is
 /// the only kind that can support a claim about a run-time throw: a
 /// destructuring arm over the subject's own members, for every Opaque name.
-pure ClosableByWildcard(subject: ScalarClass): Boolean {
+private pure ClosableByWildcard(subject: ScalarClass): Boolean {
   return match subject {
     Bool => true
     Integral => true
@@ -242,7 +242,7 @@ pure ClosableByWildcard(subject: ScalarClass): Boolean {
 /// wildcard that compile for every class. An advised form passes analysis and
 /// Roslyn, while an unadvised form stops at TRULIC2101, for every built-in
 /// subject in each covered class.
-pure RemediesFor(subject: ScalarClass): LiteralRemedy {
+private pure RemediesFor(subject: ScalarClass): LiteralRemedy {
   return match subject {
     Integral => LiteralRemedy.LiteralOrComparison
     Fractional => LiteralRemedy.LiteralOrComparison
@@ -265,7 +265,7 @@ pure RemediesFor(subject: ScalarClass): LiteralRemedy {
 /// What owns a case that a pattern position can match: a variant of a
 /// union, a member of an enum, a type case of a union, or a kind of an
 /// error.
-union CaseOwner {
+private union CaseOwner {
   Variant
   Member
   TypeCase
@@ -276,7 +276,7 @@ union CaseOwner {
 /// (#1364). A pattern is read by the case of its first letter (ADR-0040),
 /// so `draft` binds every value where `Draft` would match one case. The
 /// two spellings differ only in case.
-pure SpellsCase(binder: String, caseName: String): Boolean {
+private pure SpellsCase(binder: String, caseName: String): Boolean {
   return binder.equalsIgnoringCase(caseName)
 
   verify "A binder spells a case when only the case of a letter differs" {
@@ -292,7 +292,7 @@ pure SpellsCase(binder: String, caseName: String): Boolean {
 /// `length` letters, reads as a misspelling of that case (#1668). One edit is
 /// always near; more edits are near when each covers three letters of the
 /// name. Zero edits is SpellsCase, which has its own diagnostic.
-pure IsNearCase(distance: Integer, length: Integer): Boolean {
+private pure IsNearCase(distance: Integer, length: Integer): Boolean {
   return distance > 0 && (distance == 1 || distance <= length / 3)
 
   verify "A near case is one edit away, or one edit for each three letters" {
@@ -308,7 +308,7 @@ pure IsNearCase(distance: Integer, length: Integer): Boolean {
 }
 
 /// The word a message uses for a case of each owner.
-pure CaseNoun(owner: CaseOwner): String {
+private pure CaseNoun(owner: CaseOwner): String {
   return match owner {
     Variant => "variant"
     Member => "member"

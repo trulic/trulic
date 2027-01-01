@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Docs.ReachabilityPolicy;
 /// How far a search went from the legal entries of one machine.
 /// </summary>
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public enum ReachSearch
+internal enum ReachSearch
 {
     NotRun = 0,
     Sampled = 1,
@@ -19,12 +19,12 @@ public enum ReachSearch
 }
 
 /// <summary>
-/// Boundary parsers and text conversions for <see cref="ReachSearch"/>. A C# enum
+/// Text conversions for <see cref="ReachSearch"/>. A C# enum
 /// holds no members, so they live beside it.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class ReachSearchBoundary
+internal static class ReachSearchBoundary
 {
     /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
     public static string Format(ReachSearch value) => value switch
@@ -46,53 +46,4 @@ public static class ReachSearchBoundary
         "Complete" => global::Trulic.Runtime.Option.Some<ReachSearch>(ReachSearch.Complete),
         _ => global::Trulic.Runtime.Option.None<ReachSearch>(),
     };
-
-    public static global::Trulic.Runtime.ParseResult<ReachSearch> Parse(object? input) => input is global::Trulic.Runtime.Input<ReachSearch> __in ? Parse(__in) : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ReachSearch> Parse(global::Trulic.Runtime.Input<ReachSearch>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
-    public static global::Trulic.Runtime.Input<ReachSearch> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<ReachSearch>(input, ParseAt);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<ReachSearch> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<ReachSearch> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
-
-    internal static global::Trulic.Runtime.ParseResult<ReachSearch> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
-
-    private static global::Trulic.Runtime.ParseResult<ReachSearch> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<ReachSearch>(errors); }
-        if (__TrulicParseSupport.TryString(input, out string __text))
-        {
-            switch (__text)
-            {
-                case "NotRun":
-                    return global::Trulic.Runtime.ParseResult.Success<ReachSearch>(ReachSearch.NotRun);
-                case "Sampled":
-                    return global::Trulic.Runtime.ParseResult.Success<ReachSearch>(ReachSearch.Sampled);
-                case "Bounded":
-                    return global::Trulic.Runtime.ParseResult.Success<ReachSearch>(ReachSearch.Bounded);
-                case "Complete":
-                    return global::Trulic.Runtime.ParseResult.Success<ReachSearch>(ReachSearch.Complete);
-                default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "NotRun, Sampled, Bounded, Complete" })); return global::Trulic.Runtime.ParseResult.Failure<ReachSearch>(errors);
-            }
-        }
-        if (__TrulicParseSupport.TryLong(input, out long __number))
-        {
-            switch (__number)
-            {
-                case 0:
-                    return global::Trulic.Runtime.ParseResult.Success<ReachSearch>(ReachSearch.NotRun);
-                case 1:
-                    return global::Trulic.Runtime.ParseResult.Success<ReachSearch>(ReachSearch.Sampled);
-                case 2:
-                    return global::Trulic.Runtime.ParseResult.Success<ReachSearch>(ReachSearch.Bounded);
-                case 3:
-                    return global::Trulic.Runtime.ParseResult.Success<ReachSearch>(ReachSearch.Complete);
-                default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "NotRun, Sampled, Bounded, Complete" })); return global::Trulic.Runtime.ParseResult.Failure<ReachSearch>(errors);
-            }
-        }
-        errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ReachSearch>(errors);
-    }
 }

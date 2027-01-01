@@ -19,13 +19,13 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class ConfigSeverityPolicyFunctions
+internal static class ConfigSeverityPolicyFunctions
 {
     /// <summary>
     /// Parse a lowercased trulic.json severity token.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Config.ConfigSeverityPolicy", null, "ParseSeverityToken", false)]
-    public static SeverityParse ParseSeverityToken(string token)
+    internal static SeverityParse ParseSeverityToken(string token)
     {
         if (token is null) throw new global::System.ArgumentNullException(nameof(token));
         return ParseSeverityToken__Body(token);
@@ -67,7 +67,7 @@ public static class ConfigSeverityPolicyFunctions
     /// maps to the weakest severity to keep the function total.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Config.ConfigSeverityPolicy", null, "RenderSeverity", false)]
-    public static RenderedSeverity RenderSeverity(this ConfigSeverity o)
+    internal static RenderedSeverity RenderSeverity(this ConfigSeverity o)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(o, nameof(o));
         return RenderSeverity__Body(o);
@@ -99,7 +99,7 @@ public static class ConfigSeverityPolicyFunctions
     /// What applying a configured override does to a diagnostic.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Config.ConfigSeverityPolicy", null, "ApplyOverride", false)]
-    public static OverrideEffect ApplyOverride(this ConfigSeverity o)
+    internal static OverrideEffect ApplyOverride(this ConfigSeverity o)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(o, nameof(o));
         return ApplyOverride__Body(o);
@@ -130,7 +130,7 @@ public static class ConfigSeverityPolicyFunctions
     /// evidence, a failed proof gate or a failure to build the program.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Config.ConfigSeverityPolicy", null, "IsOverridable", false)]
-    public static bool IsOverridable(long band, string code)
+    internal static bool IsOverridable(long band, string code)
     {
         if (code is null) throw new global::System.ArgumentNullException(nameof(code));
         return IsOverridable__Body(band, code);

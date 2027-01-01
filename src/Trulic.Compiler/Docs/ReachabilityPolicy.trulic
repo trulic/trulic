@@ -6,7 +6,7 @@ rationale {
 }
 
 /// How far a search went from the legal entries of one machine.
-enum ReachSearch {
+private enum ReachSearch {
   NotRun = 0
   Sampled = 1
   Bounded = 2
@@ -14,7 +14,7 @@ enum ReachSearch {
 }
 
 /// What a search says about one declared state.
-enum ReachAnswer {
+private enum ReachAnswer {
   Occurs = 0
   CannotOccur = 1
   NotReached = 2
@@ -22,7 +22,12 @@ enum ReachAnswer {
 
 /// The search took every history of at most `depth` steps. With a `gap`, it
 /// left out an input or a command, so even one step can lead somewhere else.
-pure Extent(started: Boolean, finished: Boolean, gap: Boolean, depth: Integer): ReachSearch {
+private pure Extent(
+  started: Boolean,
+  finished: Boolean,
+  gap: Boolean,
+  depth: Integer
+): ReachSearch {
   if (!started) {
     return ReachSearch.NotRun
   }
@@ -51,7 +56,7 @@ pure Extent(started: Boolean, finished: Boolean, gap: Boolean, depth: Integer): 
   }
 }
 
-pure Answer(search: ReachSearch, reached: Boolean): ReachAnswer {
+private pure Answer(search: ReachSearch, reached: Boolean): ReachAnswer {
   if (reached) {
     return ReachAnswer.Occurs
   }

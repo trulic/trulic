@@ -210,6 +210,8 @@ public static class CodeGenPipeline
         foreach (var m in orderedModules)
             if (!sharedNamespaces.ContainsKey(m.Name))
                 sharedNamespaces[m.Name] = Naming.EmitNamespaceResolver.Resolve(m, config);
+        var supportNamespace = orderedModules.FirstOrDefault(m => emitOnly is null || emitOnly.Contains(m.Name)) is { } owner
+            ? sharedNamespaces[owner.Name] : "";
         var sharedEmitContext = Naming.EmitContext.Build(orderedModules);
         var sharedRedactingTags = CSharpEmitter.CollectRedactingTags(orderedModules);
         var sharedGovernors = Analysis.TransitionOwnership.Governors(orderedModules);
@@ -236,7 +238,7 @@ public static class CodeGenPipeline
                     precomputedRejectingFunctions: sharedRejectingFunctions);
                 if (domainOutputs is not null)
                     domainOutputs[k] = new List<(string HintName, string SourceText)>(
-                        CSharpEmitter.EmitPrepared(prepared[k], branches: null, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests));
+                        CSharpEmitter.EmitPrepared(prepared[k], supportNamespace, branches: null, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests));
                 if (manifests is not null)
                     manifests[k] = new List<(string HintName, string SourceText)>(
                         ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, prepared[k]));
@@ -249,7 +251,7 @@ public static class CodeGenPipeline
                 var module = orderedModules[k];
                 var domainList = domainOutputs is not null
                     ? (IEnumerable<(string HintName, string SourceText)>)domainOutputs[k]
-                    : CSharpEmitter.EmitPrepared(prepared[k], branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests);
+                    : CSharpEmitter.EmitPrepared(prepared[k], supportNamespace, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests);
                 foreach (var (hintName, sourceText) in domainList)
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
@@ -275,7 +277,7 @@ public static class CodeGenPipeline
                     precomputedEmitContext: sharedEmitContext,
                     precomputedRedactingTags: sharedRedactingTags);
 
-                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests))
+                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep, supportNamespace, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests))
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
                 }
@@ -308,13 +310,25 @@ public static class CodeGenPipeline
         List<(string ModuleName, bool IsDomain, string HintName, string SourceText)> emitted)
     {
         var uses = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
-        foreach (var (_, isDomain, hintName, _) in emitted)
-            if (isDomain)
+        string? supportNamespace = null;
+        var civilTime = false;
+        foreach (var (_, isDomain, hintName, source) in emitted)
+        {
+            if (!isDomain) continue;
+            if (hintName is ParserEmitter.SupportHint or ParserEmitter.CivilTimeHint)
+            {
+                supportNamespace = source;
+                civilTime |= hintName == ParserEmitter.CivilTimeHint;
+            }
+            else
                 uses[hintName] = uses.TryGetValue(hintName, out var count) ? count + 1 : 1;
+        }
         var taken = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
         var result = new List<(string HintName, string SourceText)>(emitted.Count);
         foreach (var (moduleName, isDomain, hintName, sourceText) in emitted)
         {
+            if (isDomain && hintName is ParserEmitter.SupportHint or ParserEmitter.CivilTimeHint)
+                continue;
             var qualified = isDomain && uses[hintName] > 1 ? $"{moduleName}.{hintName}" : hintName;
             var name = qualified;
             for (var number = 2; !taken.Add(name); number++)
@@ -322,6 +336,8 @@ public static class CodeGenPipeline
             result.Add((name, sourceText));
         }
 
+        if (supportNamespace is not null)
+            result.Add((ParserEmitter.SupportHint, CommonEmitter.WrapInNamespace(supportNamespace, ParserEmitter.EmitSupportClass(civilTime))));
         return result;
     }
 
@@ -332,6 +348,7 @@ public static class CodeGenPipeline
         private readonly bool _omitInstrumentation;
         private readonly bool _canIncremental;
         private readonly ParsedModule[] _orderedModules;
+        private readonly string _supportNamespace;
         private readonly string[] _orderedPaths;
         private readonly IReadOnlyDictionary<string, ParsedModule>? _baselineLookup;
         private readonly HashSet<string>? _baselineEventUnionNames;
@@ -367,6 +384,7 @@ public static class CodeGenPipeline
 
             var (orderedModules, orderedPaths) = CanonicalOrder(modules, modulePaths);
             _orderedModules = orderedModules.ToArray();
+            _supportNamespace = orderedModules.Count == 0 ? "" : Naming.EmitNamespaceResolver.Resolve(orderedModules[0], config);
             _orderedPaths = orderedPaths.ToArray();
 
             var indexByName = new Dictionary<string, int>(_orderedModules.Length, System.StringComparer.Ordinal);
@@ -423,7 +441,7 @@ public static class CodeGenPipeline
                     var sourceFile = _orderedPaths[k];
                     var prep = CSharpEmitter.Prepare(
                         module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits, precomputedAnalysis: precomputed[k]);
-                    _domainFiles[k] = CSharpEmitter.EmitPrepared(prep, branches: null, isProductionEmit: true, keepAllCheckParameters: true, emitVerificationBridge: true).ToArray();
+                    _domainFiles[k] = CSharpEmitter.EmitPrepared(prep, _supportNamespace, branches: null, isProductionEmit: true, keepAllCheckParameters: true, emitVerificationBridge: true).ToArray();
                     _manifestFiles[k] = ManifestEmitter.Emit(
                         module, _orderedModules, sourceFile, config, EmptyTargetHashes, prep).ToArray();
                 });
@@ -454,7 +472,7 @@ public static class CodeGenPipeline
 
                     var prep = CSharpEmitter.Prepare(
                         module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits, precomputedAnalysis: baselineAnalyses.For(module));
-                    var domains = CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit: omitInstrumentation, keepAllCheckParameters: omitInstrumentation, emitVerificationBridge: true).ToArray();
+                    var domains = CSharpEmitter.EmitPrepared(prep, _supportNamespace, branches, isProductionEmit: omitInstrumentation, keepAllCheckParameters: omitInstrumentation, emitVerificationBridge: true).ToArray();
                     _domainFiles[k] = domains;
                     foreach (var (hintName, sourceText) in domains)
                     {
@@ -670,7 +688,7 @@ public static class CodeGenPipeline
                     var prep = CSharpEmitter.Prepare(
                         module, ordered, lookup, eventUnionNames, _config, sourceFile, calleeEmits);
                     foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(
-                        prep, branches, isProductionEmit: _omitInstrumentation, keepAllCheckParameters: _omitInstrumentation, emitVerificationBridge: true))
+                        prep, _supportNamespace, branches, isProductionEmit: _omitInstrumentation, keepAllCheckParameters: _omitInstrumentation, emitVerificationBridge: true))
                     {
                         emitted.Add((module.Name, true, hintName, sourceText));
                     }
