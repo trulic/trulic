@@ -38,10 +38,45 @@ public class PropertyVerificationIntegrationTests : IDisposable
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
+    [Fact]
+    public void ASetLiteralInAClaimCanRunOnASampledInteger()
+    {
+        WriteSource("Items.trulic", """
+            module Test.Items
+            pure Includes(items: Set<Integer>, n: Integer): Boolean {
+              return items.contains(n)
+              verify "hit" { (Set<Integer> { 1 }, 1) == true }
+              verify "membership" forall (n) { (Set<Integer> { n }, n) == true }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Analysis!.Diagnostics);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.True(claim.SampledCases > 0, claim.Message);
+    }
+
+    [Fact]
+    public void SetLengthRetainsTheHostSizeBounds()
+    {
+        WriteSource("Items.trulic", """
+            module Test.Items
+            pure Count(items: Set<Integer>): Integer {
+              return items.Length
+              verify "pair" { (Set<Integer> { 1, 2 }) == 2 }
+              verify "nonnegative" forall (items) { (items) >= 0 }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Analysis!.Diagnostics);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Null(claim.SampledCases);
+    }
+
     [Theory]
     [InlineData("items.union(items).Length", "2", "union")]
     [InlineData("items.Values.Length", "2", "Values")]
-    [InlineData("items.Length", "2", "Length")]
     [InlineData("items.remove(2).Length", "1", "remove")]
     public void SetsReportTheLimitsOfBothProofAndSampling(string body, string expected, string member)
     {

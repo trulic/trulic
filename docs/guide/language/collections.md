@@ -151,7 +151,7 @@ pure Missing(grants: Set<String>): List<String> {
     return required.except(grants).Values
 
     verify "which permissions does the approver still need?" {
-        (Set<String> {}) == ["approve", "read"]
+        (Set<String> { }) == ["approve", "read"]
         (Set<String> { "read", "read" }) == ["approve"]
         (Set<String> { "approve", "read", "print" }) == []
     }

@@ -421,6 +421,7 @@ internal sealed partial class CoreInterpreter
         long or int => "an Integer",
         decimal => "a Decimal",
         TrulicList<object?> => "a List",
+        TrulicSet<object> => "a Set",
         TrulicMap<object, object?> => "a Map",
         Option<object?> => "an Option",
         Result<object?, object?> => "a Result",

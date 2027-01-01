@@ -759,6 +759,8 @@ internal static class SampleValues
                     ToEvaluator(evaluator, payload[index], fieldType, owner, at), module, at);
             case string or bool:
                 return value;
+            case IList items when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Set" } && type.TypeArguments.Count == 1:
+                return TrulicSet.From(items.Cast<object?>().Select(item => ToEvaluator(evaluator, item, type.TypeArguments[0], module, at)!));
             case IList items when type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1:
                 return TrulicList.Of([.. items.Cast<object?>().Select(item => ToEvaluator(evaluator, item, type.TypeArguments[0], module, at))]);
             case Option<object?> option when type.TypeArguments is [var held]:
@@ -851,7 +853,7 @@ internal static class SampleValues
             case string or bool:
                 result = value;
                 return true;
-            case IList items when type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1:
+            case IList items when type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Set" } collection && type.TypeArguments.Count == 1:
                 var itemType = type.TypeArguments[0];
                 var list = new object?[items.Count];
                 for (var i = 0; i < items.Count; i++)
@@ -862,7 +864,7 @@ internal static class SampleValues
                         return false;
                     }
                 }
-                result = TrulicList.Of(list);
+                result = collection.Name == "Set" ? TrulicSet.From(list.Select(item => item!)) : TrulicList.Of(list);
                 return true;
             case Option<object?> option when type.TypeArguments is [var optional]:
                 result = value;

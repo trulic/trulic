@@ -234,6 +234,7 @@ public sealed partial class ConjectureSampler
             "Option" => Trulic.Runtime.Option.None<object?>(),
             "List" => Array.Empty<object>(),
             "Map" => new MapValue([]),
+            "Set" => TrulicSet.Empty<object>(),
             _ => null,
         };
 

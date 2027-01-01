@@ -421,6 +421,7 @@ internal sealed class StateSearch
         EvaluatedTypeUnion union => Size(union.Value),
         Option<object?> { IsSome: true } option => Size(option.Value),
         TrulicList<object?> list => 1 + list.Sum(Size),
+        TrulicSet<object> set => 1 + set.Sum(Size),
         TrulicMap<object, object?> map => 1 + map.Sum(entry => Size(entry.Key) + Size(entry.Value)),
         _ => 1,
     };
@@ -445,6 +446,7 @@ internal sealed class StateSearch
             (EvaluatedTypeUnion a, EvaluatedTypeUnion b) => a.CaseIndex == b.CaseIndex && a.Declaration == b.Declaration && Equals(a.Value, b.Value),
             (Option<object?> a, Option<object?> b) => a.IsSome == b.IsSome && (a.IsNone || Equals(a.Value, b.Value)),
             (TrulicList<object?> a, TrulicList<object?> b) => a.Length == b.Length && a.Zip(b).All(pair => Equals(pair.First, pair.Second)),
+            (TrulicSet<object> a, TrulicSet<object> b) => a.Length == b.Length && a.Zip(b).All(pair => Equals(pair.First, pair.Second)),
             (TrulicMap<object, object?> a, TrulicMap<object, object?> b) => a.Length == b.Length
                 && a.Zip(b).All(pair => Equals(pair.First.Key, pair.Second.Key) && Equals(pair.First.Value, pair.Second.Value)),
             // Two equal numbers or instants can render as different text.
@@ -495,6 +497,9 @@ internal sealed class StateSearch
                     break;
                 case TrulicList<object?> list:
                     foreach (var item in list) Add(ref hash, item);
+                    break;
+                case TrulicSet<object> set:
+                    foreach (var item in set) Add(ref hash, item);
                     break;
                 case TrulicMap<object, object?> map:
                     foreach (var entry in map)

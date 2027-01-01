@@ -7,6 +7,61 @@ namespace Trulic.Compiler.Tests.Analysis;
 public sealed class IntrinsicCallAnalyzerTests
 {
     [Fact]
+    public void ListAddReportsTheOutOfRangeItemOnceAtTheReturnSlot()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module App
+            pure Check(xs: List<Integer>): List<Integer> {
+              return xs.add(9223372036854775808)
+              verify "empty" { ([]) == [1] }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal((3, 17), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("xs.add(9223372036854775808)")]
+    [InlineData("xs.remove(9223372036854775808)")]
+    [InlineData("xs.contains(9223372036854775808)")]
+    [InlineData("xs.Values.indexOf(9223372036854775808)")]
+    [InlineData("xs.Values.contains(9223372036854775808)")]
+    [InlineData("List.Range(9223372036854775808, 1)")]
+    [InlineData("List.Range(0, 9223372036854775808)")]
+    public void CollectionOperationsCheckTheIntegerArgumentRange(string expression)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            pure Check(xs: Set<Integer>): Integer {
+              let _result = {{expression}}
+              return xs.Length
+
+              verify "empty" { (Set<Integer> { }) == 0 }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal("integer literal `9223372036854775808` is outside the runtime range [-9223372036854775808, 9223372036854775807] of the `Integer` slot required here", diagnostic.Message);
+    }
+
+    [Theory]
+    [InlineData("Set<Status> { Gone }", "Set<Status>", "Set<Status> { Open }")]
+    [InlineData("Set<Status> { Gone }.Length", "Integer", "1")]
+    public void ASetChecksTheOwnerOfABareCase(string expression, string result, string expected)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            union Status { Open, Closed(Why: String) }
+            union Other { Gone }
+            pure Pick(): {{result}} {
+              return {{expression}}
+              verify "sample" { () == {{expected}} }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, diagnostic.Code);
+        Assert.Equal((5, 24), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Fact]
     public void SetConstant_AllowsAPathAcrossLines() =>
         Assert.Empty(Errors("""
             module Test.Grants

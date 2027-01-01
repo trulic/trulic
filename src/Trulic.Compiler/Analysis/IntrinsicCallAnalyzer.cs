@@ -575,6 +575,10 @@ public static class IntrinsicCallAnalyzer
             var slot = IntrinsicCallSignatures.ArgumentSlot(
                 expected[i], element, mapKey, mapValue, analysis, call.Location);
             if (analysis.Facts.HasSiblingRefusalBelow(argExpr.Syntax, analysis)) continue;
+            // The result slot already checks the item in List.add, which can widen with the list.
+            if (slot is not null && (kind, memberName) != ("List", "add")
+                && analysis.ResolveBaseType(slot)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
+                IntegerRangeAnalyzer.CheckSlotLiterals(argExpr, slot, analysis, diagnostics);
             var argument = MemberCallAnalyzer.ReadType(argExpr, scope, analysis);
             if (slot is not null && (argument is null || analysis.ValueFitsSlot(argument, slot))
                 && !argExpr.Synthesized && SyntaxView.Of(argExpr.Syntax) is { } argView && ResultFlow.Branches(argView))

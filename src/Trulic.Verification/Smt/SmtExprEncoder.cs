@@ -1400,7 +1400,7 @@ internal sealed class SmtExprEncoder
 
         if (_memberType?.Invoke(receiverBase, memberName) is not null) return null;
 
-        if (receiverBase == "Set" && memberName is "Length" or "Values") return SetHasNoStructure;
+        if (receiverBase == "Set" && memberName == "Values") return SetHasNoStructure;
         if (RefusalReasonFor(memberName) is { } named) return named;
 
         return TemporalMembers.Of(receiverBase, memberName) is not null

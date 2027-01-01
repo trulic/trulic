@@ -119,6 +119,7 @@ internal static class EngineValues
             BoundTypeIdentity.BuiltIn builtin => builtin.Name switch
             {
                 "List" => definition == typeof(TrulicList<>),
+                "Set" => definition == typeof(TrulicSet<>),
                 "Map" => definition == typeof(TrulicMap<,>),
                 "Option" => definition == typeof(Option<>),
                 "Result" => definition == typeof(Result<,>),

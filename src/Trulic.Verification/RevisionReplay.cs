@@ -195,7 +195,7 @@ internal sealed class RevisionRule
 
     internal string Display(object?[] ordered)
     {
-        var parts = _order.Select((index, i) => _parameters[index].Name + " = " + ShowValue(ordered[i + _offset]));
+        var parts = _order.Select((index, i) => _parameters[index].Name + " = " + ShowValue(ordered[i + _offset], Slot(i + _offset)));
         if (_machine is not null) parts = parts.Prepend("initial state = " + ShowValue(ordered[0]));
         return ordered.Length == 0 ? "()" : string.Join(", ", parts);
     }
@@ -235,6 +235,7 @@ internal sealed class RevisionRule
             return value switch
             {
                 TrulicList<object?> items => items.All(item => Fits(left.TypeArguments[0], right.TypeArguments[0], item)),
+                TrulicSet<object> items => items.All(item => Fits(left.TypeArguments[0], right.TypeArguments[0], item)),
                 Option<object?> { IsSome: true } option => Fits(left.TypeArguments[0], right.TypeArguments[0], option.Value),
                 TrulicMap<object, object?> map => map.All(pair => Fits(left.TypeArguments[0], right.TypeArguments[0], pair.Key) &&
                     Fits(left.TypeArguments[1], right.TypeArguments[1], pair.Value)),
@@ -251,21 +252,25 @@ internal sealed class RevisionRule
 
     private BoundType Slot(int index) => index < _offset ? _machine!.OwnerType : _parameters[_order[index - _offset]].Type.Type!;
 
-    private static string ShowValue(object? value)
+    private string ShowValue(object? value, BoundType? type = null)
     {
+        BoundType? Argument(int index) => type?.TypeArguments.ElementAtOrDefault(index);
         string Fields(string[] names, object?[] fields) =>
             " { " + string.Join(", ", names.Zip(fields, (name, field) => name + ": " + ShowValue(field))) + " }";
         return value switch
         {
-            EvaluatedAlias alias => ShowValue(alias.Value),
+            EvaluatedAlias alias => ShowValue(alias.Value, type is null ? null : _module.Analysis.ResolveBaseType(type)?.Base),
             EvaluatedRecord record => record.Declaration + Fields([.. record.FieldNames], record.Values),
             EvaluatedCase variant => variant.Owner + "." + variant.CaseName +
                 (variant.Values.Length == 0 ? "" : Fields([.. variant.FieldNames], variant.Values)),
             EvaluatedTypeUnion { CaseType: null } tagged => ShowValue(tagged.Value),
             EvaluatedTypeUnion tagged => tagged.Declaration + "." + tagged.CaseTag + "(" + ShowValue(tagged.Value) + ")",
-            TrulicList<object?> list => "[" + string.Join(", ", list.Select(ShowValue)) + "]",
-            Option<object?> option => option.IsSome ? $"Some({ShowValue(option.Value)})" : "None",
-            TrulicMap<object, object?> map => "Map { " + string.Join(", ", map.Select(p => $"{ShowValue(p.Key)}: {ShowValue(p.Value)}")) + " }",
+            TrulicList<object?> list => "[" + string.Join(", ", list.Select(item => ShowValue(item, Argument(0)))) + "]",
+            TrulicSet<object> set => (type?.Name.Format() ?? "Set") + " { " +
+                string.Join(", ", set.Select(item => ShowValue(item, Argument(0)))) + " }",
+            Option<object?> option => option.IsSome ? $"Some({ShowValue(option.Value, Argument(0))})" : "None",
+            TrulicMap<object, object?> map => "Map { " + string.Join(", ", map.Select(p =>
+                $"{ShowValue(p.Key, Argument(0))}: {ShowValue(p.Value, Argument(1))}")) + " }",
             EvaluatedEnum member => member.Declaration + "." + member.Member,
             EvaluatedInlineRejection error => error.Owner + "." + error.Variant +
                 (error.Message is null ? "" : " " + ReplayValue.Text(error.Message)),
@@ -319,7 +324,7 @@ internal sealed class RevisionRule
             if (result.IsError) kind = "rejects";
             value = result.IsOk ? result.Value : result.Error;
         }
-        return new(new(kind, ShowValue(value)), kind + DecisionEvidence.ReplayIdentity(value), value);
+        return new(new(kind, ShowValue(value, kind == "returns" ? _function?.ReturnType.Type : null)), kind + DecisionEvidence.ReplayIdentity(value), value);
     }
 
     internal void CollectExamples(Action<object?[], ReplayOrigin> add, RevisionReplay report, CancellationToken token)

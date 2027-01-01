@@ -5448,7 +5448,7 @@ at or above `Length` all give `None`. See §3.12 for the change from `xs[i]`.
 
 **Set<T> (Sets)**
 
-Write the element type even for an empty set, as in `Set<Integer> {}`.
+Write the element type even for an empty set, as in `Set<Integer> { }`.
 A set keeps each value once. Two sets of the same type are equal if they
 have the same members. Input order and duplicates do not affect equality.
 A set keeps its element type. Operations on two sets require the same element
@@ -5457,9 +5457,10 @@ type. See §3.12 for the members.
 `Set<String> { "x", "x", "a" }.Values` gives the list `["a", "x"]`.
 Use this list to iterate or apply a selector. The C# type `TrulicSet<T>`
 enumerates in the same order. A set field reads a JSON array, discards
-duplicates and writes an array in ascending order. The proof model does
-not describe set operations. The sampler cannot draw a set for a `forall`
-binding. Use concrete examples to check results.
+duplicates and writes an array in ascending order. The proof model bounds the
+`Length` of a set input from zero to 2,147,483,647. It does not describe
+the elements or how an operation changes them. The sampler cannot draw a
+set for a `forall` binding. Use concrete examples to check results.
 
 **Map<K, V> (Dictionaries):** a map arrives from the host boundary or is
 written in source as a literal, `Map<K, V> { "a": 1 }`. The empty literal

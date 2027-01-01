@@ -112,7 +112,7 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         }
         var name = TypeName(type);
         var generic = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
-        if (value is IEnumerable items && (generic == typeof(TrulicList<>) || generic == typeof(TrulicMap<,>)))
+        if (value is IEnumerable items && (generic == typeof(TrulicList<>) || generic == typeof(TrulicSet<>) || generic == typeof(TrulicMap<,>)))
             return Digest(new { name, Elements = items.Cast<object?>().Select(Nested) });
         if (generic == typeof(DomainOutcome<>))
             return Digest(new
