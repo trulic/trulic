@@ -214,8 +214,11 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                     foreach (var part in parts)
                         Saw(part, compared: true);
                     var differences = Values.Compare(value, given, string.Join('.', path));
-                    if (differences.Count > 0)
-                        _difference ??= redacted || differences[0].Path.Length == 0 ? label : PartOf(differences[0]);
+                    if (differences.Count > 0 && _difference is null)
+                    {
+                        var part = PartOf(differences[0]);
+                        _difference = redacted || part.Length == 0 ? label : part;
+                    }
                     lines.AddRange(redacted && differences.Count > 0
                         ? [Line(label, new Difference("", null, null))]
                         : differences.Select(difference => Line(difference.Path.Length == 0 ? label : difference.Path, difference)));
