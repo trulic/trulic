@@ -59,11 +59,15 @@ public sealed class HostTests(ShopHost shop) : IClassFixture<ShopHost>
         app.MapPost("/notes", (Parsed<Contact>? contact) => "");
         app.MapGet("/orders/{id}", (Parsed<OrderId> id, Parsed<Channel>? channel) => "");
         app.MapGet("/orders", (Parsed<OrderQuery> query) => "");
+        app.MapMethods("/query", ["DELETE", "oPtIoNs", "head"], (Parsed<OrderQuery> query) => "");
+        app.MapMethods("/mixed", ["GET", "PATCH"], (Parsed<OrderQuery> query) => "");
         app.MapControllers();
         await app.StartAsync();
 
         Assert.Equal(
             [
+                "DELETE /query: 400 HttpValidationProblemDetails application/problem+json",
+                "GET /mixed: application/json OrderQuery, 400 HttpValidationProblemDetails application/problem+json",
                 "GET /orders/{id}: 400 HttpValidationProblemDetails application/problem+json",
                 "GET /orders: 400 HttpValidationProblemDetails application/problem+json",
                 "POST /notes: application/json Contact optional, 400 HttpValidationProblemDetails application/problem+json",

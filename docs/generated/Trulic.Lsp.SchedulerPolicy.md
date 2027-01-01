@@ -12,7 +12,7 @@ _Project: `src/Trulic.Lsp`_
 - cancelled siblings · `Salvage` · verified
 - a stopped run keeps its answers · `OnStop` · verified
 
-**Evidence in this build** · source `8c2276bf320b`
+**Evidence in this build** · source `6fbde467a6ef`
 
 - **Build:** passed
 - **Examples:** 27 passed ([NeedsCheck](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4e65656473436865636b) 7, [RefreshRow](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/52656672657368526f77) 4, [RunInstant](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/52756e496e7374616e74) 4, [Salvage](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/53616c76616765) 4, [OnStop](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4f6e53746f70) 8)

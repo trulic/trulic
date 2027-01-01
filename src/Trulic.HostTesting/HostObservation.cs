@@ -27,8 +27,6 @@ public sealed class HostObservation<TState>
 
     internal HostState<TState> State { get; }
 
-    internal bool ExposesState => State.Readings.Any(reading => reading.Exposure != Exposure.None);
-
     internal IReadOnlyList<object>? Events { get; }
 }
 

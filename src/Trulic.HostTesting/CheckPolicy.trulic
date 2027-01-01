@@ -1,0 +1,175 @@
+module Trulic.HostTesting.CheckPolicy
+
+private enum Outcome {
+  Agrees
+  Differs
+  NoVerdict
+  NotRun
+}
+
+private pure Step(compared: Boolean, differs: Boolean): Outcome {
+  return match (compared, differs) {
+    (false, _) => Outcome.NoVerdict
+    (_, true) => Outcome.Differs
+    (_, _) => Outcome.Agrees
+  }
+
+  verify "a step needs at least one observation" {
+    (compared: false, differs: false) == Outcome.NoVerdict
+    (compared: false, differs: true) == Outcome.NoVerdict
+    (compared: true, differs: false) == Outcome.Agrees
+    (compared: true, differs: true) == Outcome.Differs
+  }
+}
+
+private enum RunState {
+  Passing
+  Failed
+  Stopped
+}
+
+/// Only an observation that omits a field stops later cases.
+/// A later agreement cannot repair a previous failure.
+private pure AfterCase(current: RunState, result: Outcome, missingField: Boolean): RunState {
+  return match (current, result, missingField) {
+    (Stopped, _, _) => RunState.Stopped
+    (_, NoVerdict, true) => RunState.Stopped
+    (_, Agrees, _) => current
+    (_, _, _) => RunState.Failed
+  }
+
+  verify "each case starts afresh unless the host omits a field" {
+    (RunState.Passing, Outcome.Agrees, false) == RunState.Passing
+    (RunState.Passing, Outcome.Differs, false) == RunState.Failed
+    (RunState.Passing, Outcome.NoVerdict, false) == RunState.Failed
+    (RunState.Passing, Outcome.NoVerdict, true) == RunState.Stopped
+    (RunState.Failed, Outcome.Agrees, false) == RunState.Failed
+    (RunState.Failed, Outcome.NoVerdict, true) == RunState.Stopped
+    (RunState.Stopped, Outcome.NotRun, true) == RunState.Stopped
+  }
+}
+
+private enum AnswerKind {
+  Accepted
+  Rejected
+  Named
+  Detailed
+  NotExposed
+}
+
+private enum AnswerCheck {
+  Ignore
+  Agree
+  UnexpectedAcceptance
+  UnexpectedRejection
+  NoReason
+  CompareName
+  CompareDetails
+}
+
+private pure CompareAnswer(rejected: Boolean, answer: AnswerKind): AnswerCheck {
+  return match (rejected, answer) {
+    (_, NotExposed) => AnswerCheck.Ignore
+    (false, Accepted) => AnswerCheck.Agree
+    (false, _) => AnswerCheck.UnexpectedRejection
+    (true, Accepted) => AnswerCheck.UnexpectedAcceptance
+    (true, Rejected) => AnswerCheck.NoReason
+    (true, Named) => AnswerCheck.CompareName
+    (true, Detailed) => AnswerCheck.CompareDetails
+  }
+
+  verify "when the rule accepts" {
+    (false, AnswerKind.NotExposed) == AnswerCheck.Ignore
+    (false, AnswerKind.Accepted) == AnswerCheck.Agree
+    (false, AnswerKind.Rejected) == AnswerCheck.UnexpectedRejection
+    (false, AnswerKind.Named) == AnswerCheck.UnexpectedRejection
+    (false, AnswerKind.Detailed) == AnswerCheck.UnexpectedRejection
+  }
+  verify "when the rule rejects" {
+    (true, AnswerKind.NotExposed) == AnswerCheck.Ignore
+    (true, AnswerKind.Accepted) == AnswerCheck.UnexpectedAcceptance
+    (true, AnswerKind.Rejected) == AnswerCheck.NoReason
+    (true, AnswerKind.Named) == AnswerCheck.CompareName
+    (true, AnswerKind.Detailed) == AnswerCheck.CompareDetails
+  }
+}
+
+private enum EventCheck {
+  Agree
+  Payload
+  Sequence
+}
+
+/// Compare the first events after the common prefix.
+private pure CompareEvents(
+  ruleHasNext: Boolean,
+  hostHasNext: Boolean,
+  sameCase: Boolean
+): EventCheck {
+  return match (ruleHasNext, hostHasNext, sameCase) {
+    (false, false, _) => EventCheck.Agree
+    (true, true, true) => EventCheck.Payload
+    (_, _, _) => EventCheck.Sequence
+  }
+
+  verify "a missing, extra or different event changes the sequence" {
+    (ruleHasNext: false, hostHasNext: false, sameCase: false) == EventCheck.Agree
+    (ruleHasNext: true, hostHasNext: false, sameCase: false) == EventCheck.Sequence
+    (ruleHasNext: false, hostHasNext: true, sameCase: false) == EventCheck.Sequence
+    (ruleHasNext: true, hostHasNext: true, sameCase: false) == EventCheck.Sequence
+    (ruleHasNext: true, hostHasNext: true, sameCase: true) == EventCheck.Payload
+  }
+}
+
+private pure Heading(result: Outcome): String {
+  return match result {
+    Agrees => "AGREES"
+    Differs => "DIFFERS"
+    NoVerdict => "NO VERDICT"
+    NotRun => "NOT RUN"
+  }
+
+  verify "case headings" {
+    (Outcome.Agrees) == "AGREES"
+    (Outcome.Differs) == "DIFFERS"
+    (Outcome.NoVerdict) == "NO VERDICT"
+    (Outcome.NotRun) == "NOT RUN"
+  }
+}
+
+private pure Summary(result: Outcome, count: Integer): String {
+  return match result {
+    Agrees => count == 1 ? "1 case agrees" : count.Text + " cases agree"
+    Differs => count == 1 ? "1 case differs" : count.Text + " cases differ"
+    NoVerdict => count.Text + " without a verdict"
+    NotRun => count.Text + " not run"
+  }
+
+  verify "case counts" {
+    (Outcome.Agrees, 1) == "1 case agrees"
+    (Outcome.Agrees, 2) == "2 cases agree"
+    (Outcome.Differs, 1) == "1 case differs"
+    (Outcome.Differs, 2) == "2 cases differ"
+    (Outcome.NoVerdict, 1) == "1 without a verdict"
+    (Outcome.NotRun, 2) == "2 not run"
+  }
+}
+
+private enum Scope {
+  Hidden
+  Partial
+  Full
+}
+
+private pure ExposureOf(compared: Integer, seen: Integer): Scope {
+  if (compared == 0) {
+    return Scope.Hidden
+  }
+  return compared == seen ? Scope.Full : Scope.Partial
+
+  verify "count only observations that expose this part" {
+    (compared: 0, seen: 1) == Scope.Hidden
+    (compared: 1, seen: 2) == Scope.Partial
+    (compared: 2, seen: 2) == Scope.Full
+  }
+}

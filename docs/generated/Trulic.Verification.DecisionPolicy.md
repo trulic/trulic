@@ -12,7 +12,7 @@ _Project: `src/Trulic.Verification`_
 - The decision no longer covers the target · `PendingChange` · verified
 - Try the side that separates two policies first · `FirstOffset` · verified
 
-**Evidence in this build** · source `8c2276bf320b`
+**Evidence in this build** · source `6fbde467a6ef`
 
 - **Build:** passed
 - **Examples:** 30 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 8, [CanReview](Trulic.Verification.DecisionPolicy.md#/declarations/function/43616e526576696577) 8, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4, [FirstOffset](Trulic.Verification.DecisionPolicy.md#/declarations/function/46697273744f6666736574) 6)

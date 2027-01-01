@@ -1,0 +1,756 @@
+{
+  "SchemaVersion": "0.5",
+  "Catalog": 13,
+  "Declarations": {
+    "Trulic.AspNetCore.BindingPolicy.Binding": {
+      "Logic": "650bffe5acfaaab9",
+      "Rows": "55811e2299001792",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.AspNetCore.BindingPolicy.HasBody": {
+      "Logic": "395dbfbc2377e3d1",
+      "Rows": "dda828ddaf69445e",
+      "Verdicts": {
+        "Variants": 5,
+        "ByRow": 5,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.HasBody",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.HasBody"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.HasBody",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.HasBody"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.HasBody",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.HasBody"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.HasBody",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.HasBody"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.HasBody",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.HasBody"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.AspNetCore.BindingPolicy.MvcBinding": {
+      "Logic": "c0436efe551b7d09",
+      "Rows": "883ec2bb57fcb76b",
+      "Verdicts": {
+        "Variants": 13,
+        "ByRow": 13,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(generated: Boolean, customBinder: Boolean) -> (customBinder: Boolean, generated: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!generated || customBinder) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!generated -> generated",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Binding.Defer -> Binding.InvalidHeader",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "Binding.Defer -> Binding.InvalidHeader",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "Binding.Body -> Binding.Header",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "isText ? … -> !isText ? …",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Binding.Header -> Binding.Defer",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Binding.InvalidHeader -> Binding.Text",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "isText ? … -> !isText ? …",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Binding.Text -> Binding.Fields",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.MvcBinding",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.MvcBinding"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Binding.Fields -> Binding.Body",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.AspNetCore.BindingPolicy.Parameter": {
+      "Logic": "45e0c61503127d88",
+      "Rows": "2b3607167cbfdfbb",
+      "Verdicts": {
+        "Variants": 5,
+        "ByRow": 5,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Parameter",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Parameter"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(isText: Boolean, hasBody: Boolean) -> (hasBody: Boolean, isText: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Parameter",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Parameter"
+          ],
+          "Op": "ArmReorder",
+          "Edit": "(true, _); (_, true) -> (_, true); (true, _)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Parameter",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Parameter"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Binding.Text -> Binding.Fields",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Parameter",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Parameter"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Binding.Body -> Binding.Header",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Parameter",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Parameter"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Binding.Fields -> Binding.Body",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.AspNetCore.BindingPolicy.Respond": {
+      "Logic": "b2b355be7bcda062",
+      "Rows": "c693a6347186ca1c",
+      "Verdicts": {
+        "Variants": 5,
+        "ByRow": 5,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Respond",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Respond"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(refused: Boolean, errors: Boolean) -> (errors: Boolean, refused: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Respond",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Respond"
+          ],
+          "Op": "ArmReorder",
+          "Edit": "(true, _); (_, true) -> (_, true); (true, _)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Respond",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Respond"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Response.StatusProblem -> Response.Invoke",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Respond",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Respond"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Response.ValidationProblem -> Response.StatusProblem",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.Respond",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.Respond"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Response.Invoke -> Response.ValidationProblem",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.AspNetCore.BindingPolicy.Response": {
+      "Logic": "3e42b83658ac819b",
+      "Rows": "7aecdf160efed8ee",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.AspNetCore.BindingPolicy.Source": {
+      "Logic": "6cd13a048849365e",
+      "Rows": "acb6fc9945a765f6",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.AspNetCore.BindingPolicy.UseModelError": {
+      "Logic": "d8fa5c3be8c203e8",
+      "Rows": "e6ef6a888e47e769",
+      "Verdicts": {
+        "Variants": 1,
+        "ByRow": 1,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.AspNetCore.BindingPolicy.UseModelError",
+          "Owners": [
+            "Trulic.AspNetCore.BindingPolicy.UseModelError"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "== -> !=",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    }
+  }
+}

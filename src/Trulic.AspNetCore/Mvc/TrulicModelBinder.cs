@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
+using Trulic.AspNetCore.BindingPolicy;
 using Trulic.Runtime;
+using Policy = Trulic.AspNetCore.BindingPolicy.BindingPolicyFunctions;
 
 namespace Trulic.AspNetCore.Mvc;
 
@@ -13,27 +15,30 @@ internal sealed class TrulicModelBinderProvider : IModelBinderProvider
     public IModelBinder? GetBinder(ModelBinderProviderContext context)
     {
         var source = context.BindingInfo.BindingSource;
-        // Another greedy source, such as [FromServices] or a binder of the host, gives a value of its own.
-        if (Bound.Of(context.Metadata.ModelType) is not { } bound || context.BindingInfo.BinderType is not null
-            || source is { IsGreedy: true } && source != BindingSource.Body && source != BindingSource.Header)
+        var kind = source == BindingSource.Body ? Source.Body
+            : source == BindingSource.Header ? Source.Header
+            : source is { IsGreedy: true } ? Source.OtherGreedy : Source.Values;
+        var bound = Bound.Of(context.Metadata.ModelType);
+        var binding = Policy.MvcBinding(bound.HasValue, context.BindingInfo.BinderType is not null, kind,
+            bound is { } model && BoundType.IsText(model.Type));
+        if (binding == Binding.Defer)
             return null;
-        if (source == BindingSource.Header && !BoundType.IsText(bound.Type))
-            throw new InvalidOperationException($"'{context.Metadata.Name}' comes from a header, which holds one text. {bound.Type} has more parts.");
-        return (IModelBinder)Activator.CreateInstance(typeof(TrulicModelBinder<>).MakeGenericType(bound.Type), bound.IsInput, source)!;
+        var (type, isInput) = bound!.Value;
+        if (binding == Binding.InvalidHeader)
+            throw new InvalidOperationException($"'{context.Metadata.Name}' comes from a header, which holds one text. {type} has more parts.");
+        return (IModelBinder)Activator.CreateInstance(typeof(TrulicModelBinder<>).MakeGenericType(type), isInput, binding)!;
     }
 }
 
 /// <summary>Reads the raw value of a parameter or a property, and runs the generated parser.</summary>
-internal sealed class TrulicModelBinder<T>(bool isInput, BindingSource? source) : IModelBinder
+internal sealed class TrulicModelBinder<T>(bool isInput, Binding binding) : IModelBinder
 {
-    private static readonly bool IsText = BoundType.IsText(typeof(T));
-
     public async Task BindModelAsync(ModelBindingContext context)
     {
         var prefix = context.ModelName;
         object? raw;
         List<KeyValuePair<string, StringValues>> texts = [];
-        if (source == BindingSource.Body)
+        if (binding == Binding.Body)
         {
             if (context.IsTopLevelObject) prefix = context.BinderModelName ?? "";
             var body = await RequestBody.ReadAsync(context.HttpContext, Service<JsonOptions>(context).JsonSerializerOptions);
@@ -49,13 +54,13 @@ internal sealed class TrulicModelBinder<T>(bool isInput, BindingSource? source) 
             }
             raw = body.Raw;
         }
-        else if (source == BindingSource.Header)
+        else if (binding == Binding.Header)
         {
             prefix = context.FieldName;
             var headers = context.HttpContext.Request.Headers;
             raw = RawInput.Value(BoundType.IsList(typeof(T)) ? headers.GetCommaSeparatedValues(prefix) : headers[prefix]);
         }
-        else if (IsText)
+        else if (binding == Binding.Text)
         {
             // MVC clears the name of a parameter that the request does not have.
             if (prefix.Length == 0) prefix = context.FieldName;
@@ -74,7 +79,7 @@ internal sealed class TrulicModelBinder<T>(bool isInput, BindingSource? source) 
             // Without a value here, MVC keeps the default of the parameter.
             return;
         }
-        if (IsText && source != BindingSource.Body) raw ??= BoundType.Missing(typeof(T));
+        if (binding is Binding.Text or Binding.Header) raw ??= BoundType.Missing(typeof(T));
         if (isInput)
         {
             var input = Input.From<T>(raw);
@@ -125,7 +130,7 @@ internal sealed class TrulicModelBinder<T>(bool isInput, BindingSource? source) 
     /// <summary>MVC gives the response 415 for this error. Any other refusal of the server keeps its status.</summary>
     private static void Refuse(ModelBindingContext context, string prefix, int status)
     {
-        if (status != StatusCodes.Status415UnsupportedMediaType) throw new BadHttpRequestException("The server refused the body of the request.", status);
+        if (!Policy.UseModelError(status)) throw new BadHttpRequestException("The server refused the body of the request.", status);
         context.ModelState.AddModelError(prefix, new UnsupportedContentTypeException("The body of the request is no JSON."), context.ModelMetadata);
         context.Result = ModelBindingResult.Failed();
     }

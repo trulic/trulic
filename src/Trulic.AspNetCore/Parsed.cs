@@ -8,7 +8,9 @@ using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Trulic.AspNetCore.BindingPolicy;
 using Trulic.Runtime;
+using Policy = Trulic.AspNetCore.BindingPolicy.BindingPolicyFunctions;
 
 namespace Trulic.AspNetCore;
 
@@ -26,6 +28,7 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
 {
     // A failed request keeps its errors in RequestProblems, and no endpoint gets this instance.
     private static readonly Parsed<T> Failed = new();
+    private static readonly bool IsText = BoundType.IsText(typeof(T));
 
     private readonly ParseResult<T> _result;
 
@@ -44,13 +47,14 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
         var request = RequestProblems.Of(context);
         object? raw;
         var path = "";
-        if (BoundType.IsText(typeof(T)))
+        var binding = Policy.Parameter(IsText, HasBody(context.Request.Method));
+        if (binding == Binding.Text)
         {
             path = parameter.Name!;
             raw = context.Request.RouteValues.TryGetValue(path, out var routed) && routed is not null
                 ? RawInput.Value(RequestValues.Text(routed)) : RawInput.Named(context.Request.Query, path);
         }
-        else if (HasBody(context.Request.Method))
+        else if (binding == Binding.Body)
         {
             var body = await RequestBody.ReadAsync(context, context.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions);
             if (body.Status is { } status)
@@ -72,7 +76,7 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
         }
 
         if (raw is null && IsOptional(parameter)) return null;
-        if (BoundType.IsText(typeof(T))) raw ??= BoundType.Missing(typeof(T));
+        if (binding == Binding.Text) raw ??= BoundType.Missing(typeof(T));
         var result = Input.ElementParser<T>()(raw, path, false);
         if (result.IsSuccess) return new(result.Value);
         request.Add(result.Errors);
@@ -86,7 +90,8 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
         if (parameter.GetCustomAttributes(inherit: true).FirstOrDefault(attribute => attribute is IFromBodyMetadata) is { } source)
             throw new InvalidOperationException($"The parameter '{parameter.Name}' has the attribute [{source.GetType().Name.Replace("Attribute", "", StringComparison.Ordinal)}]. Parsed<T> finds its value itself: the body, or the route and the query string. Remove the attribute.");
         RequestProblems.Watch(builder);
-        if (BoundType.IsText(typeof(T)) || builder.Metadata.OfType<IHttpMethodMetadata>().FirstOrDefault() is { HttpMethods.Count: > 0 } methods && !methods.HttpMethods.Any(HasBody))
+        var methods = builder.Metadata.OfType<IHttpMethodMetadata>().FirstOrDefault()?.HttpMethods;
+        if (Policy.Parameter(IsText, methods is not { Count: > 0 } || methods.Any(HasBody)) != Binding.Body)
             return;
         if (builder.Metadata.OfType<IAcceptsMetadata>().Any())
             throw new InvalidOperationException($"The endpoint '{builder.DisplayName}' reads its body for the parameter '{parameter.Name}' and for another one. Use one type for the whole body.");
@@ -105,8 +110,7 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
 
     private static ParseResult<T> Read(string? text) => Input.ElementParser<T>()(RawInput.Value(text), "", false);
 
-    private static bool HasBody(string method) =>
-        !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsDelete(method) && !HttpMethods.IsOptions(method);
+    private static bool HasBody(string method) => Policy.HasBody(HttpMethods.GetCanonicalizedValue(method));
 
     private static bool IsOptional(ParameterInfo parameter) =>
         parameter.HasDefaultValue || (parameter.Member is PropertyInfo property // of an [AsParameters] type
@@ -144,7 +148,11 @@ internal sealed class RequestProblems
         builder.Metadata.Add(new ProducesResponseTypeMetadata(StatusCodes.Status400BadRequest, typeof(HttpValidationProblemDetails), ["application/problem+json"]));
     }
 
-    private IResult? ToResult(HttpContext context) => _status is { } status ? TypedResults.Problem(statusCode: status)
-        : _errors.Count == 0 ? null
-        : _errors.ToValidationProblem(context.RequestServices.GetRequiredService<IOptions<TrulicOptions>>().Value.ErrorText);
+    private IResult? ToResult(HttpContext context) => Policy.Respond(_status.HasValue, _errors.Count > 0) switch
+    {
+        Response.StatusProblem => TypedResults.Problem(statusCode: _status),
+        Response.ValidationProblem => _errors.ToValidationProblem(context.RequestServices.GetRequiredService<IOptions<TrulicOptions>>().Value.ErrorText),
+        Response.Invoke => null,
+        _ => throw new InvalidOperationException(),
+    };
 }
