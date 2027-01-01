@@ -438,6 +438,7 @@ shape EntryInputs {
   Verified: Boolean
   DependsOnExtern: Boolean
   FlowRow: Boolean
+  DependencyPath: String
 }
 
 const Unchanged: EntryInputs = EntryInputs {
@@ -453,10 +454,14 @@ const Unchanged: EntryInputs = EntryInputs {
   Verified: true
   DependsOnExtern: false
   FlowRow: false
+  DependencyPath: ""
 }
 
 /// Explain the most specific change that the prior entry can establish.
 pure EntryDetail(kind: CheckInvalidationKind, inputs: EntryInputs): String {
+  if (kind == CheckInvalidationKind.ChangedLogicHash && inputs.DependencyPath != "") {
+    return "via " + inputs.DependencyPath
+  }
   if (kind == CheckInvalidationKind.EditedExample) {
     if (inputs.EarlierStepEdited) {
       return "earlier step"
@@ -488,6 +493,10 @@ pure EntryDetail(kind: CheckInvalidationKind, inputs: EntryInputs): String {
   return ""
 
   verify "the example or its inputs" {
+    (CheckInvalidationKind.ChangedLogicHash, Unchanged with {
+      DependencyPath: "Fee -> Rate"
+    }) == "via Fee -> Rate"
+    (CheckInvalidationKind.EditedExample, Unchanged with { DependencyPath: "Fee -> Rate" }) == ""
     (CheckInvalidationKind.EditedExample, Unchanged with {
       EarlierStepEdited: true
       OwnRowChanged: true

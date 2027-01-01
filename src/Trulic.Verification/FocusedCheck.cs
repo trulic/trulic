@@ -226,11 +226,11 @@ internal static class FocusedCheck
             system.Directory, system.Config, system.ClaimedSubdirectories);
         var configFingerprint = CheckSnapshotStore.ComputeConfigFingerprint(system.Directory, system.Config, projects);
 
-        var snapshotMatchesBasic = CheckSnapshotStore.EvaluateTrust(
-                loaded, requireComplete: true, configFingerprint, libraryCs, implStamps: null,
-                structureUncertain: false, externChangedDuringRun: false) == SnapshotTrust.Trusted
-            && loaded.Snapshot is { } snapshot
-            && !snapshot.HasOwnDiagnostics
+        // Check the metadata before reading any implementation paths from the snapshot.
+        var metadata = CheckSnapshotStore.TrustInputs(
+            loaded, configFingerprint, libraryCs, sameImplementations: true, structureUncertain: false);
+        var snapshotMatchesBasic = loaded.Snapshot is { HasOwnDiagnostics: false } snapshot
+            && CheckPolicyFunctions.EvaluateTrust(metadata, true, false) == SnapshotTrust.Trusted
             && HostSourceStamps.MatchesOnDisk(snapshot.ImplStamps)
             && snapshot.CitedFiles.Values.All(files => files.All(cited => cited.Exists));
 
@@ -923,8 +923,9 @@ internal static class FocusedCheck
         var hasNamedTargets = request.Targets.Count > 0 || request.AdditionalCallerRoots is { Count: > 0 };
         var isAffectedMode = !hasNamedTargets && !request.SelectAll;
         var requireComplete = isAffectedMode && request.ExampleFilter is null && request.LineFilter is null;
-        var trust = CheckSnapshotStore.EvaluateTrust(
-            loaded, requireComplete, configFingerprint, libraryCs, implStamps, structureUncertain, forceExternInvalidation);
+        var inputs = CheckSnapshotStore.TrustInputs(loaded, configFingerprint, libraryCs,
+            snapshot?.ImplStamps is { } stamps && HostSourceStamps.Matches(stamps, implStamps), structureUncertain);
+        var trust = CheckPolicyFunctions.EvaluateTrust(inputs, requireComplete, forceExternInvalidation);
 
         var redaction = DocDiagnosticRedaction.ForBoundModules(boundModules);
         var printedTagKey = priorSnapshotOverride?.PrintedTagKey ?? redaction.PrintedTagKey;
@@ -1661,7 +1662,7 @@ internal static class FocusedCheck
                 IReadOnlyList<string> depPath = [];
                 string detailSuffix;
 
-                if (forceFresh || !canReuse && (trust != SnapshotTrust.PartialCoverage || snapshot is null))
+                if (forceFresh || snapshot is null || !CheckPolicyFunctions.Compatible(trust))
                 {
                     kind = CheckPolicyFunctions.ClassifyGlobalInvalidation(trust, forceFresh);
                     detailSuffix = CheckPolicyFunctions.GlobalDetail(trust, forceFresh);
@@ -1669,7 +1670,7 @@ internal static class FocusedCheck
                 else
                 {
                     var isPartial = !canReuse;
-                    var hasPriorEntry = snapshot!.Entries.TryGetValue(item.EntryKey, out var cached);
+                    var hasPriorEntry = snapshot.Entries.TryGetValue(item.EntryKey, out var cached);
                     var hasPriorTarget = cached?.TargetHash is not null;
                     var change = changes.Compare(item, cached);
                     depPath = change.Path;
@@ -1698,19 +1699,23 @@ internal static class FocusedCheck
                         priorDetailMissing);
 
                     detailSuffix = CheckPolicyFunctions.EntryDetail(kind, new EntryInputs(
-                        hasPriorEntry, hasPriorTarget, isPartial, rowHashChanged, rowOwnChanged,
-                        earlierStepEdited, blockRenamed, change.ExampleOwner ?? "", samePrintedTags,
-                        cached?.State == VerificationState.Verified, item.DependsOnExtern, item.IsFlowRow));
+                        PriorEntry: hasPriorEntry,
+                        PriorTarget: hasPriorTarget,
+                        Partial: isPartial,
+                        RowChanged: rowHashChanged,
+                        OwnRowChanged: rowOwnChanged,
+                        EarlierStepEdited: earlierStepEdited,
+                        BlockRenamed: blockRenamed,
+                        ExampleOwner: change.ExampleOwner ?? "",
+                        SameTags: samePrintedTags,
+                        Verified: cached?.State == VerificationState.Verified,
+                        DependsOnExtern: item.DependsOnExtern,
+                        FlowRow: item.IsFlowRow,
+                        DependencyPath: depPath.Count > 1 ? string.Join(" -> ", depPath) : ""));
                 }
 
                 var baseText = CheckPolicyFunctions.InvalidationReasonText(kind);
-                string formattedReason;
-                if (kind == CheckInvalidationKind.ChangedLogicHash && depPath.Count > 1)
-                    formattedReason = $"{baseText} (via {string.Join(" -> ", depPath)})";
-                else if (detailSuffix.Length > 0)
-                    formattedReason = $"{baseText} ({detailSuffix})";
-                else
-                    formattedReason = baseText;
+                var formattedReason = detailSuffix.Length > 0 ? $"{baseText} ({detailSuffix})" : baseText;
 
                 explanations.Add(new CheckExampleExplanation(
                     item.EntryKey,

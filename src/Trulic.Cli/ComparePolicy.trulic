@@ -180,6 +180,9 @@ pure Fails(lost: Integer, unmatched: Integer): Boolean {
 
 enum CompareRoute {
   Unchanged
+  Rules
+  Revisions
+  Change
   Documents
   Help
 }
@@ -187,10 +190,10 @@ enum CompareRoute {
 /// A file name selects document comparison. Help for that form belongs to the branch.
 pure Route(command: String, argument: String, requestsHelp: Boolean): CompareRoute {
   return match (command, argument, requestsHelp) {
-    ("compare", "rules", _) => CompareRoute.Unchanged
-    ("compare", "revisions", _) => CompareRoute.Unchanged
-    ("compare", "policy", _) => CompareRoute.Unchanged
-    ("compare", "limits", _) => CompareRoute.Unchanged
+    ("compare", "rules", _) => CompareRoute.Rules
+    ("compare", "revisions", _) => CompareRoute.Revisions
+    ("compare", "policy", _) => CompareRoute.Change
+    ("compare", "limits", _) => CompareRoute.Change
     ("compare", _, true) => CompareRoute.Help
     ("compare", _, false) => CompareRoute.Documents
     (_, _, _) => CompareRoute.Unchanged
@@ -199,12 +202,12 @@ pure Route(command: String, argument: String, requestsHelp: Boolean): CompareRou
   verify "documents and subcommands" {
     (command: "compare", argument: "old.json", requestsHelp: false) == CompareRoute.Documents
     (command: "compare", argument: "old.json", requestsHelp: true) == CompareRoute.Help
-    (command: "compare", argument: "rules", requestsHelp: true) == CompareRoute.Unchanged
-    (command: "compare", argument: "revisions", requestsHelp: true) == CompareRoute.Unchanged
-    (command: "compare", argument: "revisions", requestsHelp: false) == CompareRoute.Unchanged
-    (command: "compare", argument: "policy", requestsHelp: true) == CompareRoute.Unchanged
-    (command: "compare", argument: "limits", requestsHelp: true) == CompareRoute.Unchanged
-    (command: "compare", argument: "limits", requestsHelp: false) == CompareRoute.Unchanged
+    (command: "compare", argument: "rules", requestsHelp: true) == CompareRoute.Rules
+    (command: "compare", argument: "revisions", requestsHelp: true) == CompareRoute.Revisions
+    (command: "compare", argument: "revisions", requestsHelp: false) == CompareRoute.Revisions
+    (command: "compare", argument: "policy", requestsHelp: true) == CompareRoute.Change
+    (command: "compare", argument: "limits", requestsHelp: true) == CompareRoute.Change
+    (command: "compare", argument: "limits", requestsHelp: false) == CompareRoute.Change
     (command: "compile", argument: "old.json", requestsHelp: false) == CompareRoute.Unchanged
     (command: "init", argument: "old.json", requestsHelp: true) == CompareRoute.Unchanged
   }

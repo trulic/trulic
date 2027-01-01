@@ -53,7 +53,12 @@ pure Judge(proof: ProofAnswer, run: RunAnswer, hasDefect: Boolean, hasReason: Bo
 }
 
 /// Candidates already exclude the limits of built-in types.
-pure CheckResultType(answer: Answer, numeric: Boolean, builtIn: Boolean, retainInputs: Boolean): Boolean {
+pure CheckResultType(
+  answer: Answer,
+  numeric: Boolean,
+  builtIn: Boolean,
+  retainInputs: Boolean
+): Boolean {
   return answer == Answer.Confirmed && numeric && !builtIn && !retainInputs
 
   verify "a confirmed numeric limit may follow from its type" {

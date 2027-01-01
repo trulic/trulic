@@ -12,7 +12,7 @@ _Project: `src/Trulic.Verification`_
 - The decision no longer covers the target · `PendingChange` · verified
 - Try the side that separates two policies first · `FirstOffset` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
 - **Examples:** 30 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [Approval](Trulic.Verification.DecisionPolicy.md#/declarations/function/417070726f76616c) 8, [CanReview](Trulic.Verification.DecisionPolicy.md#/declarations/function/43616e526576696577) 8, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4, [FirstOffset](Trulic.Verification.DecisionPolicy.md#/declarations/function/46697273744f6666736574) 6)
@@ -226,13 +226,13 @@ Exact and minimum agree at the limit. Strict and inclusive differ there.
 
 ## Verification work
 
-- `Trulic.Verification.DecisionPolicy.FirstOffset` arguments · routine check · reached the input budget. Distinct inputs 39 of 39, checked 39, excluded 0, lost 0. Evaluator calls 39. Evaluator only. Sources Example 6, Boundary 4, Draw 35. Independent draws 3. Generator 5, seed 42.
+- `Trulic.Verification.DecisionPolicy.FirstOffset` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 4, Draw 12. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.DecisionPolicy.Status` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.DecisionPolicy.Approval` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.DecisionPolicy.CanReview` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.DecisionPolicy.PendingChange` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 5, failures 0, unresolved 1.
-- Inputs from the budget 63. Evaluator calls 63, emitted calls 0, reused observations 0.
+- Inputs from the budget 40. Evaluator calls 40, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

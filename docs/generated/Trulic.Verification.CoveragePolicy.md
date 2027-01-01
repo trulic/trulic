@@ -25,7 +25,7 @@ _Project: `src/Trulic.Verification`_
 - Report credit per evidence kind · `CountsInReport` · verified
 - Obligation credit per evidence kind · `MeetsObligation` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
 - **Examples:** 44 passed ([EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 32, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 6, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 6)
@@ -210,11 +210,11 @@ first.
 
 ## Verification work
 
-- `Trulic.Verification.CoveragePolicy.EvidenceOf` arguments · routine check · checked the full admitted domain. Population 32 before admission. Distinct inputs 32 of 32, checked 32, excluded 0, lost 0. Evaluator calls 32. Evaluator only. Sources Example 32, Draw 3. Independent draws 3. Generator 5, seed 42.
+- `Trulic.Verification.CoveragePolicy.EvidenceOf` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.CoveragePolicy.CountsInReport` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.CoveragePolicy.MeetsObligation` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 3, failures 0, unresolved 0.
-- Inputs from the budget 44. Evaluator calls 44, emitted calls 0, reused observations 0.
+- Exploration · questions 3, failures 0, unresolved 1.
+- Inputs from the budget 28. Evaluator calls 28, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

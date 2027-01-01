@@ -22,21 +22,17 @@ public static class CliApp
 
     private static readonly string[] HelpOptions = ["-h", "--help", "-?"];
 
-    public static string[] Arguments(IReadOnlyList<string> args)
+    public static string[] Arguments(IReadOnlyList<string> args) => Arguments(args, out _);
+
+    internal static string[] Arguments(IReadOnlyList<string> args, out CompareRoute compare)
     {
         ArgumentNullException.ThrowIfNull(args);
-
         var requestsHelp = args.Any(HelpOptions.Contains);
-        if (args is [var command, var argument and not SpectreDefaultCommand, ..])
-        {
-            switch (ComparePolicyFunctions.Route(command, argument, requestsHelp))
-            {
-                case CompareRoute.Help:
-                    return [command, "--help"];
-                case CompareRoute.Documents:
-                    return [command, SpectreDefaultCommand, .. args.Skip(1)];
-            }
-        }
+        compare = args is [var command, var argument and not SpectreDefaultCommand, ..]
+            ? ComparePolicyFunctions.Route(command, argument, requestsHelp)
+            : CompareRoute.Unchanged;
+        if (compare == CompareRoute.Help) return [args[0], "--help"];
+        if (compare == CompareRoute.Documents) return [args[0], SpectreDefaultCommand, .. args.Skip(1)];
 
         var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
             args[0], args.Count == 1 || (args[1] is not (CompileFix or CompileReplay or SpectreDefaultCommand)),

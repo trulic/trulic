@@ -20,14 +20,17 @@ _Project: `src/Trulic.Verification`_
 
 - Text per operator · `TextOf` · verified
 - Shown unless it can state a protected result · `ShowsEdit` · verified
+- inputs and field values · `HidesText` · verified
+- only a row or a defect identifies a catching row · `ShowsCatchingRows` · verified
+- a public row that passed · `ShowsReference` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
-- **Examples:** 33 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)
+- **Examples:** 47 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6, [HidesText](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/486964657354657874) 5, [ShowsCatchingRows](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f77734361746368696e67526f7773) 5, [ShowsReference](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f77735265666572656e6365) 4)
 - **Claims about all inputs:** none
 - **Outcomes:** 13 of 13 with passing evidence (13 by examples: [TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 11, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 2)
-- **Would we notice a change?** [13 changes](Trulic.Verification.MutationDisclosurePolicy.md#/evidence) · 13 detected
+- **Would we notice a change?** [29 changes](Trulic.Verification.MutationDisclosurePolicy.md#/evidence) · 27 detected · 2 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -134,6 +137,83 @@ placeholder; a value at a tagged field is masked apart from this.
 - `false -> true` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/1)
 - `true -> false` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/2), `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/3), `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/4), `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 5](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/5), `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 6](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/6)
 
+<a id="/declarations/function/486964657354657874"></a>
+
+### `pure HidesText`(statesInputs: `Boolean`, secret: `Boolean`, protectedSamples: `Boolean`, rendersField: `Boolean`): `Boolean`
+
+Witnesses and suggested rows can repeat the subject's inputs. A field can also appear in the edit itself.
+
+**Rule:** `statesInputs && (secret || protectedSamples) || rendersField`
+
+**Verified behaviors:**
+
+- **inputs and field values** _[verified]_ — listed examples checked
+  - <a id="/functions/HidesText/verify/1/row/1"></a>`(statesInputs: true, secret: true, protectedSamples: false, rendersField: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/HidesText/verify/1/row/2"></a>`(statesInputs: true, secret: false, protectedSamples: true, rendersField: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/HidesText/verify/1/row/3"></a>`(statesInputs: true, secret: false, protectedSamples: false, rendersField: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/HidesText/verify/1/row/4"></a>`(statesInputs: false, secret: true, protectedSamples: true, rendersField: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/HidesText/verify/1/row/5"></a>`(statesInputs: false, secret: false, protectedSamples: false, rendersField: true)` == true _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 6 changes · 5 caught by examples · 1 proved equivalent
+
+- `(statesInputs: Boolean, secret: Boolean) -> (secret: Boolean, statesInputs: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/2), `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/4)
+- `(protectedSamples: Boolean, rendersField: Boolean) -> (rendersField: Boolean, protectedSamples: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/4), `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 5](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/5)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/1), `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/2), `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 5](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/5)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/3), `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/4)
+- `|| -> &&` (occurrence 2) caught by `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/1), `Trulic.Verification.MutationDisclosurePolicy.HidesText` ["inputs and field values", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/HidesText/verify/1/row/2)
+
+<a id="/declarations/function/53686f77734361746368696e67526f7773"></a>
+
+### `pure ShowsCatchingRows`(byRow: `Boolean`, byDefect: `Boolean`, secret: `Boolean`, visibleEdit: `Boolean`): `Boolean`
+
+Cite the rows that caught a visible edit only when the subject allows evidence.
+
+**Rule:** `(byRow || byDefect) && !secret && visibleEdit`
+
+**Verified behaviors:**
+
+- **only a row or a defect identifies a catching row** _[verified]_ — listed examples checked
+  - <a id="/functions/ShowsCatchingRows/verify/1/row/1"></a>`(byRow: true, byDefect: false, secret: false, visibleEdit: true)` == true _[verified]_ — returned a value
+  - <a id="/functions/ShowsCatchingRows/verify/1/row/2"></a>`(byRow: false, byDefect: true, secret: false, visibleEdit: true)` == true _[verified]_ — returned a value
+  - <a id="/functions/ShowsCatchingRows/verify/1/row/3"></a>`(byRow: false, byDefect: false, secret: false, visibleEdit: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ShowsCatchingRows/verify/1/row/4"></a>`(byRow: true, byDefect: false, secret: true, visibleEdit: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ShowsCatchingRows/verify/1/row/5"></a>`(byRow: false, byDefect: true, secret: false, visibleEdit: false)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 7 changes · 6 caught by examples · 1 proved equivalent
+
+- `(byDefect: Boolean, secret: Boolean) -> (secret: Boolean, byDefect: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/2), `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/4)
+- `(secret: Boolean, visibleEdit: Boolean) -> (visibleEdit: Boolean, secret: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/1), `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/2)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/3), `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/4), `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 5](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/5)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/3), `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/4)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/1), `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/2)
+- `!secret -> secret` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/1), `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/2), `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` ["only a row or a defect identifies a catching row", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsCatchingRows/verify/1/row/4)
+
+<a id="/declarations/function/53686f77735265666572656e6365"></a>
+
+### `pure ShowsReference`(verified: `Boolean`, secret: `Boolean`): `Boolean`
+
+**Rule:** `verified && !secret`
+
+**Verified behaviors:**
+
+- **a public row that passed** _[verified]_ — listed examples checked
+  - <a id="/functions/ShowsReference/verify/1/row/1"></a>`(verified: true, secret: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/ShowsReference/verify/1/row/2"></a>`(verified: false, secret: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/ShowsReference/verify/1/row/3"></a>`(verified: true, secret: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ShowsReference/verify/1/row/4"></a>`(verified: false, secret: true)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 3 changes · 3 caught by examples
+
+- `(verified: Boolean, secret: Boolean) -> (secret: Boolean, verified: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsReference` ["a public row that passed", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsReference/verify/1/row/1), `Trulic.Verification.MutationDisclosurePolicy.ShowsReference` ["a public row that passed", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsReference/verify/1/row/4)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsReference` ["a public row that passed", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsReference/verify/1/row/2), `Trulic.Verification.MutationDisclosurePolicy.ShowsReference` ["a public row that passed", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsReference/verify/1/row/3)
+- `!secret -> secret` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsReference` ["a public row that passed", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsReference/verify/1/row/1), `Trulic.Verification.MutationDisclosurePolicy.ShowsReference` ["a public row that passed", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsReference/verify/1/row/3)
+
 ## Unions
 
 <a id="/declarations/union/456469744f70657261746f72"></a>
@@ -191,10 +271,13 @@ Where the edited source stands in its declaration.
 
 ## Verification work
 
-- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 38 of 38, checked 38, excluded 0, lost 0. Evaluator calls 38. Evaluator only. Sources Example 27, Boundary 9, Draw 3. Independent draws 3. Generator 5, seed 42.
-- `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 2, failures 0, unresolved 1.
-- Inputs from the budget 56. Evaluator calls 56, emitted calls 0, reused observations 0.
+- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · reached the input budget. Population 18 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 6, Draw 16. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.HidesText` arguments · changed rule · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` arguments · changed rule · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.ShowsReference` arguments · changed rule · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
+- Exploration · questions 5, failures 0, unresolved 2.
+- Inputs from the budget 68. Evaluator calls 68, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -203,9 +286,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 13 outcomes · 13 by rows · CC 13
+**Evidence:** 13 outcomes · 13 by rows · CC 16
 
-**Mutation:** 13 changes · 13 caught by examples
+**Mutation:** 29 changes · 27 caught by examples · 2 proved equivalent
 
 ## Trust
 

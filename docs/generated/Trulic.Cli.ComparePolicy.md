@@ -21,14 +21,18 @@ _Project: `src/Trulic.Cli`_
 - a new expectation · `FindingOfExpectation` · verified
 - each pair of decisions · `LosesVariant` · verified
 - exit code · `Fails` · verified
+- documents and subcommands · `Route` · verified
+- each kind of evidence · `Strength` · verified
+- only between proofs · `NewAssumptions` · verified
+- which laws lose inputs · `FindingOfDomain` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
-- **Examples:** 39 passed ([DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 10, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 8, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 5, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 8, [Fails](Trulic.Cli.ComparePolicy.md#/declarations/function/4661696c73) 3)
+- **Examples:** 68 passed ([DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 10, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 10, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 5, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 8, [Fails](Trulic.Cli.ComparePolicy.md#/declarations/function/4661696c73) 3, [Route](Trulic.Cli.ComparePolicy.md#/declarations/function/526f757465) 10, [Strength](Trulic.Cli.ComparePolicy.md#/declarations/function/537472656e677468) 4, [NewAssumptions](Trulic.Cli.ComparePolicy.md#/declarations/function/4e6577417373756d7074696f6e73) 5, [FindingOfDomain](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66446f6d61696e) 8)
 - **Claims about all inputs:** 1 proven: [Weaker “nothing is weaker than itself”](Trulic.Cli.ComparePolicy.md#/functions/Weaker/forall/1) `forall (before)`
-- **Outcomes:** 24 of 24 with passing evidence (24 by examples: [DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 5, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 5, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 4, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 5)
-- **Would we notice a change?** [43 changes](Trulic.Cli.ComparePolicy.md#/evidence) · 41 detected · 2 equivalent
+- **Outcomes:** 38 of 38 with passing evidence (38 by examples: [DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 5, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 5, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 4, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 5, [Route](Trulic.Cli.ComparePolicy.md#/declarations/function/526f757465) 7, [Strength](Trulic.Cli.ComparePolicy.md#/declarations/function/537472656e677468) 4, [FindingOfDomain](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66446f6d61696e) 3)
+- **Would we notice a change?** [66 changes](Trulic.Cli.ComparePolicy.md#/evidence) · 62 detected · 4 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -100,11 +104,11 @@ left open can lose nothing.
 
 | `before` | `after` | result | shown by |
 |---|---|---|---|
-| `Open` | `_` | `false` | ["scope before strength", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/1), ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2), ["each pair of results", row 10](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/10); ["nothing is weaker than itself", proof](Trulic.Cli.ComparePolicy.md#/functions/Weaker/forall/1) |
-| `_` | `Open` | `true` | ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4), ["each pair of results", row 3](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/3), ["each pair of results", row 7](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/7), ["each pair of results", row 9](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/9) |
-| `Proven` | `Sampled(_)` | `true` | ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6), ["each pair of results", row 2](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/2) |
+| `Open` | `_` | `false` | ["scope before strength", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/3), ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4), ["each pair of results", row 10](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/10); ["nothing is weaker than itself", proof](Trulic.Cli.ComparePolicy.md#/functions/Weaker/forall/1) |
+| `_` | `Open` | `true` | ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6), ["each pair of results", row 3](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/3), ["each pair of results", row 7](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/7), ["each pair of results", row 9](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/9) |
+| `Proven` | `Sampled(_)` | `true` | ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8), ["each pair of results", row 2](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/2) |
 | `Sampled(old)` | `Sampled(new)` | `new < old` | ["each pair of results", row 5](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/5), ["each pair of results", row 6](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/6); ["nothing is weaker than itself", proof](Trulic.Cli.ComparePolicy.md#/functions/Weaker/forall/1) |
-| `_` | `_` | `false` | ["scope before strength", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/3), ["scope before strength", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/5), ["scope before strength", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/7), ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8), ["each pair of results", row 1](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/1), ["each pair of results", row 4](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/4), ["each pair of results", row 8](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/8); ["nothing is weaker than itself", proof](Trulic.Cli.ComparePolicy.md#/functions/Weaker/forall/1) |
+| `_` | `_` | `false` | ["scope before strength", row 10](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/10), ["scope before strength", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/5), ["scope before strength", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/7), ["scope before strength", row 9](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/9), ["each pair of results", row 1](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/1), ["each pair of results", row 4](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/4), ["each pair of results", row 8](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/8); ["nothing is weaker than itself", proof](Trulic.Cli.ComparePolicy.md#/functions/Weaker/forall/1) |
 
 **Called by Trulic functions:** [Trulic.Cli.ComparePolicy.FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66)
 
@@ -131,62 +135,65 @@ left open can lose nothing.
 
 **Mutation:** 7 changes · 7 caught by examples
 
-- `(before: Standing, after: Standing) -> (after: Standing, before: Standing)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 2](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/2), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 3](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/3), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 4](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/4), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 6](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/6), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 7](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/7), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 9](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/9)
+- `(before: Standing, after: Standing) -> (after: Standing, before: Standing)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 2](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/2), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 3](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/3), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 4](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/4), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 6](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/6), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 7](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/7), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 9](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/9)
 - `(Open, _); (_, Open) -> (_, Open); (Open, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 10](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/10)
 - `false -> true` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 10](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/10)
 - `true -> false` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 3](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/3), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 7](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/7), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 9](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/9)
-- `true -> false` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 2](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/2)
+- `true -> false` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 2](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/2)
 - `< -> <=` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 5](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/5)
-- `false -> true` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/7), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 1](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/1), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 4](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/4), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 8](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/8)
+- `false -> true` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 10](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/10), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 9](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/9), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 1](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/1), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 4](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/4), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 8](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/8)
 
 <a id="/declarations/function/46696e64696e674f66"></a>
 
-### `pure FindingOf`(domain: [Domain](Trulic.Cli.ComparePolicy.md#/declarations/enum/446f6d61696e), before: [Standing](Trulic.Cli.ComparePolicy.md#/declarations/union/5374616e64696e67), after: [Standing](Trulic.Cli.ComparePolicy.md#/declarations/union/5374616e64696e67)): [Finding](Trulic.Cli.ComparePolicy.md#/declarations/enum/46696e64696e67)
+### `pure FindingOf`(domain: [Domain](Trulic.Cli.ComparePolicy.md#/declarations/enum/446f6d61696e), before: [Standing](Trulic.Cli.ComparePolicy.md#/declarations/union/5374616e64696e67), after: [Standing](Trulic.Cli.ComparePolicy.md#/declarations/union/5374616e64696e67), assumes: `Boolean`): [Finding](Trulic.Cli.ComparePolicy.md#/declarations/enum/46696e64696e67)
 
 What the command reports for a claim of both builds.
 
 **Calculations**
 
-- `weaker` = `Weaker(before: before, after: after)`
+- `weaker` = `assumes || Weaker(before: before, after: after)`
 
 **Rule:** decision table
 
 | `before` | `domain` | `weaker` | result | shown by |
 |---|---|---|---|---|
-| `Open` | `_` | `_` | `Finding.Kept` | ["scope before strength", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/1), ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2) |
-| `_` | `Unknown` | `_` | `Finding.Unmatched` | ["scope before strength", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/3), ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4) |
-| `_` | `Narrower` | `_` | `Finding.Lost` | ["scope before strength", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/5) |
-| `_` | `_` | `true` | `Finding.Lost` | ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6) |
-| `_` | `_` | `false` | `Finding.Kept` | ["scope before strength", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/7), ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8) |
+| `Open` | `_` | `_` | `Finding.Kept` | ["scope before strength", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/3), ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4) |
+| `_` | `Unknown` | `_` | `Finding.Unmatched` | ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2), ["scope before strength", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/5), ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6) |
+| `_` | `Narrower` | `_` | `Finding.Lost` | ["scope before strength", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/7) |
+| `_` | `_` | `true` | `Finding.Lost` | ["scope before strength", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/1), ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8) |
+| `_` | `_` | `false` | `Finding.Kept` | ["scope before strength", row 10](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/10), ["scope before strength", row 9](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/9) |
 
 **Calls:** [Trulic.Cli.ComparePolicy.Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572)
 
 **Verified behaviors:**
 
 - **scope before strength** _[verified]_ — listed examples checked
-  - <a id="/functions/FindingOf/verify/1/row/1"></a>`(Domain.Narrower, before: Standing.Open, after: Standing.Open)` == Finding.Kept _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/2"></a>`(Domain.Unknown, before: Standing.Open, after: Standing.Checked)` == Finding.Kept _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/3"></a>`(Domain.Unknown, before: Standing.Proven, after: Standing.Proven)` == Finding.Unmatched _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/4"></a>`(Domain.Unknown, before: Standing.Proven, after: Standing.Open)` == Finding.Unmatched _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/5"></a>`(Domain.Narrower, before: Standing.Proven, after: Standing.Proven)` == Finding.Lost _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/6"></a>`(Domain.Same, before: Standing.Proven, after: Standing.Sampled(200))` == Finding.Lost _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/7"></a>`(Domain.Same, before: Standing.Proven, after: Standing.Proven)` == Finding.Kept _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/8"></a>`(Domain.Wider, before: Standing.Proven, after: Standing.Proven)` == Finding.Kept _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/1"></a>`(Domain.Same, before: Standing.Proven, after: Standing.Proven, assumes: true)` == Finding.Lost _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/2"></a>`(Domain.Unknown, before: Standing.Proven, after: Standing.Proven, assumes: true)` == Finding.Unmatched _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/3"></a>`(Domain.Narrower, before: Standing.Open, after: Standing.Open, assumes: false)` == Finding.Kept _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/4"></a>`(Domain.Unknown, before: Standing.Open, after: Standing.Checked, assumes: false)` == Finding.Kept _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/5"></a>`(Domain.Unknown, before: Standing.Proven, after: Standing.Proven, assumes: false)` == Finding.Unmatched _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/6"></a>`(Domain.Unknown, before: Standing.Proven, after: Standing.Open, assumes: false)` == Finding.Unmatched _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/7"></a>`(Domain.Narrower, before: Standing.Proven, after: Standing.Proven, assumes: false)` == Finding.Lost _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/8"></a>`(Domain.Same, before: Standing.Proven, after: Standing.Sampled(200), assumes: false)` == Finding.Lost _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/9"></a>`(Domain.Same, before: Standing.Proven, after: Standing.Proven, assumes: false)` == Finding.Kept _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/10"></a>`(Domain.Wider, before: Standing.Proven, after: Standing.Proven, assumes: false)` == Finding.Kept _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 10 changes · 10 caught by examples
+**Mutation:** 11 changes · 11 caught by examples
 
-- `(before: Standing, after: Standing) -> (after: Standing, before: Standing)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6)
-- `Weaker(before: before, after: after) -> Weaker(before: after, after: before)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6)
-- `(Open, _, _); (_, Unknown, _) -> (_, Unknown, _); (Open, _, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2)
-- `Finding.Kept -> Finding.Lost` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/1), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2)
-- `(_, Unknown, _); (_, _, true) -> (_, _, true); (_, Unknown, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4)
-- `Finding.Unmatched -> Finding.Kept` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/3), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4)
-- `(_, Narrower, _); (_, _, false) -> (_, _, false); (_, Narrower, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/5)
-- `Finding.Lost -> Finding.Changed` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/5)
-- `Finding.Lost -> Finding.Changed` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6)
-- `Finding.Kept -> Finding.Lost` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/7), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8)
+- `(before: Standing, after: Standing) -> (after: Standing, before: Standing)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/1), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8)
+- `Weaker(before: before, after: after) -> Weaker(before: after, after: before)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8)
+- `(Open, _, _); (_, Unknown, _) -> (_, Unknown, _); (Open, _, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4)
+- `Finding.Kept -> Finding.Lost` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/3), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4)
+- `(_, Unknown, _); (_, _, true) -> (_, _, true); (_, Unknown, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6)
+- `Finding.Unmatched -> Finding.Kept` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/5), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6)
+- `(_, Narrower, _); (_, _, false) -> (_, _, false); (_, Narrower, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/7)
+- `Finding.Lost -> Finding.Changed` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/7)
+- `Finding.Lost -> Finding.Changed` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/1), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/8)
+- `Finding.Kept -> Finding.Lost` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 10](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/10), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 9](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/9)
 
 <a id="/declarations/function/46696e64696e674f664578706563746174696f6e"></a>
 
@@ -301,6 +308,143 @@ Ask the policy owner for the expected result. Each replay shows what the current
 - `> -> >=` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Fails` ["exit code", row 1](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/1)
 - `> -> >=` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.Fails` ["exit code", row 1](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/1)
 
+<a id="/declarations/function/526f757465"></a>
+
+### `pure Route`(command: `String`, argument: `String`, requestsHelp: `Boolean`): [CompareRoute](Trulic.Cli.ComparePolicy.md#/declarations/enum/436f6d70617265526f757465)
+
+A file name selects document comparison. Help for that form belongs to the branch.
+
+**Rule:** decision table
+
+| `command` | `argument` | `requestsHelp` | result | shown by |
+|---|---|---|---|---|
+| `"compare"` | `"rules"` | `_` | `CompareRoute.Rules` | ["documents and subcommands", row 3](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/3) |
+| `"compare"` | `"revisions"` | `_` | `CompareRoute.Revisions` | ["documents and subcommands", row 4](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/4), ["documents and subcommands", row 5](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/5) |
+| `"compare"` | `"policy"` | `_` | `CompareRoute.Change` | ["documents and subcommands", row 6](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/6) |
+| `"compare"` | `"limits"` | `_` | `CompareRoute.Change` | ["documents and subcommands", row 7](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/7), ["documents and subcommands", row 8](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/8) |
+| `"compare"` | `_` | `true` | `CompareRoute.Help` | ["documents and subcommands", row 2](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/2) |
+| `"compare"` | `_` | `false` | `CompareRoute.Documents` | ["documents and subcommands", row 1](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/1) |
+| `_` | `_` | `_` | `CompareRoute.Unchanged` | ["documents and subcommands", row 10](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/10), ["documents and subcommands", row 9](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **documents and subcommands** _[verified]_ — listed examples checked
+  - <a id="/functions/Route/verify/1/row/1"></a>`(command: "compare", argument: "old.json", requestsHelp: false)` == CompareRoute.Documents _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/2"></a>`(command: "compare", argument: "old.json", requestsHelp: true)` == CompareRoute.Help _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/3"></a>`(command: "compare", argument: "rules", requestsHelp: true)` == CompareRoute.Rules _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/4"></a>`(command: "compare", argument: "revisions", requestsHelp: true)` == CompareRoute.Revisions _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/5"></a>`(command: "compare", argument: "revisions", requestsHelp: false)` == CompareRoute.Revisions _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/6"></a>`(command: "compare", argument: "policy", requestsHelp: true)` == CompareRoute.Change _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/7"></a>`(command: "compare", argument: "limits", requestsHelp: true)` == CompareRoute.Change _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/8"></a>`(command: "compare", argument: "limits", requestsHelp: false)` == CompareRoute.Change _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/9"></a>`(command: "compile", argument: "old.json", requestsHelp: false)` == CompareRoute.Unchanged _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/10"></a>`(command: "init", argument: "old.json", requestsHelp: true)` == CompareRoute.Unchanged _[verified]_ — returned a value
+
+**Evidence:** 7 outcomes · 7 by rows · CC 7
+
+**Mutation:** 12 changes · 12 caught by examples
+
+- `(command: String, argument: String) -> (argument: String, command: String)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 1](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/1), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 2](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/2), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 3](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/3), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 4](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/4), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 5](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/5), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 6](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/6), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 7](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/7), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 8](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/8)
+- `("compare", "rules", _); ("compare", _, true) -> ("compare", _, true); ("compare", "rules", _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 3](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/3)
+- `CompareRoute.Rules -> CompareRoute.Revisions` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 3](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/3)
+- `("compare", "revisions", _); ("compare", _, true) -> ("compare", _, true); ("compare", "revisions", _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 4](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/4)
+- `CompareRoute.Revisions -> CompareRoute.Change` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 4](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/4), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 5](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/5)
+- `("compare", "policy", _); ("compare", _, true) -> ("compare", _, true); ("compare", "policy", _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 6](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/6)
+- `CompareRoute.Change -> CompareRoute.Documents` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 6](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/6)
+- `("compare", "limits", _); ("compare", _, true) -> ("compare", _, true); ("compare", "limits", _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 7](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/7)
+- `CompareRoute.Change -> CompareRoute.Documents` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 7](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/7), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 8](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/8)
+- `CompareRoute.Help -> CompareRoute.Unchanged` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 2](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/2)
+- `CompareRoute.Documents -> CompareRoute.Help` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 1](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/1)
+- `CompareRoute.Unchanged -> CompareRoute.Rules` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 10](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/10), `Trulic.Cli.ComparePolicy.Route` ["documents and subcommands", row 9](Trulic.Cli.ComparePolicy.md#/functions/Route/verify/1/row/9)
+
+<a id="/declarations/function/537472656e677468"></a>
+
+### `pure Strength`(standing: [Standing](Trulic.Cli.ComparePolicy.md#/declarations/union/5374616e64696e67)): `Integer`
+
+Among matches for one claim, prefer a proof or a checked example, then the largest sample.
+
+**Rule:** cases of `standing`
+
+| case | result | shown by |
+|---|---|---|
+| `Proven` | `2147483647` | ["each kind of evidence", row 1](Trulic.Cli.ComparePolicy.md#/functions/Strength/verify/1/row/1) |
+| `Checked` | `2147483647` | ["each kind of evidence", row 2](Trulic.Cli.ComparePolicy.md#/functions/Strength/verify/1/row/2) |
+| `Sampled(cases)` | `cases` | ["each kind of evidence", row 3](Trulic.Cli.ComparePolicy.md#/functions/Strength/verify/1/row/3) |
+| `Open` | `-1` | ["each kind of evidence", row 4](Trulic.Cli.ComparePolicy.md#/functions/Strength/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **each kind of evidence** _[verified]_ — listed examples checked
+  - <a id="/functions/Strength/verify/1/row/1"></a>`Standing.Proven` == 2147483647 _[verified]_ — returned `2147483647`
+  - <a id="/functions/Strength/verify/1/row/2"></a>`Standing.Checked` == 2147483647 _[verified]_ — returned `2147483647`
+  - <a id="/functions/Strength/verify/1/row/3"></a>`Standing.Sampled(100)` == 100 _[verified]_ — returned a value
+  - <a id="/functions/Strength/verify/1/row/4"></a>`Standing.Open` == -1 _[verified]_ — returned `-1`
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** No changes tested
+
+<a id="/declarations/function/4e6577417373756d7074696f6e73"></a>
+
+### `pure NewAssumptions`(beforeProven: `Boolean`, afterProven: `Boolean`, present: `Boolean`, same: `Boolean`): `Boolean`
+
+A new assumption can weaken a proof even when the claim stays proven.
+
+**Rule:** `beforeProven && afterProven && present && !same`
+
+**Verified behaviors:**
+
+- **only between proofs** _[verified]_ — listed examples checked
+  - <a id="/functions/NewAssumptions/verify/1/row/1"></a>`(beforeProven: true, afterProven: true, present: true, same: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/NewAssumptions/verify/1/row/2"></a>`(beforeProven: true, afterProven: true, present: true, same: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/NewAssumptions/verify/1/row/3"></a>`(beforeProven: true, afterProven: true, present: false, same: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/NewAssumptions/verify/1/row/4"></a>`(beforeProven: true, afterProven: false, present: true, same: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/NewAssumptions/verify/1/row/5"></a>`(beforeProven: false, afterProven: true, present: true, same: false)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 7 changes · 5 caught by examples · 2 proved equivalent
+
+- `(present: Boolean, same: Boolean) -> (same: Boolean, present: Boolean)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 1](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/1)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 2](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/2), `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 3](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/3), `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 4](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/4), `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 5](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/5)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 3](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/3), `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 4](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/4), `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 5](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/5)
+- `&& -> ||` (occurrence 3) caught by `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 4](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/4), `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 5](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/5)
+- `!same -> same` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 1](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/1), `Trulic.Cli.ComparePolicy.NewAssumptions` ["only between proofs", row 2](Trulic.Cli.ComparePolicy.md#/functions/NewAssumptions/verify/1/row/2)
+
+<a id="/declarations/function/46696e64696e674f66446f6d61696e"></a>
+
+### `pure FindingOfDomain`(domain: [Domain](Trulic.Cli.ComparePolicy.md#/declarations/enum/446f6d61696e), affectsLaw: `Boolean`): [Finding](Trulic.Cli.ComparePolicy.md#/declarations/enum/46696e64696e67)
+
+A change to a type costs evidence only when a law depends on it.
+
+**Rule:** decision table
+
+| `domain` | `affectsLaw` | result | shown by |
+|---|---|---|---|
+| `Narrower` | `true` | `Finding.Lost` | ["which laws lose inputs", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/1) |
+| `Unknown` | `true` | `Finding.Unmatched` | ["which laws lose inputs", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/2) |
+| `_` | `_` | `Finding.Changed` | ["which laws lose inputs", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/3), ["which laws lose inputs", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/4), ["which laws lose inputs", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/5), ["which laws lose inputs", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/6), ["which laws lose inputs", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/7), ["which laws lose inputs", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/8) |
+
+**Verified behaviors:**
+
+- **which laws lose inputs** _[verified]_ — listed examples checked
+  - <a id="/functions/FindingOfDomain/verify/1/row/1"></a>`(Domain.Narrower, true)` == Finding.Lost _[verified]_ — returned a value
+  - <a id="/functions/FindingOfDomain/verify/1/row/2"></a>`(Domain.Unknown, true)` == Finding.Unmatched _[verified]_ — returned a value
+  - <a id="/functions/FindingOfDomain/verify/1/row/3"></a>`(Domain.Wider, true)` == Finding.Changed _[verified]_ — returned a value
+  - <a id="/functions/FindingOfDomain/verify/1/row/4"></a>`(Domain.Same, true)` == Finding.Changed _[verified]_ — returned a value
+  - <a id="/functions/FindingOfDomain/verify/1/row/5"></a>`(Domain.Narrower, false)` == Finding.Changed _[verified]_ — returned a value
+  - <a id="/functions/FindingOfDomain/verify/1/row/6"></a>`(Domain.Unknown, false)` == Finding.Changed _[verified]_ — returned a value
+  - <a id="/functions/FindingOfDomain/verify/1/row/7"></a>`(Domain.Wider, false)` == Finding.Changed _[verified]_ — returned a value
+  - <a id="/functions/FindingOfDomain/verify/1/row/8"></a>`(Domain.Same, false)` == Finding.Changed _[verified]_ — returned a value
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 3 changes · 3 caught by examples
+
+- `Finding.Lost -> Finding.Changed` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOfDomain` ["which laws lose inputs", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/1)
+- `Finding.Unmatched -> Finding.Kept` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOfDomain` ["which laws lose inputs", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/2)
+- `Finding.Changed -> Finding.Unmatched` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOfDomain` ["which laws lose inputs", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/3), `Trulic.Cli.ComparePolicy.FindingOfDomain` ["which laws lose inputs", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/4), `Trulic.Cli.ComparePolicy.FindingOfDomain` ["which laws lose inputs", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/5), `Trulic.Cli.ComparePolicy.FindingOfDomain` ["which laws lose inputs", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/6), `Trulic.Cli.ComparePolicy.FindingOfDomain` ["which laws lose inputs", row 7](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/7), `Trulic.Cli.ComparePolicy.FindingOfDomain` ["which laws lose inputs", row 8](Trulic.Cli.ComparePolicy.md#/functions/FindingOfDomain/verify/1/row/8)
+
 ## Unions
 
 <a id="/declarations/union/5374616e64696e67"></a>
@@ -353,18 +497,35 @@ How a build dealt with one mutation of a rule.
 | `SampledCredit` | 2 | `SampledCredit` | An earlier Trulic counted agreement on samples as equivalence. |
 | `Unresolved` | 3 | `Unresolved` | Nothing told the variant from the rule. |
 
+<a id="/declarations/enum/436f6d70617265526f757465"></a>
+
+### `CompareRoute`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Unchanged` | 0 | `Unchanged` |
+| `Rules` | 1 | `Rules` |
+| `Revisions` | 2 | `Revisions` |
+| `Change` | 3 | `Change` |
+| `Documents` | 4 | `Documents` |
+| `Help` | 5 | `Help` |
+
 ## Verification work
 
 - `Trulic.Cli.ComparePolicy.Weaker` at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Trulic.Cli.ComparePolicy.DomainOf` arguments · routine check · reached the input budget. Distinct inputs 69 of 69, checked 69, excluded 0, lost 0. Evaluator calls 69. Evaluator only. Sources Example 5, Boundary 14, Draw 53. Independent draws 6. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.Weaker` arguments · routine check · reached the input budget. Distinct inputs 69 of 69, checked 69, excluded 0, lost 0. Evaluator calls 69. Evaluator only. Sources Example 10, Trace 5, Boundary 19, Draw 59. Independent draws 6. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.FindingOf` arguments · routine check · reached the input budget. Distinct inputs 69 of 69, checked 69, excluded 0, lost 0. Evaluator calls 69. Evaluator only. Sources Example 8, Boundary 22, Draw 48. Independent draws 6. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.Fails` arguments · routine check · reached the input budget. Distinct inputs 69 of 69, checked 69, excluded 0, lost 0. Evaluator calls 69. Evaluator only. Sources Example 3, Boundary 13, Draw 55. Independent draws 6. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.Weaker` claim at 84:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 22 of 69, checked 22, excluded 0, lost 0. Evaluator calls 22. Evaluator only. Sources Example 4, Trace 2, Boundary 10, Draw 21. Independent draws 0. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.DomainOf` arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0. Evaluator calls 59. Evaluator only. Sources Example 5, Boundary 14, Draw 43. Independent draws 5. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Weaker` arguments · changed rule · reached the input budget. Distinct inputs 112 of 112, checked 112, excluded 0, lost 0. Evaluator calls 112. Evaluator only. Sources Example 10, Trace 5, Boundary 19, Draw 105. Independent draws 11. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.FindingOf` arguments · changed rule · reached the input budget. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0. Evaluator calls 111. Evaluator only. Sources Example 10, Boundary 23, Draw 87. Independent draws 11. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Fails` arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0. Evaluator calls 59. Evaluator only. Sources Example 3, Boundary 13, Draw 45. Independent draws 5. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Route` arguments · changed rule · reached the input budget. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0. Evaluator calls 111. Evaluator only. Sources Example 10, Boundary 14, Draw 97. Independent draws 11. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Strength` arguments · changed rule · incomplete search. Reason · draw limit reached. Distinct inputs 55 of 111, checked 55, excluded 0, lost 0. Evaluator calls 55. Evaluator only. Sources Example 4, Boundary 18, Draw 54. Independent draws 10. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Weaker` claim at 84:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 34 of 112, checked 34, excluded 0, lost 0. Evaluator calls 34. Evaluator only. Sources Example 4, Trace 2, Boundary 10, Draw 33. Independent draws 0. Generator 5, seed 42.
 - `Trulic.Cli.ComparePolicy.FindingOfExpectation` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 5, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Cli.ComparePolicy.LosesVariant` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Enumeration 12, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 7, failures 0, unresolved 4.
-- Inputs from the budget 300. Evaluator calls 322, emitted calls 0, reused observations 0.
+- `Trulic.Cli.ComparePolicy.NewAssumptions` arguments · changed rule · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 15, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.FindingOfDomain` arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
+- Exploration · questions 11, failures 0, unresolved 6.
+- Inputs from the budget 555. Evaluator calls 589, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -373,9 +534,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 24 outcomes · 24 by rows · CC 25
+**Evidence:** 38 outcomes · 38 by rows · CC 40
 
-**Mutation:** 43 changes · 41 caught by examples · 2 proved equivalent
+**Mutation:** 66 changes · 62 caught by examples · 4 proved equivalent
 
 ## Trust
 

@@ -11,7 +11,7 @@ _Project: `src/Trulic.Verification`_
 - a change outside the requirement · `Satisfies` · verified
 - a gap rules out success · `Conclude` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
 - **Examples:** 16 passed ([Applies](Trulic.Verification.ChangePolicy.md#/declarations/function/4170706c696573) 4, [Satisfies](Trulic.Verification.ChangePolicy.md#/declarations/function/536174697366696573) 8, [Conclude](Trulic.Verification.ChangePolicy.md#/declarations/function/436f6e636c756465) 4)
@@ -145,11 +145,11 @@ A replayed violation stands even if another check could not finish.
 
 ## Verification work
 
+- `Trulic.Verification.ChangePolicy.Satisfies` arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 6, Draw 11. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.ChangePolicy.Applies` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.ChangePolicy.Satisfies` arguments · routine check · checked the full admitted domain. Population 24 before admission. Distinct inputs 24 of 24, checked 24, excluded 0, lost 0. Evaluator calls 24. Evaluator only. Sources Example 8, Enumeration 24, Draw 2. Independent draws 2. Generator 5, seed 42.
 - `Trulic.Verification.ChangePolicy.Conclude` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 3, failures 0, unresolved 0.
-- Inputs from the budget 32. Evaluator calls 32, emitted calls 0, reused observations 0.
+- Exploration · questions 3, failures 0, unresolved 1.
+- Inputs from the budget 24. Evaluator calls 24, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

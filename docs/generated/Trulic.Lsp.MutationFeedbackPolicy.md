@@ -16,14 +16,16 @@ _Project: `src/Trulic.Lsp`_
 - admission priority · `DecideAdmission` · verified
 - all four lanes · `SchedulingLane` · verified
 - every freshness axis matters · `IsFreshPublish` · verified
+- admission and live work · `SupersedesBuild` · verified
+- missing counts · `DisplayState` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
-- **Examples:** 36 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5)
+- **Examples:** 50 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5, [SupersedesBuild](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/537570657273656465734275696c64) 10, [DisplayState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/446973706c61795374617465) 4)
 - **Claims about all inputs:** none
-- **Outcomes:** 30 of 30 with passing evidence (30 by examples: [ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 16, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 6)
-- **Would we notice a change?** [45 changes](Trulic.Lsp.MutationFeedbackPolicy.md#/evidence) · 42 detected · 3 equivalent
+- **Outcomes:** 37 of 37 with passing evidence (37 by examples: [ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 16, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 6, [SupersedesBuild](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/537570657273656465734275696c64) 5, [DisplayState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/446973706c61795374617465) 2)
+- **Would we notice a change?** [51 changes](Trulic.Lsp.MutationFeedbackPolicy.md#/evidence) · 48 detected · 3 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -250,6 +252,73 @@ match the workspace as it stands now.
 - `&& -> ||` (occurrence 2) caught by `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` ["every freshness axis matters", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/IsFreshPublish/verify/1/row/2), `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` ["every freshness axis matters", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/IsFreshPublish/verify/1/row/3), `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` ["every freshness axis matters", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/IsFreshPublish/verify/1/row/4)
 - `&& -> ||` (occurrence 3) caught by `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` ["every freshness axis matters", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/IsFreshPublish/verify/1/row/2), `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` ["every freshness axis matters", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/IsFreshPublish/verify/1/row/3)
 
+<a id="/declarations/function/537570657273656465734275696c64"></a>
+
+### `pure SupersedesBuild`(state: [LiveEvidenceState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4c69766545766964656e63655374617465)): `Boolean`
+
+Live admission failures invalidate even a build whose hashes still match.
+
+**Rule:** cases of `state`
+
+| case | result | shown by |
+|---|---|---|
+| `UnavailableNoRoot` | `true` | ["admission and live work", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/1) |
+| `UnavailableFolderModuleNames` | `true` | ["admission and live work", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/2) |
+| `UnavailableClosureErrors` | `true` | ["admission and live work", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/3) |
+| `UnavailableOwnRowsFailed` | `true` | ["admission and live work", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/4) |
+| `_` | `false` | ["admission and live work", row 10](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/10), ["admission and live work", row 5](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/5), ["admission and live work", row 6](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/6), ["admission and live work", row 7](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/7), ["admission and live work", row 8](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/8), ["admission and live work", row 9](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **admission and live work** _[verified]_ — listed examples checked
+  - <a id="/functions/SupersedesBuild/verify/1/row/1"></a>`LiveEvidenceState.UnavailableNoRoot` == true _[verified]_ — returned `true`
+  - <a id="/functions/SupersedesBuild/verify/1/row/2"></a>`LiveEvidenceState.UnavailableFolderModuleNames` == true _[verified]_ — returned `true`
+  - <a id="/functions/SupersedesBuild/verify/1/row/3"></a>`LiveEvidenceState.UnavailableClosureErrors` == true _[verified]_ — returned `true`
+  - <a id="/functions/SupersedesBuild/verify/1/row/4"></a>`LiveEvidenceState.UnavailableOwnRowsFailed` == true _[verified]_ — returned `true`
+  - <a id="/functions/SupersedesBuild/verify/1/row/5"></a>`LiveEvidenceState.UnavailableCheckFailed` == false _[verified]_ — returned `false`
+  - <a id="/functions/SupersedesBuild/verify/1/row/6"></a>`LiveEvidenceState.Unmeasured` == false _[verified]_ — returned `false`
+  - <a id="/functions/SupersedesBuild/verify/1/row/7"></a>`LiveEvidenceState.InputsChanged` == false _[verified]_ — returned `false`
+  - <a id="/functions/SupersedesBuild/verify/1/row/8"></a>`LiveEvidenceState.Pending` == false _[verified]_ — returned `false`
+  - <a id="/functions/SupersedesBuild/verify/1/row/9"></a>`LiveEvidenceState.Checking` == false _[verified]_ — returned `false`
+  - <a id="/functions/SupersedesBuild/verify/1/row/10"></a>`LiveEvidenceState.Current` == false _[verified]_ — returned `false`
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 changes · 5 caught by examples
+
+- `true -> false` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/1)
+- `true -> false` (occurrence 2) caught by `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/2)
+- `true -> false` (occurrence 3) caught by `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/3)
+- `true -> false` (occurrence 4) caught by `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/4)
+- `false -> true` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 10](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/10), `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 5](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/5), `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 6](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/6), `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 7](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/7), `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 8](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/8), `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` ["admission and live work", row 9](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/SupersedesBuild/verify/1/row/9)
+
+<a id="/declarations/function/446973706c61795374617465"></a>
+
+### `pure DisplayState`(state: [LiveEvidenceState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4c69766545766964656e63655374617465), hasCounts: `Boolean`): [LiveEvidenceState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4c69766545766964656e63655374617465)
+
+A current live result needs the counts that the hover shows.
+
+**Rule:** decision table
+
+| `state` | `hasCounts` | result | shown by |
+|---|---|---|---|
+| `Current` | `false` | `LiveEvidenceState.UnavailableCheckFailed` | ["missing counts", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/1) |
+| `_` | `_` | `state` | ["missing counts", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/2), ["missing counts", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/3), ["missing counts", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **missing counts** _[verified]_ — listed examples checked
+  - <a id="/functions/DisplayState/verify/1/row/1"></a>`(LiveEvidenceState.Current, false)` == LiveEvidenceState.UnavailableCheckFailed _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/2"></a>`(LiveEvidenceState.Current, true)` == LiveEvidenceState.Current _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/3"></a>`(LiveEvidenceState.Pending, false)` == LiveEvidenceState.Pending _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/4"></a>`(LiveEvidenceState.Checking, true)` == LiveEvidenceState.Checking _[verified]_ — returned a value
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 1 change · 1 caught by examples
+
+- `LiveEvidenceState.UnavailableCheckFailed -> LiveEvidenceState.Unmeasured` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` ["missing counts", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/1)
+
 ## Unions
 
 <a id="/declarations/union/4c69766545766964656e63655374617465"></a>
@@ -317,8 +386,10 @@ Scheduling priority lane for admitted live mutation declarations.
 - `Trulic.Lsp.MutationFeedbackPolicy.DecideAdmission` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Enumeration 13, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.MutationFeedbackPolicy.SchedulingLane` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 13, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 4, failures 0, unresolved 0.
-- Inputs from the budget 116. Evaluator calls 116, emitted calls 0, reused observations 0.
+- `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` arguments · changed rule · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` arguments · changed rule · checked the full admitted domain. Population 20 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 4, Enumeration 19, Draw 2. Independent draws 2. Generator 5, seed 42.
+- Exploration · questions 6, failures 0, unresolved 0.
+- Inputs from the budget 146. Evaluator calls 146, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -327,9 +398,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 30 outcomes · 30 by rows · CC 23
+**Evidence:** 37 outcomes · 37 by rows · CC 30
 
-**Mutation:** 45 changes · 42 caught by examples · 3 proved equivalent
+**Mutation:** 51 changes · 48 caught by examples · 3 proved equivalent
 
 ## Trust
 

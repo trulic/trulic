@@ -378,26 +378,23 @@ internal static class CheckSnapshotStore
         }
     }
 
-    public static SnapshotTrust EvaluateTrust(
+    public static SnapshotInputs TrustInputs(
         SnapshotLoadResult loaded,
-        bool requireComplete,
         string configFingerprint,
         string? libraryCsFingerprint,
-        IReadOnlyDictionary<string, string>? implStamps,
-        bool structureUncertain,
-        bool externChangedDuringRun)
+        bool sameImplementations,
+        bool structureUncertain)
     {
         var snapshot = loaded.Snapshot;
-        var inputs = new SnapshotInputs(
-            loaded.Status,
-            snapshot is not null && IsOfThisToolchain(snapshot),
-            snapshot?.Globalization == CurrentGlobalization,
-            snapshot?.ConfigFingerprint == configFingerprint,
-            libraryCsFingerprint is not null && snapshot?.LibraryCsFingerprint == libraryCsFingerprint,
-            snapshot?.ImplStamps is { } stamps && (implStamps is null || HostSourceStamps.Matches(stamps, implStamps)),
-            structureUncertain,
-            snapshot is { Complete: true });
-        return CheckPolicyFunctions.EvaluateTrust(inputs, requireComplete, externChangedDuringRun);
+        return new SnapshotInputs(
+            Status: loaded.Status,
+            SameToolchain: snapshot is not null && IsOfThisToolchain(snapshot),
+            SameGlobalization: snapshot?.Globalization == CurrentGlobalization,
+            SameConfig: snapshot?.ConfigFingerprint == configFingerprint,
+            SameLibrary: libraryCsFingerprint is not null && snapshot?.LibraryCsFingerprint == libraryCsFingerprint,
+            SameImplementations: sameImplementations,
+            UncertainStructure: structureUncertain,
+            Complete: snapshot is { Complete: true });
     }
 
     /// <summary>Seeds the warm check snapshot from a completed <c>trulic compile</c> run using the exact source and host
