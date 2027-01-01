@@ -1513,8 +1513,9 @@ internal static class MutationVariantGenerator
             }
             if (child is BoundCall { Arguments.Length: 1 } call
                 && !call.Synthesized
-                && call.DottedTarget is null
-                && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "equalsIgnoringCase" } member
+                && HirBinder.Unwrap(call.Callee) is BoundMemberAccess member
+                && (call.DottedTarget is null && member.Member == "equalsIgnoringCase"
+                    || call.Target is BoundIntrinsicSymbol { Name: "union" or "intersect" })
                 && CallsNothing(member.Object) && CallsNothing(call.Arguments[0]))
             {
                 var leftForm = form(HirBinder.Unwrap(member.Object));
@@ -1522,7 +1523,7 @@ internal static class MutationVariantGenerator
                 var ordered = string.CompareOrdinal(leftForm, rightForm) <= 0
                     ? $"{leftForm},{rightForm}"
                     : $"{rightForm},{leftForm}";
-                return $"Commuted.equalsIgnoringCase[{ordered}]";
+                return $"Commuted.{member.Member}[{ordered}]";
             }
             return null;
         })));

@@ -197,7 +197,7 @@ public static partial class TrulicJson
             var def = type.GetGenericTypeDefinition();
             if (def == typeof(List<>) || def == typeof(IList<>) || def == typeof(IReadOnlyList<>)
                 || def == typeof(IEnumerable<>) || def == typeof(ICollection<>) || def == typeof(IReadOnlyCollection<>)
-                || def == typeof(TrulicList<>))
+                || def == typeof(TrulicList<>) || def == typeof(TrulicSet<>))
             {
                 elementType = type.GetGenericArguments()[0];
                 return true;
@@ -657,7 +657,8 @@ public static partial class TrulicJson
         if (!type.IsGenericType)
             return false;
         var definition = type.GetGenericTypeDefinition();
-        if (definition != typeof(Option<>) && definition != typeof(TrulicList<>) && definition != typeof(TrulicMap<,>)
+        if (definition != typeof(Option<>) && definition != typeof(TrulicList<>) && definition != typeof(TrulicSet<>)
+            && definition != typeof(TrulicMap<,>)
             && definition != typeof(KeyValuePair<,>))
             return false;
         var holdsTime = false;

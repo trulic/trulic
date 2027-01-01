@@ -7,14 +7,12 @@ namespace Trulic.Compiler.Naming;
 /// <summary>The member names generated C# declares or inherits, which a Trulic name must not collide with.</summary>
 internal static class ReservedMemberNames
 {
-    private static HashSet<string> Names(IEnumerable<string> names) => new(names, StringComparer.Ordinal);
-
-    internal static readonly IReadOnlyCollection<string> ObjectMemberNames = Policy.ObjectMembers.ToArray();
-    internal static readonly IReadOnlyCollection<string> RecordMembers = Names(Policy.RecordMembers);
-    internal static readonly IReadOnlyCollection<string> PositionalRecordMembers = Names(Policy.PositionalMembers);
+    internal static readonly Trulic.Runtime.TrulicSet<string> ObjectMemberNames = Policy.ObjectMembers;
+    internal static readonly Trulic.Runtime.TrulicSet<string> RecordMembers = Policy.RecordMembers;
+    internal static readonly Trulic.Runtime.TrulicSet<string> PositionalRecordMembers = Policy.PositionalMembers;
     internal static string RecordForbiddenMember => Policy.RecordForbiddenMember;
-    internal static readonly IReadOnlyCollection<string> ReservedObjectMembers = Names(Policy.ReservedObjectMembers);
-    internal static readonly IReadOnlyCollection<string> HiddenObjectMembers = Names(Policy.HiddenObjectMembers);
+    internal static readonly Trulic.Runtime.TrulicSet<string> ReservedObjectMembers = Policy.ReservedObjectMembers;
+    internal static readonly Trulic.Runtime.TrulicSet<string> HiddenObjectMembers = Policy.HiddenObjectMembers;
 
     internal static readonly IReadOnlyCollection<string> ParameterlessObjectMethods = new HashSet<string>(
         HiddenObjectMembers.Where(name => ParameterlessObjectMethod(name) is not null),
@@ -32,7 +30,7 @@ internal static class ReservedMemberNames
             Type.EmptyTypes,
             modifiers: null);
 
-    internal static readonly IReadOnlyCollection<string> AliasReservedNames = Names(Policy.AliasMembers);
+    internal static readonly Trulic.Runtime.TrulicSet<string> AliasReservedNames = Policy.AliasMembers;
 
     internal static IEnumerable<string> RejectionMemberNames(string owner, System.Collections.Immutable.ImmutableArray<Hir.BoundCheck> checks)
     {
@@ -63,7 +61,7 @@ internal static class ReservedMemberNames
         Policy.GeneratesWith(record.Checks.Length > 0, record.Transitions is not null)
             ? CheckedMembers : ShapeReservedNames;
 
-    internal static readonly IReadOnlyCollection<string> InlineRejectionRecordMembers = Policy.InlineMembers.ToArray();
+    internal static readonly Trulic.Runtime.TrulicSet<string> InlineRejectionRecordMembers = Policy.InlineMembers;
 
     internal static IEnumerable<string> GeneratedTypeNames(
         string owner, string ownKey, System.Collections.Immutable.ImmutableArray<Hir.BoundCheck> checks,
@@ -94,14 +92,14 @@ internal static class ReservedMemberNames
     internal static VariantDomain? InlineRejectionsOf(string owner, IReadOnlyList<CheckClauseSyntax> checks) =>
         AliasRejectionKinds.DomainOf(string.Empty, owner, checks);
 
-    private static readonly IReadOnlyCollection<string> CheckedMembers = Names(Policy.CheckedMembers);
-    internal static readonly IReadOnlyCollection<string> ShapeReservedNames = Names(Policy.ShapeMembers);
-    internal static readonly IReadOnlyCollection<string> EnumReservedNames = Names(Policy.ObjectMembers);
-    internal static readonly IReadOnlyCollection<string> ParserMemberNames = Policy.ParserMembers.ToArray();
-    internal static readonly HashSet<string> WrapperMemberNames = Names(Policy.WrapperMembers);
-    internal static readonly IReadOnlyCollection<string> WrapperMethodNames = Policy.WrapperMethods.ToArray();
-    internal static readonly IReadOnlyCollection<string> TypeUnionReservedNames = Names(Policy.TypeUnionMembers);
-    internal static readonly IReadOnlyCollection<string> UnionReservedNames = Names(Policy.UnionMembers);
+    private static readonly Trulic.Runtime.TrulicSet<string> CheckedMembers = Policy.CheckedMembers;
+    internal static readonly Trulic.Runtime.TrulicSet<string> ShapeReservedNames = Policy.ShapeMembers;
+    internal static readonly Trulic.Runtime.TrulicSet<string> EnumReservedNames = Policy.ObjectMembers;
+    internal static readonly Trulic.Runtime.TrulicSet<string> ParserMemberNames = Policy.ParserMembers;
+    internal static bool IsWrapperMember(string name) => Policy.IsWrapperMember(name);
+    internal static readonly Trulic.Runtime.TrulicSet<string> WrapperMethodNames = Policy.WrapperMethods;
+    internal static readonly Trulic.Runtime.TrulicSet<string> TypeUnionReservedNames = Policy.TypeUnionMembers;
+    internal static readonly Trulic.Runtime.TrulicSet<string> UnionReservedNames = Policy.UnionMembers;
     internal static readonly IReadOnlyCollection<string> ErrorReservedNames = UnionReservedNames;
     internal static IReadOnlyCollection<string> StatusColumnReservedNames => TransitionOwnership.StatusColumnMembers;
     internal static readonly IReadOnlyCollection<string> CommandReservedNames = [TransitionOwnership.CommandUnion];

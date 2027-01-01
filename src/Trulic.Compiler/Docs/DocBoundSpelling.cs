@@ -82,6 +82,7 @@ internal static class DocBoundSpelling
         BoundMap mapExpr => FormatMap(mapExpr, redacted),
         BoundSome some => "Some(" + Format(some.Value, redacted) + ")",
         BoundNone => "None",
+        BoundSet set => set.Written.Spelling + " { " + string.Join(", ", set.Elements.Select(e => Format(e, redacted))) + " }",
         BoundList list => "[" + string.Join(", ", list.Elements.Select(e => Format(e, redacted))) + "]",
         BoundLambda lambda => SyntaxSpelling.LambdaHead([.. lambda.ParameterNames]) + " => "
             + (lambda.HasBlockBody ? "{ … }" : Format(lambda.Body, redacted)),

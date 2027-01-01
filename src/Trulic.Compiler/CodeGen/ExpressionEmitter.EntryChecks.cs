@@ -293,7 +293,7 @@ internal sealed partial class ExpressionEmitSession
         BoundTypeIdentity.BuiltIn { Name: "Boolean" or "Integer" or "Decimal" or "Rational"
             or "Bytes" or "Uuid" or "Instant" or "Date" or "Time" or "LocalDateTime"
             or "Duration" or "CalendarDuration" } => false,
-        BoundTypeIdentity.BuiltIn { Name: "Option" or "List" or "Map" } => type.TypeArguments.Any(NeedsHostCheck),
+        BoundTypeIdentity.BuiltIn { Name: "Option" or "List" or "Set" or "Map" } => type.TypeArguments.Any(NeedsHostCheck),
         _ => true,
     };
 

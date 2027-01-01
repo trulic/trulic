@@ -245,6 +245,9 @@ internal static class CoreWalk
             case CoreMapLiteral map:
                 foreach (var child in map.Entries) yield return child;
                 break;
+            case CoreSetLiteral set:
+                foreach (var child in set.Elements) yield return child;
+                break;
             case CoreListLiteral list:
                 foreach (var child in list.Elements) yield return child;
                 break;

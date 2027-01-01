@@ -348,6 +348,9 @@ public sealed partial class TypeChecker
                         && hir.Analysis.DeclarationOf(slot)?.Declaration is RecordDeclarationSyntax built)
                         CheckEveryFieldIsAssigned(built, slot.Name.Format(), bare.Fields, bare.Location);
                     break;
+                case BoundSet set:
+                    CheckTypeRef(set.Written);
+                    break;
                 case BoundRecord record when !handledKinds.Contains(record):
                     CheckConstruction(hir, record.Written, record.Fields, record.Location, inPattern);
                     break;

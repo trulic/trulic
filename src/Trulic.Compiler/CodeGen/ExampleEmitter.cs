@@ -253,6 +253,12 @@ internal static class ExampleEmitter
             case Option<object?>:
                 writer.WriteNullValue();
                 break;
+            case TrulicSet<object> set:
+                writer.WriteStartArray();
+                foreach (var element in set)
+                    Write(writer, element, registry);
+                writer.WriteEndArray();
+                break;
             case TrulicList<object?> list:
                 writer.WriteStartArray();
                 foreach (var element in list)

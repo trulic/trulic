@@ -260,6 +260,16 @@ public sealed class ListExpressionSyntax : ExpressionSyntax
     public bool TrailingComma => TrailingCommaBefore(Node, TokenKind.RBracket);
 }
 
+public sealed class SetExpressionSyntax : ExpressionSyntax
+{
+    private IReadOnlyList<SyntaxView>? _elements;
+
+    internal SetExpressionSyntax(SyntaxNode node) : base(node) { }
+
+    public TypeReferenceSyntax Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference)!;
+    public IReadOnlyList<SyntaxView> Elements => _elements ??= ItemsOf(SyntaxKind.ConstructFieldList);
+}
+
 /// <summary><c>Type { F: v }</c>, a map <c>Map&lt;K, V&gt; { "k": v }</c>, or a bare <c>{ F: v }</c>.</summary>
 public sealed class ConstructExpressionSyntax : ExpressionSyntax
 {

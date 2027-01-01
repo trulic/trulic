@@ -8,7 +8,7 @@ date: 2026-09-21
 A map with one key can appear to work until the second key requires a comparison.
 A nested field can cause the same failure even when its outer shape has a host comparer.
 
-Use one recursive [orderability rule](../../CONTEXT.md#compiler-and-runtime) for map keys and sort results.
+Use one recursive [orderability rule](../../CONTEXT.md#compiler-and-runtime) for set elements, map keys and the keys of `sort` and `groupBy`.
 Check the concrete type arguments at the use site.
 A generic wrapper can admit both an orderable integer and a list that lacks an order.
 Report the field or variant that prevents comparison.

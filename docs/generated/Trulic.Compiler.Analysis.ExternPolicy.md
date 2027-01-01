@@ -10,7 +10,7 @@ _Project: `src/Trulic.Compiler`_
 - the module determines which declarations it admits · `PlacementOf` · verified
 - independent problems on one extern · `Inspect` · verified
 
-**Evidence in this build** · source `561451ec5a8d`
+**Evidence in this build** · source `ae7f33a8fe28`
 
 - **Build:** passed
 - **Examples:** 17 passed ([MisplacedImplementation](Trulic.Compiler.Analysis.ExternPolicy.md#/declarations/function/4d6973706c61636564496d706c656d656e746174696f6e) 3, [PlacementOf](Trulic.Compiler.Analysis.ExternPolicy.md#/declarations/function/506c6163656d656e744f66) 9, [Inspect](Trulic.Compiler.Analysis.ExternPolicy.md#/declarations/function/496e7370656374) 5)

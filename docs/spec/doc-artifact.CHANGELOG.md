@@ -18,6 +18,11 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.87 — Ordered sets
+
+A function can include `Set` and its operations in `operations`.
+A set literal in a rule or example retains its element type, even if the set is empty.
+
 ## 0.86 — Collection and text operations
 
 A function can include `operations` for the built-ins that determine order, exactness or absence in its rule.

@@ -13,7 +13,7 @@ _Project: `src/Trulic.Compiler`_
 - a constant or a read-only static field · `Field` · verified
 - a private static property with only a getter · `Property` · verified
 
-**Evidence in this build** · source `561451ec5a8d`
+**Evidence in this build** · source `ae7f33a8fe28`
 
 - **Build:** passed
 - **Examples:** 39 passed ([Spellings](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/5370656c6c696e6773) 2, [Infrastructure](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/496e667261737472756374757265) 15, [Header](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/486561646572) 6, [Method](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/4d6574686f64) 5, [Field](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/4669656c64) 6, [Property](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/50726f7065727479) 5)
@@ -405,14 +405,14 @@ Local usings can accompany assembly attributes. The sentinel must stand alone.
 
 ## Verification work
 
-- `Trulic.Compiler.Analysis.LibraryPolicy.Spellings` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 2, Boundary 9, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.LibraryPolicy.Infrastructure` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.LibraryPolicy.Header` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 6, Boundary 4, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.LibraryPolicy.Method` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 5, Boundary 5, Draw 7. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.LibraryPolicy.Field` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 6, Boundary 4, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.LibraryPolicy.Property` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 5, Boundary 5, Draw 7. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.LibraryPolicy.Spellings` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 2, Boundary 8, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.LibraryPolicy.Infrastructure` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.LibraryPolicy.Header` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 6, Boundary 3, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.LibraryPolicy.Method` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 5, Boundary 5, Draw 5. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.LibraryPolicy.Field` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 6, Boundary 3, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.LibraryPolicy.Property` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 5, Boundary 5, Draw 5. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 6, failures 0, unresolved 6.
-- Inputs from the budget 66. Evaluator calls 66, emitted calls 0, reused observations 0.
+- Inputs from the budget 60. Evaluator calls 60, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

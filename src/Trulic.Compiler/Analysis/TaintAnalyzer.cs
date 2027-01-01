@@ -1549,6 +1549,11 @@ public static partial class TaintAnalyzer
                 tags.UnionWith(InferExpressionTags(index.Collection, func, ctx, locals));
                 break;
 
+            case BoundSet set:
+                foreach (var element in set.Elements)
+                    tags.UnionWith(InferExpressionTags(element, func, ctx, locals));
+                break;
+
             case BoundList list:
                 foreach (var element in list.Elements)
                     tags.UnionWith(InferExpressionTags(element, func, ctx, locals));

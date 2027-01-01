@@ -2201,6 +2201,9 @@ internal sealed partial class SmtEncoder : IDisposable
             case BoundRecord record:
                 ReadPayloadParts([.. record.Fields.Select(field => field.Value)], env, site);
                 break;
+            case BoundSet set:
+                ReadPayloadParts([.. set.Elements], env, site);
+                break;
             case BoundList list:
                 ReadPayloadParts([.. list.Elements], env, site);
                 break;
@@ -2257,6 +2260,9 @@ internal sealed partial class SmtEncoder : IDisposable
     private Expr EncodeMemberIntrinsic(
         BoundExpr receiver, string memberName, IReadOnlyList<BoundExpr> arguments, Environment env)
     {
+        if (BuiltInBaseOf(receiver) == "Set")
+            throw new EncoderRefusalException($"`{memberName}` is refused: {SmtExprEncoder.SetHasNoStructure}", VerificationFailureReason.RefusedOperator);
+
         switch (memberName)
         {
             case "sort" when arguments.Count == 2:

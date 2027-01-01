@@ -771,6 +771,7 @@ public static class DivisionGuardAnalyzer
                 Increment = rounded.Increment is null ? null : StripSelf(rounded.Increment),
                 Synthesized = true,
             },
+            BoundSet set => set with { Elements = [.. set.Elements.Select(StripSelf)], Synthesized = true },
             BoundList list => list with { Elements = [.. list.Elements.Select(StripSelf)], Synthesized = true },
             BoundSome some => some with { Value = StripSelf(some.Value), Synthesized = true },
             BoundLambda lambda => lambda with { Body = StripSelf(lambda.Body), Synthesized = true },

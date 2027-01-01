@@ -268,6 +268,8 @@ internal sealed record CoreMapEntry(CoreOrigin Origin, CoreExpr Key, CoreExpr Va
 
 internal sealed record CoreMapLiteral(CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreMapEntry> Entries) : CoreExpr(Origin, Type);
 
+internal sealed record CoreSetLiteral(CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreExpr> Elements) : CoreExpr(Origin, Type);
+
 internal sealed record CoreListLiteral(CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreExpr> Elements) : CoreExpr(Origin, Type);
 
 internal sealed record CoreSome(CoreOrigin Origin, BoundType? Type, CoreExpr Value) : CoreExpr(Origin, Type);

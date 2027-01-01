@@ -139,6 +139,7 @@ public enum SyntaxKind
     SomeExpression,
     NoneExpression,
     ListExpression,
+    SetExpression,
     ConstructExpression,
     BareConstructExpression,
     ConstructFieldList,

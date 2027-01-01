@@ -60,6 +60,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0122. Let the input types select a transition's overload](0122-the-input-types-select-the-overload.md)
 - [0130. Share a union’s transition graph](0130-share-a-unions-transition-graph.md)
 - [0139. Keep absence and order explicit in collection and text operations](0139-collection-and-text-operations.md)
+- [0140. Give a set the same order as map keys](0140-ordered-sets.md)
 
 ## Numbers, time and text
 

@@ -323,6 +323,8 @@ internal sealed class CommonEmitContext
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Result" }
                 when type.TypeArguments.Count == 2 =>
                 EmittedTypeNames.Result + arguments,
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "Set" }
+                when type.TypeArguments.Count == 1 => EmittedTypeNames.TrulicSet + arguments,
             Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }
                 when type.TypeArguments.Count == 1 => EmittedTypeNames.TrulicList + arguments,
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" }

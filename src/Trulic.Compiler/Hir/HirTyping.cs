@@ -4094,6 +4094,7 @@ internal sealed partial class HirTyping
                         ? _analysis.BuiltInType(upBase, up.Location)
                         : null,
                 NoneExpressionSyntax or NonePatternSyntax when expected is not null && IsBuiltIn(expected, "Option") => expected,
+                SetExpressionSyntax set => _analysis.BindType(set.Type),
                 ListExpressionSyntax { Elements.Count: 0 } when expected is not null && IsBuiltIn(expected, "List") => expected,
                 ListPatternSyntax { Elements.Count: 0 } when expected is not null && IsBuiltIn(expected, "List") => expected,
                 VerifyFactSequenceSyntax { Elements.Count: 0 } when expected is not null && IsBuiltIn(expected, "List") => expected,
@@ -5320,6 +5321,12 @@ internal sealed partial class HirTyping
                     if (index.Collection is { } collection) Value(collection, env, null);
                     if (index.Index is { } indexExpr) Value(indexExpr, env, null);
                     return;
+                case SetExpressionSyntax set:
+                    _typed.RecordType(set.Type, _analysis.BindType(set.Type));
+                    var setElement = Argument(type ?? _typed.TypeOf(set.Type), "Set", 0, 1);
+                    foreach (var item in set.Elements)
+                        Value(item, env, setElement);
+                    return;
                 case ListExpressionSyntax list:
                     ListChildren(list, list.Elements, env, expected);
                     return;
@@ -6364,8 +6371,8 @@ internal sealed partial class HirTyping
                 || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member) is not { Count: > 0 } slots)
                 return null;
             // Of the types that a scalar's member takes, only a `Duration` types a literal. The analyzer judges the others.
-            if (kind.Name is not ("List" or "Map") && slots.All(slot => slot.Type != "Duration")) return null;
-            var element = kind.Name == "List" && arguments.Count == 1 ? arguments[0] : null;
+            if (kind.Name is not ("List" or "Map" or "Set") && slots.All(slot => slot.Type != "Duration")) return null;
+            var element = kind.Name is "List" or "Set" && arguments.Count == 1 ? arguments[0] : null;
             var key = kind.Name == "Map" && arguments.Count == 2 ? arguments[0] : null;
             var value = kind.Name == "Map" && arguments.Count == 2 ? arguments[1] : null;
             return slots

@@ -353,6 +353,61 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
     /// <summary>Each module is one that an author can write: it compiles, and the editor and the CLI give its rows
     /// the same evidence.</summary>
     [Theory]
+    [InlineData(12, """
+        shape Access { Scopes: Set<String> }
+
+        pure Allowed(scopes: Set<String>, required: String): Boolean {
+          return scopes.contains(required)
+          verify "granted" {
+            (Set<String> { "read", "write" }, "read") == true
+            (Set<String> { }, "read") == false
+          }
+        }
+
+        pure Sorted(scopes: Set<String>): List<String> {
+          return scopes.Values
+          verify "one copy per scope" {
+            (Set<String> { "x", "x", "a" }) == ["a", "x"]
+            (Set<String> { }) == []
+          }
+        }
+
+        pure Grant(scopes: Set<String>): Set<String> {
+          return scopes.add("write").remove("read")
+          verify "replace" {
+            (Set<String> { "read", "write" }) == Set<String> { "write" }
+            (Set<String> { "view" }) == Set<String> { "write", "view" }
+          }
+        }
+
+        pure Actual(scopes: Set<String>, defaults: Set<String>, blocked: Set<String>): Set<String> {
+          return scopes.union(defaults).except(blocked)
+          verify "deny overrides defaults" {
+            (scopes: Set<String> { "read", "write" }, defaults: Set<String> { "copy", "read" }, blocked: Set<String> { "write" }) == Set<String> { "copy", "read" }
+          }
+        }
+
+        pure MayView(grants: Set<String>): Boolean {
+          return Set<String> { "read", "view" }.isSubsetOf(grants)
+          verify "all required" {
+            (Set<String> { "view", "read", "write" }) == true
+            (Set<String> { "read" }) == false
+          }
+        }
+
+        pure Shared(left: Set<Integer>, right: Set<Integer>): Integer {
+          return left.intersect(right).Length
+          verify "overlap" {
+            (left: Set<Integer> { 2, 1, 2 }, right: Set<Integer> { 1, 2, 3 }) == 2
+            (left: Set<Integer> { 2 }, right: Set<Integer> { 1 }) == 0
+          }
+        }
+
+        pure DecimalKeys(): List<Decimal> {
+          return Set<Decimal> { 2, 1.0, 1.00 }.Values
+          verify "equal amounts" { () == [1, 2] }
+        }
+        """)]
     [InlineData(2, """
         type Words: List<String>
 

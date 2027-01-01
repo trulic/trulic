@@ -106,6 +106,7 @@ private pure IsOrderable(name: String): Boolean {
 /// the boundary text rule of a time scalar (IsTimeScalar).
 private pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean {
   return match name {
+    "Set" => true
     "Map" => true
     "Rational" => true
     "Decimal" => true
@@ -121,12 +122,14 @@ private pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean {
     ("Duration", false) == true
     ("Date", false) == true
     ("Time", false) == true
+    ("Set", false) == true
     ("List", false) == false
     ("String", false) == false
     ("T", false) == false
     ("Map", true) == true
     ("Rational", true) == true
     ("Decimal", true) == true
+    ("Set", true) == true
     ("List", true) == true
     ("String", true) == true
     ("T", true) == true
@@ -138,6 +141,7 @@ private pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean {
 private pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean {
   return match name {
     "Option" => true
+    "Set" => true
     "List" => true
     "Map" => genericCase
     "String" => !genericCase
@@ -149,6 +153,7 @@ private pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Bo
 
   verify "host fields" {
     ("Option", false) == true
+    ("Set", false) == true
     ("List", false) == true
     ("String", false) == true
     ("Integer", false) == true
@@ -157,6 +162,7 @@ private pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Bo
     ("Map", false) == false
     ("Zone", false) == false
     ("Option", true) == true
+    ("Set", true) == true
     ("List", true) == true
     ("Map", true) == true
     ("String", true) == false

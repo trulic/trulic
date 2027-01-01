@@ -486,7 +486,7 @@ public static class IntrinsicCallAnalyzer
             {
                 continue;
             }
-            var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
+            var element = kind is "List" or "Set" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
             var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
                 ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
                 : ((BoundType?)null, (BoundType?)null);
@@ -560,7 +560,7 @@ public static class IntrinsicCallAnalyzer
             && analysis.Facts.HasSiblingRefusalBelow(HirBinder.Unwrap(receiverObj).Syntax, analysis))
             return;
 
-        var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
+        var element = kind is "List" or "Set" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
         var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
             ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
             : ((BoundType?)null, (BoundType?)null);
@@ -614,6 +614,7 @@ public static class IntrinsicCallAnalyzer
             var (argumentName, slotName) = TypeProse.Spellings(argument, slot);
             var requirement = expected[i].Kind switch
             {
+                IntrinsicArgumentKind.SetOfElement => $"a set of type `{slotName}`{position}",
                 IntrinsicArgumentKind.ListOfElement => $"a list of type `{slotName}`{position}",
                 IntrinsicArgumentKind.MapKey => $"a key {MapEntry.SlotClause(slot, slotName)}{position}",
                 IntrinsicArgumentKind.MapValue => $"a value {MapEntry.SlotClause(slot, slotName)}{position}",
@@ -763,6 +764,7 @@ public static class IntrinsicCallAnalyzer
     {
         CollectionReceiverKind.List => "`List<T>`",
         CollectionReceiverKind.Map => "`Map<K, V>`",
+        CollectionReceiverKind.MapOrSet => "`Map<K, V>` or `Set<T>`",
         CollectionReceiverKind.String => "`String`",
         CollectionReceiverKind.ListOrMap => "`List<T>` or `Map<K, V>`",
         CollectionReceiverKind.ListOrString => "`List<T>` or `String`",

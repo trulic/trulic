@@ -757,6 +757,8 @@ internal sealed class SmtExprEncoder
                 return EncodeMatch(m, env);
             case BoundTable t:
                 return EncodeTable(t, env);
+            case BoundSet:
+                throw new EncoderRefusalException($"`Set` is refused: {SetHasNoStructure}", VerificationFailureReason.RefusedOperator);
             case BoundWith w:
                 return EncodeWith(w, env);
             case BoundCall or BoundRecord or BoundMap when _variants is not null
@@ -1375,6 +1377,8 @@ internal sealed class SmtExprEncoder
                 + "(ADR-0029)",
         };
 
+    internal const string SetHasNoStructure = "the proof model does not encode set operations (ADR-0028)";
+
     private const string MapHasNoStructure =
         "a `Map` encodes as an uninterpreted sort — an opaque value with no structure — so "
         + "no term yields the finite list this member returns. Encoding it as a Z3 array "
@@ -1396,6 +1400,7 @@ internal sealed class SmtExprEncoder
 
         if (_memberType?.Invoke(receiverBase, memberName) is not null) return null;
 
+        if (receiverBase == "Set" && memberName is "Length" or "Values") return SetHasNoStructure;
         if (RefusalReasonFor(memberName) is { } named) return named;
 
         return TemporalMembers.Of(receiverBase, memberName) is not null

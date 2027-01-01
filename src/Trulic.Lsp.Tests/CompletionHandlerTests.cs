@@ -195,6 +195,7 @@ public class CompletionHandlerTests
     [InlineData("List<Integer>", "LastOrNone", "Distinct", null)]
     [InlineData("List<List<Integer>>", "LastOrNone", "Flatten", "Distinct")]
     [InlineData("Map<String, Integer>", "remove()", null, null)]
+    [InlineData("Set<String>", "remove()", "union()", "Values")]
     public void Handle_AfterDot_ReturnsIntrinsicCompletions(
         string receiverType, string first, string? second, string? third)
     {
@@ -246,8 +247,8 @@ public class CompletionHandlerTests
                 new CompletionItem("Flatten", CompKind.Field, "List<List<T>>"),
                 new CompletionItem("LastOrNone", CompKind.Field, "List<T>"),
             ],
-            "Map<String, Integer>" =>
-            [new CompletionItem("remove()", CompKind.Function, "Map<K, V>")],
+            "Map<String, Integer>" or "Set<String>" =>
+            [new CompletionItem("remove()", CompKind.Function, "Map<K, V> or Set<T>")],
             _ => throw new InvalidOperationException(receiverType),
         };
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)

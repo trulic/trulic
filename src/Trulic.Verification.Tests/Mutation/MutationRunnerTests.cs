@@ -100,6 +100,29 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void OnlyDirectionalSetOperationsNeedAParameterSwapExample()
+    {
+        using var runner = new MutationRunner();
+        var result = runner.Run(Baseline("""
+            module Test.Permissions
+            pure Shared(a: Set<Integer>, b: Set<Integer>): Integer {
+              return a.intersect(b).Length
+              verify "overlap" { (a: Set<Integer> { 2 }, b: Set<Integer> { 1, 2 }) == 1 }
+            }
+            pure Combine(a: Set<Integer>, b: Set<Integer>): Set<Integer> {
+              return a.union(b)
+              verify "both" { (a: Set<Integer> { 1 }, b: Set<Integer> { 2 }) == Set<Integer> { 1, 2 } }
+            }
+            pure Remaining(a: Set<Integer>, b: Set<Integer>): Set<Integer> {
+              return a.except(b)
+              verify "first only" { (a: Set<Integer> { 1 }, b: Set<Integer> { 2 }) == Set<Integer> { 1 } }
+            }
+            """));
+        var swap = Assert.Single(result.Variants.Where(v => v.Variant.Op == MutationOp.ParameterTransposition));
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, swap.Outcome);
+    }
+
+    [Fact]
     public void MissingInputsChangeKeysAndPairCountsEvenWhenOrderDoesNotMatter()
     {
         using var runner = new MutationRunner();

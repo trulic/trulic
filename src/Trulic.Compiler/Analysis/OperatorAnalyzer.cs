@@ -161,7 +161,7 @@ internal static class OperatorAnalyzer
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));
         var diagnostics = new List<Diagnostic>();
-        CheckMapTypes(hir, diagnostics);
+        CheckOrderedCollections(hir, diagnostics);
         CheckSorts(hir, diagnostics);
         CheckExpressions(hir, diagnostics);
         CheckClaimRowComparisons(hir, diagnostics);
@@ -675,7 +675,7 @@ internal static class OperatorAnalyzer
         _ => false,
     };
 
-    private static void CheckMapTypes(BoundModule hir, List<Diagnostic> diagnostics)
+    private static void CheckOrderedCollections(BoundModule hir, List<Diagnostic> diagnostics)
     {
         var analysis = hir.Analysis;
         foreach (var type in DeclaredTypes(hir))
@@ -689,6 +689,7 @@ internal static class OperatorAnalyzer
                 {
                     BoundRecord record => record.Written,
                     BoundMap map => map.Written,
+                    BoundSet set => set.Written,
                     _ => null,
                 };
                 if (written is null) continue;
@@ -699,14 +700,20 @@ internal static class OperatorAnalyzer
 
         void Check(BoundTypeRef nested)
         {
-            if (nested.Head != "Map" || nested.Arity != 2) return;
+            var subject = (nested.Head, nested.Arity) switch
+            {
+                ("Map", 2) => "Map key",
+                ("Set", 1) => "Set element",
+                _ => null,
+            };
+            if (subject is null) return;
             var keyRef = nested.Arguments[0];
             var key = keyRef.Type ?? hir.BindWritten(keyRef);
             if (key is null) return;
             var result = Orderability.Of(key, analysis);
             if (result.IsOrderable) return;
             diagnostics.Add(SpanDiag(DiagnosticCodes.UnorderableKey,
-                $"Map key `{keyRef.Spelling}` is not orderable: {result.Reason}.", keyRef.Location, keyRef.End));
+                $"{subject} `{keyRef.Spelling}` is not orderable: {result.Reason}.", keyRef.Location, keyRef.End));
         }
     }
 

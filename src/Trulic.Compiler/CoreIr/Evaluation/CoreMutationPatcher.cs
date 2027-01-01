@@ -449,6 +449,11 @@ internal static class CoreMutationPatcher
                 var v = RewriteCoreExpr(some.Value, kind, loc, end, target, newText, oldOp, newOp, ref matches);
                 return ReferenceEquals(v, some.Value) ? some : some with { Value = v };
             }
+            case CoreSetLiteral set:
+            {
+                var els = RewriteCoreExprArray(set.Elements, kind, loc, end, target, newText, oldOp, newOp, ref matches);
+                return els.Equals(set.Elements) ? set : set with { Elements = els };
+            }
             case CoreListLiteral list:
             {
                 var els = RewriteCoreExprArray(list.Elements, kind, loc, end, target, newText, oldOp, newOp, ref matches);
@@ -693,6 +698,11 @@ internal static class CoreMutationPatcher
             {
                 var v = RewriteHirExpr(some.Value, target, replacement, ref matches);
                 return ReferenceEquals(v, some.Value) ? some : some with { Value = v };
+            }
+            case BoundSet set:
+            {
+                var els = RewriteHirExprArray(set.Elements, target, replacement, ref matches);
+                return els.Equals(set.Elements) ? set : set with { Elements = els };
             }
             case BoundList list:
             {

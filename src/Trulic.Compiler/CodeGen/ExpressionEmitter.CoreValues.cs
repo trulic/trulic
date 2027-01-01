@@ -94,6 +94,7 @@ internal sealed partial class ExpressionEmitSession
             CoreRecordUpdate update => UpdateValue(update),
             CoreListUpdate update => $"{ReceiverValue(update.List)}.SetItem({Value(update.Index)}, {Value(update.Value)})",
             CoreMapUpdate update => $"{ReceiverValue(update.Map)}.Set({Value(update.Key)}, {Value(update.Value)})",
+            CoreSetLiteral set => SetValue(set),
             CoreListLiteral list => ListValue(list),
             CoreMapLiteral map => MapValue(map),
             CoreSome some => SomeValue(some),
@@ -134,7 +135,7 @@ internal sealed partial class ExpressionEmitSession
 
     private static bool StaysBare(CoreExpr value) => value is CoreLocalRef or CoreSelf or CoreIt or CoreCapabilityRef or CoreSymbolRef
         or CoreMember or CoreIndex or CoreCall or CoreIndirectCall or CoreRecord or CoreRecordUpdate
-        or CoreListLiteral or CoreSome or CoreNone or CoreCaseConstruct or CoreLiteral { Kind: not LiteralKind.Decimal }
+        or CoreListLiteral or CoreSetLiteral or CoreSome or CoreNone or CoreCaseConstruct or CoreLiteral { Kind: not LiteralKind.Decimal }
         or CoreConversion { Conversion: BoundConversionKind.ToBase } or CoreOptionValue or CoreResultValue;
 
     private BoundType? BaseOf(BoundType? type) =>
@@ -432,6 +433,13 @@ internal sealed partial class ExpressionEmitSession
         return rounding.Increment is { } increment
             ? $"{value}.Round(((global::Trulic.Runtime.Rational)({Value(increment)})), {mode})"
             : $"{EmittedTypeNames.TrulicMath}.Round({value}, {rounding.DecimalPlaces}, {mode})";
+    }
+
+    private string SetValue(CoreSetLiteral set)
+    {
+        var element = set.Type!.TypeArguments[0];
+        var elements = string.Join(", ", set.Elements.Select(item => ElementAt(item, element)));
+        return $"{EmittedTypeNames.TrulicSet}.Of<{Common.ResolveType(element)}>({elements})";
     }
 
     private string ListValue(CoreListLiteral list)

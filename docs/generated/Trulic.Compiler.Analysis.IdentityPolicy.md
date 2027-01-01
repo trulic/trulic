@@ -10,13 +10,13 @@ _Project: `src/Trulic.Compiler`_
 - an explicit identity can use a different order · `SelectIdentity` · verified
 - specific errors precede the general restriction · `FieldKind` · verified
 
-**Evidence in this build** · source `561451ec5a8d`
+**Evidence in this build** · source `ae7f33a8fe28`
 
 - **Build:** passed
-- **Examples:** 13 passed ([SelectIdentity](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/53656c6563744964656e74697479) 8, [FieldKind](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/4669656c644b696e64) 5)
+- **Examples:** 14 passed ([SelectIdentity](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/53656c6563744964656e74697479) 8, [FieldKind](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/4669656c644b696e64) 6)
 - **Claims about all inputs:** none
-- **Outcomes:** 13 of 13 with passing evidence (13 by examples: [SelectIdentity](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/53656c6563744964656e74697479) 7, [FieldKind](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/4669656c644b696e64) 6)
-- **Would we notice a change?** [18 changes](Trulic.Compiler.Analysis.IdentityPolicy.md#/evidence) · 18 detected
+- **Outcomes:** 14 of 14 with passing evidence (14 by examples: [SelectIdentity](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/53656c6563744964656e74697479) 7, [FieldKind](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/4669656c644b696e64) 7)
+- **Would we notice a change?** [19 changes](Trulic.Compiler.Analysis.IdentityPolicy.md#/evidence) · 19 detected
 - **Assumptions and limits:** none listed in the trust report
 
 ## Private
@@ -121,34 +121,37 @@ An explicit identity takes precedence. Only inference needs the list of fields i
 | case | result | shown by |
 |---|---|---|
 | `"Option"` | `IdentityField.Optional` | ["specific errors precede the general restriction", row 1](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/1) |
-| `"List"` | `IdentityField.Collection` | ["specific errors precede the general restriction", row 2](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/2) |
-| `"Map"` | `IdentityField.Collection` | ["specific errors precede the general restriction", row 3](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/3) |
-| `_` | `generic ? IdentityField.Generic : IdentityField.Scalar` | ["specific errors precede the general restriction", row 4](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/4), ["specific errors precede the general restriction", row 5](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/5) |
+| `"Set"` | `IdentityField.Collection` | ["specific errors precede the general restriction", row 2](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/2) |
+| `"List"` | `IdentityField.Collection` | ["specific errors precede the general restriction", row 3](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/3) |
+| `"Map"` | `IdentityField.Collection` | ["specific errors precede the general restriction", row 4](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/4) |
+| `_` | `generic ? IdentityField.Generic : IdentityField.Scalar` | ["specific errors precede the general restriction", row 5](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/5), ["specific errors precede the general restriction", row 6](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/6) |
 
 **Verified behaviors:**
 
 - **specific errors precede the general restriction** _[verified]_ — listed examples checked
   - <a id="/functions/FieldKind/verify/1/row/1"></a>`("Option", true)` == IdentityField.Optional _[verified]_ — returned a value
-  - <a id="/functions/FieldKind/verify/1/row/2"></a>`("List", true)` == IdentityField.Collection _[verified]_ — returned a value
-  - <a id="/functions/FieldKind/verify/1/row/3"></a>`("Map", true)` == IdentityField.Collection _[verified]_ — returned a value
-  - <a id="/functions/FieldKind/verify/1/row/4"></a>`("Box", true)` == IdentityField.Generic _[verified]_ — returned a value
-  - <a id="/functions/FieldKind/verify/1/row/5"></a>`("OrderId", false)` == IdentityField.Scalar _[verified]_ — returned a value
+  - <a id="/functions/FieldKind/verify/1/row/2"></a>`("Set", true)` == IdentityField.Collection _[verified]_ — returned a value
+  - <a id="/functions/FieldKind/verify/1/row/3"></a>`("List", true)` == IdentityField.Collection _[verified]_ — returned a value
+  - <a id="/functions/FieldKind/verify/1/row/4"></a>`("Map", true)` == IdentityField.Collection _[verified]_ — returned a value
+  - <a id="/functions/FieldKind/verify/1/row/5"></a>`("Box", true)` == IdentityField.Generic _[verified]_ — returned a value
+  - <a id="/functions/FieldKind/verify/1/row/6"></a>`("OrderId", false)` == IdentityField.Scalar _[verified]_ — returned a value
 
-**Evidence:** 6 outcomes · 6 by rows · CC 5
+**Evidence:** 7 outcomes · 7 by rows · CC 6
 
-**Mutation:** 6 changes · 6 caught by examples
+**Mutation:** 7 changes · 7 caught by examples
 
 - `IdentityField.Optional -> IdentityField.Collection` (occurrence 1) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 1](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/1)
 - `IdentityField.Collection -> IdentityField.Generic` (occurrence 1) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 2](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/2)
 - `IdentityField.Collection -> IdentityField.Generic` (occurrence 2) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 3](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/3)
-- `generic ? … -> !generic ? …` (occurrence 1) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 4](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/4), `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 5](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/5)
-- `IdentityField.Generic -> IdentityField.Scalar` (occurrence 1) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 4](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/4)
-- `IdentityField.Scalar -> IdentityField.Optional` (occurrence 1) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 5](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/5)
+- `IdentityField.Collection -> IdentityField.Generic` (occurrence 3) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 4](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/4)
+- `generic ? … -> !generic ? …` (occurrence 1) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 5](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/5), `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 6](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/6)
+- `IdentityField.Generic -> IdentityField.Scalar` (occurrence 1) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 5](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/5)
+- `IdentityField.Scalar -> IdentityField.Optional` (occurrence 1) caught by `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` ["specific errors precede the general restriction", row 6](Trulic.Compiler.Analysis.IdentityPolicy.md#/functions/FieldKind/verify/1/row/6)
 
 ## Verification work
 
 - `Trulic.Compiler.Analysis.IdentityPolicy.SelectIdentity` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 8, Boundary 2, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 5, Boundary 6, Draw 6. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.IdentityPolicy.FieldKind` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 6, Boundary 7, Draw 5. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 2.
 - Inputs from the budget 22. Evaluator calls 22, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
@@ -159,9 +162,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 13 outcomes · 13 by rows · CC 10
+**Evidence:** 14 outcomes · 14 by rows · CC 11
 
-**Mutation:** 18 changes · 17 caught by examples · 1 rejected by the compiler
+**Mutation:** 19 changes · 18 caught by examples · 1 rejected by the compiler
 
 ## Trust
 

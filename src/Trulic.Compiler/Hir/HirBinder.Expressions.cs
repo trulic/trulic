@@ -265,6 +265,8 @@ internal sealed partial class HirBinder
                     Part(conditional.Condition, conditional),
                     Part(conditional.ThenBranch, conditional),
                     Part(conditional.ElseBranch, conditional));
+            case SetExpressionSyntax set:
+                return new BoundSet(syntax, type, BindWrittenType(set.Type), [.. set.Elements.Select(BindExpr)]);
             case ListExpressionSyntax list:
                 return new BoundList(syntax, type, [.. list.Elements.Select(BindExpr)]);
             case ListPatternSyntax listPat:

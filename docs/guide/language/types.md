@@ -10,7 +10,9 @@
 | a record that stays the same thing while its fields change | `entity Order { Id: Uuid, Total: Money }` |
 | a reason to refuse | `error OrderError { Empty, TooMany(Max: Integer) }` |
 | absent at times | `Option<Date>`, with the cases `Some(day)` and `None` |
-| several values | `List<Order>` or `Map<String, Integer>` |
+| values in input order | `List<Order>` |
+| each permission once | `Set<String>` |
+| one quantity per product code | `Map<String, Integer>` |
 
 ```trulic emit
 module Shop.Catalog

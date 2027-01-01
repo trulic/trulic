@@ -6,7 +6,24 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public sealed class IntrinsicCallAnalyzerTests
 {
+    [Fact]
+    public void SetConstant_AllowsAPathAcrossLines() =>
+        Assert.Empty(Errors("""
+            module Test.Grants
+            private const Grants: Set<String> = Set<String> { "read" }
+            pure CountText(): String {
+              return Grants.Values
+                .Length.Text
+              verify "count" { () == "1" }
+            }
+            """));
+
     [Theory]
+    [InlineData("Set<Integer> { 9223372036854775808 }", "TRULIC2054", "integer literal `9223372036854775808` is outside the runtime range [-9223372036854775808, 9223372036854775807] of the `Integer` slot required here")]
+    [InlineData("Set<List<Integer>> { [1] }", "TRULIC2125", "Set element `List<Integer>` is not orderable: `List` is not orderable.")]
+    [InlineData("Set<Integer> { true }", "TRULIC2115", "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, and this language defines no conversion between them.")]
+    [InlineData("Set<Integer> { 1 }.add(true)", "TRULIC2132", "`add` on a value of type `Set` takes an element of type `Integer`, and `true` has type `Boolean`.")]
+    [InlineData("Set<Integer> { 1 }.union([2])", "TRULIC2132", "`union` on a value of type `Set` takes a set of type `Set<Integer>`, and `[2]` has type `List<Integer>`.")]
     [InlineData("List.Range(2)", "TRULIC2120", "`Range` on a value of type `List` takes 2 arguments, and this call passes 1.")]
     [InlineData("Integer.tryParse(23)", "TRULIC2132", "`tryParse` on an `Integer` takes a `String` argument, and `23` has type `Integer`.")]
     [InlineData("xs.zip(2, (x, y) => x)", "TRULIC2120", "`zip` takes a list as its first argument, and `2` has type `Integer`.")]

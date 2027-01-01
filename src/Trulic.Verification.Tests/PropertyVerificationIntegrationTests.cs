@@ -39,6 +39,31 @@ public class PropertyVerificationIntegrationTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
     [Theory]
+    [InlineData("items.union(items).Length", "2", "union")]
+    [InlineData("items.Values.Length", "2", "Values")]
+    [InlineData("items.Length", "2", "Length")]
+    [InlineData("items.remove(2).Length", "1", "remove")]
+    public void SetsReportTheLimitsOfBothProofAndSampling(string body, string expected, string member)
+    {
+        WriteSource("Items.trulic", $$"""
+            module Test.Items
+            pure Count(items: Set<Integer>): Integer {
+              return {{body}}
+              verify "pair" { (Set<Integer> { 1, 2 }) == {{expected}} }
+              verify "nonnegative" forall (items) { (items) >= 0 }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Analysis!.Diagnostics);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Refused, claim.State);
+        Assert.Equal(0, claim.SampledCases);
+        Assert.Equal($"`{member}` is refused: the proof model does not encode set operations (ADR-0028); "
+            + "the sampler did not answer either: binding `items` is of type `Set` for which no generator exists yet",
+            claim.Message);
+    }
+
+    [Theory]
     [InlineData("items.groupBy(x => x).Length", "2", "groupBy")]
     [InlineData("items.concat(items).Length", "4", "concat")]
     public void ListOperations_KeepTheProofBoundary(string body, string expected, string member)

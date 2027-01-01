@@ -74,6 +74,8 @@ public static class Payments
 | an `entity` with `transitions` | `Order.Create(Id: …, Total: …)`, which starts it in the `init` state |
 | `transitions` on `Order` | the class `OrderTransitions` with a method for each command |
 | `Integer`, `Rational`, `Instant` | `long`, `Trulic.Runtime.Rational`, `DateTimeOffset` |
+| `Set<T>` | `TrulicSet<T>` from `TrulicSet.From(items)`. A set field writes a JSON array with each value once in ascending order. |
+| `Map<K, V>`, `MapEntry<K, V>` | `TrulicMap<K, V>`, `KeyValuePair<K, V>` |
 | `List<T>`, `Option<T>` | `TrulicList<T>` from `TrulicList.From(items)`, `Option<T>` from `Option.Some(value)` |
 
 Use a public type for raw input. Private helpers normally have no JSON

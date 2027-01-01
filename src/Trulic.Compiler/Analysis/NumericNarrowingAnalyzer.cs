@@ -1658,6 +1658,10 @@ public static class NumericNarrowingAnalyzer
                         CheckAtItsSlot(index, ctx);
                 CheckAtItsSlot(indexed.Value, ctx);
                 break;
+            case BoundSet set:
+                foreach (var item in set.Elements)
+                    CheckAtItsSlot(item, ctx);
+                break;
             case BoundMap { Written: { Head: "Map", Arity: 2 } } map:
                 foreach (var entry in map.Entries)
                 {

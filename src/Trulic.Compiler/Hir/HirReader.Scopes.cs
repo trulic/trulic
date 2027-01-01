@@ -558,6 +558,9 @@ internal sealed partial class HirReader
             case SomeExpressionSyntax se: Visit(se.Value, at); break;
             case SomePatternSyntax sp: Visit(sp.Value, at); break;
             case ComparisonPatternSyntax cmp: Visit(cmp.Right, at); break;
+            case SetExpressionSyntax set:
+                foreach (var item in set.Elements) Visit(item, at);
+                break;
             case ListExpressionSyntax le:
                 foreach (var e in le.Elements) Visit(e, at);
                 break;

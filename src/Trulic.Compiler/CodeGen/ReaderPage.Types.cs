@@ -13,6 +13,7 @@ internal sealed partial class ReaderPage
             || Scalar(item.Text) is not { } element) return null;
         return head.Text switch
         {
+            "Set" => new($"set of {element.Plural}", $"sets of {element.Plural}", $"A set of distinct {element.Plural}"),
             "List" => new($"list of {element.Plural}", $"lists of {element.Plural}", $"An ordered list of {element.Plural}"),
             "Option" => new($"optional {element.Short}", $"optional {element.Plural}", $"An optional value. {element.Description}"),
             _ => null,
