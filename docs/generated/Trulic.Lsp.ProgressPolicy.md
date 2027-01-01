@@ -152,11 +152,11 @@ Live checks report each change of batch, even when the count stays the same.
 
 ## Verification work
 
-- `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` arguments · routine check · reached the input budget. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0. Evaluator calls 111. Evaluator only. Sources Example 4, Boundary 14, Draw 104. Independent draws 11. Generator 5, seed 42.
-- `Trulic.Lsp.ProgressPolicy.Refresh` arguments · changed rule · reached the input budget. Distinct inputs 217 of 217, checked 217, excluded 0, lost 0. Evaluator calls 217. Evaluator only. Sources Example 5, Boundary 5, Draw 213. Independent draws 21. Generator 5, seed 42.
-- `Trulic.Lsp.ProgressPolicy.Notify` arguments · changed rule · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` arguments · routine check · reached the input budget. Distinct inputs 138 of 138, checked 138, excluded 0, lost 0. Evaluator calls 138. Evaluator only. Sources Example 4, Boundary 14, Draw 132. Independent draws 13. Generator 5, seed 42.
+- `Trulic.Lsp.ProgressPolicy.Refresh` arguments · routine check · reached the input budget. Distinct inputs 138 of 138, checked 138, excluded 0, lost 0. Evaluator calls 138. Evaluator only. Sources Example 5, Boundary 5, Draw 134. Independent draws 13. Generator 5, seed 42.
+- `Trulic.Lsp.ProgressPolicy.Notify` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 2.
-- Inputs from the budget 332. Evaluator calls 332, emitted calls 0, reused observations 0.
+- Inputs from the budget 280. Evaluator calls 280, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

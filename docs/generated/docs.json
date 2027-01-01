@@ -439741,7 +439741,7 @@
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
-            "focus": "Changed",
+            "focus": "Routine",
             "stop": "Exhausted",
             "population": 6,
             "budget": 6,
@@ -467771,7 +467771,7 @@
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
-            "focus": "Changed",
+            "focus": "Routine",
             "stop": "Exhausted",
             "population": 40,
             "budget": 40,
@@ -471038,15 +471038,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 111,
-            "spent": 111,
-            "independent": 11,
-            "inputs": 111,
-            "checked": 111,
+            "budget": 138,
+            "spent": 138,
+            "independent": 13,
+            "inputs": 138,
+            "checked": 138,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 111,
+            "evaluations": 138,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -471055,7 +471055,7 @@
             "sources": {
               "Example": 4,
               "Boundary": 14,
-              "Draw": 104
+              "Draw": 132
             },
             "generator": 5,
             "seed": 42,
@@ -471069,17 +471069,17 @@
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
-            "focus": "Changed",
+            "focus": "Routine",
             "stop": "Budget",
-            "budget": 217,
-            "spent": 217,
-            "independent": 21,
-            "inputs": 217,
-            "checked": 217,
+            "budget": 138,
+            "spent": 138,
+            "independent": 13,
+            "inputs": 138,
+            "checked": 138,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 217,
+            "evaluations": 138,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -471088,7 +471088,7 @@
             "sources": {
               "Example": 5,
               "Boundary": 5,
-              "Draw": 213
+              "Draw": 134
             },
             "generator": 5,
             "seed": 42,
@@ -471102,7 +471102,7 @@
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
-            "focus": "Changed",
+            "focus": "Routine",
             "stop": "Exhausted",
             "population": 4,
             "budget": 4,
@@ -471148,8 +471148,8 @@
           "failures": 0,
           "unresolved": 2,
           "unchecked": 0,
-          "spent": 332,
-          "evaluations": 332,
+          "spent": 280,
+          "evaluations": 280,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -482163,15 +482163,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 384,
-            "budget": 111,
-            "spent": 111,
-            "independent": 11,
-            "inputs": 111,
-            "checked": 111,
+            "budget": 137,
+            "spent": 137,
+            "independent": 13,
+            "inputs": 137,
+            "checked": 137,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 111,
+            "evaluations": 137,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -482180,7 +482180,7 @@
             "sources": {
               "Example": 10,
               "Boundary": 10,
-              "Draw": 95
+              "Draw": 122
             },
             "generator": 5,
             "seed": 42,
@@ -482196,15 +482196,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 111,
-            "spent": 111,
-            "independent": 11,
-            "inputs": 111,
-            "checked": 111,
+            "budget": 137,
+            "spent": 137,
+            "independent": 13,
+            "inputs": 137,
+            "checked": 137,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 111,
+            "evaluations": 137,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -482213,7 +482213,7 @@
             "sources": {
               "Example": 13,
               "Boundary": 17,
-              "Draw": 82
+              "Draw": 109
             },
             "generator": 5,
             "seed": 42,
@@ -482239,8 +482239,8 @@
           "failures": 0,
           "unresolved": 2,
           "unchecked": 0,
-          "spent": 222,
-          "evaluations": 222,
+          "spent": 274,
+          "evaluations": 274,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -491578,7 +491578,7 @@
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
-            "focus": "Changed",
+            "focus": "Routine",
             "stop": "Exhausted",
             "population": 8,
             "budget": 8,
@@ -491612,7 +491612,7 @@
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
-            "focus": "Changed",
+            "focus": "Routine",
             "stop": "Exhausted",
             "population": 8,
             "budget": 8,
@@ -604280,27 +604280,6 @@
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
-        "module": "Trulic.Lsp.ProgressPolicy",
-        "rule": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 111 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Lsp.RenamePolicy",
-        "rule": "Trulic.Lsp.RenamePolicy.CheckName",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 111 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Lsp.RenamePolicy",
-        "rule": "Trulic.Lsp.RenamePolicy.CheckRenameable",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 111 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
         "module": "Patterns.Money",
         "rule": "Patterns.Money.Add",
         "cause": "unfinished",
@@ -604357,10 +604336,31 @@
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
+        "module": "Trulic.Lsp.RenamePolicy",
+        "rule": "Trulic.Lsp.RenamePolicy.CheckName",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 137 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Lsp.RenamePolicy",
+        "rule": "Trulic.Lsp.RenamePolicy.CheckRenameable",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 137 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Lsp.ProgressPolicy",
+        "rule": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 138 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
         "module": "Trulic.Lsp.ProgressPolicy",
         "rule": "Trulic.Lsp.ProgressPolicy.Refresh",
         "cause": "unfinished",
-        "detail": "No proof. The search checked 217 inputs",
+        "detail": "No proof. The search checked 138 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
@@ -609890,7 +609890,7 @@
     },
     {
       "name": "Trulic.Lsp.EditorPolicy.md",
-      "sha256": "ee04c0a6027526d42c623eb12bdae868b715ba0ab9b613272245a4fcdaeee9b7"
+      "sha256": "6dc4567dea0a842aaabcd3fd5f153c7f7518e498eb2510d618212357d06e5320"
     },
     {
       "name": "Trulic.Lsp.LspPolicy.md",
@@ -609898,15 +609898,15 @@
     },
     {
       "name": "Trulic.Lsp.MutationFeedbackPolicy.md",
-      "sha256": "733bdab0cfbf8de8c0ead499fa65d4df212d783b07e52f0e508dcf0f376361a7"
+      "sha256": "b4e305d8630abfea49127b2abd567d22db707a034ffcc1d5eedfcaabfd1de5df"
     },
     {
       "name": "Trulic.Lsp.ProgressPolicy.md",
-      "sha256": "2ad4fb1d71b5d9b59cb5b50a5efaa0f56ad8b4cd8326912846d955f21c15e5af"
+      "sha256": "394d4701924f9e57d273520d720c4e4ac6dd04f83d7b01010dff60e6da87d22b"
     },
     {
       "name": "Trulic.Lsp.RenamePolicy.md",
-      "sha256": "a6b0e273fa23877687ef0629799994187a80e291ddc1ca61d54b51d92c4a292f"
+      "sha256": "7781b6060db6a91749649fc33cb38dc559b0e215529067c201735ddcb33b6682"
     },
     {
       "name": "Trulic.Lsp.ResultPolicy.md",
@@ -609914,7 +609914,7 @@
     },
     {
       "name": "Trulic.Lsp.SchedulerPolicy.md",
-      "sha256": "d23c9736e3ecd73702c5aa156feb4bcfa5daa60655a0c486e00d7737343cbcf7"
+      "sha256": "20983a16204e24faf2ba3fec86bb648a4841021267f1c04ad02172f45ce84c1e"
     },
     {
       "name": "Trulic.Verification.ChangePolicy.md",
@@ -609962,7 +609962,7 @@
     },
     {
       "name": "index.html",
-      "sha256": "37a23e20a6ff621e72bfddcc82e3528f0e10c18e329e449cdf244be8ceac7528"
+      "sha256": "356e6bdc621606cc3f65d744d4ccbb329f6dafb6d8c888d8671725bbf4e5beec"
     }
   ]
 }

@@ -212,10 +212,10 @@ Only a decision with one target and no qualified references can take a number.
 
 ## Verification work
 
-- `Trulic.Lsp.RenamePolicy.CheckRenameable` arguments · routine check · reached the input budget. Population 384 before admission. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0. Evaluator calls 111. Evaluator only. Sources Example 10, Boundary 10, Draw 95. Independent draws 11. Generator 5, seed 42.
-- `Trulic.Lsp.RenamePolicy.CheckName` arguments · routine check · reached the input budget. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0. Evaluator calls 111. Evaluator only. Sources Example 13, Boundary 17, Draw 82. Independent draws 11. Generator 5, seed 42.
+- `Trulic.Lsp.RenamePolicy.CheckRenameable` arguments · routine check · reached the input budget. Population 384 before admission. Distinct inputs 137 of 137, checked 137, excluded 0, lost 0. Evaluator calls 137. Evaluator only. Sources Example 10, Boundary 10, Draw 122. Independent draws 13. Generator 5, seed 42.
+- `Trulic.Lsp.RenamePolicy.CheckName` arguments · routine check · reached the input budget. Distinct inputs 137 of 137, checked 137, excluded 0, lost 0. Evaluator calls 137. Evaluator only. Sources Example 13, Boundary 17, Draw 109. Independent draws 13. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 2.
-- Inputs from the budget 222. Evaluator calls 222, emitted calls 0, reused observations 0.
+- Inputs from the budget 274. Evaluator calls 274, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

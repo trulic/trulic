@@ -317,7 +317,7 @@ Drop the disk copy of a deleted file before the projects open again.
 
 - `Trulic.Lsp.EditorPolicy.Context` arguments · routine check · checked the full admitted domain. Population 30 before admission. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 10, Enumeration 28, Draw 3. Independent draws 3. Generator 5, seed 42.
 - `Trulic.Lsp.EditorPolicy.TryValue` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Lsp.EditorPolicy.Rank` arguments · changed rule · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Lsp.EditorPolicy.Rank` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.EditorPolicy.Route` arguments · routine check · checked the full admitted domain. Population 56 before admission. Distinct inputs 56 of 56, checked 56, excluded 0, lost 0. Evaluator calls 56. Evaluator only. Sources Example 12, Enumeration 56, Draw 5. Independent draws 5. Generator 5, seed 42.
 - Exploration · questions 4, failures 0, unresolved 0.
 - Inputs from the budget 98. Evaluator calls 98, emitted calls 0, reused observations 0.
