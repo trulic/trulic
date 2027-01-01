@@ -1020,11 +1020,10 @@ public static class NumericNarrowingAnalyzer
                 unwrapped.Location));
             return;
         }
-        var literalRange = new List<Diagnostic>();
+        var before = ctx.Diagnostics.Count;
         if (requiredType.Bind(ctx.Analysis) is { } target)
-            IntegerRangeAnalyzer.CheckSlotLiterals(unwrapped, target, ctx.Analysis, literalRange);
-        ctx.Diagnostics.AddRange(literalRange);
-        if (literalRange.Count == 0)
+            IntegerRangeAnalyzer.CheckSlotLiterals(unwrapped, target, ctx.Analysis, ctx.Diagnostics);
+        if (ctx.Diagnostics.Count == before)
             ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
         ReportIfByteElementOutsideRange(unwrapped, requiredType, ctx, source);
         // Division has its specific exact-conversion remedy.
@@ -1620,6 +1619,10 @@ public static class NumericNarrowingAnalyzer
             ReportIfUntargetedCallbackConstantOutsideRange(untargetedBody, ctx);
         }
         ReportIfUntargetedBranchesDisagree(node, ctx);
+        if (node is BoundCall { Target: BoundIntrinsicSymbol } intrinsic)
+            foreach (var argument in intrinsic.Arguments)
+                if (ctx.Analysis.Facts.SlotAt(UnwrapExpr(argument).Syntax) is { } argumentSlot)
+                    IntegerRangeAnalyzer.CheckSlotLiterals(argument, argumentSlot, ctx.Analysis, ctx.Diagnostics);
         if (node is BoundBinary operation)
             ReportIfConstantOperandPastTheHost(operation, ctx);
         switch (node)

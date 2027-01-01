@@ -87,6 +87,14 @@ public static class IntegerRangeAnalyzer
         }
         if (slot.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
             CheckIntegerLiteral(unwrapped, target, diagnostics);
+        else if (unwrapped is BoundLiteral or BoundUnary && slot.Identity is BoundTypeIdentity.Declared)
+        {
+            var conversion = analysis.Facts.ConversionAt(unwrapped.Syntax);
+            if ((conversion is Conversion.Path path ? path.Then : conversion) is Conversion.ToCase selected
+                && analysis.CaseTypeOf(selected.Union, selected.Case, analysis.VariantInjectionScope()) is { } held
+                && analysis.ResolveBaseType(held)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
+                CheckIntegerLiteral(unwrapped, held, diagnostics);
+        }
     }
 
     private static BoundExpr? AddReceiverOf(BoundCall call)
@@ -164,14 +172,10 @@ public static class IntegerRangeAnalyzer
             foreach (var expr in literals)
             {
                 if (expr is BoundLiteral && signedOperands.Contains(expr.Location)
+                    || hir.Facts.SlotAt(expr.Syntax) is not null
                     || expr.Type is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } } own)
                     continue;
-
-                // A slot tells us the type, but only some slots have a separate range check.
-                var slot = hir.Facts.SlotAt(expr.Syntax);
-                if (slot is not null && hir.Analysis.ResolveBaseType(slot)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" })
-                    continue;
-                CheckIntegerLiteral(expr, slot ?? own, diagnostics, slotDiagnostics);
+                CheckIntegerLiteral(expr, own, diagnostics, slotDiagnostics);
             }
         }
 

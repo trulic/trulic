@@ -54,6 +54,45 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Theory]
+    [InlineData("Set<Mixed> { }.contains(9223372036854775808)", "Integer", 1)]
+    [InlineData("Set<Mixed> { 9223372036854775808 }.Length == 0", "Integer", 1)]
+    [InlineData("Set<Mixed> { }.add(9223372036854775808).Length == 0", "Count", 1)]
+    [InlineData("Set<Mixed> { }.add(9223372036854775808).Length == 0", "Decimal", 0)]
+    [InlineData("xs.contains(9223372036854775808)", "Integer", 1)]
+    public void CollectionItemRangeFollowsTheSelectedTypeCase(string expression, string number, int errors)
+    {
+        var actual = Errors($$"""
+            module App
+            type Count: Integer
+            union Mixed({{number}}, String)
+            pure Check(xs: List<Mixed>): Boolean {
+              return {{expression}}
+              verify "empty" { ([]) == false }
+            }
+            """);
+        Assert.Equal(errors, actual.Count);
+        Assert.All(actual, diagnostic => Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code));
+    }
+
+    [Theory]
+    [InlineData("x: Option<Integer>", "Boolean", "x == Some(9223372036854775808)", "(None) == false", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("x: Option<Integer>", "Boolean", "Some(9223372036854775808) != x", "(None) == true", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("x: Integer", "Option<Integer>", "Some(x)", "(1) == Some(9223372036854775808)", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("x: Integer", "Bytes", "[9223372036854775808]", "(1) == [0]", DiagnosticCodes.WholeNumberConstantOutsideSlotRange)]
+    [InlineData("xs: List<Integer>", "List<Integer>", "xs.fold([], (a, x) => a.add(9223372036854775808))", "([]) == []", DiagnosticCodes.IntegerCheckOutOfRange)]
+    public void ALiteralWithASpecificRangeErrorGetsOnlyThatError(string input, string result, string expression, string row, string code)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            pure Check({{input}}): {{result}} {
+              return {{expression}}
+              verify "one" { {{row}} }
+            }
+            """));
+        Assert.Equal(code, diagnostic.Code);
+    }
+
+    [Theory]
     [InlineData("add")]
     [InlineData("remove")]
     [InlineData("contains")]

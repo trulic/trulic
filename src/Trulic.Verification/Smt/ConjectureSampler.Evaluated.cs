@@ -212,7 +212,7 @@ public sealed partial class ConjectureSampler
                 TrulicSet<object> set when set.Length == 0 => basis.Name.Format() + " { }",
                 EvaluatedTypeUnion { CaseType: null } union => ShowInput(union.Value, basis),
                 EvaluatedTypeUnion { CaseType: { } held } union =>
-                    held.Identity is BoundTypeIdentity.BuiltIn { Name: "Set" }
+                    union.Value is EvaluatedRecord or TrulicSet<object>
                         ? ShowInput(union.Value, held)
                         : $"{union.CaseTag}({ShowInput(union.Value, held)})",
                 EvaluatedCase { Values.Length: > 0 } variant
