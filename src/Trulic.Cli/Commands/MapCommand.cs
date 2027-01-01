@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Spectre.Console.Cli;
+using Trulic.Cli.CommandPolicy;
 using Trulic.Cli.Inspection;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
@@ -50,9 +51,11 @@ internal static class InspectionCommand
     {
         try
         {
-            if (options.App is null && (options.Assemblies.Length + options.Entries.Length + options.Tests.Length + options.HostReports.Length > 0))
+            var missing = CommandPolicyFunctions.Inspect(options.App is not null, options.Assemblies.Length > 0,
+                options.Entries.Length > 0, options.HostReports.Length > 0, options.Tests.Length > 0, options.TestEntries.Length > 0);
+            if (missing == Missing.Application)
                 throw new InvalidDataException("Select the application with --app.");
-            if (options.Tests.Length == 0 && options.TestEntries.Length > 0)
+            if (missing == Missing.Tests)
                 throw new InvalidDataException("Select a test assembly with --test.");
             var root = TrulicRoot.Find(CommandInput.StartDirectory) ?? throw new InvalidDataException("No trulic.json found.");
             var map = SourceMap.Read(root, options is ShowOptions || options.HostReports.Length > 0, token);

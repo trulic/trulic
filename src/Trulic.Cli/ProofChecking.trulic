@@ -1,0 +1,85 @@
+module Trulic.Cli.ProofChecking
+
+import Trulic.Cli.CliPolicy { ProofArtifactStatus }
+
+rationale {
+  A worker must confirm completion before its log can count. A failed check
+  invalidates the log. A run without a query still publishes a failed manifest.
+}
+
+private enum ProofWorkerCompletionStatus {
+  Completed
+  MissingOrInvalid
+  TimedOut
+}
+
+private enum ProofLogCheckStatus {
+  Checked
+  InspectionRejected
+  CheckerRejected
+  TimedOut
+}
+
+private pure Generation(worker: ProofWorkerCompletionStatus, hasLog: Boolean): ProofArtifactStatus {
+  return match (worker, hasLog) {
+    (TimedOut, _) => ProofArtifactStatus.TimedOut
+    (Completed, true) => ProofArtifactStatus.Generated
+    (_, _) => ProofArtifactStatus.GenerationRejected
+  }
+
+  verify "a successful worker must leave a nonempty log" {
+    (ProofWorkerCompletionStatus.Completed, true) == ProofArtifactStatus.Generated
+    (ProofWorkerCompletionStatus.Completed, false) == ProofArtifactStatus.GenerationRejected
+    (ProofWorkerCompletionStatus.MissingOrInvalid, true) == ProofArtifactStatus.GenerationRejected
+    (ProofWorkerCompletionStatus.MissingOrInvalid, false) == ProofArtifactStatus.GenerationRejected
+    (ProofWorkerCompletionStatus.TimedOut, true) == ProofArtifactStatus.TimedOut
+    (ProofWorkerCompletionStatus.TimedOut, false) == ProofArtifactStatus.TimedOut
+  }
+}
+
+private pure CheckResult(worker: ProofWorkerCompletionStatus): ProofLogCheckStatus {
+  return match worker {
+    Completed => ProofLogCheckStatus.Checked
+    MissingOrInvalid => ProofLogCheckStatus.CheckerRejected
+    TimedOut => ProofLogCheckStatus.TimedOut
+  }
+
+  verify "only completion confirms the proof" {
+    (ProofWorkerCompletionStatus.Completed) == ProofLogCheckStatus.Checked
+    (ProofWorkerCompletionStatus.MissingOrInvalid) == ProofLogCheckStatus.CheckerRejected
+    (ProofWorkerCompletionStatus.TimedOut) == ProofLogCheckStatus.TimedOut
+  }
+}
+
+private pure AfterCheck(result: ProofLogCheckStatus): ProofArtifactStatus {
+  return match result {
+    Checked => ProofArtifactStatus.GeneratedAndChecked
+    TimedOut => ProofArtifactStatus.TimedOut
+    InspectionRejected => ProofArtifactStatus.ProofRejected
+    CheckerRejected => ProofArtifactStatus.ProofRejected
+  }
+
+  verify "both inspection and the checker can refuse a log" {
+    (ProofLogCheckStatus.Checked) == ProofArtifactStatus.GeneratedAndChecked
+    (ProofLogCheckStatus.TimedOut) == ProofArtifactStatus.TimedOut
+    (ProofLogCheckStatus.InspectionRejected) == ProofArtifactStatus.ProofRejected
+    (ProofLogCheckStatus.CheckerRejected) == ProofArtifactStatus.ProofRejected
+  }
+}
+
+private enum Publication {
+  Blocked
+  Empty
+  Ready
+}
+
+private pure Manifest(hasFailures: Boolean, hasQuery: Boolean): Publication {
+  return hasFailures ? Publication.Blocked : (hasQuery ? Publication.Ready : Publication.Empty)
+
+  verify "a failed artifact blocks publication even if other claims supplied queries" {
+    (hasFailures: false, hasQuery: true) == Publication.Ready
+    (hasFailures: false, hasQuery: false) == Publication.Empty
+    (hasFailures: true, hasQuery: false) == Publication.Blocked
+    (hasFailures: true, hasQuery: true) == Publication.Blocked
+  }
+}

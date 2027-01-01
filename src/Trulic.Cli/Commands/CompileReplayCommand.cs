@@ -1,9 +1,10 @@
-using Trulic.Cli.Build;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.Build;
+using Trulic.Cli.CommandPolicy;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Verification;
@@ -112,19 +113,21 @@ public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings
 
     private static int Report(CompactReport? output, ReplayedCase result, ReplayRecord? saved = null)
     {
-        if (saved is not null && result.Best is { } best)
+        var status = CommandPolicyFunctions.Replay(result.Status);
+        var label = ReplayOutcomeBoundary.Format(status);
+        if (status == ReplayOutcome.Reproduced && saved is not null && result.Best is { } best)
         {
-            output?.Replayed("reproduced", saved.Target);
+            output?.Replayed(label, saved.Target);
             AnsiConsole.WriteLine($"Replay confirmed {saved.Target}, {saved.Observation.Failure}, case {saved.Case}.");
             AnsiConsole.WriteLine("Original input: " + ReplayValue.Display(ReplayValue.Unpack(saved.Input)));
             AnsiConsole.WriteLine($"Best input after {result.Attempts} attempts: " + ReplayValue.Display(best.Values));
             return 0;
         }
-        output?.Replayed(result.Status.ToString().ToLowerInvariant(), null);
-        AnsiConsole.WriteLine(result.Status switch
+        output?.Replayed(label, null);
+        AnsiConsole.WriteLine(status switch
         {
-            Reproduction.Stale => "Replay stale. The project or toolchain has changed.",
-            Reproduction.Irreproducible => "Replay irreproducible. The original failure did not recur.",
+            ReplayOutcome.Stale => "Replay stale. The project or toolchain has changed.",
+            ReplayOutcome.Irreproducible => "Replay irreproducible. The original failure did not recur.",
             _ => "Replay incomplete. The case could not be checked.",
         });
         return 1;

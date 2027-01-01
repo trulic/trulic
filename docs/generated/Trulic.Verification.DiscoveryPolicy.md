@@ -4,6 +4,8 @@
 
 _Project: `src/Trulic.Verification`_
 
+**Used by (imports):** [Trulic.Cli.CommandPolicy](Trulic.Cli.CommandPolicy.md)
+
 ## Scenarios
 
 - both engines agree · `Judge` · verified
@@ -17,7 +19,7 @@ _Project: `src/Trulic.Verification`_
 - a lower limit · `AlreadyStated` · verified
 - a strict lower limit · `AlreadyStated` · verified
 
-**Evidence in this build** · source `ce2af32e5d02`
+**Evidence in this build** · source `71198ecc769f`
 
 - **Build:** passed
 - **Examples:** 48 passed ([Judge](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/4a75646765) 12, [CheckResultType](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/436865636b526573756c7454797065) 7, [Interrupted](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/496e746572727570746564) 4, [Saves](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/5361766573) 5, [AlreadyStated](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/416c7265616479537461746564) 20)
@@ -263,6 +265,8 @@ What the interpreter showed about the solver's answer. A check that did not run 
 <a id="/declarations/enum/416e73776572"></a>
 
 ### `Answer`
+
+**Used by:** [Trulic.Cli.CommandPolicy](Trulic.Cli.CommandPolicy.md)
 
 | Member | Value | Wire string |
 |---|---|---|

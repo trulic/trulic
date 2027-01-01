@@ -1,11 +1,12 @@
+using Trulic.Cli.BuildPolicy;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
-using Trulic.Compiler.Syntax;
 
 namespace Trulic.Cli.Build;
 
@@ -50,29 +51,24 @@ internal static class FailedBuildDocs
         int unverified,
         int refused,
         int sampled,
-        IReadOnlySet<VerificationState> failOn,
-        bool failOnSampled,
+        FailOn failOn,
         int mutationErrors,
         int proofErrors,
         IReadOnlySet<string>? skippedMutationTargets, int explorationErrors = 0)
     {
-        var reasons = new List<string>();
-        if (failed > 0 && failOn.Contains(VerificationState.Failed))
-            reasons.Add($"{failed} verification claim(s) failed");
-        if (unverified > 0 && failOn.Contains(VerificationState.Unverified))
-            reasons.Add($"{unverified} verification claim(s) unverified");
-        if (refused > 0 && failOn.Contains(VerificationState.Refused))
-            reasons.Add($"{refused} verification claim(s) refused (verify.failOn)");
-        if (failOnSampled && sampled > 0)
-            reasons.Add($"{sampled} sampled claim(s) fail by verify.failOn");
-        if (errorDiagnostics.Count > 0)
-            reasons.Add($"{errorDiagnostics.Count} error diagnostic(s) reported");
-        if (explorationErrors > 0)
-            reasons.Add("exploration failed");
-        if (mutationErrors > 0)
-            reasons.Add("mutation gate failed");
-        if (proofErrors > 0)
-            reasons.Add("proof artifact check failed");
+        var reasons = BuildPolicyFunctions.Reasons(failOn, failed, unverified, refused, sampled,
+            errorDiagnostics.Count, explorationErrors, mutationErrors, proofErrors).Select(reason => reason switch
+            {
+                Failure.Failed => $"{failed} verification claim(s) failed",
+                Failure.Unverified => $"{unverified} verification claim(s) unverified",
+                Failure.Refused => $"{refused} verification claim(s) refused (verify.failOn)",
+                Failure.Sampled => $"{sampled} sampled claim(s) fail by verify.failOn",
+                Failure.Diagnostic => $"{errorDiagnostics.Count} error diagnostic(s) reported",
+                Failure.Exploration => "exploration failed",
+                Failure.Mutation => "mutation gate failed",
+                Failure.Proof => "proof artifact check failed",
+                _ => throw new InvalidOperationException(),
+            }).ToList();
 
         if (reasons.Count == 0)
             return DocBuildStatus.Passed;
@@ -83,14 +79,14 @@ internal static class FailedBuildDocs
 
         return new DocBuildStatus(DocBuildOutcome.Failed, reasons, docDiagnostics, [])
         {
-            RejectedClaims = RejectedClaims(run, failOn, failOnSampled, skippedMutationTargets),
+            RejectedClaims = RejectedClaims(run, failOn, skippedMutationTargets),
         };
     }
 
     /// <summary>The results that fail the build, each with the module that holds it, so a page can tell its own
     /// rejected claim from a failure elsewhere (#1949). <c>verify.failOn</c> rejects the results the exit code counts,
     /// and the green baseline rejects each row that skipped the mutation analysis of its declaration.</summary>
-    internal static List<DocRejectedClaim> RejectedClaims(VerifyRun run, IReadOnlySet<VerificationState> failOn, bool failOnSampled,
+    internal static List<DocRejectedClaim> RejectedClaims(VerifyRun run, FailOn failOn,
         IReadOnlySet<string>? skippedMutationTargets)
     {
         var modules = run.ModuleFiles.ToLookup(p => p.Value, p => p.Key, ProjectFolders.Comparer);
@@ -98,27 +94,24 @@ internal static class FailedBuildDocs
             ? MutationBaseline.SkippedRowsOf(run).Where(row => skippedMutationTargets.Contains(row.TargetFunction))
                 .ToHashSet(ReferenceEqualityComparer.Instance)
             : [];
-        static DocFailOnState? Rejected(VerificationState state, bool listed) => !listed ? null : state switch
+        var rejected = new HashSet<DocRejectedClaim>();
+        foreach (var row in run.Results)
         {
-            VerificationState.Failed => DocFailOnState.Failed,
-            VerificationState.Unverified => DocFailOnState.Unverified,
-            VerificationState.Refused => DocFailOnState.Refused,
-            _ => null,
-        };
-        List<DocRejectedClaim> rejected =
-        [
-            .. run.Results
-                .Select(row => (Row: row, Module: modules[row.SourceFile].FirstOrDefault(),
-                    Rejection: row.State == VerificationState.Verified
-                        ? failOnSampled && row.SampledCases is not null ? (DocFailOnState.Sampled, DocRejectingRule.FailOn) : default((DocFailOnState, DocRejectingRule)?)
-                        : Rejected(row.State, failOn.Contains(row.State)) is { } listed ? (listed, DocRejectingRule.FailOn)
-                        : skipping.Contains(row) && Rejected(row.State, true) is { } baseline ? (baseline, DocRejectingRule.GreenBaseline)
-                        : null))
-                .Where(item => item is { Module: not null, Rejection: not null })
-                .Select(item => new DocRejectedClaim(item.Module!, item.Row.TargetFunction, item.Row.EntryName,
-                    item.Rejection!.Value.Item1, item.Rejection.Value.Item2))
-                .Distinct(),
-        ];
+            var rejection = BuildPolicyFunctions.RejectedBy(failOn, row.State.ToPolicy(),
+                row.SampledCases is not null, skipping.Contains(row));
+            if (rejection == Rejection.Accepted || modules[row.SourceFile].FirstOrDefault() is not { } module)
+                continue;
+            var state = row.State switch
+            {
+                VerificationState.Verified => DocFailOnState.Sampled,
+                VerificationState.Failed => DocFailOnState.Failed,
+                VerificationState.Unverified => DocFailOnState.Unverified,
+                VerificationState.Refused => DocFailOnState.Refused,
+                _ => throw new ArgumentOutOfRangeException(nameof(run)),
+            };
+            rejected.Add(new(module, row.TargetFunction, row.EntryName, state,
+                rejection == Rejection.FailOn ? DocRejectingRule.FailOn : DocRejectingRule.GreenBaseline));
+        }
         return SortRejected(rejected);
     }
 

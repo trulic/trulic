@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - a capture pays only its order and starts one shipment · `Payment` · verified
 
-**Evidence in this build** · source `ce2af32e5d02`
+**Evidence in this build** · source `71198ecc769f`
 
 - **Build:** passed
 - **Examples:** 1 passed ([Payment](Commerce.Fulfilment.md#/declarations/entity/5061796d656e74) 1)

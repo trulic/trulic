@@ -1,0 +1,218 @@
+module Trulic.Cli.BuildPolicy
+
+import Trulic.Verification.VerificationPolicy { VerificationState }
+
+private shape FailOn {
+  Failed: Boolean
+  Unverified: Boolean
+  Refused: Boolean
+  Sampled: Boolean
+}
+
+private const Usual: FailOn = FailOn {
+  Failed: true
+  Unverified: true
+  Refused: false
+  Sampled: false
+}
+
+/// Only a verified claim can count as a successful sample.
+private pure RejectsClaim(rules: FailOn, state: VerificationState, sampled: Boolean): Boolean {
+  return match state {
+    Failed => rules.Failed
+    Unverified => rules.Unverified
+    Refused => rules.Refused
+    Verified => sampled && rules.Sampled
+  }
+
+  verify "each setting applies to its own state" {
+    (Usual, VerificationState.Failed, false) == true
+    (Usual with { Failed: false }, VerificationState.Failed, true) == false
+    (Usual, VerificationState.Unverified, true) == true
+    (Usual with { Unverified: false }, VerificationState.Unverified, false) == false
+    (Usual, VerificationState.Refused, false) == false
+    (Usual with { Refused: true }, VerificationState.Refused, false) == true
+    (Usual, VerificationState.Verified, true) == false
+    (Usual with { Sampled: true }, VerificationState.Verified, false) == false
+    (Usual with { Sampled: true }, VerificationState.Verified, true) == true
+  }
+}
+
+private enum Rejection {
+  Accepted
+  FailOn
+  GreenBaseline
+}
+
+private pure RejectedBy(
+  rules: FailOn,
+  state: VerificationState,
+  sampled: Boolean,
+  skipped: Boolean
+): Rejection {
+  if (RejectsClaim(rules, state, sampled)) {
+    return Rejection.FailOn
+  }
+  return skipped && state != VerificationState.Verified ? Rejection.GreenBaseline : Rejection.Accepted
+
+  verify "the explicit setting takes precedence over a skipped mutation check" {
+    (Usual, VerificationState.Failed, sampled: false, skipped: true) == Rejection.FailOn
+    (Usual with {
+      Failed: false
+    }, VerificationState.Failed, sampled: false, skipped: true) == Rejection.GreenBaseline
+    (Usual with {
+      Failed: false
+    }, VerificationState.Failed, sampled: false, skipped: false) == Rejection.Accepted
+    (Usual, VerificationState.Verified, sampled: false, skipped: true) == Rejection.Accepted
+    (Usual with {
+      Sampled: true
+    }, VerificationState.Verified, sampled: true, skipped: false) == Rejection.FailOn
+  }
+}
+
+private enum Treatment {
+  Absent
+  Excluded
+  Rejected
+}
+
+private pure Counted(count: Integer, listed: Boolean): Treatment {
+  if (count <= 0) {
+    return Treatment.Absent
+  }
+  return listed ? Treatment.Rejected : Treatment.Excluded
+
+  verify "only present results need an explanation" {
+    (0, false) == Treatment.Absent
+    (0, true) == Treatment.Absent
+    (1, false) == Treatment.Excluded
+    (1, true) == Treatment.Rejected
+  }
+}
+
+private pure Passed(failure: Boolean, errors: Integer): Boolean {
+  return !failure && errors == 0
+
+  verify "a separate error can fail a successful run" {
+    (false, 0) == true
+    (false, 1) == false
+    (true, 0) == false
+    (true, 1) == false
+  }
+
+  verify "a report error cannot turn a build green" forall (failure, errors) where errors > 0 {
+    (failure, errors) == false
+  }
+}
+
+private shape MutationPlan {
+  Update: Boolean
+  DiagnosticErrors: Boolean
+  FailingStates: Boolean
+}
+
+/// An untaken outcome counts with the failing states. Other errors block mutation separately.
+private pure Mutation(
+  update: Boolean,
+  explorationErrors: Integer,
+  errors: Integer,
+  untaken: Integer,
+  failed: Boolean
+): MutationPlan {
+  return MutationPlan {
+    Update: update && explorationErrors == 0
+    DiagnosticErrors: errors > untaken
+    FailingStates: failed || untaken > 0
+  }
+
+  verify "only an error beyond the untaken outcomes is a separate diagnostic" {
+    (update: true, explorationErrors: 0, errors: 0, untaken: 0, failed: false) is {
+      Update: true
+      DiagnosticErrors: false
+      FailingStates: false
+    }
+    (update: false, explorationErrors: 0, errors: 1, untaken: 0, failed: false) is {
+      Update: false
+      DiagnosticErrors: true
+      FailingStates: false
+    }
+    (update: true, explorationErrors: 1, errors: 1, untaken: 1, failed: false) is {
+      Update: false
+      DiagnosticErrors: false
+      FailingStates: true
+    }
+    (update: true, explorationErrors: 0, errors: 2, untaken: 1, failed: true) is {
+      Update: true
+      DiagnosticErrors: true
+      FailingStates: true
+    }
+    (update: false, explorationErrors: 1, errors: 0, untaken: 0, failed: true) is {
+      Update: false
+      DiagnosticErrors: false
+      FailingStates: true
+    }
+  }
+}
+
+private enum Failure {
+  Failed
+  Unverified
+  Refused
+  Sampled
+  Diagnostic
+  Exploration
+  Mutation
+  Proof
+}
+
+private shape Cause {
+  Kind: Failure
+  Applies: Boolean
+}
+
+/// The guide lists all causes in order. Only claim results depend on verify.failOn.
+private pure Reasons(
+  rules: FailOn,
+  failed: Integer,
+  unverified: Integer,
+  refused: Integer,
+  sampled: Integer,
+  diagnostics: Integer,
+  exploration: Integer,
+  mutation: Integer,
+  proof: Integer
+): List<Failure> {
+  let causes = [
+    Cause { Kind: Failure.Failed, Applies: Counted(failed, rules.Failed) == Treatment.Rejected },
+    Cause {
+      Kind: Failure.Unverified
+      Applies: Counted(unverified, rules.Unverified) == Treatment.Rejected
+    },
+    Cause { Kind: Failure.Refused, Applies: Counted(refused, rules.Refused) == Treatment.Rejected },
+    Cause { Kind: Failure.Sampled, Applies: Counted(sampled, rules.Sampled) == Treatment.Rejected },
+    Cause { Kind: Failure.Diagnostic, Applies: diagnostics > 0 },
+    Cause { Kind: Failure.Exploration, Applies: exploration > 0 },
+    Cause { Kind: Failure.Mutation, Applies: mutation > 0 },
+    Cause { Kind: Failure.Proof, Applies: proof > 0 },
+  ]
+  return causes.filter(cause => cause.Applies).map(cause => cause.Kind)
+
+  verify "a pass, separate errors and overlapping causes" {
+    (Usual, failed: 0, unverified: 0, refused: 2, sampled: 1, diagnostics: 0, exploration: 0, mutation: 0, proof: 0) == []
+    (Usual, failed: 1, unverified: 0, refused: 1, sampled: 0, diagnostics: 1, exploration: 0, mutation: 1, proof: 0) == [Failure.Failed, Failure.Diagnostic, Failure.Mutation]
+    (Usual, failed: 0, unverified: 1, refused: 0, sampled: 1, diagnostics: 0, exploration: 1, mutation: 0, proof: 1) == [Failure.Unverified, Failure.Exploration, Failure.Proof]
+    (Usual with {
+      Sampled: true
+    }, failed: 0, unverified: 0, refused: 0, sampled: 1, diagnostics: 0, exploration: 0, mutation: 0, proof: 0) == [Failure.Sampled]
+    (Usual with {
+      Failed: false
+      Unverified: false
+      Refused: true
+      Sampled: true
+    }, failed: 1, unverified: 1, refused: 1, sampled: 1, diagnostics: 0, exploration: 0, mutation: 0, proof: 0) == [Failure.Refused, Failure.Sampled]
+    (Usual with {
+      Refused: true
+      Sampled: true
+    }, failed: 1, unverified: 1, refused: 1, sampled: 1, diagnostics: 1, exploration: 1, mutation: 1, proof: 1) == [Failure.Failed, Failure.Unverified, Failure.Refused, Failure.Sampled, Failure.Diagnostic, Failure.Exploration, Failure.Mutation, Failure.Proof]
+  }
+}

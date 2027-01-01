@@ -2028,6 +2028,42 @@ public sealed class CompileCommandTests
     }
 
     [Fact]
+    public void CrossChecksShowUnansweredResultsAndLabelEachDetailOnce()
+    {
+        var console = new Spectre.Console.Testing.TestConsole();
+        var row = new VerificationResult("law", "fee.trulic", 4, 3, VerificationState.Verified);
+        var kinds = Enum.GetValues<CrossCheckKind>();
+        using (CliCommandHarness.UseConsole(console))
+        {
+            foreach (var kind in kinds)
+            {
+                var result = row with { CrossCheck = new CrossCheck(kind, "detail") };
+                Assert.Equal(kind is CrossCheckKind.EmptyDomain or CrossCheckKind.NotRun,
+                    Build.ResultOutput.PrintsByDefault(result));
+                Build.ResultOutput.RenderResult(result, Directory.GetCurrentDirectory());
+            }
+            Build.ResultOutput.RenderResult(row with
+            {
+                State = VerificationState.Failed, Message = "detail", CrossCheck = new CrossCheck(CrossCheckKind.Disputed, "detail"),
+            }, Directory.GetCurrentDirectory());
+        }
+        Assert.Equal(4, kinds.Length);
+        Assert.Equal("""
+              PASS fee.trulic(4,3) law
+                   cross-checked: detail
+              PASS fee.trulic(4,3) law
+                   disputed by the run: detail
+              PASS fee.trulic(4,3) law
+                   not cross-checked: detail
+              PASS fee.trulic(4,3) law
+                   empty assertion domain: detail
+              FAIL fee.trulic(4,3) law
+                   detail
+
+            """, console.Output.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
     public void AProvenRowWithNoOutcomeCredit_PrintsTheLoss_WithoutVerbose()
     {
         var credited = new VerificationResult("forall_F_law", "credit.trulic", 4, 3, VerificationState.Verified, null,

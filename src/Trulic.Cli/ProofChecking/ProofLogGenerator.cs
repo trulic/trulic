@@ -1,17 +1,9 @@
+using Trulic.Cli.CliPolicy;
+
 namespace Trulic.Cli.ProofChecking;
 
-internal enum ProofLogGenerationStatus
-{
-    Generated,
-    GeneratedAndChecked,
-    ArtifactPathCollision,
-    GenerationRejected,
-    ProofRejected,
-    TimedOut
-}
-
 internal sealed record ProofLogGenerationResult(
-    ProofLogGenerationStatus Status,
+    ProofArtifactStatus Status,
     string? ProofLogPath = null,
     long ProofLogBytes = 0);
 
@@ -31,7 +23,7 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
         }
         catch (IOException) when (File.Exists(fullProofLogPath))
         {
-            return new(ProofLogGenerationStatus.ArtifactPathCollision);
+            return new(ProofArtifactStatus.ArtifactPathCollision);
         }
 
         try
@@ -42,19 +34,11 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
                 deadlineToken,
                 cancellationToken).ConfigureAwait(false);
 
-            if (completion == ProofWorkerCompletionStatus.TimedOut)
-                return new(ProofLogGenerationStatus.TimedOut);
-
-            if (completion != ProofWorkerCompletionStatus.Completed
-                || !File.Exists(fullProofLogPath)
-                || new FileInfo(fullProofLogPath).Length == 0)
-                return new(ProofLogGenerationStatus.GenerationRejected);
-
-            keepArtifact = true;
-            return new(
-                ProofLogGenerationStatus.Generated,
-                fullProofLogPath,
-                new FileInfo(fullProofLogPath).Length);
+            var bytes = completion == ProofWorkerCompletionStatus.Completed && File.Exists(fullProofLogPath)
+                ? new FileInfo(fullProofLogPath).Length : 0;
+            var status = ProofCheckingFunctions.Generation(completion, bytes > 0);
+            keepArtifact = status == ProofArtifactStatus.Generated;
+            return keepArtifact ? new(status, fullProofLogPath, bytes) : new(status);
         }
         finally
         {
@@ -74,7 +58,7 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
             proofLogPath,
             deadlineToken,
             cancellationToken).ConfigureAwait(false);
-        if (generated.Status != ProofLogGenerationStatus.Generated)
+        if (generated.Status != ProofArtifactStatus.Generated)
             return generated;
 
         var checkedSuccessfully = false;
@@ -85,15 +69,9 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
                 generated.ProofLogPath!,
                 deadlineToken,
                 cancellationToken).ConfigureAwait(false);
-            if (checkedProof.Status == ProofLogCheckStatus.Checked)
-            {
-                checkedSuccessfully = true;
-                return generated with { Status = ProofLogGenerationStatus.GeneratedAndChecked };
-            }
-
-            return new(checkedProof.Status == ProofLogCheckStatus.TimedOut
-                ? ProofLogGenerationStatus.TimedOut
-                : ProofLogGenerationStatus.ProofRejected);
+            var status = ProofCheckingFunctions.AfterCheck(checkedProof.Status);
+            checkedSuccessfully = CliPolicyFunctions.ProofArtifactIsChecked(status);
+            return checkedSuccessfully ? generated with { Status = status } : new(status);
         }
         finally
         {

@@ -1,6 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using Microsoft.Z3;
 using Trulic.Cli;
+using Trulic.Cli.CliPolicy;
 using Trulic.Cli.ProofChecking;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
@@ -321,12 +322,12 @@ public class ProofDischargeBenchmarks : IDisposable
                 : await _proofLogGenerator.GenerateAsync(
                     _exportedQueries[key], proofPath, deadline.Token, CancellationToken.None).ConfigureAwait(false);
             var expected = check
-                ? ProofLogGenerationStatus.GeneratedAndChecked
-                : ProofLogGenerationStatus.Generated;
+                ? ProofArtifactStatus.GeneratedAndChecked
+                : ProofArtifactStatus.Generated;
             if (result.Status != expected)
             {
                 throw new InvalidOperationException(
-                    $"Proof artifact query '{key}' returned {result.Status}, expected {expected}.");
+                    $"Proof artifact query '{key}' returned {result.Status.GetType().Name}, expected {expected.GetType().Name}.");
             }
             return result.ProofLogBytes;
         }

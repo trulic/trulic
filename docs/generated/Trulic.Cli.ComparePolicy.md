@@ -26,7 +26,7 @@ _Project: `src/Trulic.Cli`_
 - only between proofs · `NewAssumptions` · verified
 - which laws lose inputs · `FindingOfDomain` · verified
 
-**Evidence in this build** · source `ce2af32e5d02`
+**Evidence in this build** · source `71198ecc769f`
 
 - **Build:** passed
 - **Examples:** 68 passed ([DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 10, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 10, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 5, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 8, [Fails](Trulic.Cli.ComparePolicy.md#/declarations/function/4661696c73) 3, [Route](Trulic.Cli.ComparePolicy.md#/declarations/function/526f757465) 10, [Strength](Trulic.Cli.ComparePolicy.md#/declarations/function/537472656e677468) 4, [NewAssumptions](Trulic.Cli.ComparePolicy.md#/declarations/function/4e6577417373756d7074696f6e73) 5, [FindingOfDomain](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66446f6d61696e) 8)
@@ -513,19 +513,19 @@ How a build dealt with one mutation of a rule.
 ## Verification work
 
 - `Trulic.Cli.ComparePolicy.Weaker` at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Trulic.Cli.ComparePolicy.DomainOf` arguments · routine check · reached the input budget. Distinct inputs 77 of 77, checked 77, excluded 0, lost 0. Evaluator calls 77. Evaluator only. Sources Example 5, Boundary 14, Draw 61. Independent draws 7. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.Weaker` arguments · routine check · reached the input budget. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0. Evaluator calls 76. Evaluator only. Sources Example 10, Trace 5, Boundary 19, Draw 68. Independent draws 7. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.FindingOf` arguments · routine check · reached the input budget. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0. Evaluator calls 76. Evaluator only. Sources Example 10, Boundary 23, Draw 46. Independent draws 7. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.Fails` arguments · routine check · reached the input budget. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0. Evaluator calls 76. Evaluator only. Sources Example 3, Boundary 13, Draw 62. Independent draws 7. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.Route` arguments · routine check · reached the input budget. Distinct inputs 76 of 76, checked 76, excluded 0, lost 0. Evaluator calls 76. Evaluator only. Sources Example 10, Boundary 14, Draw 59. Independent draws 7. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.Strength` arguments · routine check · incomplete search. Reason · draw limit reached. Distinct inputs 46 of 76, checked 46, excluded 0, lost 0. Evaluator calls 46. Evaluator only. Sources Example 4, Boundary 18, Draw 45. Independent draws 7. Generator 5, seed 42.
-- `Trulic.Cli.ComparePolicy.Weaker` claim at 84:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 24 of 76, checked 24, excluded 0, lost 0. Evaluator calls 24. Evaluator only. Sources Example 4, Trace 2, Boundary 10, Draw 23. Independent draws 0. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.DomainOf` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 5, Boundary 14, Draw 14. Independent draws 3. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Weaker` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 10, Trace 3, Boundary 19, Draw 6. Independent draws 3. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.FindingOf` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 10, Boundary 17, Draw 3. Independent draws 3. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Fails` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 3, Boundary 13, Draw 16. Independent draws 3. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Route` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 10, Boundary 14, Draw 8. Independent draws 3. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Strength` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 4, Boundary 18, Draw 29. Independent draws 3. Generator 5, seed 42.
+- `Trulic.Cli.ComparePolicy.Weaker` claim at 84:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 12 of 30, checked 12, excluded 0, lost 0. Evaluator calls 12. Evaluator only. Sources Example 4, Trace 2, Boundary 10, Draw 5. Independent draws 0. Generator 5, seed 42.
 - `Trulic.Cli.ComparePolicy.FindingOfExpectation` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 5, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Cli.ComparePolicy.LosesVariant` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Enumeration 12, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Cli.ComparePolicy.NewAssumptions` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 15, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Cli.ComparePolicy.FindingOfDomain` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 11, failures 0, unresolved 6.
-- Inputs from the budget 475. Evaluator calls 499, emitted calls 0, reused observations 0.
+- Inputs from the budget 228. Evaluator calls 240, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.CommandPolicy;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
@@ -327,27 +328,27 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             }
         }
 
-        if (settings.Check && filesChanged > 0)
+        var summary = CommandPolicyFunctions.Fix(settings.Check, filesChanged > 0, filesSkipped > 0);
+        if (summary == FixSummary.WouldChange)
         {
             AnsiConsole.MarkupLine($"[red]{filesChanged} of {files.Count} file(s) would change.[/] Run [yellow]trulic compile fix[/].");
             return 1;
         }
 
-        if (settings.Check && filesSkipped > 0)
+        if (summary == FixSummary.WouldSkip)
         {
             AnsiConsole.MarkupLine($"[red]{filesSkipped} of {files.Count} file(s) skipped:[/] move the comment the formatter would drop or move, then run [yellow]trulic compile fix[/].");
             return 1;
         }
 
-        // A skipped file was not fixed, so it is never "nothing to fix".
-        if (filesSkipped > 0)
+        if (summary == FixSummary.Skipped)
         {
             AnsiConsole.MarkupLine(
                 $"[yellow]Fixed {filesChanged} of {files.Count} file(s); {filesSkipped} skipped:[/] move the comment the formatter would drop or move, then run [yellow]trulic compile fix[/] again.");
             return 0;
         }
 
-        AnsiConsole.MarkupLine(filesChanged == 0
+        AnsiConsole.MarkupLine(summary == FixSummary.Unchanged
             ? $"[green]Nothing to fix across {files.Count} file(s).[/]"
             : $"[green]Fixed {filesChanged} of {files.Count} file(s).[/]");
         return 0;

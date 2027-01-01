@@ -1,0 +1,311 @@
+module Trulic.Cli.CommandPolicy
+
+import Trulic.Verification.DiscoveryPolicy { Answer }
+import Trulic.Verification.ExplorationPolicy { Reproduction }
+
+private error ExploreError {
+  Disabled
+  Rule
+  Budget
+  Seed
+  Engines
+  Claims
+}
+
+private shape SearchOptions {
+  Show: Boolean
+  Rule: Option<String>
+  Budget: Option<Integer>
+  Seed: Option<Integer>
+  Engines: Option<String>
+  Claims: Option<String>
+}
+
+private const Defaults: SearchOptions = SearchOptions {
+  Show: false
+  Rule: None
+  Budget: None
+  Seed: None
+  Engines: None
+  Claims: None
+}
+
+/// An explicit request changes what the build reports. A conflict with --no-explore takes priority.
+private pure Explore(options: SearchOptions, disabled: Boolean, maximum: Integer): Boolean
+  rejects ExploreError
+{
+  let requested = options != Defaults
+  if (disabled && requested) {
+    reject ExploreError.Disabled
+  }
+  if (options.Rule == Some("")) {
+    reject ExploreError.Rule
+  }
+  if (options.Budget != None && (options.Budget.Value < 1 || options.Budget.Value > maximum)) {
+    reject ExploreError.Budget
+  }
+  if (options.Seed != None && options.Seed.Value < 0) {
+    reject ExploreError.Seed
+  }
+  if (options.Engines != None && options.Engines != Some("both") && options.Engines != Some("evaluator")) {
+    reject ExploreError.Engines
+  }
+  if (options.Claims != None && options.Claims != Some("on") && options.Claims != Some("off")) {
+    reject ExploreError.Claims
+  }
+  return requested
+
+  verify "an explicit request and the first invalid option" {
+    (Defaults, false, 100000) == false
+    (Defaults, true, 100000) == false
+    (Defaults with { Show: true }, false, 100000) == true
+    (Defaults with { Show: true }, true, 100000) rejects ExploreError.Disabled
+    (Defaults with { Rule: Some("Shop.Fee") }, false, 100000) == true
+    (Defaults with { Rule: Some("") }, true, 100000) rejects ExploreError.Disabled
+    (Defaults with { Rule: Some(""), Budget: Some(0) }, false, 100000) rejects ExploreError.Rule
+    (Defaults with { Budget: Some(0), Seed: Some(-1) }, false, 100000) rejects ExploreError.Budget
+    (Defaults with { Budget: Some(1) }, false, 100000) == true
+    (Defaults with { Budget: Some(100000) }, false, 100000) == true
+    (Defaults with { Budget: Some(100001) }, false, 100000) rejects ExploreError.Budget
+    (Defaults with {
+      Seed: Some(-1)
+      Engines: Some("other")
+    }, false, 100000) rejects ExploreError.Seed
+    (Defaults with { Seed: Some(0) }, false, 100000) == true
+    (Defaults with {
+      Engines: Some("other")
+      Claims: Some("yes")
+    }, false, 100000) rejects ExploreError.Engines
+    (Defaults with { Engines: Some("both") }, false, 100000) == true
+    (Defaults with { Engines: Some("evaluator") }, false, 100000) == true
+    (Defaults with { Claims: Some("yes") }, false, 100000) rejects ExploreError.Claims
+    (Defaults with { Claims: Some("on") }, false, 100000) == true
+    (Defaults with { Claims: Some("off") }, false, 100000) == true
+  }
+}
+
+private pure Discover(disabled: Boolean, configured: Boolean): Boolean {
+  return !disabled && configured
+
+  verify "either setting can turn discovery off" {
+    (disabled: false, configured: true) == true
+    (disabled: true, configured: true) == false
+    (disabled: false, configured: false) == false
+    (disabled: true, configured: false) == false
+  }
+}
+
+private pure DiscoveryFault(answer: Answer): Boolean {
+  return answer == Answer.Contradicted
+
+  verify "only a disagreement calls for a fault report" {
+    (Answer.Confirmed) == false
+    (Answer.Disproved) == false
+    (Answer.Undecided) == false
+    (Answer.Contradicted) == true
+  }
+}
+
+private enum FixSummary {
+  WouldChange
+  WouldSkip
+  Skipped
+  Fixed
+  Unchanged
+}
+
+private pure Fix(checkOnly: Boolean, changed: Boolean, skipped: Boolean): FixSummary {
+  return match (checkOnly, changed, skipped) {
+    (true, true, _) => FixSummary.WouldChange
+    (true, false, true) => FixSummary.WouldSkip
+    (false, _, true) => FixSummary.Skipped
+    (false, true, false) => FixSummary.Fixed
+    (_, _, _) => FixSummary.Unchanged
+  }
+
+  verify "check fails on either condition, a fix reports skipped files first" {
+    (checkOnly: true, changed: true, skipped: true) == FixSummary.WouldChange
+    (checkOnly: true, changed: true, skipped: false) == FixSummary.WouldChange
+    (checkOnly: true, changed: false, skipped: true) == FixSummary.WouldSkip
+    (checkOnly: true, changed: false, skipped: false) == FixSummary.Unchanged
+    (checkOnly: false, changed: true, skipped: true) == FixSummary.Skipped
+    (checkOnly: false, changed: true, skipped: false) == FixSummary.Fixed
+    (checkOnly: false, changed: false, skipped: true) == FixSummary.Skipped
+    (checkOnly: false, changed: false, skipped: false) == FixSummary.Unchanged
+  }
+}
+
+private enum ReplayOutcome {
+  Reproduced as "reproduced"
+  Stale as "stale"
+  Irreproducible as "irreproducible"
+  Incomplete as "incomplete"
+}
+
+private pure Replay(status: Reproduction): ReplayOutcome {
+  return match status {
+    Stale => ReplayOutcome.Stale
+    Irreproducible => ReplayOutcome.Irreproducible
+    Incomplete => ReplayOutcome.Incomplete
+    Confirmed => ReplayOutcome.Reproduced
+  }
+
+  verify "a successful replay confirms a failure" {
+    (Reproduction.Confirmed) == ReplayOutcome.Reproduced
+    (Reproduction.Stale) == ReplayOutcome.Stale
+    (Reproduction.Irreproducible) == ReplayOutcome.Irreproducible
+    (Reproduction.Incomplete) == ReplayOutcome.Incomplete
+  }
+}
+
+private enum Missing {
+  Nothing
+  Application
+  Tests
+  SelectionOrReviewer
+  Reason
+}
+
+private pure Inspect(
+  app: Boolean,
+  assemblies: Boolean,
+  entries: Boolean,
+  reports: Boolean,
+  tests: Boolean,
+  testEntries: Boolean
+): Missing {
+  if (!app && (assemblies || entries || reports || tests)) {
+    return Missing.Application
+  }
+  return !tests && testEntries ? Missing.Tests : Missing.Nothing
+
+  verify "host inputs need an application and test entries need an assembly" {
+    (app: false, assemblies: false, entries: false, reports: false, tests: false, testEntries: false) == Missing.Nothing
+    (app: false, assemblies: true, entries: false, reports: false, tests: false, testEntries: false) == Missing.Application
+    (app: false, assemblies: false, entries: true, reports: false, tests: false, testEntries: false) == Missing.Application
+    (app: false, assemblies: false, entries: false, reports: true, tests: false, testEntries: true) == Missing.Application
+    (app: false, assemblies: false, entries: false, reports: false, tests: true, testEntries: false) == Missing.Application
+    (app: false, assemblies: false, entries: false, reports: false, tests: false, testEntries: true) == Missing.Tests
+    (app: true, assemblies: true, entries: true, reports: true, tests: false, testEntries: true) == Missing.Tests
+    (app: true, assemblies: true, entries: true, reports: true, tests: true, testEntries: true) == Missing.Nothing
+  }
+}
+
+private pure Review(
+  selected: Boolean,
+  reviewer: Boolean,
+  acknowledge: Boolean,
+  reason: Boolean
+): Missing {
+  if (!selected || !reviewer) {
+    return Missing.SelectionOrReviewer
+  }
+  return acknowledge && !reason ? Missing.Reason : Missing.Nothing
+
+  verify "only an acknowledgement requires a reason" {
+    (selected: false, reviewer: true, acknowledge: true, reason: false) == Missing.SelectionOrReviewer
+    (selected: true, reviewer: false, acknowledge: true, reason: false) == Missing.SelectionOrReviewer
+    (selected: true, reviewer: true, acknowledge: true, reason: false) == Missing.Reason
+    (selected: true, reviewer: true, acknowledge: true, reason: true) == Missing.Nothing
+    (selected: true, reviewer: true, acknowledge: false, reason: false) == Missing.Nothing
+  }
+}
+
+private pure IncludeDecision(
+  open: Boolean,
+  review: Boolean,
+  unconfirmed: Boolean,
+  status: String,
+  missingEvidence: Boolean
+): Boolean {
+  return !open && !review && !unconfirmed || open && status == "Open" || review && status == "NeedsReview" || unconfirmed && missingEvidence
+
+  verify "filters combine by union" {
+    (open: false, review: false, unconfirmed: false, status: "Current", missingEvidence: false) == true
+    (open: true, review: false, unconfirmed: false, status: "Open", missingEvidence: false) == true
+    (open: true, review: false, unconfirmed: false, status: "NeedsReview", missingEvidence: false) == false
+    (open: false, review: true, unconfirmed: false, status: "NeedsReview", missingEvidence: false) == true
+    (open: false, review: true, unconfirmed: false, status: "Open", missingEvidence: false) == false
+    (open: false, review: false, unconfirmed: true, status: "Current", missingEvidence: true) == true
+    (open: false, review: false, unconfirmed: true, status: "Current", missingEvidence: false) == false
+    (open: true, review: true, unconfirmed: true, status: "Current", missingEvidence: false) == false
+    (open: true, review: true, unconfirmed: false, status: "Open", missingEvidence: false) == true
+    (open: true, review: true, unconfirmed: false, status: "NeedsReview", missingEvidence: false) == true
+    (open: true, review: true, unconfirmed: false, status: "Current", missingEvidence: true) == false
+  }
+}
+
+private pure DecisionFails(incomplete: Boolean, checking: Boolean, errors: Boolean): Boolean {
+  return incomplete || checking && errors
+
+  verify "only check fails on a complete report with errors" {
+    (incomplete: true, checking: false, errors: false) == true
+    (incomplete: false, checking: false, errors: true) == false
+    (incomplete: false, checking: true, errors: false) == false
+    (incomplete: false, checking: true, errors: true) == true
+  }
+}
+
+private pure ValidLayout(workspace: Boolean, inHost: Boolean): Boolean {
+  return !(workspace && inHost)
+
+  verify "only a project can contain host files" {
+    (workspace: false, inHost: false) == true
+    (workspace: false, inHost: true) == true
+    (workspace: true, inHost: false) == true
+    (workspace: true, inHost: true) == false
+  }
+}
+
+private shape SearchSettings {
+  Rule: Option<String>
+  Budget: Integer
+  Seed: Integer
+  Engines: String
+  Claims: Boolean
+}
+
+private const Project: SearchSettings = SearchSettings {
+  Rule: Some("Shop.Fee")
+  Budget: 50
+  Seed: 42
+  Engines: "evaluator"
+  Claims: true
+}
+
+/// Each supplied option replaces only its own project setting.
+private pure Effective(options: SearchOptions, current: SearchSettings): SearchSettings {
+  return SearchSettings {
+    Rule: options.Rule == None ? current.Rule : options.Rule
+    Budget: match options.Budget {
+      Some(count) => count
+      None => current.Budget
+    }
+    Seed: match options.Seed {
+      Some(seed) => seed
+      None => current.Seed
+    }
+    Engines: match options.Engines {
+      Some(mode) => mode
+      None => current.Engines
+    }
+    Claims: match options.Claims {
+      Some(mode) => mode == "on"
+      None => current.Claims
+    }
+  }
+
+  verify "an omitted option keeps the project value" {
+    (Defaults, Project) == Project
+    (Defaults with { Budget: Some(1), Seed: Some(0) }, Project) == Project with {
+      Budget: 1
+      Seed: 0
+    }
+    (Defaults with {
+      Rule: Some("Shop.Tax")
+      Engines: Some("both")
+      Claims: Some("off")
+    }, Project) == Project with { Rule: Some("Shop.Tax"), Engines: "both", Claims: false }
+    (Defaults with { Claims: Some("on") }, Project with { Claims: false }) == Project
+  }
+}

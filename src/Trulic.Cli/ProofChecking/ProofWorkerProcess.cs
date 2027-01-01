@@ -25,13 +25,6 @@ internal interface IProofWorkerProcess : IDisposable
     void Kill();
 }
 
-internal enum ProofWorkerCompletionStatus
-{
-    Completed,
-    MissingOrInvalid,
-    TimedOut
-}
-
 internal static class ProofWorkerCompletion
 {
     public static async Task<ProofWorkerCompletionStatus> RunAsync(

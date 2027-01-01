@@ -532,25 +532,15 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
 
     internal static Parity Compare(string configPath)
     {
-        var root = TrulicRoot.Open(configPath);
-        Assert.False(root.HasErrors, string.Join(Environment.NewLine, root.Diagnostics.Select(d => d.Message)));
-        var paths = root.Sources.ToList();
-        var absolute = paths.Select(Path.GetFullPath).ToList();
-        var sources = paths.Select(path => SourceModule.TryParse(File.ReadAllText(path)).Module!).ToList();
-        var parsed = sources.Select(source => source.Module).ToList();
-        var configDirectory = Path.GetDirectoryName(Path.GetFullPath(configPath));
-        var analysis = SemanticAnalyzer.Analyze(parsed, root.Config, absolute, configDirectory);
-        Assert.True(!analysis.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error),
-            string.Join(Environment.NewLine, analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-        var modules = analysis.Modules.ToList();
+        var (root, modules, paths, sources) = ParityProject.Open(configPath);
         var config = MutationRunner.VariantAnalysisConfig(root.Config);
         var hostNames = MutationScope.HostNamesOf(modules, paths);
 
         var scopes = new ConcurrentDictionary<string, Lazy<IncrementalAnalysis>>(StringComparer.Ordinal);
         var work = new List<(MutationScope Scope, int ModuleIndex, MutationVariant Variant)>();
-        for (var m = 0; m < modules.Count; m++)
+        for (var m = 0; m < root.Sources.Count; m++)
         {
-            var scope = MutationScope.Of(modules, paths, absolute, configDirectory, m, hostNames);
+            var scope = MutationScope.Of(modules, paths, paths, root.Directory, m, hostNames);
             foreach (var variant in MutationVariantGenerator.Generate(modules[m], modules, sources[m]))
                 work.Add((scope, m, variant));
         }
