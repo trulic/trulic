@@ -1054,21 +1054,18 @@ public static partial class TaintAnalyzer
         bool foldRoot = false)
     {
         if (!foldRoot && select is { } project && subjectType is not null
-            && pattern is BoundVariantPattern or BoundRecordPattern
+            && pattern.Case is BoundVariantPattern or BoundRecordPattern
             && MatchArmSubsumption.VariantName(pattern) is { } variantName
             && ctx.VariantDomainOf(subjectType)?.PayloadOf(variantName) is not null)
         {
             // Different cases can give the same field name to sets with different equality fields.
             select = path => project(path.EndsWith("|" + Cardinality, StringComparison.Ordinal)
+                && !path.StartsWith(PayloadCase, StringComparison.Ordinal)
                 ? PayloadCase + variantName + "/" + path : path);
         }
-        switch (pattern)
+        if (pattern is BoundAsPattern binding) BindName(binding.Binder);
+        switch (pattern.Case)
         {
-            case BoundAsPattern binding:
-                BindName(binding.Binder);
-                BindArmPattern(binding.Inner, subjectTags, subjectDirect, subjectType, ctx, scope, select);
-                break;
-
             case BoundBinderPattern binder:
                 BindName(binder);
                 break;

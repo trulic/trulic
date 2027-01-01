@@ -997,9 +997,11 @@ public class TagPolicyTests
     }
 
     [Theory]
-    [InlineData("Sent(Users: Set<User>)", "Sent(xs)", "Sent(Set<User> { user })")]
-    [InlineData("Sent(Users: Set<User>, Code: Integer)", "Sent { Users: xs, Code: _ }", "Sent { Users: Set<User> { user }, Code: 0 }")]
-    public void ASetFromAUnionKeepsItsOwnEqualityFieldsAcrossACall(string declaration, string arm, string known)
+    [InlineData("Sent(Users: Set<User>)", "Sent(xs)", "xs", "Sent(Set<User> { user })")]
+    [InlineData("Sent(Users: Set<User>)", "Sent s", "s.Users", "Sent(Set<User> { user })")]
+    [InlineData("Sent(Users: Set<User>)", "Sent s(xs)", "xs", "Sent(Set<User> { user })")]
+    [InlineData("Sent(Users: Set<User>, Code: Integer)", "Sent { Users: xs, Code: _ }", "xs", "Sent { Users: Set<User> { user }, Code: 0 }")]
+    public void ASetFromAUnionKeepsItsOwnEqualityFieldsAcrossACall(string declaration, string arm, string read, string known)
     {
         AssertProhibited($$"""
             module App
@@ -1012,12 +1014,12 @@ public class TagPolicyTests
             private pure Show(n: @Analytics Integer): Integer { return n }
             pure Count(t: Tree): Integer {
                 return fold t { Tree { Data: b, Parts: ps } =>
-                    (match b { {{arm}} => Show(Echo(xs).Length), Other(ys) => Show(ys.Length) }) + ps.sum(n => n)
+                    (match b { {{arm}} => Show(Echo({{read}}).Length), Other(ys) => Show(ys.Length) }) + ps.sum(n => n)
                 }
             }
             pure Known(user: User): Integer {
                 let b: Batch = {{known}}
-                return match b { {{arm}} => Show(Echo(xs).Length), Other(_) => 0 }
+                return match b { {{arm}} => Show(Echo({{read}}).Length), Other(_) => 0 }
             }
             """, (11, "Show.n"));
     }
@@ -1041,7 +1043,13 @@ public class TagPolicyTests
                 let c: Batch = match b { Sent s => s with { Users: users }, Other(_) => b }
                 return match c { Sent(xs) => Show(xs.Length), Other(_) => 0 }
             }
-            """, (14, "Show.n"));
+            private pure Size(b: Batch): Integer {
+                return match b { Sent(xs) => xs.Length, Other(_) => 0 }
+            }
+            pure Count(b: Batch): Integer {
+                return match b { Sent s => Show(Size(s)), Other(_) => 0 }
+            }
+            """, (14, "Show.n"), (20, "Show.n"));
     }
 
     [Fact]
