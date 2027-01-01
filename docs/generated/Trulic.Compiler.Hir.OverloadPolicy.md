@@ -10,7 +10,7 @@ _Project: `src/Trulic.Compiler`_
 - conversion direction breaks a tie between implicit conversions · `Closer` · verified
 - no worse on any input and better on one · `Prefer` · verified
 
-**Evidence in this build** · source `6ef77eeca221`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 22 passed ([Rank](Trulic.Compiler.Hir.OverloadPolicy.md#/declarations/function/52616e6b) 5, [Closer](Trulic.Compiler.Hir.OverloadPolicy.md#/declarations/function/436c6f736572) 10, [Prefer](Trulic.Compiler.Hir.OverloadPolicy.md#/declarations/function/507265666572) 7)

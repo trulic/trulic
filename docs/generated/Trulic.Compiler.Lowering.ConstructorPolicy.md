@@ -8,7 +8,7 @@ _Project: `src/Trulic.Compiler`_
 
 - a value precedes the two Zone calls · `ConstructorsOf` · verified
 
-**Evidence in this build** · source `6ef77eeca221`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 2 passed ([ConstructorsOf](Trulic.Compiler.Lowering.ConstructorPolicy.md#/declarations/function/436f6e7374727563746f72734f66) 2)

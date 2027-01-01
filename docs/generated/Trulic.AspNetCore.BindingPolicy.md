@@ -13,7 +13,7 @@ _Project: `src/Trulic.AspNetCore`_
 - a server refusal takes precedence over parameter errors · `Respond` · verified
 - preserve other server refusals · `UseModelError` · verified
 
-**Evidence in this build** · source `6fbde467a6ef`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 29 passed ([HasBody](Trulic.AspNetCore.BindingPolicy.md#/declarations/function/486173426f6479) 8, [Parameter](Trulic.AspNetCore.BindingPolicy.md#/declarations/function/506172616d65746572) 4, [MvcBinding](Trulic.AspNetCore.BindingPolicy.md#/declarations/function/4d766342696e64696e67) 9, [Respond](Trulic.AspNetCore.BindingPolicy.md#/declarations/function/526573706f6e64) 4, [UseModelError](Trulic.AspNetCore.BindingPolicy.md#/declarations/function/5573654d6f64656c4572726f72) 4)

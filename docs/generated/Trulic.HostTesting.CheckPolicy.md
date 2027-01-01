@@ -15,7 +15,7 @@ _Project: `src/Trulic.HostTesting`_
 - case counts · `Summary` · verified
 - count only observations that expose this part · `ExposureOf` · verified
 
-**Evidence in this build** · source `6fbde467a6ef`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 39 passed ([Step](Trulic.HostTesting.CheckPolicy.md#/declarations/function/53746570) 4, [AfterCase](Trulic.HostTesting.CheckPolicy.md#/declarations/function/416674657243617365) 7, [CompareAnswer](Trulic.HostTesting.CheckPolicy.md#/declarations/function/436f6d70617265416e73776572) 10, [CompareEvents](Trulic.HostTesting.CheckPolicy.md#/declarations/function/436f6d706172654576656e7473) 5, [Heading](Trulic.HostTesting.CheckPolicy.md#/declarations/function/48656164696e67) 4, [Summary](Trulic.HostTesting.CheckPolicy.md#/declarations/function/53756d6d617279) 6, [ExposureOf](Trulic.HostTesting.CheckPolicy.md#/declarations/function/4578706f737572654f66) 3)

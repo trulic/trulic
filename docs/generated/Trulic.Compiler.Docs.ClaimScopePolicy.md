@@ -17,7 +17,7 @@ _Project: `src/Trulic.Compiler`_
 - One class for each claim result and module badge · `BadgeClass` · verified
 - Other bracketed text is not a badge · `BadgeClass` · verified
 
-**Evidence in this build** · source `6fbde467a6ef`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 22 passed ([Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 10, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 12)

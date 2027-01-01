@@ -10,7 +10,7 @@ _Project: `src/Trulic.Compiler`_
 - an explicit identity can use a different order · `SelectIdentity` · verified
 - specific errors precede the general restriction · `FieldKind` · verified
 
-**Evidence in this build** · source `6ef77eeca221`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 13 passed ([SelectIdentity](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/53656c6563744964656e74697479) 8, [FieldKind](Trulic.Compiler.Analysis.IdentityPolicy.md#/declarations/function/4669656c644b696e64) 5)
