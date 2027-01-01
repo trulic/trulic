@@ -1,0 +1,70 @@
+module Trulic.Verification.ChangePolicy
+
+enum Condition {
+  Required
+  Permitted
+  Preserve
+}
+
+/// A permission cannot excuse a missing required result.
+pure Applies(required: Boolean, permitted: Boolean): Condition {
+  if (required) {
+    return Condition.Required
+  }
+  return permitted ? Condition.Permitted : Condition.Preserve
+
+  verify "every overlap" {
+    (required: true, permitted: true) == Condition.Required
+    (required: true, permitted: false) == Condition.Required
+    (required: false, permitted: true) == Condition.Permitted
+    (required: false, permitted: false) == Condition.Preserve
+  }
+}
+
+/// Permission covers different successful answers. A rejection must retain every detail.
+pure Satisfies(
+  condition: Condition,
+  expected: Boolean,
+  same: Boolean,
+  bothReturned: Boolean
+): Boolean {
+  return match condition {
+    Required => expected
+    Permitted => bothReturned || same
+    Preserve => same
+  }
+
+  verify "the required answer can already hold" {
+    (Condition.Required, expected: true, same: true, bothReturned: true) == true
+    (Condition.Required, expected: false, same: true, bothReturned: true) == false
+    (Condition.Required, expected: true, same: false, bothReturned: false) == true
+  }
+  verify "a change outside the requirement" {
+    (Condition.Permitted, expected: false, same: false, bothReturned: true) == true
+    (Condition.Permitted, expected: false, same: true, bothReturned: false) == true
+    (Condition.Permitted, expected: false, same: false, bothReturned: false) == false
+    (Condition.Preserve, expected: false, same: true, bothReturned: false) == true
+    (Condition.Preserve, expected: false, same: false, bothReturned: true) == false
+  }
+}
+
+enum Verdict {
+  Satisfied = 0
+  Violated = 1
+  Unresolved = 2
+}
+
+/// A replayed violation stands even if another check could not finish.
+pure Conclude(violation: Boolean, complete: Boolean): Verdict {
+  if (violation) {
+    return Verdict.Violated
+  }
+  return complete ? Verdict.Satisfied : Verdict.Unresolved
+
+  verify "a gap rules out success" {
+    (violation: true, complete: true) == Verdict.Violated
+    (violation: true, complete: false) == Verdict.Violated
+    (violation: false, complete: true) == Verdict.Satisfied
+    (violation: false, complete: false) == Verdict.Unresolved
+  }
+}

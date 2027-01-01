@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Trulic.Cli.Inspection;
-using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Verification;
 
@@ -71,11 +70,7 @@ internal sealed record RevisionComparison(int Version, string Target, RevisionIn
 
         internal static Side Load(string side, string directory, string target, CancellationToken token)
         {
-            var path = Path.Combine(Path.GetFullPath(directory, CommandInput.StartDirectory), TrulicProjectConfigLoader.FileName);
-            if (!File.Exists(path)) throw new InvalidDataException($"No trulic.json in the {side} directory.");
-            var root = TrulicRoot.Open(path);
-            var runs = new List<VerifyRun>();
-            var map = SourceMap.Read(root, true, token, runs);
+            var (root, map, runs) = ComparisonProject.Read(side, directory, token);
             var item = map.Select(target);
             var selected = item.Target;
             if (selected.Kind is not ("function" or "transition")) throw new InvalidDataException("Choose a pure function or transition.");

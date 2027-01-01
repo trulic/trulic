@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using Trulic.Compiler.Config;
 
 namespace Trulic.Testing.Tests;
 
@@ -36,6 +37,10 @@ internal static class DotnetCli
     /// through every run.
     /// </summary>
     public static string Configuration => Recorded("TrulicBuildConfiguration");
+
+    // The child names its working directory after it resolves links such as /var on macOS.
+    public static string CreateWorkingDirectory(string prefix) =>
+        ProjectFolders.Canonical(Directory.CreateTempSubdirectory(prefix).FullName);
 
     public static ProcessRun Run(string arguments, string workingDirectory)
     {

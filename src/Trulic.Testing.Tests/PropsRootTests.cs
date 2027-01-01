@@ -14,7 +14,7 @@ namespace Trulic.Testing.Tests;
 [Collection(OutOfProcessBuilds.Name)]
 public sealed class PropsRootTests : IDisposable
 {
-    private readonly string _above = Path.Combine(Path.GetTempPath(), "trulic-props-" + Guid.NewGuid().ToString("N"));
+    private readonly string _above = DotnetCli.CreateWorkingDirectory("trulic-props-");
 
     public void Dispose()
     {

@@ -194,6 +194,8 @@ public sealed partial class ConjectureSampler
             finally { _open = null; }
         }
 
+        internal object?[] Arguments => _completed ?? _binderBuffer;
+
         private string ShownCompletion() => _completed is not { } values ? "the input is outside its type"
             : string.Join(", ", _scope.Block.Binders.Select((binder, i) =>
                 $"{binder.SourceName} = {Show(SampleValues.FromEvaluator(values[i]))}"));
