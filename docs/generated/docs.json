@@ -379590,7 +379590,7 @@
               "result": {
                 "kind": "proven"
               },
-              "checkedInputs": 1
+              "checkedInputs": 200
             },
             {
               "side": "atLeast",
@@ -379604,7 +379604,7 @@
               "result": {
                 "kind": "proven"
               },
-              "checkedInputs": 1
+              "checkedInputs": 200
             }
           ]
         },
@@ -753094,9 +753094,16 @@
               "kind": "proven"
             },
             "independentCheck": "Confirmed",
-            "solverInputs": [
-              1
-            ],
+            "sample": {
+              "attempts": 200,
+              "excluded": 0,
+              "lost": 0,
+              "executions": 200,
+              "reused": 0,
+              "accepted": [
+                200
+              ]
+            },
             "withheld": false
           }
         ],
@@ -753480,8 +753487,8 @@
           "claims": 1,
           "unanswered": 0,
           "missingChecks": 0,
-          "samples": 0,
-          "sampleExecutions": 0,
+          "samples": 1,
+          "sampleExecutions": 200,
           "sampleReuses": 0,
           "searches": 11,
           "hiddenSearches": 0,
@@ -841511,9 +841518,16 @@
               "kind": "proven"
             },
             "independentCheck": "Confirmed",
-            "solverInputs": [
-              1
-            ],
+            "sample": {
+              "attempts": 200,
+              "excluded": 154,
+              "lost": 0,
+              "executions": 200,
+              "reused": 0,
+              "accepted": [
+                46
+              ]
+            },
             "withheld": false
           },
           {
@@ -841524,9 +841538,16 @@
               "kind": "proven"
             },
             "independentCheck": "Confirmed",
-            "solverInputs": [
-              1
-            ],
+            "sample": {
+              "attempts": 200,
+              "excluded": 175,
+              "lost": 0,
+              "executions": 200,
+              "reused": 0,
+              "accepted": [
+                25
+              ]
+            },
             "withheld": false
           }
         ],
@@ -841824,8 +841845,8 @@
           "claims": 2,
           "unanswered": 0,
           "missingChecks": 0,
-          "samples": 0,
-          "sampleExecutions": 0,
+          "samples": 2,
+          "sampleExecutions": 400,
           "sampleReuses": 0,
           "searches": 9,
           "hiddenSearches": 0,
@@ -884260,8 +884281,8 @@
     "claims": 22,
     "unanswered": 0,
     "missingChecks": 0,
-    "samples": 13,
-    "sampleExecutions": 2425,
+    "samples": 16,
+    "sampleExecutions": 3025,
     "sampleReuses": 0,
     "searches": 440,
     "hiddenSearches": 0,
@@ -886243,7 +886264,7 @@
   "revision": {
     "sourceDigest": "c4d4bd6c87c977be42d8beeb904404870f2c23f1a809053c264f6e0f84b3eb51",
     "logicDigest": "7cd269c349bfad5cb650bf842e849cadb0f8a1998005a35f2c7ac40b43a7db77",
-    "toolchain": "0.6.0-alpha.0.22",
+    "toolchain": "0.6.0-alpha.0.23",
     "evidenceRevision": "c4d4bd6c87c977be42d8beeb904404870f2c23f1a809053c264f6e0f84b3eb51",
     "reviewDigest": "cc11d22f0fb89eaaf37ae9043e50aa9356bab44f713a8c07d9bdb5b30290bf0b",
     "settings": [
@@ -893408,7 +893429,7 @@
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "f97aafbaa72abe07a58be73e50d1e236d89a0a5b2013b048ab82e2143fc027c1"
+      "sha256": "9ddf58e2ad2be39a95a1d2aadd6694646a7278499a9abc7a14cfa5b5db131a03"
     },
     {
       "name": "Examples.CourierDispatch.md",
@@ -893468,7 +893489,7 @@
     },
     {
       "name": "README.md",
-      "sha256": "c361067bf2c26d5d87e5f1b42733cf7906a0f19e5fcaccde920f63a4d0e77c0e"
+      "sha256": "671d3ef771a095b786dc89ca93dd569ecc0d1e639638b6b0d1d8f6ba6fedb4dd"
     },
     {
       "name": "REQUIREMENTS.md",
@@ -893504,7 +893525,7 @@
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "5d35f706bd422198854612443466505d6bfcb55ddccb70afef9f3d72ee0f6d22"
+      "sha256": "f9c376dbd708c84abc8ee44865d7aae800ef8419634ad4b18fe94db4b0444381"
     },
     {
       "name": "Trulic.Cli.InspectionPolicy.md",
@@ -893740,11 +893761,11 @@
     },
     {
       "name": "Trulic.Verification.VerificationPolicy.md",
-      "sha256": "e935c2e0a368346f69f0849be7f1ab14eb16daa21ddd98bf998bf8f123b27dfa"
+      "sha256": "58ad83942cc2d4b56b12d4988b3eb4c503b37badcfa767ab49a107f0a779b377"
     },
     {
       "name": "index.html",
-      "sha256": "bd030773882b1f7a4663a03b496fb3c1bb610e8d47c1debe4cccdc1169cceb52"
+      "sha256": "aadd2283e1a7ca1e82378d745d7efc094fdab524d39688f58c6968498411483b"
     }
   ]
 }

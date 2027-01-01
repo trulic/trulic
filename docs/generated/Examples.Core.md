@@ -708,8 +708,8 @@ Trulic took only some histories: a rule reads `AddItem.item.UnitPrice`, which ha
 
 ## Verification work
 
-- `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
+- `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 154, lost 0. Completed checks per assertion #1 = 46. Evaluator calls 200, reused observations 0.
+- `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 175, lost 0. Completed checks per assertion #1 = 25. Evaluator calls 200, reused observations 0.
 - `Examples.Core.Order` arguments · multi-step history · incomplete search. Reason · unsupported capabilities. Distinct inputs 4 of 17, checked 4, excluded 0, lost 0. Evaluator calls 156. Evaluator only. Sources Boundary 4. Independent draws 0. Generator 5, seed withheld.
 - `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 99 steps, 26 rejections, 10 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 99. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed withheld.
 - `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 5, seed withheld.
@@ -722,6 +722,7 @@ Trulic took only some histories: a rule reads `AddItem.item.UnitPrice`, which ha
 - Exploration · questions 9, failures 0, unresolved 8, of which 1 checked no input.
 - Inputs from the budget 112. Evaluator calls 346, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+- Claim samples 2 · evaluator calls 400, reused observations 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 

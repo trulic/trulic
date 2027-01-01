@@ -204,6 +204,32 @@ Use `then` for a change and `and` for an observation. An expected refusal
 keeps the previous state. If a creation command fails, there is no state
 to continue from. See `trulic guide transitions` for a creation row.
 
+## Which inputs can a sample cover?
+
+If a shopper declines an offer, the cart must keep its limit, even when it has no limit.
+Trulic can try both `None` and `Some(amount)` when the prover refuses the claim.
+
+Add this rule to a module. The build reports `TRULIC3006` for “keep the old limit”.
+The claim held for the inputs that Trulic tried.
+
+```trulic ignore
+pure CartLimit(current: Option<Integer>, offer: Option<Integer>, apply: Boolean): Option<Integer> {
+    if (apply) {
+        return offer
+    }
+    return current
+
+    verify "accept the offer" { (current: Some(5), offer: Some(3), apply: true) == Some(3) }
+    verify "keep the old limit" forall (current, offer) {
+        (current, offer, false) == current
+    }
+}
+```
+
+The sampler can also try the cases of a union, even inside a record.
+If one case holds a type it cannot draw, such as a raw `String`, it refuses the whole input.
+Keep examples for the cases that matter. A sample can miss one.
+
 ## Check the assumptions of a proof
 
 Look at the discount claim that compares `a` and `b`. Its filter puts

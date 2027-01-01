@@ -12,6 +12,7 @@ using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 
 namespace Trulic.Verification.Smt;
 
@@ -110,7 +111,7 @@ public sealed partial class ConjectureSampler
             : $"; {count} {ExclusionMarker} — a binding check could not be evaluated on them")
         + (recordExhausted == 0
             ? ""
-            : $"; {recordExhausted} {ExclusionMarker} — no record drawn within the budget passed its checks");
+            : $"; {recordExhausted} {ExclusionMarker} — no input drawn within the budget passed its checks");
 
     private static int BoundaryPhaseLength(int radix, int crossedBindings)
     {
@@ -266,10 +267,10 @@ public sealed partial class ConjectureSampler
                         assignment[binding.Name] = candidates[comparison % candidates.Count];
                         continue;
                     }
-                    if (binding.Record is { } record)
+                    if (binding.Composite is { } composite)
                     {
                         var budget = RecordDrawBudget;
-                        if (DrawValue(record, rng, judge.Admits, ref budget) is { } value)
+                        if (DrawValue(composite, rng, judge.Admits, ref budget, drawIndex) is { } value)
                             assignment[binding.Name] = value;
                         else
                             drawn = false;
@@ -395,12 +396,13 @@ public sealed partial class ConjectureSampler
             }
             var baseName = analysis.BaseTypeName(range);
             var rangeType = SafeBind(range, analysis);
-            if (!Generators.ContainsKey(baseName) && baseName != "String"
-                && rangeType is not null && RecordDeclarationOf(rangeType, hir) is not null)
+            if (!Generators.ContainsKey(baseName) && baseName != "String" && rangeType is not null
+                && analysis.ResolveBaseType(rangeType)?.Base is { } basis
+                && (basis.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+                    ? name == "Option" || VariantDomains.IsBuiltInUnionName(name)
+                    : analysis.DeclarationOf(basis)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union))
             {
-                var built = rangeType is { } boundType
-                    ? GenFor(boundType, hir, depth: 0)
-                    : (Gen: null, WhyNot: "for which no generator exists yet");
+                var built = CompositeFor(rangeType, hir);
                 if (built.Gen is null)
                 {
                     return ([], new Result(Outcome.Refused,
@@ -721,7 +723,7 @@ public sealed partial class ConjectureSampler
         string.Join(", ", a.Select(kv => $"{kv.Key} = {Show(kv.Value)}"));
 
     private sealed record DrawnBinding(
-        string Name, string TypeName, IReadOnlyList<BoundCheck> AliasChecks, ValueGen? Record = null, ValueGen? Narrow = null);
+        string Name, string TypeName, IReadOnlyList<BoundCheck> AliasChecks, ValueGen? Composite = null, ValueGen? Narrow = null);
 
     private abstract record ValueGen
     {
@@ -731,6 +733,12 @@ public sealed partial class ConjectureSampler
 
     private sealed record ScalarGen(
         string BaseType, IReadOnlyList<BoundCheck> AliasChecks, List<object> Boundaries) : ValueGen;
+
+    private sealed record OptionGen(ValueGen Held) : ValueGen;
+
+    private sealed record MemberGen(object[] Values) : ValueGen;
+
+    private sealed record UnionGen(IReadOnlyList<(VariantValue Case, ValueGen[] Fields)> Cases) : ValueGen;
 
     private sealed record ListGen(ValueGen? Element) : ValueGen;
 
@@ -775,21 +783,47 @@ public sealed partial class ConjectureSampler
         _ => [],
     };
 
-    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, BoundModule hir, int depth, EquivalenceSeeds? equivalenceSeeds = null)
+    private static (ValueGen? Gen, string? WhyNot) CompositeFor(BoundType type, BoundModule hir)
     {
-        var built = GenForType(type, hir, depth, equivalenceSeeds);
+        // A list at the depth limit stays empty. Check its element type separately so the limit cannot hide an unsupported payload.
+        var truncated = new Queue<BoundType>();
+        var built = GenFor(type, hir, depth: 0, truncated: truncated);
+        if (built.Gen is null || truncated.Count == 0) return built;
+
+        // Analysis rules out recursion that grows a type argument (TRULIC2193).
+        var seen = new HashSet<string>(StringComparer.Ordinal) { TypeIdentityKey(type) };
+        while (truncated.TryDequeue(out var element))
+        {
+            if (!seen.Add(TypeIdentityKey(element))) continue;
+            var check = GenFor(element, hir, depth: 0, truncated: truncated);
+            if (check.Gen is null)
+                return (null, $"which holds a list of `{element.Name.Format()}`, {check.WhyNot}");
+        }
+        return built;
+    }
+
+    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, BoundModule hir, int depth,
+        EquivalenceSeeds? equivalenceSeeds = null, Queue<BoundType>? truncated = null)
+    {
+        if (depth > MaxRecordDepth)
+            return (null, $"which nests records, options or unions deeper than {MaxRecordDepth}");
+        var built = GenForType(type, hir, depth, equivalenceSeeds, truncated);
         return built.Gen is { } gen ? (gen with { Type = type }, null) : built;
     }
 
-    private static (ValueGen? Gen, string? WhyNot) GenForType(BoundType type, BoundModule hir, int depth, EquivalenceSeeds? equivalenceSeeds)
+    private static (ValueGen? Gen, string? WhyNot) GenForType(BoundType type, BoundModule hir, int depth,
+        EquivalenceSeeds? equivalenceSeeds, Queue<BoundType>? truncated)
     {
         var analysis = hir.Analysis;
         if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
         {
             var elementType = type.TypeArguments[0];
-            if (RecordDeclarationOf(elementType, hir) is not null && depth >= MaxRecordDepth)
-                return (new ListGen(null) { Type = type }, null);
-            var element = GenFor(elementType, hir, depth, equivalenceSeeds);
+            if (depth >= MaxRecordDepth && RecordDeclarationOf(elementType, hir) is not null)
+            {
+                truncated?.Enqueue(elementType);
+                return (new ListGen(null), null);
+            }
+            var element = GenFor(elementType, hir, depth, equivalenceSeeds, truncated);
             return element.Gen is null ? element : (new ListGen(element.Gen), null);
         }
         if (analysis.ResolveBaseType(type) is not { } resolved)
@@ -802,11 +836,43 @@ public sealed partial class ConjectureSampler
             var aliasChecks = hir.Checks(analysis.AliasChecksOf(type));
             return (new ScalarGen(baseName, aliasChecks, EquivalenceBoundaries(baseName, aliasChecks, equivalenceSeeds)), null);
         }
+        if (baseName is not null && HostScalar.Named(baseName) is { Finite: true } host)
+            return (new MemberGen(host.Values), null);
+        var basis = resolved.Base;
+        if (basis is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] })
+        {
+            var inner = GenFor(held, hir, depth + 1, equivalenceSeeds, truncated);
+            return inner.Gen is null ? inner : (new OptionGen(inner.Gen), null);
+        }
+        if (basis.Identity is BoundTypeIdentity.Declared && analysis.DeclarationOf(basis) is { Kind: TypeDeclarationKind.Union } union)
+        {
+            var domain = analysis.VariantDomainOf(basis, analysis.VariantInjectionScope());
+            var cases = CheckCarriers.CasesOf(basis, union, analysis);
+            if (domain is null || cases.Count == 0 || cases.Count != domain.EffectiveVariants.Count)
+                return (null, "whose full set of cases is unknown");
+            var choices = new List<(VariantValue, ValueGen[])>();
+            foreach (var item in cases)
+            {
+                if (domain.Variant(item.Name) is not { } variant
+                    || item.Payload.Count != (item.TypeCase ? 1 : variant.Fields.Count))
+                    return (null, $"whose case `{item.Name}` has an unresolved payload");
+                var fields = new ValueGen[item.Payload.Count];
+                for (var i = 0; i < fields.Length; i++)
+                {
+                    var field = item.Payload[i];
+                    var child = GenFor(field.Type, hir, depth + 1, equivalenceSeeds, truncated);
+                    if (child.Gen is null)
+                        return (null, $"whose case `{item.Name}` holds `{field.Type.Name.Format()}`, {child.WhyNot}");
+                    fields[i] = child.Gen;
+                }
+                string[]? names = fields.Length > 1 ? [.. item.Payload.Select(field => field.Member!)] : null;
+                choices.Add((new VariantValue(union.Name, item.Name, FieldNames: names), fields));
+            }
+            return (new UnionGen(choices), null);
+        }
         var declaration = RecordDeclarationOf(type, hir);
         if (declaration is null)
             return (null, "for which no generator exists yet");
-        if (depth >= MaxRecordDepth)
-            return (null, $"which nests records deeper than {MaxRecordDepth}, past which the sampler draws none");
         if (declaration.TypeParameters.Length != resolved.Base.TypeArguments.Count)
             return (null, $"which names `{declaration.Name}` without its {declaration.TypeParameters.Length} type argument(s)");
 
@@ -816,7 +882,7 @@ public sealed partial class ConjectureSampler
             var fieldType = analysis.MemberTypeOf(resolved.Base, field.Name);
             var fieldGen = fieldType is null
                 ? (null, "for which no generator exists yet")
-                : GenFor(fieldType, hir, depth + 1, equivalenceSeeds);
+                : GenFor(fieldType, hir, depth + 1, equivalenceSeeds, truncated);
             if (fieldGen.Gen is null)
             {
                 return (null,
@@ -829,23 +895,47 @@ public sealed partial class ConjectureSampler
         return (new RecordGen(declaration.Name, drawnFields, declaration.Checks, EqualityFieldsOf(declaration), hir.Checks(analysis.AliasChecksOf(type))), null);
     }
 
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
-        Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
-    private static object? DrawValue(ValueGen gen, Random rng, Func<ValueGen, object, bool> admits, ref int budget)
+    private static object? DrawValue(ValueGen gen, Random rng, Func<ValueGen, object, bool> admits, ref int budget, int drawIndex = -1)
     {
+        while (budget > 0)
+        {
+            var value = DrawCandidate(gen, rng, admits, ref budget, drawIndex);
+            if (value is null || gen is ListGen || admits(gen, value)) return value;
+            budget--;
+            drawIndex = -1;
+        }
+        return null;
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+    private static object? DrawCandidate(ValueGen gen, Random rng, Func<ValueGen, object, bool> admits, ref int budget, int drawIndex)
+    {
+        int PickCase(int count) => drawIndex >= 0 && drawIndex < count ? drawIndex : rng.Next(count);
+
         switch (gen)
         {
             case ScalarGen scalar:
-                while (budget > 0)
+                return scalar.Boundaries.Count > 0 && rng.Next(0, 3) == 0
+                    ? scalar.Boundaries[rng.Next(0, scalar.Boundaries.Count)]
+                    : Generators[scalar.BaseType].Random(rng);
+            case MemberGen members:
+                return members.Values[PickCase(members.Values.Length)];
+            case OptionGen option:
+                if (PickCase(2) == 0)
+                    return Option.None<object?>();
+                return DrawValue(option.Held, rng, admits, ref budget) is { } held ? Option.Some<object?>(held) : null;
+            case UnionGen union:
+            {
+                var (variant, fields) = union.Cases[PickCase(union.Cases.Count)];
+                if (fields.Length == 0) return variant;
+                var payload = new object[fields.Length];
+                for (var i = 0; i < fields.Length; i++)
                 {
-                    var value = scalar.Boundaries.Count > 0 && rng.Next(0, 3) == 0
-                        ? scalar.Boundaries[rng.Next(0, scalar.Boundaries.Count)]
-                        : Generators[scalar.BaseType].Random(rng);
-                    if (admits(scalar, value))
-                        return value;
-                    budget--;
+                    if (DrawValue(fields[i], rng, admits, ref budget) is not { } item) return null;
+                    payload[i] = item;
                 }
-                return null;
+                return variant with { Payload = payload };
+            }
             case ListGen list:
             {
                 var items = new List<object>();
@@ -859,31 +949,30 @@ public sealed partial class ConjectureSampler
                 return items;
             }
             case RecordGen record:
-                while (budget > 0)
+            {
+                var fields = new Dictionary<string, object>(StringComparer.Ordinal);
+                foreach (var (name, fieldGen) in record.Fields)
                 {
-                    var fields = new Dictionary<string, object>(StringComparer.Ordinal);
-                    foreach (var (name, fieldGen) in record.Fields)
-                    {
-                        if (DrawValue(fieldGen, rng, admits, ref budget) is not { } field) return null;
-                        fields[name] = field;
-                    }
-                    var drawn = new RecordValue(record.TypeName, fields, record.EqualityFields);
-                    if (admits(record, drawn))
-                        return drawn;
-                    budget--;
+                    if (DrawValue(fieldGen, rng, admits, ref budget) is not { } field) return null;
+                    fields[name] = field;
                 }
-                return null;
+                return new RecordValue(record.TypeName, fields, record.EqualityFields);
+            }
             default:
                 throw new InvalidOperationException($"no generator for {gen.GetType().Name}");
         }
     }
 
-    internal sealed record VariantValue(string Union, string Variant, IReadOnlyList<object>? Payload = null)
+    internal sealed record VariantValue(string Union, string Variant, IReadOnlyList<object>? Payload = null,
+        IReadOnlyList<string>? FieldNames = null)
     {
-        public override string ToString() =>
-            Payload is { Count: > 0 } payload
-                ? $"{Variant}({string.Join(", ", payload.Select(Show))})"
-                : Variant;
+        public override string ToString() => Payload switch
+        {
+            null or { Count: 0 } => Variant,
+            { Count: > 1 } payload when FieldNames is { } names =>
+                $"{Variant} {{ {string.Join(", ", payload.Select((value, i) => $"{names[i]}: {Show(value)}"))} }}",
+            _ => $"{Variant}({string.Join(", ", Payload.Select(Show))})",
+        };
     }
 
     /// <summary>A map value: its entries, compared regardless of order.</summary>

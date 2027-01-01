@@ -630,7 +630,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <ul>
 <li>Inputs from the budget 9000. Evaluator calls 10207, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
-<li>Claim samples 13 · evaluator calls 2425, reused observations 0.</li>
+<li>Claim samples 16 · evaluator calls 3025, reused observations 0.</li>
 </ul>
 </details>
 </section>
@@ -13923,7 +13923,7 @@ held; the doc model carries the case count beside Sampled.</p>
 <li>Every result is at most 3.</li>
 <li>Every result is at least 0.</li>
 </ul>
-<p><em>Proven for every input that the rule accepts, and checked by running 1 input. This does not show that any input reaches 3 or 0.</em></p>
+<p><em>Proven for every input that the rule accepts, and checked by running 200 inputs. This does not show that any input reaches 3 or 0.</em></p>
 </details>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 4</p>
@@ -33690,7 +33690,7 @@ A changed expectation is a decision that the author already wrote.</p>
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Trulic.Cli.ComparePolicy.Weaker</code> at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.</li>
+<li><code>Trulic.Cli.ComparePolicy.Weaker</code> at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200.</li>
 <li><code>Trulic.Cli.ComparePolicy.DomainOf</code> arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.ComparePolicy.Weaker</code> arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.ComparePolicy.FindingOf</code> arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0.</li>
@@ -33708,6 +33708,7 @@ A changed expectation is a decision that the author already wrote.</p>
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
+<li><code>Trulic.Cli.ComparePolicy.Weaker</code> at 84:3. Evaluator calls 200, reused observations 0.</li>
 <li><code>Trulic.Cli.ComparePolicy.DomainOf</code> arguments. Evaluator calls 30. Evaluator only. Sources Example 5, Boundary 14, Draw 14. Independent draws 3. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.ComparePolicy.Weaker</code> arguments. Evaluator calls 30. Evaluator only. Sources Example 10, Trace 3, Boundary 19, Draw 6. Independent draws 3. Generator 5, seed 42.</li>
 <li><code>Trulic.Cli.ComparePolicy.FindingOf</code> arguments. Evaluator calls 30. Evaluator only. Sources Example 10, Boundary 17, Draw 3. Independent draws 3. Generator 5, seed 42.</li>
@@ -33721,6 +33722,7 @@ A changed expectation is a decision that the author already wrote.</p>
 <li><code>Trulic.Cli.ComparePolicy.FindingOfDomain</code> arguments. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.</li>
 <li>Inputs from the budget 228. Evaluator calls 240, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
+<li>Claim samples 1 · evaluator calls 200, reused observations 0.</li>
 </ul>
 </details>
 <p><a id="m-Trulic.Cli.ComparePolicy/evidence"></a></p>
@@ -41350,8 +41352,8 @@ Audit: Audit.Initial
 <h2>Verification work</h2>
 <section class="verification-work">
 <ul>
-<li><code>Examples.Core.DeletionStatus</code> at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.</li>
-<li><code>Examples.Core.DeletionStatus</code> at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.</li>
+<li><code>Examples.Core.DeletionStatus</code> at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 154, lost 0. Completed checks per assertion #1 = 46.</li>
+<li><code>Examples.Core.DeletionStatus</code> at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 175, lost 0. Completed checks per assertion #1 = 25.</li>
 <li><code>Examples.Core.Order</code> arguments · multi-step history · incomplete search. Reason · unsupported capabilities. Distinct inputs 4 of 17, checked 4, excluded 0, lost 0.</li>
 <li><code>Examples.Core.DeletionStatus</code> arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 99 steps, 26 rejections, 10 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li><code>Examples.Core.ApplyDiscount</code> arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0.</li>
@@ -41367,6 +41369,8 @@ Audit: Audit.Initial
 </section>
 <details class="fold evidence"><summary>How Trulic checked the inputs</summary>
 <ul>
+<li><code>Examples.Core.DeletionStatus</code> at 277:5. Evaluator calls 200, reused observations 0.</li>
+<li><code>Examples.Core.DeletionStatus</code> at 280:5. Evaluator calls 200, reused observations 0.</li>
 <li><code>Examples.Core.Order</code> arguments. Evaluator calls 156. Evaluator only. Sources Boundary 4. Independent draws 0. Generator 5, seed withheld.</li>
 <li><code>Examples.Core.DeletionStatus</code> arguments. Evaluator calls 99. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed withheld.</li>
 <li><code>Examples.Core.ApplyDiscount</code> arguments. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 5, seed withheld.</li>
@@ -41378,6 +41382,7 @@ Audit: Audit.Initial
 <li><code>Examples.Core.ChannelLabel</code> arguments. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 5, seed withheld.</li>
 <li>Inputs from the budget 112. Evaluator calls 346, emitted calls 0, reused observations 0.</li>
 <li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
+<li>Claim samples 2 · evaluator calls 400, reused observations 0.</li>
 </ul>
 </details>
 <p><a id="m-Examples.Core/evidence"></a></p>

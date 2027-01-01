@@ -39,6 +39,34 @@ public class PropertyVerificationIntegrationTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
     [Theory]
+    [InlineData("Option<Integer>", "None", "Some(1)")]
+    [InlineData("Mark", "Blank", "Score(1)")]
+    [InlineData("Option<DayOfWeek>", "None", "Some(DayOfWeek.Monday)")]
+    [InlineData("Locale", "Locale.Invariant", "Locale.Turkic")]
+    public void SampledChoiceChecksCasesBeyondTheExample(string type, string empty, string populated)
+    {
+        WriteSource("choice.trulic", $$"""
+            module Test.Choices
+            union Mark { Blank, Score(Points: Integer) }
+            shape Scope { Values: List<Integer> }
+            pure Keep(x: {{type}}): {{type}} {
+              return x
+              verify "empty" { ({{empty}}) == {{empty}} }
+              verify "same" forall (x, scope: Scope) where scope.Values == scope.Values { (x) == x }
+              verify "always empty" forall (x, scope: Scope) where scope.Values == scope.Values { (x) == {{empty}} }
+              verify "constant" forall (x, scope: Scope) where scope.Values == scope.Values { (x) == {{populated}} }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        var claims = run.Results.Where(VerificationStatePolicy.IsForall).OrderBy(r => r.EntryName).ToArray();
+        Assert.Equal([VerificationState.Failed, VerificationState.Failed, VerificationState.Verified],
+            claims.Select(c => c.State));
+        Assert.All(claims, claim => Assert.True(claim.SampledCases > 0));
+        Assert.Equal(200, claims[2].SampledCases);
+        Assert.Single(run.Diagnostics, d => d.Code == "TRULIC3006");
+    }
+
+    [Theory]
     [InlineData("", VerificationState.Verified)]
     [InlineData(" + 1", VerificationState.Failed)]
     public void SampledClaimCallsAnImportedRule(string offset, VerificationState expected)
@@ -1858,7 +1886,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     // The value of a generic case has no sort in common with an Integer. An equation of the two is no formula: Z3
     // stopped the build on the guards, and gave a counterexample to a claim that always holds.
     [Fact]
-    public void AComparisonOfAGenericCaseWithAnInteger_IsRefused_AndTheRowsRun()
+    public void AComparisonOfAGenericCaseWithAnInteger_IsSampled_AndTheRowsRun()
     {
         WriteSource("test.trulic", """
             module Test.GC
@@ -1902,12 +1930,14 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.Equal(5, run.Results.Count(r => r.State == VerificationState.Verified));
-        var claim = Assert.Single(run.Results, r => r.State != VerificationState.Verified);
-        Assert.Equal(("forall_Either_always", VerificationState.Refused), (claim.EntryName, claim.State));
+        Assert.Equal(6, run.Results.Count);
+        Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal("forall_Either_always", claim.EntryName);
+        Assert.Equal(200, claim.SampledCases);
         Assert.StartsWith(
             "an equality compares `<T>` on one side and `Integer` on the other, and this tier encodes no common sort for the two",
-            claim.Message, StringComparison.Ordinal);
+            claim.SolverRefusal, StringComparison.Ordinal);
     }
 
     /// <summary>

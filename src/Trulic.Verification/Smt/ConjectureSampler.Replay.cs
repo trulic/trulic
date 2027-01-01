@@ -57,7 +57,7 @@ public sealed partial class ConjectureSampler
             // Only a type with a generator names the binding whose checks fail; the judge excludes the others.
             foreach (var binding in ResolveBindings(conjecture, hir, seed: 0).Bindings)
             {
-                if (binding.Record is { } record && !judge.Admits(record, env[binding.Name]))
+                if (binding.Composite is { } composite && !judge.Admits(composite, env[binding.Name]))
                     return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(env[binding.Name])} fails its type's checks");
             }
             var verdict = judge.Judge(env, assertion);

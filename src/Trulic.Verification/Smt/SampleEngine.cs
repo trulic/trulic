@@ -931,7 +931,8 @@ internal static class SampleValues
         EvaluatedEnum member => new ConjectureSampler.VariantValue(SimpleName(member.Declaration), member.Member),
         EvaluatedCase @case => new ConjectureSampler.VariantValue(
             SimpleName(@case.Owner), @case.CaseName,
-            @case.Values.Length == 0 ? null : [.. (payload?.Invoke(@case) ?? @case.Values).Select(each => FromEvaluator(each, program, payload)!)]),
+            @case.Values.Length == 0 ? null : [.. (payload?.Invoke(@case) ?? @case.Values).Select(each => FromEvaluator(each, program, payload)!)],
+            @case.FieldNames.Count > 1 ? @case.FieldNames : null),
         EvaluatedInlineRejection inline => new ConjectureSampler.VariantValue(SimpleName(inline.Owner), inline.Variant),
         string => value,
         Option<object?> { IsSome: true } option => Option.Some(FromEvaluator(option.Value, program, payload)),
