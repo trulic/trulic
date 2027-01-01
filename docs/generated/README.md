@@ -16,14 +16,14 @@ The build checked these rules least. Start with the first.
 | --- | --- | --- |
 | [`Examples.Core.ApplyDiscount`](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) | The search checked no input: no generator for Billable | Add rows for more cases. The search cannot run this rule |
 | [`Examples.EventsAndProjections.SubmitOrder`](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) | The search checked no input: the rule emits events | Move the calculation to a rule that emits no events, or add rows |
-| [`Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/47756172644578636c756465735a65726f) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
-| [`Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IntegerMethod`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/496e74656765724d6574686f64) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
-| [`Trulic.Compiler.Analysis.ScalarArithmeticPolicy.MirrorComparison`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4d6972726f72436f6d70617269736f6e) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
-| [`Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572734f6e54696d656c696e65) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
-| [`Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
-| [`Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
-| [`Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
-| [`Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf`](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) | No proof. The search checked 15 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
+| [`Trulic.Verification.ProofPolicy.AfterCrossCheck`](Trulic.Verification.ProofPolicy.md#/declarations/function/416674657243726f7373436865636b) | No proof. The search checked 9 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
+| [`Trulic.Verification.ProofPolicy.DomainReplay`](Trulic.Verification.ProofPolicy.md#/declarations/function/446f6d61696e5265706c6179) | No proof. The search checked 9 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
+| [`Trulic.Verification.ProofPolicy.MissingEvidence`](Trulic.Verification.ProofPolicy.md#/declarations/function/4d697373696e6745766964656e6365) | No proof. The search checked 9 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
+| [`Trulic.Verification.ProofPolicy.NeedsCompletion`](Trulic.Verification.ProofPolicy.md#/declarations/function/4e65656473436f6d706c6574696f6e) | No proof. The search checked 9 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
+| [`Trulic.Verification.ProofPolicy.Next`](Trulic.Verification.ProofPolicy.md#/declarations/function/4e657874) | No proof. The search checked 9 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
+| [`Trulic.Verification.ProofPolicy.Reason`](Trulic.Verification.ProofPolicy.md#/declarations/function/526561736f6e) | No proof. The search checked 9 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
+| [`Trulic.Verification.ProofPolicy.ReplayDifference`](Trulic.Verification.ProofPolicy.md#/declarations/function/5265706c6179446966666572656e6365) | No proof. The search checked 9 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
+| [`Trulic.Verification.ProofPolicy.Verdict`](Trulic.Verification.ProofPolicy.md#/declarations/function/56657264696374) | No proof. The search checked 9 inputs | Add a `forall` claim, or increase `verify.explore.budget` |
 
 160 more rules in [docs.json](docs.json). The **Verification work** section of each module page gives the details.
 
@@ -118,16 +118,21 @@ The build checked these rules least. Start with the first.
 
 ### `Trulic.Verification`
 
+- [`BaselinePolicy`](Trulic.Verification.BaselinePolicy.md) _[verified]_
 - [`ChangePolicy`](Trulic.Verification.ChangePolicy.md) _[verified]_
 - [`CheckPolicy`](Trulic.Verification.CheckPolicy.md) _[verified]_ — Pure decision rules for `trulic check`: option validation, snapshot trust and widening reasons, and exit-code calculation.
 - [`CoveragePolicy`](Trulic.Verification.CoveragePolicy.md) _[verified]_ — Single source of truth for which evidence source coverage credits a decision outcome or a line with (#1276), and what each kind is worth: of what reaches it, the strongest kind wins, in the order by example, by proof only, sampled only, unverified only, dead, unestablished.
 - [`DecisionPolicy`](Trulic.Verification.DecisionPolicy.md) _[verified]_
 - [`DiscoveryPolicy`](Trulic.Verification.DiscoveryPolicy.md) _[verified]_
 - [`ExplorationPolicy`](Trulic.Verification.ExplorationPolicy.md) _[verified]_
+- [`FixPolicy`](Trulic.Verification.FixPolicy.md) _[verified]_
+- [`GatePolicy`](Trulic.Verification.GatePolicy.md) _[verified]_
 - [`MutationDisclosurePolicy`](Trulic.Verification.MutationDisclosurePolicy.md) _[verified]_ — Which mutation variant edits a generated doc page shows (ADR-0017, #406, #1392).
 - [`MutationPolicy`](Trulic.Verification.MutationPolicy.md) _[verified]_ — Single source of truth for how a mutation variant's run is classified (ADR-0019): fold the (state, reason) evidence of the variant's executed oracle rows into a native outcome — distinguished (by row failure, by defect, by analysis, by a forall claim), indistinguishable, no independent oracle, unassessed, or equivalent by proof or exhaustive comparison.
 - [`NumericEvidencePolicy`](Trulic.Verification.NumericEvidencePolicy.md) _[verified]_
+- [`ProofPolicy`](Trulic.Verification.ProofPolicy.md) _[verified]_
 - [`SmtEncodingPolicy`](Trulic.Verification.SmtEncodingPolicy.md) _[verified]_ — The #268 proof-encoding contract: which SMT sort family each Trulic type name is discharged under.
+- [`SolverPolicy`](Trulic.Verification.SolverPolicy.md) _[verified]_
 - [`VerificationPolicy`](Trulic.Verification.VerificationPolicy.md) _[verified]_ — Single source of truth for how the four-state verification outcome model (ADR-0002) is folded, exported, and rendered by the toolchain: TRX and JUnit export outcomes, documentation badges, worst-outcome precedence, proof-engine outcome classification, diagnostic selection, proof-cache eligibility, and the CLI exit-code decision.
 
 ## Derived views

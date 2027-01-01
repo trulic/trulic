@@ -607,3 +607,194 @@ pure Plan(outcome: MutationOutcome, claims: Boolean, compare: Boolean): NextChec
     (MutationOutcome.Indistinguishable, claims: false, compare: false) == NextCheck.OpenOutsideScope
   }
 }
+
+private pure StopComparison(loss: Boolean, disagreement: Boolean): Boolean {
+  return loss || disagreement
+
+  verify "an operational loss or a disagreement ends comparison" {
+    (loss: true, disagreement: false) == true
+    (loss: false, disagreement: true) == true
+    (loss: false, disagreement: false) == false
+  }
+}
+
+private enum ComparisonStep {
+  Sample
+  CheckProof
+  CheckDisproof
+  Complete
+}
+
+private pure AfterProver(verdict: EquivalenceVerdict): ComparisonStep {
+  return match verdict {
+    Proved => ComparisonStep.CheckProof
+    Disproved => ComparisonStep.CheckDisproof
+    RefusedCheck => ComparisonStep.Sample
+    EquivalentByExhaustion => ComparisonStep.Complete
+  }
+
+  verify "exhaustion already checked every input class" {
+    (EquivalenceVerdict.Proved) == ComparisonStep.CheckProof
+    (EquivalenceVerdict.Disproved) == ComparisonStep.CheckDisproof
+    (EquivalenceVerdict.RefusedCheck) == ComparisonStep.Sample
+    (EquivalenceVerdict.EquivalentByExhaustion) == ComparisonStep.Complete
+  }
+}
+
+private enum ProverRoute {
+  Order
+  Alias
+  RemovedUpdate
+  Unsupported
+  Function
+}
+
+private pure Route(
+  checkOrder: Boolean,
+  alias: Boolean,
+  typeSubject: Boolean,
+  removedUpdate: Boolean
+): ProverRoute {
+  if (checkOrder) {
+    return ProverRoute.Order
+  }
+  if (alias) {
+    return ProverRoute.Alias
+  }
+  if (typeSubject) {
+    return removedUpdate ? ProverRoute.RemovedUpdate : ProverRoute.Unsupported
+  }
+  return ProverRoute.Function
+
+  verify "an exchange compares the order even on a type" {
+    (checkOrder: true, alias: true, typeSubject: true, removedUpdate: false) == ProverRoute.Order
+    (checkOrder: false, alias: true, typeSubject: true, removedUpdate: true) == ProverRoute.Alias
+    (checkOrder: false, alias: false, typeSubject: true, removedUpdate: true) == ProverRoute.RemovedUpdate
+    (checkOrder: false, alias: false, typeSubject: true, removedUpdate: false) == ProverRoute.Unsupported
+    (checkOrder: false, alias: false, typeSubject: false, removedUpdate: true) == ProverRoute.Function
+  }
+}
+
+private pure TryArmOrder(moved: Boolean, refused: Boolean, loss: Boolean): Boolean {
+  return moved && refused && !loss
+
+  verify "only retry an unsupported arm exchange" {
+    (moved: true, refused: true, loss: false) == true
+    (moved: false, refused: true, loss: false) == false
+    (moved: true, refused: false, loss: false) == false
+    (moved: true, refused: true, loss: true) == false
+  }
+}
+
+private enum Eligibility {
+  Extern
+  Events
+  Bodyless
+  Constant
+  Compare
+}
+
+private pure Eligible(
+  host: Boolean,
+  events: Boolean,
+  missingBody: Boolean,
+  constant: Boolean
+): Eligibility {
+  if (host) {
+    return Eligibility.Extern
+  }
+  if (events) {
+    return Eligibility.Events
+  }
+  if (missingBody) {
+    return Eligibility.Bodyless
+  }
+  return constant ? Eligibility.Constant : Eligibility.Compare
+
+  verify "the first obstacle explains the refusal" {
+    (host: true, events: true, missingBody: true, constant: true) == Eligibility.Extern
+    (host: false, events: true, missingBody: true, constant: true) == Eligibility.Events
+    (host: false, events: false, missingBody: true, constant: true) == Eligibility.Bodyless
+    (host: false, events: false, missingBody: false, constant: true) == Eligibility.Constant
+    (host: false, events: false, missingBody: false, constant: false) == Eligibility.Compare
+  }
+}
+
+private enum SamplingPremise {
+  Proof
+  Refusal
+  Disproof
+}
+
+private enum SampleAction {
+  KeepProof
+  Dispute
+  UseSample
+  Unresolved
+  Refuse
+  Loss
+}
+
+private pure AfterSample(
+  premise: SamplingPremise,
+  difference: Boolean,
+  loss: Boolean
+): SampleAction {
+  return match premise {
+    Proof => loss ? SampleAction.Loss : (difference ? SampleAction.Dispute : SampleAction.KeepProof)
+    Refusal => difference ? SampleAction.UseSample : SampleAction.Unresolved
+    Disproof => difference ? SampleAction.UseSample : (loss ? SampleAction.Loss : SampleAction.Refuse)
+  }
+
+  verify "a sample alone cannot prove equivalence" {
+    (SamplingPremise.Proof, difference: false, loss: false) == SampleAction.KeepProof
+    (SamplingPremise.Proof, difference: true, loss: false) == SampleAction.Dispute
+    (SamplingPremise.Proof, difference: true, loss: true) == SampleAction.Loss
+    (SamplingPremise.Proof, difference: false, loss: true) == SampleAction.Loss
+    (SamplingPremise.Refusal, difference: true, loss: false) == SampleAction.UseSample
+    (SamplingPremise.Refusal, difference: false, loss: false) == SampleAction.Unresolved
+    (SamplingPremise.Refusal, difference: false, loss: true) == SampleAction.Unresolved
+    (SamplingPremise.Disproof, difference: true, loss: false) == SampleAction.UseSample
+    (SamplingPremise.Disproof, difference: false, loss: true) == SampleAction.Loss
+    (SamplingPremise.Disproof, difference: false, loss: false) == SampleAction.Refuse
+  }
+}
+
+private enum MaskedResult {
+  Loss
+  Difference
+  MissingInput
+  Agreement
+  NoWitness
+  Unresolved
+  Inconclusive
+}
+
+private pure AfterMaskedInput(
+  loss: Boolean,
+  difference: Boolean,
+  input: Boolean,
+  agree: Boolean,
+  dropped: Boolean
+): MaskedResult {
+  if (loss) {
+    return MaskedResult.Loss
+  }
+  if (difference) {
+    return input ? MaskedResult.Difference : MaskedResult.MissingInput
+  }
+  if (agree) {
+    return dropped ? MaskedResult.Agreement : MaskedResult.NoWitness
+  }
+  return dropped ? MaskedResult.Unresolved : MaskedResult.Inconclusive
+
+  verify "a masked edit needs whole-subject evidence" {
+    (loss: true, difference: true, input: true, agree: false, dropped: false) == MaskedResult.Loss
+    (loss: false, difference: true, input: true, agree: false, dropped: true) == MaskedResult.Difference
+    (loss: false, difference: true, input: false, agree: false, dropped: false) == MaskedResult.MissingInput
+    (loss: false, difference: false, input: false, agree: true, dropped: true) == MaskedResult.Agreement
+    (loss: false, difference: false, input: false, agree: true, dropped: false) == MaskedResult.NoWitness
+    (loss: false, difference: false, input: false, agree: false, dropped: true) == MaskedResult.Unresolved
+    (loss: false, difference: false, input: false, agree: false, dropped: false) == MaskedResult.Inconclusive
+  }
+}

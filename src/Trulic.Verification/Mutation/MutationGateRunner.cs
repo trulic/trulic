@@ -10,6 +10,7 @@ using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.MutationPolicy;
 using Trulic.Verification.Smt;
+using Trulic.Verification.GatePolicy;
 
 namespace Trulic.Verification.Mutation;
 
@@ -93,7 +94,8 @@ internal static class MutationGateRunner
 
         var baselinePath = Path.Combine(rootDirectory, BaselineFileName);
 
-        if (updateBaseline && (hasErrorDiagnostics || hasFailingStates))
+        var update = GatePolicyFunctions.BeforeUpdate(updateBaseline, hasErrorDiagnostics, hasFailingStates);
+        if (update == Update.Fail)
         {
             return new MutationGateOutcome(
                 MutationGateStatus.FailedPreflight,
@@ -102,11 +104,10 @@ internal static class MutationGateRunner
                 PreflightError: $"{BaselineFileName} not written: the build fails, so its hashes would record logic no passing row measured.");
         }
 
-        if (updateBaseline)
+        if (update == Update.CheckRows)
         {
-            var unmeasured = run.Results.Count(r => r.State == VerificationState.Failed
-                || (r.State == VerificationState.Unverified
-                    && VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify));
+            var unmeasured = run.Results.Count(r => GatePolicyFunctions.Unmeasured(r.State == VerificationState.Failed,
+                r.State == VerificationState.Unverified, VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify));
             if (unmeasured > 0)
             {
                 return new MutationGateOutcome(
@@ -118,38 +119,22 @@ internal static class MutationGateRunner
             }
         }
 
-        IReadOnlyDictionary<string, MutationRatchet.Entry> stored = new Dictionary<string, MutationRatchet.Entry>();
-        var storedCatalog = MutationRatchet.CatalogVersion;
         var (text, read, problem) = Snapshot.Read(rootDirectory, preloadedBaseline);
         var baselineExists = text is not null;
-        if (baselineExists)
+        var preflight = GatePolicyFunctions.BeforeMeasurement(updateBaseline, baselineExists && read is null,
+            problem is MutationRatchet.ReadProblem.OlderSchema or MutationRatchet.ReadProblem.RetiredAcceptance, hasErrorDiagnostics);
+        if (preflight is Preflight.Retired or Preflight.ReadError)
         {
-            if (read is not null)
-            {
-                stored = read.Entries;
-                storedCatalog = read.Catalog;
-            }
-            else if (!updateBaseline)
-            {
-                var error = problem is MutationRatchet.ReadProblem.OlderSchema or MutationRatchet.ReadProblem.RetiredAcceptance
-                    ? $"{baselinePath} uses retired mutation evidence (#1285). `trulic compile --update-baseline` rewrites it."
-                    : $"{baselinePath} is not a readable mutation baseline. `trulic compile --update-baseline` rewrites it.";
-                return new MutationGateOutcome(
-                    MutationGateStatus.FailedPreflight,
-                    Errors: 1,
-                    Evidence: null,
-                    PreflightError: error);
-            }
+            var error = preflight == Preflight.Retired
+                ? $"{baselinePath} uses retired mutation evidence (#1285). `trulic compile --update-baseline` rewrites it."
+                : $"{baselinePath} is not a readable mutation baseline. `trulic compile --update-baseline` rewrites it.";
+            return new MutationGateOutcome(MutationGateStatus.FailedPreflight, Errors: 1, Evidence: null, PreflightError: error);
         }
+        if (preflight == Preflight.Skip)
+            return new MutationGateOutcome(MutationGateStatus.SkippedHasErrors, Errors: 0, Evidence: null);
 
-        if (hasErrorDiagnostics)
-        {
-            return new MutationGateOutcome(
-                MutationGateStatus.SkippedHasErrors,
-                Errors: 0,
-                Evidence: null);
-        }
-
+        var stored = read?.Entries ?? new Dictionary<string, MutationRatchet.Entry>();
+        var storedCatalog = read?.Catalog ?? MutationRatchet.CatalogVersion;
         var baselineResult = MutationBaseline.From(run, config, rootDirectory, skipFailedDeclarations: true);
         if (baselineResult.IsError)
         {
@@ -409,47 +394,35 @@ internal static class MutationGateRunner
 
     private static string Guidance(DocMutationVariant variant, MutationVariant site)
     {
-        // No run replays a shape or an arrow on its own, so the input comes without a row.
-        if (variant is { Equivalence: DocEquivalenceVerdict.Refused, Witness: { } input }
-            && site.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.TypeAlias))
+        var hint = GatePolicyFunctions.Guidance(variant.Equivalence == DocEquivalenceVerdict.Refused, variant.Witness is not null,
+            site.SubjectKind is MutationSubjectKind.Function or MutationSubjectKind.TypeAlias, variant.Comparison is not null,
+            variant.OriginalOutcome is not null && variant.VariantOutcome is not null, variant.Equivalence == DocEquivalenceVerdict.Disproved);
+        if (hint == Hint.Input)
         {
+            var input = variant.Witness;
             var (tells, requires) = site.Op == MutationOp.CheckReorder ? ("decides the order", "rejection") : ("tells it apart", "result");
             return (Hidden(input) ? $" An input {tells}, but the hint leaves it out, because a protected value decides it."
                 : $" An input {tells} ({input}).") + $" Add a verify row at such an input, and state the {requires} that the rule requires.";
         }
-        if (variant.Comparison is { } comparison)
+        if (hint == Hint.Comparison)
         {
-            if (variant.OriginalOutcome is null || variant.VariantOutcome is not { } variantOutcome)
-                return RefusalGuidance(variant, site);
-            var guidance = MutationOutcomePolicy.GuidanceFor(comparison, variantOutcome, variant.Row is not null);
-            var disproof = Disproof(new EquivalenceAssessment(
-                EquivalenceVerdict.Disproved, Witness: variant.Witness, Row: variant.Row,
-                Sampling: variant.Sampling is null ? null : new EquivalenceSamplingEvidence(
-                    variant.Sampling.Seed, variant.Sampling.Requested, variant.Sampling.Attempted, variant.Sampling.Compared,
-                    variant.Sampling.Excluded, variant.Sampling.Lost, variant.Sampling.RequiredBoundaryCases,
-                    variant.Sampling.BoundariesComplete)), site);
-            return guidance switch
+            return MutationOutcomePolicy.GuidanceFor(variant.Comparison!.Value, variant.VariantOutcome!.Value, variant.Row is not null) switch
             {
-                SurvivorGuidance.OfferRowWithDirection =>
-                    disproof + Direction(variant, site),
-                SurvivorGuidance.OfferRowNeutral => disproof,
+                SurvivorGuidance.OfferRowWithDirection => Disproof(variant, site) + Direction(variant, site),
+                SurvivorGuidance.OfferRowNeutral => Disproof(variant, site),
                 SurvivorGuidance.AdviseDeletion => SampledDeletionGuidance(variant, site),
                 SurvivorGuidance.ExplainInconclusive => InconclusiveGuidance(variant, site),
                 SurvivorGuidance.ExplainOperationalLoss => RefusalGuidance(variant, site),
                 _ => throw new InvalidOperationException("Unmapped survivor guidance."),
             };
         }
-        if (variant.Equivalence == DocEquivalenceVerdict.Disproved)
+        return hint switch
         {
-            return Disproof(new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: variant.Witness,
-                Row: variant.Row, Sampling: variant.Sampling is null ? null : new EquivalenceSamplingEvidence(
-                    variant.Sampling.Seed, variant.Sampling.Requested, variant.Sampling.Attempted, variant.Sampling.Compared,
-                    variant.Sampling.Excluded, variant.Sampling.Lost, variant.Sampling.RequiredBoundaryCases,
-                    variant.Sampling.BoundariesComplete)), site);
-        }
-        return variant.Equivalence == DocEquivalenceVerdict.Refused
-            ? RefusalGuidance(variant, site)
-            : " The equivalence check does not decide this kind of declaration. Add a verify row that pins the edited behavior.";
+            Hint.Disproof => Disproof(variant, site),
+            Hint.Refusal => RefusalGuidance(variant, site),
+            Hint.Unsupported => " The equivalence check does not decide this kind of declaration. Add a verify row that pins the edited behavior.",
+            _ => throw new InvalidOperationException("Unmapped mutation hint."),
+        };
     }
 
     private static string Noun(MutationVariant variant) => variant.RemovedConnective switch
@@ -460,7 +433,8 @@ internal static class MutationGateRunner
     };
 
     private static string Direction(DocMutationVariant evidence, MutationVariant variant) =>
-        variant.Op != MutationOp.CheckOperandDrop || Hidden(evidence.Witness) || Hidden(evidence.Row) ? "" : evidence.VariantOutcome switch
+        !GatePolicyFunctions.CanDirect(variant.Op == MutationOp.CheckOperandDrop, Hidden(evidence.Witness), Hidden(evidence.Row))
+            ? "" : evidence.VariantOutcome switch
         {
             DocMutationOutcomeKind.Returned => $" If the rule should accept that input, delete the {Noun(variant)} instead.",
             DocMutationOutcomeKind.Rejected when !string.IsNullOrWhiteSpace(evidence.VariantRejectionDisplay)
@@ -520,25 +494,22 @@ internal static class MutationGateRunner
             ? $"ask the policy owner for the expected result. Add `{draft}` to a verify block of `{function}`."
             : "no row could be drafted at that input." + NeutralActions(variant);
 
-    private static string Disproof(EquivalenceAssessment assessment, MutationVariant variant)
+    private static string Disproof(DocMutationVariant assessment, MutationVariant variant)
     {
         var function = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
-        if (Hidden(assessment.Witness) || Hidden(assessment.Row))
-            return (assessment.Sampling is null ? " The versions differ" : " Sampling found a difference")
-                + ". Trulic hides the input to protect a value." + NeutralActions(variant);
-        if (assessment.Sampling is not null)
-            return assessment.Row is null
-                ? $" Sampling found a difference ({assessment.Witness}), but no row could be written at that input."
-                    + NeutralActions(variant)
-                : $" Sampling found a difference ({assessment.Witness}): {DraftAdvice(assessment.Row, function, variant)}";
-        return (assessment.Witness, assessment.Row) switch
+        return GatePolicyFunctions.DraftFor(Hidden(assessment.Witness) || Hidden(assessment.Row), assessment.Sampling is not null,
+            assessment.Witness is not null, assessment.Row is not null) switch
         {
-            (not null, not null) =>
-                $" The versions differ ({assessment.Witness}): {DraftAdvice(assessment.Row, function, variant)}",
-            (not null, null) =>
-                $" The versions differ ({assessment.Witness}), but no row could be written at that input."
+            Draft.Hidden => (assessment.Sampling is null ? " The versions differ" : " Sampling found a difference")
+                + ". Trulic hides the input to protect a value." + NeutralActions(variant),
+            Draft.SampleWithoutRow => $" Sampling found a difference ({assessment.Witness}), but no row could be written at that input."
                 + NeutralActions(variant),
-            _ => " The versions differ, but no row could be written at that input." + NeutralActions(variant),
+            Draft.SampleWithRow => $" Sampling found a difference ({assessment.Witness}): {DraftAdvice(assessment.Row!, function, variant)}",
+            Draft.ProofWithRow => $" The versions differ ({assessment.Witness}): {DraftAdvice(assessment.Row!, function, variant)}",
+            Draft.ProofWithoutRow => $" The versions differ ({assessment.Witness}), but no row could be written at that input."
+                + NeutralActions(variant),
+            Draft.NoWitness => " The versions differ, but no row could be written at that input." + NeutralActions(variant),
+            _ => throw new InvalidOperationException("Unmapped mutation row advice."),
         };
     }
 }

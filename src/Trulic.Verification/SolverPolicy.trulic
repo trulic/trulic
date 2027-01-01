@@ -1,0 +1,125 @@
+module Trulic.Verification.SolverPolicy
+
+private enum Mode {
+  Default
+  Z3Only
+  CrossCheck
+  Invalid
+}
+
+private pure ConfiguredMode(name: String): Mode {
+  return match name {
+    "" => Mode.Default
+    "auto" => Mode.Default
+    "default" => Mode.Default
+    "internal" => Mode.Default
+    "z3" => Mode.Z3Only
+    "cross-check" => Mode.CrossCheck
+    "crosscheck" => Mode.CrossCheck
+    _ => Mode.Invalid
+  }
+
+  verify "recognized values and the fallback" {
+    ("") == Mode.Default
+    ("auto") == Mode.Default
+    ("default") == Mode.Default
+    ("internal") == Mode.Default
+    ("z3") == Mode.Z3Only
+    ("cross-check") == Mode.CrossCheck
+    ("crosscheck") == Mode.CrossCheck
+    ("unknown") == Mode.Invalid
+  }
+}
+
+private pure EffectiveMode(configured: Mode, disabled: Boolean, crossCheck: Boolean): Mode {
+  return disabled ? Mode.Z3Only : (crossCheck ? Mode.CrossCheck : configured)
+
+  verify "a disabled solver cannot cross-check" {
+    (Mode.Default, disabled: true, crossCheck: true) == Mode.Z3Only
+    (Mode.Default, disabled: false, crossCheck: true) == Mode.CrossCheck
+    (Mode.Default, disabled: false, crossCheck: false) == Mode.Default
+    (Mode.Z3Only, disabled: false, crossCheck: true) == Mode.CrossCheck
+    (Mode.CrossCheck, disabled: true, crossCheck: false) == Mode.Z3Only
+    (Mode.CrossCheck, disabled: false, crossCheck: false) == Mode.CrossCheck
+  }
+}
+
+private pure Limit(
+  requested: Integer,
+  configured: Integer,
+  fallback: Integer,
+  ceiling: Integer
+): Integer {
+  let limit = requested > 0 ? requested : (configured > 0 ? configured : fallback)
+  return ceiling > 0 && ceiling < limit ? ceiling : limit
+
+  verify "explicit limits take precedence within the ceiling" {
+    (requested: 1, configured: 2, fallback: 3, ceiling: 0) == 1
+    (requested: 0, configured: 1, fallback: 3, ceiling: 0) == 1
+    (requested: 0, configured: 0, fallback: 3, ceiling: 0) == 3
+    (requested: 2, configured: 0, fallback: 3, ceiling: 1) == 1
+    (requested: 0, configured: 3, fallback: 2, ceiling: 4) == 3
+    (requested: 0, configured: 0, fallback: 3, ceiling: 1) == 1
+    (requested: 1, configured: 0, fallback: 3, ceiling: 1) == 1
+  }
+}
+
+private pure TryInternal(
+  nativeOnly: Boolean,
+  tracked: Boolean,
+  experiment: Boolean,
+  delay: Boolean,
+  observer: Boolean
+): Boolean {
+  return !nativeOnly && !tracked && !experiment && !delay && !observer
+
+  verify "only plain queries can skip a worker" {
+    (nativeOnly: false, tracked: false, experiment: false, delay: false, observer: false) == true
+    (nativeOnly: true, tracked: false, experiment: false, delay: false, observer: false) == false
+    (nativeOnly: false, tracked: true, experiment: false, delay: false, observer: false) == false
+    (nativeOnly: false, tracked: false, experiment: true, delay: false, observer: false) == false
+    (nativeOnly: false, tracked: false, experiment: false, delay: true, observer: false) == false
+    (nativeOnly: false, tracked: false, experiment: false, delay: false, observer: true) == false
+  }
+
+  verify "a tracked query always needs the worker" forall (nativeOnly, experiment, delay, observer) {
+    (nativeOnly, true, experiment, delay, observer) == false
+  }
+}
+
+private enum Comparison {
+  Agreed
+  Disagreed
+  Inconclusive
+}
+
+private pure Compare(unknown: Boolean, same: Boolean): Comparison {
+  return unknown ? Comparison.Inconclusive : (same ? Comparison.Agreed : Comparison.Disagreed)
+
+  verify "an unknown answer cannot contradict a model" {
+    (unknown: true, same: false) == Comparison.Inconclusive
+    (unknown: true, same: true) == Comparison.Inconclusive
+    (unknown: false, same: true) == Comparison.Agreed
+    (unknown: false, same: false) == Comparison.Disagreed
+  }
+}
+
+private enum UnknownReason {
+  TimeoutInDischarge
+  SolverIncomplete
+}
+
+private pure ClassifyUnknown(
+  timeout: Boolean,
+  cancelled: Boolean,
+  resource: Boolean
+): UnknownReason {
+  return timeout || cancelled || resource ? UnknownReason.TimeoutInDischarge : UnknownReason.SolverIncomplete
+
+  verify "an incomplete theory is distinct from an interruption" {
+    (timeout: false, cancelled: false, resource: false) == UnknownReason.SolverIncomplete
+    (timeout: true, cancelled: false, resource: false) == UnknownReason.TimeoutInDischarge
+    (timeout: false, cancelled: true, resource: false) == UnknownReason.TimeoutInDischarge
+    (timeout: false, cancelled: false, resource: true) == UnknownReason.TimeoutInDischarge
+  }
+}

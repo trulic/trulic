@@ -6,6 +6,7 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Verification.FixPolicy;
 
 namespace Trulic.Verification.Fixes;
 
@@ -62,20 +63,21 @@ internal static partial class DiagnosticFixes
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(diagnostic);
         var place = new Place(scope, module, diagnostic);
-        IEnumerable<DiagnosticFix?> byCode = diagnostic.Code switch
+        IEnumerable<DiagnosticFix?> byCode = FixPolicyFunctions.Suggest(diagnostic.Code) switch
         {
-            DiagnosticCodes.SameTypedRowInputsShouldBeLabelled => [RowLabels(place)],
-            DiagnosticCodes.ForallParameterNotBound => [ForallBinding(place)],
-            DiagnosticCodes.PascalCaseValueName => [ValueName(place)],
-            DiagnosticCodes.MemberSpelling => [MemberSpelling(place)],
-            DiagnosticCodes.ForeignUnionVariantPattern or DiagnosticCodes.QualifiedPatternOverNonUnion => [RejectionMatch(place)],
-            DiagnosticCodes.UnreachableOutcome => [DeadOutcome(place)],
-            DiagnosticCodes.UntakenOutcome or DiagnosticCodes.IndistinguishableMutationVariant => [SuggestedRow(place)],
-            DiagnosticCodes.NonExhaustiveVariantMatch => [MissingCases(place)],
-            DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification => [BlankRow(place)],
-            DiagnosticCodes.NonExhaustiveProjection => [MissingFact(place)],
-            DiagnosticCodes.UnprovenLanding => Landing(place),
-            _ => [],
+            Suggestion.RowLabels => [RowLabels(place)],
+            Suggestion.ForallBinding => [ForallBinding(place)],
+            Suggestion.ValueName => [ValueName(place)],
+            Suggestion.MemberSpelling => [MemberSpelling(place)],
+            Suggestion.RejectionMatch => [RejectionMatch(place)],
+            Suggestion.DeadOutcome => [DeadOutcome(place)],
+            Suggestion.SuggestedRow => [SuggestedRow(place)],
+            Suggestion.MissingCases => [MissingCases(place)],
+            Suggestion.BlankRow => [BlankRow(place)],
+            Suggestion.MissingFact => [MissingFact(place)],
+            Suggestion.Landing => Landing(place),
+            Suggestion.NoSuggestion => [],
+            _ => throw new InvalidOperationException("Unmapped diagnostic fix."),
         };
         return [.. byCode.Prepend(MissingImport(place)).Prepend(Written(place)).OfType<DiagnosticFix>().Where(fix => fix.Edits.Count > 0)];
     }
@@ -103,16 +105,11 @@ internal static partial class DiagnosticFixes
     {
         if (place.Diagnostic.Fix is not { } fix)
             return null;
-        var code = place.Diagnostic.Code;
-        var rejection = code is DiagnosticCodes.DeadContractMember or DiagnosticCodes.UnknownVariantPattern;
-        var automatic = !fix.OptIn && code is DiagnosticCodes.DeclaredMethodCall or DiagnosticCodes.VariantsHolderSpelling
-            or DiagnosticCodes.UndefinedSymbol or DiagnosticCodes.UndefinedType or DiagnosticCodes.UnusedImport
-            or DiagnosticCodes.VerificationBeforeBody or DiagnosticCodes.RowLeadingSubject or DiagnosticCodes.RetiredIsComparison
-            or DiagnosticCodes.RetiredTableKeyword or DiagnosticCodes.MissingCapabilityLabel
-            or DiagnosticCodes.CapabilityLabelCaseMismatch or DiagnosticCodes.FileNotFormatted;
-        return place.Fix(fix.Title, automatic, rejection ? RejectionEdits(fix, place.Tree) : Changes(fix, place.Tree)) with
+        var edit = FixPolicyFunctions.WrittenEdit(place.Diagnostic.Code, fix.OptIn);
+        return place.Fix(fix.Title, edit == Edit.Automatic,
+            edit == Edit.Rejection ? RejectionEdits(fix, place.Tree) : Changes(fix, place.Tree)) with
         {
-            Preferred = !rejection && !fix.OptIn,
+            Preferred = edit is Edit.Automatic or Edit.Preferred,
         };
     }
 

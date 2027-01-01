@@ -356,6 +356,7 @@ public sealed class MutationRatchetTests
     [InlineData("loss")]
     [InlineData("incomplete")]
     [InlineData("attempts")]
+    [InlineData("overflow")]
     [InlineData("boundaries")]
     [InlineData("digest")]
     [InlineData("zeroBoundaries")]
@@ -386,6 +387,12 @@ public sealed class MutationRatchetTests
             case "falseProved": detail["Equivalence"] = "Proved"; break;
             case "loss": detail["Sampling"]!["Lost"] = 1; break;
             case "incomplete": detail["Sampling"]!["BoundariesComplete"] = false; break;
+            case "overflow":
+                detail["Sampling"]!["Compared"] = int.MaxValue;
+                detail["Sampling"]!["Excluded"] = int.MaxValue;
+                detail["Sampling"]!["Lost"] = 1002;
+                detail["Sampling"]!["Limitation"] = "lost inputs";
+                break;
             case "attempts": detail["Sampling"]!["Attempted"] = 999; break;
             case "boundaries": detail["Sampling"]!["BoundaryInputs"]!.AsArray().Clear(); break;
             case "digest": detail["Sampling"]!["InputDigest"] = new string('z', 64); break;

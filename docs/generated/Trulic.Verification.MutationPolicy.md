@@ -34,14 +34,21 @@ _Project: `src/Trulic.Verification`_
 - only an open exchange without an input is left out · `Measures` · verified
 - every outcome's column · `ProgressTallyOf` · verified
 - Each check needs an open question and permission to run · `Plan` · verified
+- an operational loss or a disagreement ends comparison · `StopComparison` · verified
+- exhaustion already checked every input class · `AfterProver` · verified
+- an exchange compares the order even on a type · `Route` · verified
+- only retry an unsupported arm exchange · `TryArmOrder` · verified
+- the first obstacle explains the refusal · `Eligible` · verified
+- a sample alone cannot prove equivalence · `AfterSample` · verified
+- a masked edit needs whole-subject evidence · `AfterMaskedInput` · verified
 
 **Evidence in this build** · source `71198ecc769f`
 
 - **Build:** passed
-- **Examples:** 139 passed ([SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 12, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 9, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 4, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 5, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 7, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 6, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 4, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 7, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 7, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 8, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 7, [ReuseEvidence](Trulic.Verification.MutationPolicy.md#/declarations/function/526575736545766964656e6365) 16, [StopsArmMoves](Trulic.Verification.MutationPolicy.md#/declarations/function/53746f707341726d4d6f766573) 11, [OpenExchange](Trulic.Verification.MutationPolicy.md#/declarations/function/4f70656e45786368616e6765) 4, [Measures](Trulic.Verification.MutationPolicy.md#/declarations/function/4d65617375726573) 6, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 9, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 10)
+- **Examples:** 177 passed ([SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 12, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 9, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 4, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 5, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 7, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 6, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 4, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 7, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 7, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 8, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 7, [ReuseEvidence](Trulic.Verification.MutationPolicy.md#/declarations/function/526575736545766964656e6365) 16, [StopsArmMoves](Trulic.Verification.MutationPolicy.md#/declarations/function/53746f707341726d4d6f766573) 11, [OpenExchange](Trulic.Verification.MutationPolicy.md#/declarations/function/4f70656e45786368616e6765) 4, [Measures](Trulic.Verification.MutationPolicy.md#/declarations/function/4d65617375726573) 6, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 9, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 10, [StopComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/53746f70436f6d70617269736f6e) 3, [AfterProver](Trulic.Verification.MutationPolicy.md#/declarations/function/416674657250726f766572) 4, [Route](Trulic.Verification.MutationPolicy.md#/declarations/function/526f757465) 5, [TryArmOrder](Trulic.Verification.MutationPolicy.md#/declarations/function/54727941726d4f72646572) 4, [Eligible](Trulic.Verification.MutationPolicy.md#/declarations/function/456c696769626c65) 5, [AfterSample](Trulic.Verification.MutationPolicy.md#/declarations/function/416674657253616d706c65) 10, [AfterMaskedInput](Trulic.Verification.MutationPolicy.md#/declarations/function/41667465724d61736b6564496e707574) 7)
 - **Claims about all inputs:** none
-- **Outcomes:** 83 of 83 with passing evidence (83 by examples: [SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 5, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 5, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 2, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 4, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 9, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 5, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 2, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 10, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 2, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 3, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 8, [StopsArmMoves](Trulic.Verification.MutationPolicy.md#/declarations/function/53746f707341726d4d6f766573) 3, [Measures](Trulic.Verification.MutationPolicy.md#/declarations/function/4d65617375726573) 3, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 6, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 9)
-- **Would we notice a change?** [94 changes](Trulic.Verification.MutationPolicy.md#/evidence) · 89 detected · 5 equivalent
+- **Outcomes:** 128 of 128 with passing evidence (128 by examples: [SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 5, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 5, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 2, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 4, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 9, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 5, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 2, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 10, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 2, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 3, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 8, [StopsArmMoves](Trulic.Verification.MutationPolicy.md#/declarations/function/53746f707341726d4d6f766573) 3, [Measures](Trulic.Verification.MutationPolicy.md#/declarations/function/4d65617375726573) 3, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 6, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 9, [AfterProver](Trulic.Verification.MutationPolicy.md#/declarations/function/416674657250726f766572) 4, [Route](Trulic.Verification.MutationPolicy.md#/declarations/function/526f757465) 8, [Eligible](Trulic.Verification.MutationPolicy.md#/declarations/function/456c696769626c65) 8, [AfterSample](Trulic.Verification.MutationPolicy.md#/declarations/function/416674657253616d706c65) 13, [AfterMaskedInput](Trulic.Verification.MutationPolicy.md#/declarations/function/41667465724d61736b6564496e707574) 12)
+- **Would we notice a change?** [160 changes](Trulic.Verification.MutationPolicy.md#/evidence) · 153 detected · 7 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -937,28 +944,388 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 | `Check` | 1 | `Check` |
 | `Other` | 2 | `Other` |
 
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/enum/436f6d70617269736f6e53746570"></a>
+
+### `private enum ComparisonStep`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Sample` | 0 | `Sample` |
+| `CheckProof` | 1 | `CheckProof` |
+| `CheckDisproof` | 2 | `CheckDisproof` |
+| `Complete` | 3 | `Complete` |
+
+<a id="/declarations/enum/50726f766572526f757465"></a>
+
+### `private enum ProverRoute`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Order` | 0 | `Order` |
+| `Alias` | 1 | `Alias` |
+| `RemovedUpdate` | 2 | `RemovedUpdate` |
+| `Unsupported` | 3 | `Unsupported` |
+| `Function` | 4 | `Function` |
+
+<a id="/declarations/enum/456c69676962696c697479"></a>
+
+### `private enum Eligibility`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Extern` | 0 | `Extern` |
+| `Events` | 1 | `Events` |
+| `Bodyless` | 2 | `Bodyless` |
+| `Constant` | 3 | `Constant` |
+| `Compare` | 4 | `Compare` |
+
+<a id="/declarations/enum/53616d706c696e675072656d697365"></a>
+
+### `private enum SamplingPremise`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Proof` | 0 | `Proof` |
+| `Refusal` | 1 | `Refusal` |
+| `Disproof` | 2 | `Disproof` |
+
+<a id="/declarations/enum/53616d706c65416374696f6e"></a>
+
+### `private enum SampleAction`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `KeepProof` | 0 | `KeepProof` |
+| `Dispute` | 1 | `Dispute` |
+| `UseSample` | 2 | `UseSample` |
+| `Unresolved` | 3 | `Unresolved` |
+| `Refuse` | 4 | `Refuse` |
+| `Loss` | 5 | `Loss` |
+
+<a id="/declarations/enum/4d61736b6564526573756c74"></a>
+
+### `private enum MaskedResult`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Loss` | 0 | `Loss` |
+| `Difference` | 1 | `Difference` |
+| `MissingInput` | 2 | `MissingInput` |
+| `Agreement` | 3 | `Agreement` |
+| `NoWitness` | 4 | `NoWitness` |
+| `Unresolved` | 5 | `Unresolved` |
+| `Inconclusive` | 6 | `Inconclusive` |
+
+<a id="/declarations/function/53746f70436f6d70617269736f6e"></a>
+
+### `private pure StopComparison`(loss: `Boolean`, disagreement: `Boolean`): `Boolean`
+
+**Rule:** `loss || disagreement`
+
+**Verified behaviors:**
+
+- **an operational loss or a disagreement ends comparison** _[verified]_ — listed examples checked
+  - <a id="/functions/StopComparison/verify/1/row/1"></a>`(loss: true, disagreement: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/StopComparison/verify/1/row/2"></a>`(loss: false, disagreement: true)` == true _[verified]_ — returned a value
+  - `(loss: false, disagreement: false)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 2 changes · 1 caught by examples · 1 proved equivalent
+
+- `|| -> &&` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.StopComparison` ["an operational loss or a disagreement ends comparison", row 1](Trulic.Verification.MutationPolicy.md#/functions/StopComparison/verify/1/row/1), `Trulic.Verification.MutationPolicy.StopComparison` ["an operational loss or a disagreement ends comparison", row 2](Trulic.Verification.MutationPolicy.md#/functions/StopComparison/verify/1/row/2)
+
+<a id="/declarations/function/416674657250726f766572"></a>
+
+### `private pure AfterProver`(verdict: [EquivalenceVerdict](Trulic.Verification.MutationPolicy.md#/declarations/union/4571756976616c656e636556657264696374)): [ComparisonStep](Trulic.Verification.MutationPolicy.md#/declarations/enum/436f6d70617269736f6e53746570)
+
+**Rule:** cases of `verdict`
+
+| case | result | shown by |
+|---|---|---|
+| `Proved` | `ComparisonStep.CheckProof` | ["exhaustion already checked every input class", row 1](Trulic.Verification.MutationPolicy.md#/functions/AfterProver/verify/1/row/1) |
+| `Disproved` | `ComparisonStep.CheckDisproof` | ["exhaustion already checked every input class", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterProver/verify/1/row/2) |
+| `RefusedCheck` | `ComparisonStep.Sample` | ["exhaustion already checked every input class", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterProver/verify/1/row/3) |
+| `EquivalentByExhaustion` | `ComparisonStep.Complete` | ["exhaustion already checked every input class", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterProver/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **exhaustion already checked every input class** _[verified]_ — listed examples checked
+  - <a id="/functions/AfterProver/verify/1/row/1"></a>`EquivalenceVerdict.Proved` == ComparisonStep.CheckProof _[verified]_ — returned a value
+  - <a id="/functions/AfterProver/verify/1/row/2"></a>`EquivalenceVerdict.Disproved` == ComparisonStep.CheckDisproof _[verified]_ — returned a value
+  - <a id="/functions/AfterProver/verify/1/row/3"></a>`EquivalenceVerdict.RefusedCheck` == ComparisonStep.Sample _[verified]_ — returned a value
+  - <a id="/functions/AfterProver/verify/1/row/4"></a>`EquivalenceVerdict.EquivalentByExhaustion` == ComparisonStep.Complete _[verified]_ — returned a value
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** 4 changes · 4 caught by examples
+
+- `ComparisonStep.CheckProof -> ComparisonStep.CheckDisproof` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterProver` ["exhaustion already checked every input class", row 1](Trulic.Verification.MutationPolicy.md#/functions/AfterProver/verify/1/row/1)
+- `ComparisonStep.CheckDisproof -> ComparisonStep.Complete` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterProver` ["exhaustion already checked every input class", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterProver/verify/1/row/2)
+- `ComparisonStep.Sample -> ComparisonStep.CheckProof` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterProver` ["exhaustion already checked every input class", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterProver/verify/1/row/3)
+- `ComparisonStep.Complete -> ComparisonStep.Sample` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterProver` ["exhaustion already checked every input class", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterProver/verify/1/row/4)
+
+<a id="/declarations/function/526f757465"></a>
+
+### `private pure Route`(checkOrder: `Boolean`, alias: `Boolean`, typeSubject: `Boolean`, removedUpdate: `Boolean`): [ProverRoute](Trulic.Verification.MutationPolicy.md#/declarations/enum/50726f766572526f757465)
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (checkOrder) {
+        return ProverRoute.Order
+    }
+    if (alias) {
+        return ProverRoute.Alias
+    }
+    if (typeSubject) {
+        return removedUpdate ? ProverRoute.RemovedUpdate : ProverRoute.Unsupported
+    }
+    return ProverRoute.Function
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **an exchange compares the order even on a type** _[verified]_ — listed examples checked
+  - <a id="/functions/Route/verify/1/row/1"></a>`(checkOrder: true, alias: true, typeSubject: true, removedUpdate: false)` == ProverRoute.Order _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/2"></a>`(checkOrder: false, alias: true, typeSubject: true, removedUpdate: true)` == ProverRoute.Alias _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/3"></a>`(checkOrder: false, alias: false, typeSubject: true, removedUpdate: true)` == ProverRoute.RemovedUpdate _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/4"></a>`(checkOrder: false, alias: false, typeSubject: true, removedUpdate: false)` == ProverRoute.Unsupported _[verified]_ — returned a value
+  - <a id="/functions/Route/verify/1/row/5"></a>`(checkOrder: false, alias: false, typeSubject: false, removedUpdate: true)` == ProverRoute.Function _[verified]_ — returned a value
+
+**Evidence:** 8 outcomes · 8 by rows · CC 5
+
+**Mutation:** 12 changes · 12 caught by examples
+
+- `(checkOrder: Boolean, alias: Boolean) -> (alias: Boolean, checkOrder: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 2](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/2)
+- `(alias: Boolean, typeSubject: Boolean) -> (typeSubject: Boolean, alias: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 3](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/3), `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 4](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/4)
+- `(typeSubject: Boolean, removedUpdate: Boolean) -> (removedUpdate: Boolean, typeSubject: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 4](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/4), `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 5](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/5)
+- `if (checkOrder) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 1](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/1)
+- `ProverRoute.Order -> ProverRoute.Alias` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 1](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/1)
+- `if (alias) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 2](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/2)
+- `ProverRoute.Alias -> ProverRoute.RemovedUpdate` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 2](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/2)
+- `if (typeSubject) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 3](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/3), `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 4](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/4)
+- `removedUpdate ? … -> !removedUpdate ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 3](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/3), `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 4](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/4)
+- `ProverRoute.RemovedUpdate -> ProverRoute.Unsupported` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 3](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/3)
+- `ProverRoute.Unsupported -> ProverRoute.Function` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 4](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/4)
+- `ProverRoute.Function -> ProverRoute.Order` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Route` ["an exchange compares the order even on a type", row 5](Trulic.Verification.MutationPolicy.md#/functions/Route/verify/1/row/5)
+
+<a id="/declarations/function/54727941726d4f72646572"></a>
+
+### `private pure TryArmOrder`(moved: `Boolean`, refused: `Boolean`, loss: `Boolean`): `Boolean`
+
+**Rule:** `moved && refused && !loss`
+
+**Verified behaviors:**
+
+- **only retry an unsupported arm exchange** _[verified]_ — listed examples checked
+  - <a id="/functions/TryArmOrder/verify/1/row/1"></a>`(moved: true, refused: true, loss: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/TryArmOrder/verify/1/row/2"></a>`(moved: false, refused: true, loss: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/TryArmOrder/verify/1/row/3"></a>`(moved: true, refused: false, loss: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/TryArmOrder/verify/1/row/4"></a>`(moved: true, refused: true, loss: true)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 5 changes · 4 caught by examples · 1 proved equivalent
+
+- `(refused: Boolean, loss: Boolean) -> (loss: Boolean, refused: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.TryArmOrder` ["only retry an unsupported arm exchange", row 1](Trulic.Verification.MutationPolicy.md#/functions/TryArmOrder/verify/1/row/1)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.TryArmOrder` ["only retry an unsupported arm exchange", row 2](Trulic.Verification.MutationPolicy.md#/functions/TryArmOrder/verify/1/row/2), `Trulic.Verification.MutationPolicy.TryArmOrder` ["only retry an unsupported arm exchange", row 3](Trulic.Verification.MutationPolicy.md#/functions/TryArmOrder/verify/1/row/3), `Trulic.Verification.MutationPolicy.TryArmOrder` ["only retry an unsupported arm exchange", row 4](Trulic.Verification.MutationPolicy.md#/functions/TryArmOrder/verify/1/row/4)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.TryArmOrder` ["only retry an unsupported arm exchange", row 2](Trulic.Verification.MutationPolicy.md#/functions/TryArmOrder/verify/1/row/2), `Trulic.Verification.MutationPolicy.TryArmOrder` ["only retry an unsupported arm exchange", row 3](Trulic.Verification.MutationPolicy.md#/functions/TryArmOrder/verify/1/row/3)
+- `!loss -> loss` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.TryArmOrder` ["only retry an unsupported arm exchange", row 1](Trulic.Verification.MutationPolicy.md#/functions/TryArmOrder/verify/1/row/1), `Trulic.Verification.MutationPolicy.TryArmOrder` ["only retry an unsupported arm exchange", row 4](Trulic.Verification.MutationPolicy.md#/functions/TryArmOrder/verify/1/row/4)
+
+<a id="/declarations/function/456c696769626c65"></a>
+
+### `private pure Eligible`(host: `Boolean`, events: `Boolean`, missingBody: `Boolean`, constant: `Boolean`): [Eligibility](Trulic.Verification.MutationPolicy.md#/declarations/enum/456c69676962696c697479)
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (host) {
+        return Eligibility.Extern
+    }
+    if (events) {
+        return Eligibility.Events
+    }
+    if (missingBody) {
+        return Eligibility.Bodyless
+    }
+    return constant ? Eligibility.Constant : Eligibility.Compare
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **the first obstacle explains the refusal** _[verified]_ — listed examples checked
+  - <a id="/functions/Eligible/verify/1/row/1"></a>`(host: true, events: true, missingBody: true, constant: true)` == Eligibility.Extern _[verified]_ — returned a value
+  - <a id="/functions/Eligible/verify/1/row/2"></a>`(host: false, events: true, missingBody: true, constant: true)` == Eligibility.Events _[verified]_ — returned a value
+  - <a id="/functions/Eligible/verify/1/row/3"></a>`(host: false, events: false, missingBody: true, constant: true)` == Eligibility.Bodyless _[verified]_ — returned a value
+  - <a id="/functions/Eligible/verify/1/row/4"></a>`(host: false, events: false, missingBody: false, constant: true)` == Eligibility.Constant _[verified]_ — returned a value
+  - <a id="/functions/Eligible/verify/1/row/5"></a>`(host: false, events: false, missingBody: false, constant: false)` == Eligibility.Compare _[verified]_ — returned a value
+
+**Evidence:** 8 outcomes · 8 by rows · CC 5
+
+**Mutation:** 12 changes · 12 caught by examples
+
+- `(host: Boolean, events: Boolean) -> (events: Boolean, host: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 2](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/2)
+- `(events: Boolean, missingBody: Boolean) -> (missingBody: Boolean, events: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 3](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/3)
+- `(missingBody: Boolean, constant: Boolean) -> (constant: Boolean, missingBody: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 4](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/4)
+- `if (host) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 1](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/1)
+- `Eligibility.Extern -> Eligibility.Events` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 1](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/1)
+- `if (events) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 2](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/2)
+- `Eligibility.Events -> Eligibility.Bodyless` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 2](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/2)
+- `if (missingBody) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 3](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/3)
+- `Eligibility.Bodyless -> Eligibility.Constant` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 3](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/3)
+- `constant ? … -> !constant ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 4](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/4), `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 5](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/5)
+- `Eligibility.Constant -> Eligibility.Compare` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 4](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/4)
+- `Eligibility.Compare -> Eligibility.Extern` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Eligible` ["the first obstacle explains the refusal", row 5](Trulic.Verification.MutationPolicy.md#/functions/Eligible/verify/1/row/5)
+
+<a id="/declarations/function/416674657253616d706c65"></a>
+
+### `private pure AfterSample`(premise: [SamplingPremise](Trulic.Verification.MutationPolicy.md#/declarations/enum/53616d706c696e675072656d697365), difference: `Boolean`, loss: `Boolean`): [SampleAction](Trulic.Verification.MutationPolicy.md#/declarations/enum/53616d706c65416374696f6e)
+
+**Rule:** cases of `premise`
+
+| case | result | shown by |
+|---|---|---|
+| `Proof` | `loss ? SampleAction.Loss : (difference ? SampleAction.Dispute : SampleAction.KeepProof)` | ["a sample alone cannot prove equivalence", row 1](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/1), ["a sample alone cannot prove equivalence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/2), ["a sample alone cannot prove equivalence", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/3), ["a sample alone cannot prove equivalence", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/4) |
+| `Refusal` | `difference ? SampleAction.UseSample : SampleAction.Unresolved` | ["a sample alone cannot prove equivalence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/5), ["a sample alone cannot prove equivalence", row 6](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/6), ["a sample alone cannot prove equivalence", row 7](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/7) |
+| `Disproof` | `difference ? SampleAction.UseSample : (loss ? SampleAction.Loss : SampleAction.Refuse)` | ["a sample alone cannot prove equivalence", row 10](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/10), ["a sample alone cannot prove equivalence", row 8](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/8), ["a sample alone cannot prove equivalence", row 9](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **a sample alone cannot prove equivalence** _[verified]_ — listed examples checked
+  - <a id="/functions/AfterSample/verify/1/row/1"></a>`(SamplingPremise.Proof, difference: false, loss: false)` == SampleAction.KeepProof _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/2"></a>`(SamplingPremise.Proof, difference: true, loss: false)` == SampleAction.Dispute _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/3"></a>`(SamplingPremise.Proof, difference: true, loss: true)` == SampleAction.Loss _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/4"></a>`(SamplingPremise.Proof, difference: false, loss: true)` == SampleAction.Loss _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/5"></a>`(SamplingPremise.Refusal, difference: true, loss: false)` == SampleAction.UseSample _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/6"></a>`(SamplingPremise.Refusal, difference: false, loss: false)` == SampleAction.Unresolved _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/7"></a>`(SamplingPremise.Refusal, difference: false, loss: true)` == SampleAction.Unresolved _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/8"></a>`(SamplingPremise.Disproof, difference: true, loss: false)` == SampleAction.UseSample _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/9"></a>`(SamplingPremise.Disproof, difference: false, loss: true)` == SampleAction.Loss _[verified]_ — returned a value
+  - <a id="/functions/AfterSample/verify/1/row/10"></a>`(SamplingPremise.Disproof, difference: false, loss: false)` == SampleAction.Refuse _[verified]_ — returned a value
+
+**Evidence:** 13 outcomes · 13 by rows · CC 8
+
+**Mutation:** 14 changes · 14 caught by examples
+
+- `(difference: Boolean, loss: Boolean) -> (loss: Boolean, difference: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/2), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/4), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/5), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 7](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/7), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 8](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/8), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 9](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/9)
+- `loss ? … -> !loss ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 1](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/1), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/2), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/3), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/4)
+- `SampleAction.Loss -> SampleAction.KeepProof` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/3), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/4)
+- `difference ? … -> !difference ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 1](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/1), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/2)
+- `SampleAction.Dispute -> SampleAction.UseSample` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/2)
+- `SampleAction.KeepProof -> SampleAction.Dispute` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 1](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/1)
+- `difference ? … -> !difference ? …` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/5), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 6](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/6), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 7](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/7)
+- `SampleAction.UseSample -> SampleAction.Unresolved` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/5)
+- `SampleAction.Unresolved -> SampleAction.Refuse` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 6](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/6), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 7](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/7)
+- `difference ? … -> !difference ? …` (occurrence 3) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 10](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/10), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 8](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/8), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 9](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/9)
+- `SampleAction.UseSample -> SampleAction.Unresolved` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 8](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/8)
+- `loss ? … -> !loss ? …` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 10](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/10), `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 9](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/9)
+- `SampleAction.Loss -> SampleAction.KeepProof` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 9](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/9)
+- `SampleAction.Refuse -> SampleAction.Loss` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterSample` ["a sample alone cannot prove equivalence", row 10](Trulic.Verification.MutationPolicy.md#/functions/AfterSample/verify/1/row/10)
+
+<a id="/declarations/function/41667465724d61736b6564496e707574"></a>
+
+### `private pure AfterMaskedInput`(loss: `Boolean`, difference: `Boolean`, input: `Boolean`, agree: `Boolean`, dropped: `Boolean`): [MaskedResult](Trulic.Verification.MutationPolicy.md#/declarations/enum/4d61736b6564526573756c74)
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (loss) {
+        return MaskedResult.Loss
+    }
+    if (difference) {
+        return input ? MaskedResult.Difference : MaskedResult.MissingInput
+    }
+    if (agree) {
+        return dropped ? MaskedResult.Agreement : MaskedResult.NoWitness
+    }
+    return dropped ? MaskedResult.Unresolved : MaskedResult.Inconclusive
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **a masked edit needs whole-subject evidence** _[verified]_ — listed examples checked
+  - <a id="/functions/AfterMaskedInput/verify/1/row/1"></a>`(loss: true, difference: true, input: true, agree: false, dropped: false)` == MaskedResult.Loss _[verified]_ — returned a value
+  - <a id="/functions/AfterMaskedInput/verify/1/row/2"></a>`(loss: false, difference: true, input: true, agree: false, dropped: true)` == MaskedResult.Difference _[verified]_ — returned a value
+  - <a id="/functions/AfterMaskedInput/verify/1/row/3"></a>`(loss: false, difference: true, input: false, agree: false, dropped: false)` == MaskedResult.MissingInput _[verified]_ — returned a value
+  - <a id="/functions/AfterMaskedInput/verify/1/row/4"></a>`(loss: false, difference: false, input: false, agree: true, dropped: true)` == MaskedResult.Agreement _[verified]_ — returned a value
+  - <a id="/functions/AfterMaskedInput/verify/1/row/5"></a>`(loss: false, difference: false, input: false, agree: true, dropped: false)` == MaskedResult.NoWitness _[verified]_ — returned a value
+  - <a id="/functions/AfterMaskedInput/verify/1/row/6"></a>`(loss: false, difference: false, input: false, agree: false, dropped: true)` == MaskedResult.Unresolved _[verified]_ — returned a value
+  - <a id="/functions/AfterMaskedInput/verify/1/row/7"></a>`(loss: false, difference: false, input: false, agree: false, dropped: false)` == MaskedResult.Inconclusive _[verified]_ — returned a value
+
+**Evidence:** 12 outcomes · 12 by rows · CC 7
+
+**Mutation:** 17 changes · 17 caught by examples
+
+- `(loss: Boolean, difference: Boolean) -> (difference: Boolean, loss: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/2), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/3)
+- `(difference: Boolean, input: Boolean) -> (input: Boolean, difference: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/3)
+- `(input: Boolean, agree: Boolean) -> (agree: Boolean, input: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/2), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/4), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/5)
+- `(agree: Boolean, dropped: Boolean) -> (dropped: Boolean, agree: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/5), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 6](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/6)
+- `if (loss) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 1](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/1)
+- `MaskedResult.Loss -> MaskedResult.Difference` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 1](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/1)
+- `if (difference) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/2), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/3)
+- `input ? … -> !input ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/2), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/3)
+- `MaskedResult.Difference -> MaskedResult.MissingInput` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 2](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/2)
+- `MaskedResult.MissingInput -> MaskedResult.Agreement` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 3](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/3)
+- `if (agree) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/4), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/5)
+- `dropped ? … -> !dropped ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/4), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/5)
+- `MaskedResult.Agreement -> MaskedResult.NoWitness` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 4](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/4)
+- `MaskedResult.NoWitness -> MaskedResult.Unresolved` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 5](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/5)
+- `dropped ? … -> !dropped ? …` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 6](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/6), `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 7](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/7)
+- `MaskedResult.Unresolved -> MaskedResult.Inconclusive` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 6](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/6)
+- `MaskedResult.Inconclusive -> MaskedResult.Loss` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.AfterMaskedInput` ["a masked edit needs whole-subject evidence", row 7](Trulic.Verification.MutationPolicy.md#/functions/AfterMaskedInput/verify/1/row/7)
+
 ## Verification work
 
-- `Trulic.Verification.MutationPolicy.CombineSignals` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 9, Boundary 11, Draw 7. Independent draws 2. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.Classify` arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 8, Draw 15. Independent draws 2. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.GuidanceForComparison` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 8, Draw 15. Independent draws 2. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.ApplyEquivalence` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 6, Boundary 12, Draw 9. Independent draws 2. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 11, Draw 2. Independent draws 2. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.Measures` arguments · routine check · reached the input budget. Population 108 before admission. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 6, Boundary 12, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.Plan` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 10, Boundary 11, Draw 3. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.SignalOf` arguments · routine check · checked the full admitted domain. Population 12 before admission. Distinct inputs 12 of 12, checked 12, excluded 0, lost 0. Evaluator calls 12. Evaluator only. Sources Example 12, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.SignalOf` arguments · routine check · reached the input budget. Population 12 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.CombineSignals` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.Classify` arguments · routine check · reached the input budget. Population 24 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 7, Boundary 2, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.ApplyProofTier` arguments · routine check · reached the input budget. Population 18 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 5, Boundary 5, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.GuidanceForComparison` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 7, Boundary 2, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.ApplyEquivalence` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 6, Boundary 4, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 7, Boundary 2, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` arguments · routine check · reached the input budget. Population 18 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 7, Boundary 4, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.ExecutedRowReason` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 7, Boundary 5, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.ReuseEvidence` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.StopsArmMoves` arguments · routine check · reached the input budget. Population 18 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.Measures` arguments · routine check · reached the input budget. Population 108 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 6, Boundary 3, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.Plan` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.Route` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 5, Boundary 5, Draw 2. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.Eligible` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 5, Boundary 5, Draw 2. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.AfterSample` arguments · routine check · reached the input budget. Population 12 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.AfterMaskedInput` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 7, Boundary 3, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.ApplyProofTier` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 5, Enumeration 17, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.MutationPolicy.ChannelCountsInDenominator` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 7, Enumeration 17, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.MutationPolicy.CountsInDenominator` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.ExecutedRowReason` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 7, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.ReuseEvidence` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 16, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationPolicy.StopsArmMoves` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 11, Enumeration 9, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.MutationPolicy.OpenExchange` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.MutationPolicy.ProgressTallyOf` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 18, failures 0, unresolved 7.
-- Inputs from the budget 270. Evaluator calls 270, emitted calls 0, reused observations 0.
+- `Trulic.Verification.MutationPolicy.StopComparison` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 3, Enumeration 4, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.AfterProver` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationPolicy.TryArmOrder` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 6, Draw 1. Independent draws 1. Generator 5, seed 42.
+- Exploration · questions 25, failures 0, unresolved 17.
+- Inputs from the budget 220. Evaluator calls 220, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -967,9 +1334,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 83 outcomes · 83 by rows · CC 66
+**Evidence:** 128 outcomes · 128 by rows · CC 97
 
-**Mutation:** 94 changes · 89 caught by examples · 5 proved equivalent
+**Mutation:** 160 changes · 153 caught by examples · 7 proved equivalent
 
 ## Trust
 

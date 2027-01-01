@@ -1236,7 +1236,7 @@ pure Id(n: Integer): Integer
         using var encoder = new SmtEncoder(fn, hir);
         Assert.NotNull(encoder.Context);
         var result = encoder.Discharge(fn.Forall[0]);
-        Assert.Equal(SmtEncoder.DischargeStatus.Verified, result.Status);
+        Assert.Equal(ProofPolicy.Discharge.Verified, result.Status);
     }
 
     // ----------------------------------------------------------------------
@@ -1512,7 +1512,7 @@ pure Id(n: Integer): Integer
 
         using var encoder = new SmtEncoder(fn, hir);
         var result = encoder.Discharge(emptyProof);
-        Assert.Equal(SmtEncoder.DischargeStatus.Verified, result.Status);
+        Assert.Equal(ProofPolicy.Discharge.Verified, result.Status);
     }
 
     [Fact]

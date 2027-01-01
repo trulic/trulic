@@ -3,6 +3,7 @@ using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Runtime;
+using ReplayKind = Trulic.Verification.ProofPolicy.ReplayKind;
 
 namespace Trulic.Verification.Smt;
 

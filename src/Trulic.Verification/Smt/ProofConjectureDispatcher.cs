@@ -10,6 +10,7 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using RuntimeClaimKind = Trulic.Runtime.Internal.Verification.ClaimKind;
+using Trulic.Verification.ProofPolicy;
 
 namespace Trulic.Verification.Smt;
 
@@ -560,30 +561,23 @@ public static class ProofConjectureDispatcher
         {
             VerificationWork.Current.Value?.Decision(targetFunction, "checkProof");
             (crossCheck, crossCheckLoss, measurement, solverInputs) = ClaimCrossCheck.CheckProof(block, fn, hir, seed);
-            if (crossCheck.Kind == CrossCheckKind.EmptyDomain)
-            {
-                state = VerificationState.Unverified;
-                reason = VerificationFailureReason.TypeUninhabited;
-                message = crossCheck.Detail;
-            }
         }
-        if (crossCheckLoss is not null)
+
+        var correction = ProofPolicyFunctions.AfterCrossCheck(dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified,
+            crossCheck?.Kind == CrossCheckKind.EmptyDomain, crossCheckLoss is not null, crossCheck?.Kind == CrossCheckKind.Disputed);
+        if (correction != Correction.Keep)
         {
-            state = VerificationStatePolicy.FromPolicy(state.ToPolicy().StateAfterResourceLoss(true));
-            reason = crossCheckLoss;
+            (state, reason) = correction switch
+            {
+                Correction.FailDisputedProof => (VerificationState.Failed, VerificationFailureReason.ToolchainDisagreement),
+                Correction.UnverifiedDispute => (VerificationState.Unverified, VerificationFailureReason.ToolchainDisagreement),
+                Correction.UnverifiedLoss => (VerificationState.Unverified, crossCheckLoss),
+                Correction.UnverifiedEmpty => (VerificationState.Unverified, VerificationFailureReason.TypeUninhabited),
+                _ => throw new InvalidOperationException("Unmapped cross-check correction."),
+            };
             message = crossCheck!.Detail;
             witness = null;
-            cacheable = false;
-            verifiedProofQuery = null;
-        }
-        if (crossCheck?.Kind == CrossCheckKind.Disputed)
-        {
-            state = dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified
-                ? VerificationState.Failed
-                : VerificationState.Unverified;
-            reason = VerificationFailureReason.ToolchainDisagreement;
-            message = crossCheck.Detail;
-            witness = null;
+            cacheable = crossCheckLoss is null;
         }
 
         var result = new VerificationResult(
@@ -636,25 +630,25 @@ public static class ProofConjectureDispatcher
         var sampleResult = ConjectureSampler.Sample(block, fn, hir, seed, creditOutcomes: creditOutcomes);
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(
-                sampleResult.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached
-                    || sampleResult.Reason == VerificationFailureReason.SolverIncomplete
-                    // Z3 found a counterexample that no run confirmed or refuted.
-                    || refusal.UnreadCheck is not null)
+                ProofPolicyFunctions.MissingEvidence(ToPolicy(sampleResult.Declined),
+                    sampleResult.Reason == VerificationFailureReason.SolverIncomplete, refusal.UnreadCheck is not null))
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
         var measurement = sampleResult.Measurement;
         if (state == VerificationState.Verified && measurement is not null && DecisionEvidence.Marked(block))
             measurement = ConjectureSampler.ReviewSample(block, fn, hir, measurement);
-        var (message, reason, solverRefusal) = state switch
+        var report = ProofPolicyFunctions.ReportSample(state == VerificationState.Failed, state == VerificationState.Verified,
+            refusal.Reason == VerificationFailureReason.DefectFreedomUnproven);
+        var (message, reason, solverRefusal) = report switch
         {
-            VerificationState.Failed when refusal.Reason == VerificationFailureReason.DefectFreedomUnproven => (
+            SampleReport.FailureWithRefusal => (
                 $"{sampleResult.Detail}{Z3RefusalMarker}{refusal.Detail})",
                 ConjectureReason(sampleResult.Outcome, sampleResult.Declined),
                 refusal.Detail),
-            VerificationState.Failed => (
+            SampleReport.Failure => (
                 sampleResult.Detail,
                 ConjectureReason(sampleResult.Outcome, sampleResult.Declined),
                 (string?)null),
-            VerificationState.Verified => (
+            SampleReport.Held => (
                 $"{sampleResult.Detail}{Z3RefusalMarker}{refusal.Detail})",
                 refusal.Reason,
                 refusal.Detail),
@@ -694,23 +688,35 @@ public static class ProofConjectureDispatcher
     };
 
     internal static VerificationFailureReason? ConjectureReason(
-        ConjectureSampler.Outcome outcome, ConjectureSampler.Decline? declined) => outcome switch
-    {
-        ConjectureSampler.Outcome.Verified => null,
-        ConjectureSampler.Outcome.Failed => VerificationFailureReason.ProofDisproven,
-        ConjectureSampler.Outcome.Unverified => VerificationFailureReason.DischargeDeferred,
-        ConjectureSampler.Outcome.Refused => declined switch
+        ConjectureSampler.Outcome outcome, ConjectureSampler.Decline? declined) =>
+        ProofPolicyFunctions.Reason(ToPolicy(outcome), ToPolicy(declined)) switch
         {
-            ConjectureSampler.Decline.ExternTarget => VerificationFailureReason.ExternTaint,
-            ConjectureSampler.Decline.BodylessTarget => VerificationFailureReason.OutOfModuleCall,
-            ConjectureSampler.Decline.BindingDomain => VerificationFailureReason.DischargeDeferred,
-            ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached
-                => VerificationFailureReason.DischargeDeferred,
-            _ => throw new System.ArgumentOutOfRangeException(
-                nameof(declined), declined, "a refused sampling names no decline"),
-        },
-        _ => throw new System.ArgumentOutOfRangeException(
-            nameof(outcome), outcome, "unmapped conjecture-sampling outcome"),
+            SampleReason.NoFailure => null,
+            SampleReason.ProofDisproven => VerificationFailureReason.ProofDisproven,
+            SampleReason.DischargeDeferred => VerificationFailureReason.DischargeDeferred,
+            SampleReason.ExternTaint => VerificationFailureReason.ExternTaint,
+            SampleReason.OutOfModuleCall => VerificationFailureReason.OutOfModuleCall,
+            _ => throw new ArgumentOutOfRangeException(nameof(declined), declined, "a refused sampling names no decline"),
+        };
+
+    private static Decline ToPolicy(ConjectureSampler.Decline? declined) => declined switch
+    {
+        null => Decline.Absent,
+        ConjectureSampler.Decline.ExternTarget => Decline.ExternTarget,
+        ConjectureSampler.Decline.BodylessTarget => Decline.BodylessTarget,
+        ConjectureSampler.Decline.BindingDomain => Decline.BindingDomain,
+        ConjectureSampler.Decline.NoSampleReached => Decline.NoSampleReached,
+        ConjectureSampler.Decline.AssertionUnreached => Decline.AssertionUnreached,
+        _ => throw new ArgumentOutOfRangeException(nameof(declined)),
+    };
+
+    internal static SampleOutcome ToPolicy(ConjectureSampler.Outcome outcome) => outcome switch
+    {
+        ConjectureSampler.Outcome.Verified => SampleOutcome.Verified,
+        ConjectureSampler.Outcome.Failed => SampleOutcome.Failed,
+        ConjectureSampler.Outcome.Refused => SampleOutcome.Refused,
+        ConjectureSampler.Outcome.Unverified => SampleOutcome.Unverified,
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 
     internal static VerificationState MapConjectureOutcome(ConjectureSampler.Outcome outcome) => outcome switch
@@ -805,13 +811,16 @@ public static class ProofConjectureDispatcher
         result.Defect is { FilterLine: { } line, FilterColumn: { } column }
             ? new SourceLocation(line, column) : new SourceLocation(result.Line, result.Column);
 
-    internal static VerificationPolicy.CrossCheckFinding CrossCheckFindingOf(VerificationResult r) => r.CrossCheck?.Kind switch
-    {
-        CrossCheckKind.Disputed => VerificationPolicy.CrossCheckFinding.Disputed,
-        CrossCheckKind.EmptyDomain => VerificationPolicy.CrossCheckFinding.EmptyDomain,
-        _ when r.Defect is not null => VerificationPolicy.CrossCheckFinding.ConfirmedDefect,
-        _ => VerificationPolicy.CrossCheckFinding.NoFinding,
-    };
+    internal static VerificationPolicy.CrossCheckFinding CrossCheckFindingOf(VerificationResult r) =>
+        ProofPolicyFunctions.FindingOf(r.CrossCheck?.Kind == CrossCheckKind.Disputed,
+            r.CrossCheck?.Kind == CrossCheckKind.EmptyDomain, r.Defect is not null) switch
+        {
+            Finding.Disputed => VerificationPolicy.CrossCheckFinding.Disputed,
+            Finding.EmptyDomain => VerificationPolicy.CrossCheckFinding.EmptyDomain,
+            Finding.ConfirmedDefect => VerificationPolicy.CrossCheckFinding.ConfirmedDefect,
+            Finding.NoFinding => VerificationPolicy.CrossCheckFinding.NoFinding,
+            _ => throw new InvalidOperationException("Unmapped cross-check finding."),
+        };
 
     internal static string EmptyDomainText(VerificationResult r) =>
         $"on `{r.TargetFunction}`: {r.CrossCheck?.Detail}. "

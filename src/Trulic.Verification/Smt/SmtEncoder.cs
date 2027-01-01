@@ -14,6 +14,7 @@ using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
+using DischargeStatus = Trulic.Verification.ProofPolicy.Discharge;
 
 namespace Trulic.Verification.Smt;
 
@@ -193,15 +194,6 @@ internal sealed partial class SmtEncoder : IDisposable
         string? UnreadCheck = null);
 
     public readonly record struct DefectCounterexample(DefectKind Kind, string Detail, WitnessModel? Witness);
-
-    public enum DischargeStatus
-    {
-        Verified,
-        Failed,
-        Unverified,
-
-        Refused,
-    }
 
     internal DischargeResult Discharge(
         BoundForall proof,

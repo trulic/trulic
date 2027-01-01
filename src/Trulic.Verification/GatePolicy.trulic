@@ -1,0 +1,141 @@
+module Trulic.Verification.GatePolicy
+
+private enum Update {
+  Skip
+  CheckRows
+  Fail
+}
+
+private pure BeforeUpdate(update: Boolean, errors: Boolean, failing: Boolean): Update {
+  if (!update) {
+    return Update.Skip
+  }
+  return errors || failing ? Update.Fail : Update.CheckRows
+
+  verify "a failed build cannot write a baseline" {
+    (update: false, errors: true, failing: true) == Update.Skip
+    (update: true, errors: true, failing: false) == Update.Fail
+    (update: true, errors: false, failing: true) == Update.Fail
+    (update: true, errors: false, failing: false) == Update.CheckRows
+  }
+}
+
+private pure Unmeasured(failed: Boolean, unverified: Boolean, example: Boolean): Boolean {
+  return failed || unverified && example
+
+  verify "an unfinished example cannot judge a change" {
+    (failed: true, unverified: false, example: false) == true
+    (failed: false, unverified: true, example: true) == true
+    (failed: false, unverified: true, example: false) == false
+    (failed: false, unverified: false, example: true) == false
+  }
+}
+
+private enum Preflight {
+  ReadError
+  Retired
+  Skip
+  Run
+}
+
+private pure BeforeMeasurement(
+  update: Boolean,
+  unreadable: Boolean,
+  retired: Boolean,
+  errors: Boolean
+): Preflight {
+  if (!update && unreadable) {
+    return retired ? Preflight.Retired : Preflight.ReadError
+  }
+  return errors ? Preflight.Skip : Preflight.Run
+
+  verify "an explicit update can replace unreadable evidence" {
+    (update: false, unreadable: true, retired: true, errors: true) == Preflight.Retired
+    (update: false, unreadable: true, retired: false, errors: false) == Preflight.ReadError
+    (update: true, unreadable: true, retired: true, errors: false) == Preflight.Run
+    (update: false, unreadable: false, retired: false, errors: true) == Preflight.Skip
+    (update: false, unreadable: false, retired: false, errors: false) == Preflight.Run
+  }
+}
+
+private enum Hint {
+  Input
+  Comparison
+  Refusal
+  Disproof
+  Unsupported
+}
+
+private pure Guidance(
+  refused: Boolean,
+  witness: Boolean,
+  callable: Boolean,
+  comparison: Boolean,
+  outcomes: Boolean,
+  disproved: Boolean
+): Hint {
+  if (refused && witness && !callable) {
+    return Hint.Input
+  }
+  if (comparison) {
+    return outcomes ? Hint.Comparison : Hint.Refusal
+  }
+  if (disproved) {
+    return Hint.Disproof
+  }
+  return refused ? Hint.Refusal : Hint.Unsupported
+
+  verify "only a callable subject can supply a draft row" {
+    (refused: true, witness: true, callable: false, comparison: true, outcomes: true, disproved: false) == Hint.Input
+    (refused: false, witness: true, callable: false, comparison: true, outcomes: true, disproved: false) == Hint.Comparison
+    (refused: true, witness: false, callable: false, comparison: true, outcomes: true, disproved: false) == Hint.Comparison
+    (refused: true, witness: true, callable: true, comparison: true, outcomes: false, disproved: false) == Hint.Refusal
+    (refused: false, witness: true, callable: true, comparison: false, outcomes: false, disproved: true) == Hint.Disproof
+    (refused: true, witness: true, callable: true, comparison: false, outcomes: false, disproved: false) == Hint.Refusal
+    (refused: false, witness: false, callable: true, comparison: false, outcomes: false, disproved: false) == Hint.Unsupported
+    (refused: true, witness: false, callable: true, comparison: false, outcomes: true, disproved: false) == Hint.Refusal
+    (refused: false, witness: false, callable: true, comparison: false, outcomes: true, disproved: false) == Hint.Unsupported
+  }
+}
+
+private enum Draft {
+  Hidden
+  SampleWithRow
+  SampleWithoutRow
+  ProofWithRow
+  ProofWithoutRow
+  NoWitness
+}
+
+private pure DraftFor(hidden: Boolean, sampled: Boolean, witness: Boolean, row: Boolean): Draft {
+  if (hidden) {
+    return Draft.Hidden
+  }
+  if (sampled) {
+    return row ? Draft.SampleWithRow : Draft.SampleWithoutRow
+  }
+  if (!witness) {
+    return Draft.NoWitness
+  }
+  return row ? Draft.ProofWithRow : Draft.ProofWithoutRow
+
+  verify "protected inputs stay out of draft rows" {
+    (hidden: true, sampled: true, witness: true, row: true) == Draft.Hidden
+    (hidden: false, sampled: true, witness: true, row: true) == Draft.SampleWithRow
+    (hidden: false, sampled: true, witness: true, row: false) == Draft.SampleWithoutRow
+    (hidden: false, sampled: false, witness: true, row: true) == Draft.ProofWithRow
+    (hidden: false, sampled: false, witness: true, row: false) == Draft.ProofWithoutRow
+    (hidden: false, sampled: false, witness: false, row: true) == Draft.NoWitness
+  }
+}
+
+private pure CanDirect(dropped: Boolean, hiddenWitness: Boolean, hiddenRow: Boolean): Boolean {
+  return dropped && !hiddenWitness && !hiddenRow
+
+  verify "direction needs a visible input and edit" {
+    (dropped: true, hiddenWitness: false, hiddenRow: false) == true
+    (dropped: false, hiddenWitness: false, hiddenRow: false) == false
+    (dropped: true, hiddenWitness: true, hiddenRow: false) == false
+    (dropped: true, hiddenWitness: false, hiddenRow: true) == false
+  }
+}

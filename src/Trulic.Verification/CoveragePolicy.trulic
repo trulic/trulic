@@ -130,3 +130,31 @@ pure MeetsObligation(evidence: OutcomeEvidence): Boolean {
     (OutcomeEvidence.Unestablished) == false
   }
 }
+
+private enum LineReport {
+  Omit
+  Plain
+  Proven
+  Sampled
+  Unverified
+}
+
+/// Cobertura includes a line without evidence so that it counts against the rate.
+private pure ReportLine(evidence: OutcomeEvidence): LineReport {
+  return match evidence {
+    Dead => LineReport.Omit
+    ByProofOnly => LineReport.Proven
+    SampledOnly => LineReport.Sampled
+    UnverifiedOnly => LineReport.Unverified
+    _ => LineReport.Plain
+  }
+
+  verify "each source of line evidence" {
+    (OutcomeEvidence.Dead) == LineReport.Omit
+    (OutcomeEvidence.ByExample) == LineReport.Plain
+    (OutcomeEvidence.ByProofOnly) == LineReport.Proven
+    (OutcomeEvidence.SampledOnly) == LineReport.Sampled
+    (OutcomeEvidence.UnverifiedOnly) == LineReport.Unverified
+    (OutcomeEvidence.Unestablished) == LineReport.Plain
+  }
+}

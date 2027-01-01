@@ -1,0 +1,104 @@
+module Trulic.Verification.FixPolicy
+
+private enum Suggestion {
+  RowLabels
+  ForallBinding
+  ValueName
+  MemberSpelling
+  RejectionMatch
+  DeadOutcome
+  SuggestedRow
+  MissingCases
+  BlankRow
+  MissingFact
+  Landing
+  NoSuggestion
+}
+
+private pure Suggest(code: String): Suggestion {
+  return match code {
+    "TRULIC6006" => Suggestion.RowLabels
+    "TRULIC2184" => Suggestion.ForallBinding
+    "TRULIC2165" => Suggestion.ValueName
+    "TRULIC2175" => Suggestion.MemberSpelling
+    "TRULIC2098" => Suggestion.RejectionMatch
+    "TRULIC2131" => Suggestion.RejectionMatch
+    "TRULIC3022" => Suggestion.DeadOutcome
+    "TRULIC3005" => Suggestion.SuggestedRow
+    "TRULIC3017" => Suggestion.SuggestedRow
+    "TRULIC2077" => Suggestion.MissingCases
+    "TRULIC3001" => Suggestion.BlankRow
+    "TRULIC3002" => Suggestion.BlankRow
+    "TRULIC2029" => Suggestion.MissingFact
+    "TRULIC3020" => Suggestion.Landing
+    _ => Suggestion.NoSuggestion
+  }
+
+  verify "recognized values and the fallback" {
+    ("TRULIC6006") == Suggestion.RowLabels
+    ("TRULIC2184") == Suggestion.ForallBinding
+    ("TRULIC2165") == Suggestion.ValueName
+    ("TRULIC2175") == Suggestion.MemberSpelling
+    ("TRULIC2098") == Suggestion.RejectionMatch
+    ("TRULIC2131") == Suggestion.RejectionMatch
+    ("TRULIC3022") == Suggestion.DeadOutcome
+    ("TRULIC3005") == Suggestion.SuggestedRow
+    ("TRULIC3017") == Suggestion.SuggestedRow
+    ("TRULIC2077") == Suggestion.MissingCases
+    ("TRULIC3001") == Suggestion.BlankRow
+    ("TRULIC3002") == Suggestion.BlankRow
+    ("TRULIC2029") == Suggestion.MissingFact
+    ("TRULIC3020") == Suggestion.Landing
+    ("TRULIC2001") == Suggestion.NoSuggestion
+  }
+}
+
+private enum Edit {
+  Rejection
+  Automatic
+  Preferred
+  Optional
+}
+
+private pure WrittenEdit(code: String, optIn: Boolean): Edit {
+  if (code == "TRULIC3003" || code == "TRULIC2100") {
+    return Edit.Rejection
+  }
+  if (optIn) {
+    return Edit.Optional
+  }
+  return match code {
+    "TRULIC2230" => Edit.Automatic
+    "TRULIC2209" => Edit.Automatic
+    "TRULIC2002" => Edit.Automatic
+    "TRULIC2001" => Edit.Automatic
+    "TRULIC2232" => Edit.Automatic
+    "TRULIC2212" => Edit.Automatic
+    "TRULIC2214" => Edit.Automatic
+    "TRULIC2220" => Edit.Automatic
+    "TRULIC2225" => Edit.Automatic
+    "TRULIC2217" => Edit.Automatic
+    "TRULIC2178" => Edit.Automatic
+    "TRULIC9001" => Edit.Automatic
+    _ => Edit.Preferred
+  }
+
+  verify "only a safe edit without opt-in can run automatically" {
+    ("TRULIC3003", false) == Edit.Rejection
+    ("TRULIC2100", true) == Edit.Rejection
+    ("TRULIC2230", true) == Edit.Optional
+    ("TRULIC2077", false) == Edit.Preferred
+    ("TRULIC2230", false) == Edit.Automatic
+    ("TRULIC2209", false) == Edit.Automatic
+    ("TRULIC2002", false) == Edit.Automatic
+    ("TRULIC2001", false) == Edit.Automatic
+    ("TRULIC2232", false) == Edit.Automatic
+    ("TRULIC2212", false) == Edit.Automatic
+    ("TRULIC2214", false) == Edit.Automatic
+    ("TRULIC2220", false) == Edit.Automatic
+    ("TRULIC2225", false) == Edit.Automatic
+    ("TRULIC2217", false) == Edit.Automatic
+    ("TRULIC2178", false) == Edit.Automatic
+    ("TRULIC9001", false) == Edit.Automatic
+  }
+}

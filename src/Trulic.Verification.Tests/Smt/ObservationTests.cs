@@ -7,6 +7,7 @@ using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using Xunit;
+using ReplayKind = Trulic.Verification.ProofPolicy.ReplayKind;
 
 namespace Trulic.Verification.Tests.Smt;
 
@@ -126,9 +127,33 @@ public sealed class ObservationTests
         Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
         work.Calls.Clear();
         var replay = ConjectureSampler.Replay(claim, fn, hir, new Dictionary<string, object> { ["n"] = new BigInteger(10) });
-        Assert.Equal(ConjectureSampler.ReplayKind.Falsified, replay.Kind);
+        Assert.Equal(ReplayKind.Falsified, replay.Kind);
         Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
         Assert.Single(work.Reused);
+    }
+
+    [Fact]
+    public void AnExcludedInputDisputesOnlyAnAnswerThatSpecifiedIt()
+    {
+        var (hir, fn) = Bind("""
+            module Test.Fees
+            pure Rate(n: Integer): Integer {
+              return n
+              verify "zero" { (0) == 0 }
+              verify "positive" forall (n) where n > 0 { (n) > 0 }
+            }
+            """);
+        var replay = ConjectureSampler.Replay(fn.Forall.Single(), fn, hir, new Dictionary<string, object> { ["n"] = BigInteger.Zero });
+        Assert.Equal(new CrossCheck(CrossCheckKind.Disputed, "Z3's counterexample is outside the claim's domain when run: n = 0"),
+            ClaimCrossCheck.OfCounterexample(replay, complete: true));
+        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "the run rejects it: n = 0"),
+            ClaimCrossCheck.OfCounterexample(replay, complete: true, unreadCheck: "n > 0"));
+        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "a value Z3 left free took its zero, which is outside the domain: n = 0"),
+            ClaimCrossCheck.OfCounterexample(replay, complete: false));
+        Assert.Equal(new CrossCheck(CrossCheckKind.Disputed, "Z3's domain input is outside the claim's domain when run: n = 0"),
+            ClaimCrossCheck.OfDomainInput(replay, complete: true));
+        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "the interpreter cannot judge Z3's input: n = 0"),
+            ClaimCrossCheck.OfDomainInput(replay, complete: false));
     }
 
     [Fact]

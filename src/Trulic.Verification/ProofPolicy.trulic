@@ -1,0 +1,472 @@
+module Trulic.Verification.ProofPolicy
+
+private enum ReplayKind {
+  Falsified
+  Held
+  OutsideDomain
+  Unreached
+  LandingThrew
+  Unknown
+}
+
+private enum ReplayDecision {
+  Loss
+  ConfirmFailure
+  DisputeFailure
+  RejectUnread
+  DisputeDomain
+  DisputeRows
+  FreeOutside
+  FreeRejected
+  Landing
+  CannotRun
+  ConfirmInput
+  DisputeProof
+  DisputeInput
+  DisputeAssertion
+  CannotJudge
+  ConfirmSample
+  DisputeSample
+  NoSample
+}
+
+private pure Counterexample(
+  replay: ReplayKind,
+  complete: Boolean,
+  unread: Boolean,
+  loss: Boolean
+): ReplayDecision {
+  if (loss) {
+    return ReplayDecision.Loss
+  }
+  return match replay {
+    Falsified => ReplayDecision.ConfirmFailure
+    Held => ReplayDecision.DisputeFailure
+    OutsideDomain => unread ? ReplayDecision.RejectUnread : (complete ? ReplayDecision.DisputeDomain : ReplayDecision.FreeOutside)
+    Unreached => unread ? ReplayDecision.RejectUnread : (complete ? ReplayDecision.DisputeRows : ReplayDecision.FreeRejected)
+    LandingThrew => ReplayDecision.Landing
+    Unknown => ReplayDecision.CannotRun
+  }
+
+  verify "only a complete input can contradict the solver on reachability" {
+    (ReplayKind.Falsified, complete: false, unread: true, loss: false) == ReplayDecision.ConfirmFailure
+    (ReplayKind.Falsified, complete: true, unread: false, loss: true) == ReplayDecision.Loss
+    (ReplayKind.Held, complete: true, unread: false, loss: false) == ReplayDecision.DisputeFailure
+    (ReplayKind.OutsideDomain, complete: true, unread: true, loss: false) == ReplayDecision.RejectUnread
+    (ReplayKind.OutsideDomain, complete: true, unread: false, loss: false) == ReplayDecision.DisputeDomain
+    (ReplayKind.OutsideDomain, complete: false, unread: false, loss: false) == ReplayDecision.FreeOutside
+    (ReplayKind.Unreached, complete: true, unread: true, loss: false) == ReplayDecision.RejectUnread
+    (ReplayKind.Unreached, complete: true, unread: false, loss: false) == ReplayDecision.DisputeRows
+    (ReplayKind.Unreached, complete: false, unread: false, loss: false) == ReplayDecision.FreeRejected
+    (ReplayKind.LandingThrew, complete: false, unread: false, loss: false) == ReplayDecision.Landing
+    (ReplayKind.Unknown, complete: true, unread: false, loss: false) == ReplayDecision.CannotRun
+  }
+}
+
+private pure DomainReplay(replay: ReplayKind, complete: Boolean, loss: Boolean): ReplayDecision {
+  if (loss) {
+    return ReplayDecision.Loss
+  }
+  return match replay {
+    Held => ReplayDecision.ConfirmInput
+    Falsified => ReplayDecision.DisputeProof
+    OutsideDomain => complete ? ReplayDecision.DisputeInput : ReplayDecision.CannotJudge
+    Unreached => complete ? ReplayDecision.DisputeAssertion : ReplayDecision.CannotJudge
+    LandingThrew => ReplayDecision.Landing
+    Unknown => ReplayDecision.CannotJudge
+  }
+
+  verify "a proof needs a reachable assertion" {
+    (ReplayKind.Held, complete: true, loss: false) == ReplayDecision.ConfirmInput
+    (ReplayKind.Held, complete: true, loss: true) == ReplayDecision.Loss
+    (ReplayKind.Falsified, complete: false, loss: false) == ReplayDecision.DisputeProof
+    (ReplayKind.OutsideDomain, complete: true, loss: false) == ReplayDecision.DisputeInput
+    (ReplayKind.OutsideDomain, complete: false, loss: false) == ReplayDecision.CannotJudge
+    (ReplayKind.Unreached, complete: true, loss: false) == ReplayDecision.DisputeAssertion
+    (ReplayKind.Unreached, complete: false, loss: false) == ReplayDecision.CannotJudge
+    (ReplayKind.LandingThrew, complete: false, loss: false) == ReplayDecision.Landing
+    (ReplayKind.Unknown, complete: true, loss: false) == ReplayDecision.CannotJudge
+  }
+}
+
+private enum SampleOutcome {
+  Verified
+  Failed
+  Unverified
+  Refused
+}
+
+private pure ProofSample(outcome: SampleOutcome, landingThrew: Boolean): ReplayDecision {
+  return match outcome {
+    Verified => ReplayDecision.ConfirmSample
+    Failed => landingThrew ? ReplayDecision.Landing : ReplayDecision.DisputeSample
+    _ => ReplayDecision.NoSample
+  }
+
+  verify "a landing failure belongs to the landing check" {
+    (SampleOutcome.Verified, false) == ReplayDecision.ConfirmSample
+    (SampleOutcome.Failed, true) == ReplayDecision.Landing
+    (SampleOutcome.Failed, false) == ReplayDecision.DisputeSample
+    (SampleOutcome.Unverified, false) == ReplayDecision.NoSample
+    (SampleOutcome.Refused, false) == ReplayDecision.NoSample
+  }
+}
+
+private enum ReplayVerdict {
+  Confirmed
+  Disputed
+  NotRun
+}
+
+private pure Verdict(decision: ReplayDecision): ReplayVerdict {
+  return match decision {
+    ConfirmFailure => ReplayVerdict.Confirmed
+    ConfirmInput => ReplayVerdict.Confirmed
+    ConfirmSample => ReplayVerdict.Confirmed
+    DisputeFailure => ReplayVerdict.Disputed
+    DisputeDomain => ReplayVerdict.Disputed
+    DisputeRows => ReplayVerdict.Disputed
+    DisputeProof => ReplayVerdict.Disputed
+    DisputeInput => ReplayVerdict.Disputed
+    DisputeAssertion => ReplayVerdict.Disputed
+    DisputeSample => ReplayVerdict.Disputed
+    _ => ReplayVerdict.NotRun
+  }
+
+  verify "the replay verdict for each explanation" {
+    (ReplayDecision.Loss) == ReplayVerdict.NotRun
+    (ReplayDecision.ConfirmFailure) == ReplayVerdict.Confirmed
+    (ReplayDecision.DisputeFailure) == ReplayVerdict.Disputed
+    (ReplayDecision.RejectUnread) == ReplayVerdict.NotRun
+    (ReplayDecision.DisputeDomain) == ReplayVerdict.Disputed
+    (ReplayDecision.DisputeRows) == ReplayVerdict.Disputed
+    (ReplayDecision.FreeOutside) == ReplayVerdict.NotRun
+    (ReplayDecision.FreeRejected) == ReplayVerdict.NotRun
+    (ReplayDecision.Landing) == ReplayVerdict.NotRun
+    (ReplayDecision.CannotRun) == ReplayVerdict.NotRun
+    (ReplayDecision.ConfirmInput) == ReplayVerdict.Confirmed
+    (ReplayDecision.DisputeProof) == ReplayVerdict.Disputed
+    (ReplayDecision.DisputeInput) == ReplayVerdict.Disputed
+    (ReplayDecision.DisputeAssertion) == ReplayVerdict.Disputed
+    (ReplayDecision.CannotJudge) == ReplayVerdict.NotRun
+    (ReplayDecision.ConfirmSample) == ReplayVerdict.Confirmed
+    (ReplayDecision.DisputeSample) == ReplayVerdict.Disputed
+    (ReplayDecision.NoSample) == ReplayVerdict.NotRun
+  }
+}
+
+private enum Discharge {
+  Verified
+  Failed
+  Refused
+  Unverified
+}
+
+private enum Domain {
+  Input
+  Empty
+  Unknown
+}
+
+private pure SearchResult(status: Discharge): Domain {
+  return match status {
+    Failed => Domain.Input
+    Verified => Domain.Empty
+    _ => Domain.Unknown
+  }
+
+  verify "a counterexample to emptiness supplies an input" {
+    (Discharge.Verified) == Domain.Empty
+    (Discharge.Failed) == Domain.Input
+    (Discharge.Refused) == Domain.Unknown
+    (Discharge.Unverified) == Domain.Unknown
+  }
+}
+
+private enum Step {
+  Verified
+  Failed
+  Refused
+  Unverified
+  CheckUnread
+  CheckFraction
+  CheckDefect
+}
+
+private pure Next(
+  status: Discharge,
+  comparing: Boolean,
+  unread: Boolean,
+  fractional: Boolean,
+  defect: Boolean
+): Step {
+  return match status {
+    Verified => Step.Verified
+    Failed => comparing ? Step.Failed : (unread ? Step.CheckUnread : (fractional ? Step.CheckFraction : Step.Failed))
+    Refused => !comparing && defect ? Step.CheckDefect : Step.Refused
+    Unverified => Step.Unverified
+  }
+
+  verify "check an unread condition before a fractional witness" {
+    (Discharge.Verified, comparing: false, unread: false, fractional: false, defect: false) == Step.Verified
+    (Discharge.Failed, comparing: true, unread: true, fractional: true, defect: true) == Step.Failed
+    (Discharge.Failed, comparing: false, unread: true, fractional: true, defect: false) == Step.CheckUnread
+    (Discharge.Failed, comparing: false, unread: false, fractional: true, defect: false) == Step.CheckFraction
+    (Discharge.Failed, comparing: false, unread: false, fractional: false, defect: false) == Step.Failed
+    (Discharge.Refused, comparing: false, unread: false, fractional: false, defect: true) == Step.CheckDefect
+    (Discharge.Refused, comparing: true, unread: false, fractional: false, defect: true) == Step.Refused
+    (Discharge.Refused, comparing: false, unread: false, fractional: false, defect: false) == Step.Refused
+    (Discharge.Unverified, comparing: false, unread: true, fractional: true, defect: true) == Step.Unverified
+  }
+}
+
+private pure RefuseUnread(notRun: Boolean, noReason: Boolean, incomplete: Boolean): Boolean {
+  return notRun && (noReason || incomplete)
+
+  verify "preserve operational errors" {
+    (notRun: true, noReason: true, incomplete: false) == true
+    (notRun: true, noReason: false, incomplete: true) == true
+    (notRun: true, noReason: false, incomplete: false) == false
+    (notRun: false, noReason: true, incomplete: false) == false
+  }
+}
+
+private enum FractionResult {
+  Confirmed
+  UseReason
+  Disagreement
+  Incomplete
+}
+
+private pure AfterFraction(confirmed: Boolean, reason: Boolean, disputed: Boolean): FractionResult {
+  if (confirmed) {
+    return FractionResult.Confirmed
+  }
+  if (reason) {
+    return FractionResult.UseReason
+  }
+  return disputed ? FractionResult.Disagreement : FractionResult.Incomplete
+
+  verify "a fractional counterexample needs confirmation" {
+    (confirmed: true, reason: false, disputed: false) == FractionResult.Confirmed
+    (confirmed: false, reason: true, disputed: true) == FractionResult.UseReason
+    (confirmed: false, reason: false, disputed: true) == FractionResult.Disagreement
+    (confirmed: false, reason: false, disputed: false) == FractionResult.Incomplete
+  }
+}
+
+private enum Correction {
+  Keep
+  UnverifiedEmpty
+  UnverifiedLoss
+  FailDisputedProof
+  UnverifiedDispute
+}
+
+private pure AfterCrossCheck(
+  proved: Boolean,
+  empty: Boolean,
+  loss: Boolean,
+  disputed: Boolean
+): Correction {
+  if (disputed) {
+    return proved ? Correction.FailDisputedProof : Correction.UnverifiedDispute
+  }
+  if (loss) {
+    return Correction.UnverifiedLoss
+  }
+  return proved && empty ? Correction.UnverifiedEmpty : Correction.Keep
+
+  verify "disagreement takes precedence over missing evidence" {
+    (proved: true, empty: false, loss: true, disputed: true) == Correction.FailDisputedProof
+    (proved: false, empty: false, loss: false, disputed: true) == Correction.UnverifiedDispute
+    (proved: true, empty: true, loss: true, disputed: false) == Correction.UnverifiedLoss
+    (proved: true, empty: true, loss: false, disputed: false) == Correction.UnverifiedEmpty
+    (proved: false, empty: true, loss: false, disputed: false) == Correction.Keep
+    (proved: true, empty: false, loss: false, disputed: false) == Correction.Keep
+  }
+}
+
+private enum Decline {
+  Absent
+  ExternTarget
+  BodylessTarget
+  BindingDomain
+  NoSampleReached
+  AssertionUnreached
+}
+
+private enum SampleReason {
+  NoFailure
+  ProofDisproven
+  DischargeDeferred
+  ExternTaint
+  OutOfModuleCall
+  MissingDecline
+}
+
+private pure Reason(outcome: SampleOutcome, declined: Decline): SampleReason {
+  return match outcome {
+    Verified => SampleReason.NoFailure
+    Failed => SampleReason.ProofDisproven
+    Unverified => SampleReason.DischargeDeferred
+    Refused => match declined {
+      ExternTarget => SampleReason.ExternTaint
+      BodylessTarget => SampleReason.OutOfModuleCall
+      Absent => SampleReason.MissingDecline
+      _ => SampleReason.DischargeDeferred
+    }
+  }
+
+  verify "each refusal names its cause" {
+    (SampleOutcome.Verified, Decline.Absent) == SampleReason.NoFailure
+    (SampleOutcome.Failed, Decline.Absent) == SampleReason.ProofDisproven
+    (SampleOutcome.Unverified, Decline.Absent) == SampleReason.DischargeDeferred
+    (SampleOutcome.Refused, Decline.ExternTarget) == SampleReason.ExternTaint
+    (SampleOutcome.Refused, Decline.BodylessTarget) == SampleReason.OutOfModuleCall
+    (SampleOutcome.Refused, Decline.BindingDomain) == SampleReason.DischargeDeferred
+    (SampleOutcome.Refused, Decline.NoSampleReached) == SampleReason.DischargeDeferred
+    (SampleOutcome.Refused, Decline.AssertionUnreached) == SampleReason.DischargeDeferred
+    (SampleOutcome.Refused, Decline.Absent) == SampleReason.MissingDecline
+  }
+}
+
+private pure MissingEvidence(declined: Decline, incomplete: Boolean, unread: Boolean): Boolean {
+  return declined == Decline.NoSampleReached || declined == Decline.AssertionUnreached || incomplete || unread
+
+  verify "missing coverage of the assertion differs from an unsupported generator" {
+    (Decline.NoSampleReached, incomplete: false, unread: false) == true
+    (Decline.AssertionUnreached, incomplete: false, unread: false) == true
+    (Decline.Absent, incomplete: true, unread: false) == true
+    (Decline.Absent, incomplete: false, unread: true) == true
+    (Decline.BindingDomain, incomplete: false, unread: false) == false
+  }
+}
+
+private enum SampleReport {
+  Failure
+  FailureWithRefusal
+  Held
+  NoAnswer
+}
+
+private pure ReportSample(
+  failed: Boolean,
+  verified: Boolean,
+  defectUnproven: Boolean
+): SampleReport {
+  if (failed) {
+    return defectUnproven ? SampleReport.FailureWithRefusal : SampleReport.Failure
+  }
+  return verified ? SampleReport.Held : SampleReport.NoAnswer
+
+  verify "preserve a refusal about a possible defect" {
+    (failed: true, verified: false, defectUnproven: true) == SampleReport.FailureWithRefusal
+    (failed: true, verified: false, defectUnproven: false) == SampleReport.Failure
+    (failed: false, verified: true, defectUnproven: false) == SampleReport.Held
+    (failed: false, verified: false, defectUnproven: false) == SampleReport.NoAnswer
+  }
+}
+
+private enum Finding {
+  Disputed
+  EmptyDomain
+  ConfirmedDefect
+  NoFinding
+}
+
+private pure FindingOf(disputed: Boolean, empty: Boolean, defect: Boolean): Finding {
+  if (disputed) {
+    return Finding.Disputed
+  }
+  if (empty) {
+    return Finding.EmptyDomain
+  }
+  return defect ? Finding.ConfirmedDefect : Finding.NoFinding
+
+  verify "a disputed answer precedes a defect" {
+    (disputed: true, empty: false, defect: true) == Finding.Disputed
+    (disputed: false, empty: true, defect: true) == Finding.EmptyDomain
+    (disputed: false, empty: false, defect: true) == Finding.ConfirmedDefect
+    (disputed: false, empty: false, defect: false) == Finding.NoFinding
+  }
+}
+
+private enum WitnessSource {
+  Subject
+  Predicate
+  Order
+}
+
+private enum WitnessAction {
+  Difference
+  DisputeOutside
+  DisputeAgreement
+  Sample
+  Masked
+}
+
+private pure ReplayDifference(
+  replay: ReplayKind,
+  complete: Boolean,
+  source: WitnessSource
+): WitnessAction {
+  return match replay {
+    Falsified => WitnessAction.Difference
+    OutsideDomain => complete ? WitnessAction.DisputeOutside : WitnessAction.Sample
+    Held => source != WitnessSource.Subject ? WitnessAction.Masked : WitnessAction.DisputeAgreement
+    _ => WitnessAction.Sample
+  }
+
+  verify "a predicate difference can disappear in the whole result" {
+    (ReplayKind.Falsified, false, WitnessSource.Subject) == WitnessAction.Difference
+    (ReplayKind.OutsideDomain, true, WitnessSource.Predicate) == WitnessAction.DisputeOutside
+    (ReplayKind.OutsideDomain, false, WitnessSource.Subject) == WitnessAction.Sample
+    (ReplayKind.Held, true, WitnessSource.Subject) == WitnessAction.DisputeAgreement
+    (ReplayKind.Held, true, WitnessSource.Predicate) == WitnessAction.Masked
+    (ReplayKind.Held, false, WitnessSource.Order) == WitnessAction.Masked
+    (ReplayKind.Unknown, true, WitnessSource.Subject) == WitnessAction.Sample
+    (ReplayKind.LandingThrew, false, WitnessSource.Subject) == WitnessAction.Sample
+    (ReplayKind.Unreached, true, WitnessSource.Subject) == WitnessAction.Sample
+  }
+}
+
+private enum Completion {
+  Confirm
+  Dispute
+  Incomplete
+}
+
+private pure CompletedDomain(replay: ReplayKind): Completion {
+  return match replay {
+    Held => Completion.Confirm
+    Falsified => Completion.Dispute
+    _ => Completion.Incomplete
+  }
+
+  verify "a completed input must reach the assertion" {
+    (ReplayKind.Falsified) == Completion.Dispute
+    (ReplayKind.Held) == Completion.Confirm
+    (ReplayKind.OutsideDomain) == Completion.Incomplete
+    (ReplayKind.Unreached) == Completion.Incomplete
+    (ReplayKind.LandingThrew) == Completion.Incomplete
+    (ReplayKind.Unknown) == Completion.Incomplete
+  }
+}
+
+private pure NeedsCompletion(
+  notRun: Boolean,
+  reason: Boolean,
+  concrete: Boolean,
+  unknown: Boolean
+): Boolean {
+  return notRun && !reason && !(concrete && unknown)
+
+  verify "do not replace a concrete input that the interpreter cannot judge" {
+    (notRun: true, reason: false, concrete: false, unknown: true) == true
+    (notRun: true, reason: false, concrete: true, unknown: false) == true
+    (notRun: true, reason: false, concrete: true, unknown: true) == false
+    (notRun: true, reason: true, concrete: false, unknown: false) == false
+    (notRun: false, reason: false, concrete: false, unknown: false) == false
+  }
+}

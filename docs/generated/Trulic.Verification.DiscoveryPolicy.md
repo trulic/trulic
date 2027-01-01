@@ -298,13 +298,13 @@ What the interpreter showed about the solver's answer. A check that did not run 
 
 ## Verification work
 
-- `Trulic.Verification.DiscoveryPolicy.Judge` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 12, Boundary 7, Draw 9. Independent draws 2. Generator 5, seed 42.
-- `Trulic.Verification.DiscoveryPolicy.CheckResultType` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 7, Draw 18. Independent draws 2. Generator 5, seed 42.
-- `Trulic.Verification.DiscoveryPolicy.AlreadyStated` arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 18, Draw 2. Independent draws 2. Generator 5, seed 42.
+- `Trulic.Verification.DiscoveryPolicy.Judge` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.DiscoveryPolicy.CheckResultType` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 7, Boundary 7, Draw 5. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.DiscoveryPolicy.AlreadyStated` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.DiscoveryPolicy.Interrupted` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.DiscoveryPolicy.Saves` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 5, failures 0, unresolved 3.
-- Inputs from the budget 76. Evaluator calls 76, emitted calls 0, reused observations 0.
+- Inputs from the budget 46. Evaluator calls 46, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
