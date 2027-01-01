@@ -445,22 +445,18 @@ public class MatchEncodingTests
         Assert.True(result.State == VerificationState.Verified, $"{result.State}: {result.Message}");
     }
 
-    /// <summary>
-    /// A type case whose held type has no equality the solver can state (a
-    /// union whose payload is a `List`, or a type that holds the union again) refuses
-    /// rather than proving a claim that reads only which case each value is.
-    /// </summary>
+    // The solver cannot prove equality from the case name alone. Only the finite type admits a sample.
     [Theory]
     [InlineData(
         "union Inner {\n  Num(Values: List<Integer>)\n}\n\nunion Outer(Inner)\n\n",
         "Inner.Num([1])",
-        "`List` has no declared equality")]
+        VerificationState.Failed)]
     [InlineData(
         "shape Node {\n  Next: Outer\n}\n\nunion Outer(Node) {\n  End\n}\n\n",
         "Outer.End",
-        "`Outer` transitively contains itself")]
-    public void EqualityOverATypeCaseWithoutAnExpressibleEquality_Refuses(
-        string declarations, string value, string refusal)
+        VerificationState.Refused)]
+    public void EqualityOverATypeCaseWithoutAnExpressibleEquality_CannotProveTheClaim(
+        string declarations, string value, VerificationState expected)
     {
         var run = Verify("module Match.CaseEqualityOpaque\n\n" + declarations
             + "pure Same(a: Outer, b: Outer): Boolean\n"
@@ -474,8 +470,14 @@ public class MatchEncodingTests
             + "}\n");
 
         var result = Assert.Single(run.Results, r => r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
-        Assert.True(result.State == VerificationState.Refused, $"{result.State}: {result.Message}");
-        Assert.Contains(refusal, result.Message, StringComparison.Ordinal);
+        Assert.Equal(expected, result.State);
+        if (expected == VerificationState.Refused)
+            Assert.Contains("`Outer` transitively contains itself", result.Message, StringComparison.Ordinal);
+        else
+        {
+            Assert.Equal(2, result.SampledCases);
+            Assert.StartsWith("counter-example at case 1: a = Inner(Num(", result.Message, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>A `reject` arm of a statement `match` leaves the claim's domain, as a `reject` in an `if` does.</summary>

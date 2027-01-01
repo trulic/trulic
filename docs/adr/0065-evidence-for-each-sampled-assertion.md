@@ -12,7 +12,11 @@ Requiring one input to reach every assertion would instead exclude claims about 
 Require each assertion to pass at least one admitted case.
 Report the lowest count as the guarantee common to all assertions.
 A completed sample that misses an assertion leaves the claim unverified unless another case fails.
-An unsupported generator remains a refusal. A finite search cannot establish an empty domain.
+A finite search cannot establish an empty domain.
+
+Refuse a binding if the sampler cannot draw the payload of every case.
+For example, a sampler that can draw only `None` could report a successful sample for a rule that fails for every `Some`.
+Even an example of that case cannot supply the missing generator. A supported generator still gives no guarantee that a finite sample reaches every case.
 
 Try relevant example inputs and comparison boundaries within the [sample budget](../language-reference.md#610-sampling-when-z3-refuses).
 A transition claim can reuse inputs from its own command's rows.

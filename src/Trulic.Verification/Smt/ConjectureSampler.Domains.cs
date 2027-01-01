@@ -325,7 +325,7 @@ public sealed partial class ConjectureSampler
         }
         if (basis.Identity is BoundTypeIdentity.BuiltIn builtin)
         {
-            if (GenFor(type, hir, depth, seeds).Gen is ScalarGen scalar)
+            if (GenFor(type, hir, [], seeds).Gen is ScalarGen scalar)
             {
                 IReadOnlyList<BoundCheck> constraints = checks is { Count: > 0 }
                     ? [.. scalar.AliasChecks, .. checks.Select(check => check.Check)] : scalar.AliasChecks;

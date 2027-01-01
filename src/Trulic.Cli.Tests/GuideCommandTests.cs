@@ -157,6 +157,17 @@ public sealed class GuideCommandTests : IDisposable
     }
 
     [Fact]
+    public void TheClaimAboutTheCartLimit_HasSampleEvidence()
+    {
+        var rule = Assert.Single(Blocks(Guide("verification").Output), block => block.StartsWith("pure CartLimit", StringComparison.Ordinal));
+        var (exit, output) = Compile("module Shop.Limits\n\n" + rule);
+
+        Assert.Equal(0, exit);
+        Assert.Equal(["TRULIC3006"], Regex.Matches(output, "TRULIC[0-9]+").Select(match => match.Value));
+        Assert.Contains("it held on 200 sampled case(s)", Words(output), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheTrapOfEntityEquality_PassesTheBuildAsTheTopicSays()
     {
         var blocks = Blocks(Guide("traps").Output);
@@ -193,7 +204,7 @@ public sealed class GuideCommandTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains(Words(shown), Words(output).Replace("M0.trulic", "Parcels.trulic", StringComparison.Ordinal), StringComparison.Ordinal);
-
-        static string Words(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
+
+    private static string Words(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
