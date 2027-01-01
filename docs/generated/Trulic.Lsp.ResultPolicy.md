@@ -9,7 +9,7 @@ _Project: `src/Trulic.Lsp`_
 - editor severity · `DiagnosticLevel` · verified
 - a refusal can accompany another result · `Summary` · verified
 
-**Evidence in this build** · source `de2b5908e2fc`
+**Evidence in this build** · source `ce2af32e5d02`
 
 - **Build:** passed
 - **Examples:** 11 passed ([DiagnosticLevel](Trulic.Lsp.ResultPolicy.md#/declarations/function/446961676e6f737469634c6576656c) 4, [Summary](Trulic.Lsp.ResultPolicy.md#/declarations/function/53756d6d617279) 7)

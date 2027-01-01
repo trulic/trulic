@@ -12,7 +12,7 @@ _Project: `src/Trulic.Lsp`_
 - cancelled siblings · `Salvage` · verified
 - a stopped run keeps its answers · `OnStop` · verified
 
-**Evidence in this build** · source `de2b5908e2fc`
+**Evidence in this build** · source `ce2af32e5d02`
 
 - **Build:** passed
 - **Examples:** 27 passed ([NeedsCheck](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4e65656473436865636b) 7, [RefreshRow](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/52656672657368526f77) 4, [RunInstant](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/52756e496e7374616e74) 4, [Salvage](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/53616c76616765) 4, [OnStop](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4f6e53746f70) 8)
@@ -105,26 +105,26 @@ After an implementation path changes, also run the unchanged instant rows.
 
 <a id="/declarations/function/52756e496e7374616e74"></a>
 
-### `private pure RunInstant`(hasRows: `Boolean`, pathsChanged: `Boolean`, hasAsync: `Boolean`): `Boolean`
+### `private pure RunInstant`(hasRows: `Boolean`, refreshDiagnostics: `Boolean`, hasAsync: `Boolean`): `Boolean`
 
 An empty run refreshes host diagnostics when no other work will run.
 
-**Rule:** `hasRows || pathsChanged && !hasAsync`
+**Rule:** `hasRows || refreshDiagnostics && !hasAsync`
 
 **Verified behaviors:**
 
 - **refresh diagnostics once** _[verified]_ — listed examples checked
-  - <a id="/functions/RunInstant/verify/1/row/1"></a>`(hasRows: true, pathsChanged: false, hasAsync: true)` == true _[verified]_ — returned a value
-  - <a id="/functions/RunInstant/verify/1/row/2"></a>`(hasRows: false, pathsChanged: true, hasAsync: false)` == true _[verified]_ — returned a value
-  - <a id="/functions/RunInstant/verify/1/row/3"></a>`(hasRows: false, pathsChanged: true, hasAsync: true)` == false _[verified]_ — returned a value
-  - <a id="/functions/RunInstant/verify/1/row/4"></a>`(hasRows: false, pathsChanged: false, hasAsync: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/RunInstant/verify/1/row/1"></a>`(hasRows: true, refreshDiagnostics: false, hasAsync: true)` == true _[verified]_ — returned a value
+  - <a id="/functions/RunInstant/verify/1/row/2"></a>`(hasRows: false, refreshDiagnostics: true, hasAsync: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/RunInstant/verify/1/row/3"></a>`(hasRows: false, refreshDiagnostics: true, hasAsync: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/RunInstant/verify/1/row/4"></a>`(hasRows: false, refreshDiagnostics: false, hasAsync: false)` == false _[verified]_ — returned a value
 
 **Evidence:** no branch outcomes to cover · CC 1
 
 **Mutation:** 5 changes · 5 caught by examples
 
-- `(hasRows: Boolean, pathsChanged: Boolean) -> (pathsChanged: Boolean, hasRows: Boolean)` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 1](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/1), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/3)
-- `(pathsChanged: Boolean, hasAsync: Boolean) -> (hasAsync: Boolean, pathsChanged: Boolean)` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/2)
+- `(hasRows: Boolean, refreshDiagnostics: Boolean) -> (refreshDiagnostics: Boolean, hasRows: Boolean)` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 1](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/1), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/3)
+- `(refreshDiagnostics: Boolean, hasAsync: Boolean) -> (hasAsync: Boolean, refreshDiagnostics: Boolean)` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/2)
 - `|| -> &&` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 1](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/1), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/2)
 - `&& -> ||` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/3), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 4](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/4)
 - `!hasAsync -> hasAsync` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/2), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/3)

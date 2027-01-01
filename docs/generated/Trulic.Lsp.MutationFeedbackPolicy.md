@@ -24,7 +24,7 @@ _Project: `src/Trulic.Lsp`_
 - failed prerequisites take precedence over counts · `Measurement` · verified
 - admission blockers · `Measurement` · verified
 
-**Evidence in this build** · source `de2b5908e2fc`
+**Evidence in this build** · source `ce2af32e5d02`
 
 - **Build:** passed
 - **Examples:** 97 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5, [SupersedesBuild](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/537570657273656465734275696c64) 10, [DisplayState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/446973706c61795374617465) 9, [Evidence](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/45766964656e6365) 11, [OnResult](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/4f6e526573756c74) 5, [Measurement](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4d6561737572656d656e74) 34)

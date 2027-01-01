@@ -280,7 +280,7 @@ public sealed class VerificationScheduler : IDisposable
             var async = entries.Where(e => e.Tier != VcTier.Instant).ToList();
 
             batch = new PublishBatch();
-            instantResults = instant.Count > 0 || (async.Count == 0 && _shardFiles.Count > 0)
+            instantResults = SchedulerPolicyFunctions.RunInstant(instant.Count > 0, _shardFiles.Count > 0, async.Count > 0)
                 ? ExecuteInstantLocked(instant, batch, cancellationToken).Results
                 : Array.Empty<VerificationResult>();
             asyncCycle = RegisterAsyncCycle(async, batch);

@@ -8175,8 +8175,8 @@
       ]
     },
     "Trulic.Lsp.SchedulerPolicy.RunInstant": {
-      "Logic": "06b717dca4ead0e1",
-      "Rows": "bd95894b270b75df",
+      "Logic": "8417c5d6f1d37b85",
+      "Rows": "c7cf46deaab40ac0",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 5,
@@ -8196,7 +8196,7 @@
             "Trulic.Lsp.SchedulerPolicy.RunInstant"
           ],
           "Op": "ParameterTransposition",
-          "Edit": "(hasRows: Boolean, pathsChanged: Boolean) -> (pathsChanged: Boolean, hasRows: Boolean)",
+          "Edit": "(hasRows: Boolean, refreshDiagnostics: Boolean) -> (refreshDiagnostics: Boolean, hasRows: Boolean)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8217,7 +8217,7 @@
             "Trulic.Lsp.SchedulerPolicy.RunInstant"
           ],
           "Op": "ParameterTransposition",
-          "Edit": "(pathsChanged: Boolean, hasAsync: Boolean) -> (hasAsync: Boolean, pathsChanged: Boolean)",
+          "Edit": "(refreshDiagnostics: Boolean, hasAsync: Boolean) -> (hasAsync: Boolean, refreshDiagnostics: Boolean)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,

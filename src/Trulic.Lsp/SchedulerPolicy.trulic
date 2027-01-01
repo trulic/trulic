@@ -35,14 +35,14 @@ private pure RefreshRow(pathsChanged: Boolean, row: Boolean, instant: Boolean): 
 }
 
 /// An empty run refreshes host diagnostics when no other work will run.
-private pure RunInstant(hasRows: Boolean, pathsChanged: Boolean, hasAsync: Boolean): Boolean {
-  return hasRows || pathsChanged && !hasAsync
+private pure RunInstant(hasRows: Boolean, refreshDiagnostics: Boolean, hasAsync: Boolean): Boolean {
+  return hasRows || refreshDiagnostics && !hasAsync
 
   verify "refresh diagnostics once" {
-    (hasRows: true, pathsChanged: false, hasAsync: true) == true
-    (hasRows: false, pathsChanged: true, hasAsync: false) == true
-    (hasRows: false, pathsChanged: true, hasAsync: true) == false
-    (hasRows: false, pathsChanged: false, hasAsync: false) == false
+    (hasRows: true, refreshDiagnostics: false, hasAsync: true) == true
+    (hasRows: false, refreshDiagnostics: true, hasAsync: false) == true
+    (hasRows: false, refreshDiagnostics: true, hasAsync: true) == false
+    (hasRows: false, refreshDiagnostics: false, hasAsync: false) == false
   }
 }
 
