@@ -1,0 +1,25 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Trulic.HostTesting;
+
+internal enum Verdict
+{
+    Agrees,
+    Differs,
+    NoVerdict,
+    NotRun,
+}
+
+internal sealed record RecordedCommand(string Module, string Owner, string Key);
+internal sealed record RecordedStep(RecordedCommand? Command, Verdict Result, string[] Compared, string[] Ignored, string? Difference);
+internal sealed record RecordedCase(Verdict Result, RecordedStep[] Steps);
+
+internal sealed record HostTestRecord(int Version, string Test, string[] Application, string Domain, RecordedCase[] Cases)
+{
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Strict)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter<Verdict>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+    };
+}

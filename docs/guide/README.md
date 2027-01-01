@@ -32,6 +32,7 @@ Start with [what a passing build establishes](language/verification.md). Check [
 
 ## Integrate Trulic
 
+- [Check a host against its rules](integration/README.md#158-check-a-host-against-its-rules) and [review a host test](tooling/README.md#review-a-host-test).
 - [Choose the checks for each build](configuration.md) and [require reviews in CI](tooling/README.md#require-reviews-in-ci).
 - [Call a rule from C#](language/host.md), [validate requests or restore data](integration/README.md) and [implement a library primitive](integration/README.md#implement-a-library-primitive-in-c).
 - Follow a requirement in [living documentation](language/documentation.md) or [read its examples from JSON](json.md).

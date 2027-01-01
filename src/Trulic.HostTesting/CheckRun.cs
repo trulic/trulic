@@ -17,31 +17,38 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
     private bool _hidesState;
     private bool _stopped;
 
-    private enum Verdict
-    {
-        Agrees,
-        Differs,
-        None,
-        NotRun,
-    }
+    private readonly List<string> _compared = [];
+    private readonly List<string> _ignored = [];
+    private string? _difference;
 
     public async Task<HostReport> RunAsync(IReadOnlyList<HostCase<TState, TStep>> cases)
     {
+        var records = new List<RecordedCase>();
+        var commands = new Dictionary<Type, RecordedCommand?>();
         foreach (var @case in cases)
         {
             var heading = _lines.Count;
-            var verdict = _stopped ? Verdict.NotRun : await RunCaseAsync(@case);
+            var steps = @case.Steps.Select(step =>
+            {
+                var type = step.GetType();
+                if (!commands.TryGetValue(type, out var command))
+                    commands.Add(type, command = StartStates.Command(typeof(TState), type));
+                return new RecordedStep(command, Verdict.NotRun, [], [], null);
+            }).ToArray();
+            var verdict = _stopped ? Verdict.NotRun : await RunCaseAsync(@case, steps);
+            records.Add(new(verdict, steps));
             _verdicts[verdict] = _verdicts.GetValueOrDefault(verdict) + 1;
             _lines.InsertRange(heading, ["", $"{Heading(verdict)}: {@case.Name}"]);
         }
 
-        var report = string.Join('\n', [$"Host check of {Values.NameOf(typeof(TState))}: {Summary()}.", .. _lines, "", .. Exposed()]);
+        var text = string.Join('\n', [$"Host check of {Values.NameOf(typeof(TState))}: {Summary()}.", .. _lines, "", .. Exposed()]);
+        var report = new HostReport(text, typeof(TState).Assembly, [.. records]);
         return _verdicts.Keys.All(verdict => verdict == Verdict.Agrees)
-            ? new HostReport(report)
+            ? report
             : throw new HostCheckException(report, _thrown);
     }
 
-    private async Task<Verdict> RunCaseAsync(HostCase<TState, TStep> @case)
+    private async Task<Verdict> RunCaseAsync(HostCase<TState, TStep> @case, RecordedStep[] records)
     {
         List<string> steps = [.. @case.Steps.Select((step, i) => $"{i + 1}. {Values.StepText(step)}")];
         var at = "Start";
@@ -57,6 +64,9 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
             var events = new List<object>();
             while (ran < steps.Count)
             {
+                _compared.Clear();
+                _ignored.Clear();
+                _difference = null;
                 at = steps[ran];
                 var step = @case.Steps[ran++];
                 var expected = Rule(state, step);
@@ -65,11 +75,19 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
 
                 var answer = await HostAsync(nameof(host.RunStepAsync), () => host.RunStepAsync(step));
                 var observed = await ObserveAsync();
-                List<string> differences =
-                    [.. Compare(expected.Rejection, answer), .. Compare(state, observed.State), .. CompareEvents(events, observed.Events)];
+                var differences = Compare(expected.Rejection, answer);
+                if (differences.Count > 0) _difference = Answers;
+                differences.AddRange(Compare(state, observed.State));
+                differences.AddRange(CompareEvents(events, observed.Events));
+                if (differences.Count > 0) _difference ??= Events;
                 if (answer.Kind == AnswerKind.NotExposed && observed is { Events: null, ExposesState: false })
                     throw new GapException("The host exposes no field, event or answer, so the check compared nothing.");
 
+                records[ran - 1] = records[ran - 1] with
+                {
+                    Result = differences.Count == 0 ? Verdict.Agrees : Verdict.Differs,
+                    Compared = [.. _compared], Ignored = [.. _ignored], Difference = _difference,
+                };
                 at += expected.Rejection is { } rejection ? $": rejected with {RejectionText(rejection)}" : ": accepted";
                 if (differences.Count > 0)
                 {
@@ -82,9 +100,11 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
         }
         catch (GapException gap)
         {
+            if (ran > 0)
+                records[ran - 1] = records[ran - 1] with { Result = Verdict.NoVerdict };
             _thrown ??= gap.InnerException;
             _lines.AddRange([$"  {at}: no verdict. {gap.Message}", .. NotRun()]);
-            return Verdict.None;
+            return Verdict.NoVerdict;
         }
 
         IEnumerable<string> NotRun() => ran < steps.Count ? [$"  Not run: {string.Join(", ", steps.Skip(ran))}"] : [];
@@ -190,6 +210,9 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                     foreach (var part in parts)
                         Saw(part, compared: true);
                     var differences = Values.Compare(value, given, string.Join('.', path));
+                    // A subscript can contain an actual map key. Only the field path can leave the test.
+                    if (differences.Count > 0)
+                        _difference ??= redacted || differences[0].Path.Length == 0 ? label : differences[0].Path.Split('[')[0];
                     lines.AddRange(redacted && differences.Count > 0
                         ? [Line(label, new Difference("", null, null))]
                         : differences.Select(difference => Line(difference.Path.Length == 0 ? label : difference.Path, difference)));
@@ -198,7 +221,10 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                     Saw($"{label} (case only)", compared: true);
                     var name = value is null ? Values.Text(null) : Values.CaseOf(value);
                     if (name != (string)given!)
+                    {
+                        _difference ??= label;
                         lines.Add(Line(label, redacted ? new Difference("", null, null) : new Difference("", name, (string)given!)));
+                    }
                     break;
                 default:
                     foreach (var part in parts)
@@ -239,6 +265,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
 
     private void Saw(string part, bool compared)
     {
+        (compared ? _compared : _ignored).Add(part);
         var (before, seen) = _parts.GetValueOrDefault(part);
         _parts[part] = (before + (compared ? 1 : 0), seen + 1);
     }
@@ -247,7 +274,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
     {
         Verdict.Agrees => "AGREES",
         Verdict.Differs => "DIFFERS",
-        Verdict.None => "NO VERDICT",
+        Verdict.NoVerdict => "NO VERDICT",
         _ => "NOT RUN",
     };
 
@@ -258,7 +285,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
             (Verdict.Agrees, var count) => $"{count} cases agree",
             (Verdict.Differs, 1) => "1 case differs",
             (Verdict.Differs, var count) => $"{count} cases differ",
-            (Verdict.None, var count) => $"{count} without a verdict",
+            (Verdict.NoVerdict, var count) => $"{count} without a verdict",
             (_, var count) => $"{count} not run",
         }));
 

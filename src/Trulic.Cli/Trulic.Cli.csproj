@@ -43,6 +43,7 @@
     <PackageReference Include="Spectre.Console.Cli" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Trulic.HostTesting\HostTestRecord.cs" Link="Inspection\HostTestRecord.cs" />
     <InternalsVisibleTo Include="Trulic.Cli.Tests" />
     <InternalsVisibleTo Include="Trulic.Benchmarks" />
   </ItemGroup>

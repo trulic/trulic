@@ -29,3 +29,5 @@ static Trulic.HostTesting.HostCheck.RunAsync<TState, TStep, TError>(Trulic.HostT
 static Trulic.HostTesting.HostCheck.RunAsync<TState, TStep>(Trulic.HostTesting.IHostUnderTest<TState, TStep>! host, System.Func<TState, TStep, TState>! rule, System.Collections.Generic.IReadOnlyList<Trulic.HostTesting.HostCase<TState, TStep>!>! cases) -> System.Threading.Tasks.Task<Trulic.HostTesting.HostReport!>!
 static Trulic.HostTesting.HostCheck.RunAsync<TState, TStep>(Trulic.HostTesting.IHostUnderTest<TState, TStep>! host, System.Func<TState, TStep, Trulic.Runtime.DomainOutcome<TState>!>! rule, System.Collections.Generic.IReadOnlyList<Trulic.HostTesting.HostCase<TState, TStep>!>! cases) -> System.Threading.Tasks.Task<Trulic.HostTesting.HostReport!>!
 static Trulic.HostTesting.HostEvents.NotExposed.get -> System.Collections.Generic.IEnumerable<object!>!
+Trulic.HostTesting.HostCheckException.Report.get -> Trulic.HostTesting.HostReport!
+Trulic.HostTesting.HostReport.ToJson(System.Reflection.MethodInfo! test, params System.Reflection.Assembly![]! application) -> string!

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <TrulicProductionEmit>false</TrulicProductionEmit>
+    <TrulicProductionEmit>true</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
     <!-- The wiring an adopter gets from the package reference. -->

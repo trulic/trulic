@@ -34,6 +34,10 @@ internal sealed record GuideEvidence(string State, string? Reason, JsonObject? A
         }
     }
 
+    internal string? Link(Declaration item, string? anchor) =>
+        anchor is null || item.Paths?.Production.Reason is not null ? null :
+            Link(item.Target.Module + ".md", anchor) ?? Link("index.html", "m-" + item.Target.Module + anchor);
+
     internal string? Link(string file, string anchor)
     {
         if (!_pages.TryGetValue(file, out var text)) _pages[file] = text = Page(file);

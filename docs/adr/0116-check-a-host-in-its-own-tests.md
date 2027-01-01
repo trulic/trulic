@@ -31,6 +31,7 @@ The cases could come from the histories in the `verify` blocks. A row can hide a
 ## Limits
 
 A check that agrees covers the cases that it ran. It is no evidence for the claims of the rules, and the generated docs do not show it.
+A reviewer can [inspect an explicit report beside the guide](0136-link-host-tests-to-their-build.md).
 It runs one step at a time, so it finds no race between two requests.
 A `flow` across two machines and the creation of a value are not steps.
 Reopen this decision when the histories of a build have a public form that a test can read.

@@ -4,8 +4,9 @@ namespace Trulic.HostTesting;
 /// is the first one that the host or the rule threw.</summary>
 public sealed class HostCheckException : Exception
 {
-    internal HostCheckException(string report, Exception? innerException)
-        : base(report, innerException)
-    {
-    }
+    internal HostCheckException(HostReport report, Exception? innerException)
+        : base(report.ToString(), innerException) => Report = report;
+
+    /// <summary>The same report that a successful check returns, with each failed case and step.</summary>
+    public HostReport Report { get; }
 }

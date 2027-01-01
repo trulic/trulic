@@ -459,6 +459,140 @@ public sealed class MapCommandTests : IDisposable
     }
 
     [Fact]
+    public void A_host_test_belongs_to_one_application_rule_and_guide()
+    {
+        const string source = """
+            module Shop.Prices
+            union Light {
+              Off
+              On
+              transitions {
+                init Off
+                Go: Off => On
+                Stop: On => Off
+                verify "cycle" {
+                  Go(Light.Off) == Light.On
+                  then Stop() == Light.Off
+                }
+              }
+            }
+            """;
+        File.WriteAllText(In("Prices.trulic"), source);
+        File.WriteAllText(In("trulic.json"), """{"docs":{"formats":["markdown","json"]}}""");
+        Domain(source: source);
+        Build("Shop", ["class Checkout { static void Main() => Shop.Prices.LightTransitions.Go(null); }"], true, "Domain.dll");
+        string[] files = ["--app", "Shop.dll", "--assembly", "Domain.dll"];
+        string[] args = [.. files, "--host-report", "checkout.json"];
+        var build = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(build.ExitCode == 0, build.Output);
+        var page = In("docs/generated/Shop.Prices.md");
+        var before = File.ReadAllText(page);
+        var domain = Digest.Of(File.ReadAllBytes(In("Domain.dll")));
+        var app = Digest.Of(File.ReadAllBytes(In("Shop.dll")));
+        var record = $$$"""
+            {
+              "version":1,"test":"Checkout.Retry","application":["{{{domain}}}","{{{app}}}"],"domain":"{{{domain}}}",
+              "cases":[
+                {"result":"differs","steps":[
+                  {"command":{"module":"Shop.Prices","owner":"Light","key":"Go"},"result":"agrees","compared":["answers"],"ignored":["events","Light"],"difference":null},
+                  {"command":{"module":"Shop.Prices","owner":"Light","key":"Stop"},"result":"differs","compared":["Light"],"ignored":["events","answers"],"difference":"Light"},
+                  {"command":{"module":"Shop.Prices","owner":"Light","key":"Go"},"result":"notRun","compared":[],"ignored":[],"difference":null}
+                ]},
+                {"result":"noVerdict","steps":[
+                  {"command":{"module":"Shop.Prices","owner":"Light","key":"Go"},"result":"noVerdict","compared":[],"ignored":[],"difference":null}
+                ]}
+              ]
+            }
+            """;
+        static JsonNode Reports(JsonNode result) => result["host"]!["observations"]!["reports"]!;
+        JsonNode Show(string target)
+        {
+            var run = CliCommandHarness.RunIn<ShowCommand>(_root, "show", [target, "--json", .. args]);
+            Assert.True(run.ExitCode == 0, run.Output);
+            return JsonNode.Parse(run.Output)!;
+        }
+        var absent = Map(files);
+        Assert.Equal("""[{"status":"absent"}]""", Reports(absent).ToJsonString());
+        Assert.True(JsonNode.DeepEquals(absent, Map(args)));
+        File.WriteAllText(In("checkout.json"), record);
+        var map = Map(args);
+        Assert.True(JsonNode.DeepEquals(absent["declarations"], map["declarations"]));
+        Assert.Equal("possible", (string?)Paths(map, "Go")["production"]!["status"]);
+        Assert.True(JsonNode.DeepEquals(Reports(map), Reports(Show("Go"))));
+        Assert.Single(Reports(Show("Stop"))[0]!["cases"]!.AsArray());
+        var expected = $$$"""
+            [{"status":"current","test":"Checkout.Retry","applicationRevision":"{{{Digest.OfParts([domain, app])}}}","domainRevision":"{{{domain}}}",
+              "cases":[
+                {"number":1,"result":"differs","steps":[
+                  {"rule":"transition:Shop.Prices.Light.Go","result":"agrees","compared":["answers"],"ignored":["events","Light"],"guide":"docs/generated/Shop.Prices.md#/unions/Light/command/Go"},
+                  {"rule":"transition:Shop.Prices.Light.Stop","result":"differs","compared":["Light"],"ignored":["events","answers"],"difference":"Light","guide":"docs/generated/Shop.Prices.md#/unions/Light/command/Stop"},
+                  {"rule":"transition:Shop.Prices.Light.Go","result":"notRun"}
+                ]},
+                {"number":2,"result":"noVerdict","steps":[{"rule":"transition:Shop.Prices.Light.Go","result":"noVerdict"}]}
+              ]}]
+            """;
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), Reports(map)), Reports(map).ToString());
+        var text = CliCommandHarness.RunIn<MapCommand>(_root, "map", args);
+        Assert.Equal(0, text.ExitCode);
+        var lines = text.Output.ReplaceLineEndings("\n");
+        Assert.Equal($"""
+            Host test Checkout.Retry — current
+              Application {Digest.OfParts([domain, app])}  Domain {domain}
+              Case 1 — differs
+                1. transition:Shop.Prices.Light.Go — agrees
+                  Compared — answers
+                  Ignored — events, Light
+                  Guide — docs/generated/Shop.Prices.md#/unions/Light/command/Go
+                2. transition:Shop.Prices.Light.Stop — differs
+                  First difference — Light
+                  Compared — Light
+                  Ignored — events, answers
+                  Guide — docs/generated/Shop.Prices.md#/unions/Light/command/Stop
+                3. transition:Shop.Prices.Light.Go — not run
+              Case 2 — no verdict
+                1. transition:Shop.Prices.Light.Go — no verdict
+
+            """, lines[lines.IndexOf("Host test ", StringComparison.Ordinal)..lines.IndexOf("union Shop.Prices", StringComparison.Ordinal)]);
+        Assert.Equal(before, File.ReadAllText(page));
+        File.AppendAllText(page, "edited");
+        Assert.Null(Reports(Show("Go"))[0]!["cases"]![0]!["steps"]![0]!["guide"]);
+        File.WriteAllText(In("checkout.json"), record.Replace(app, new string('0', 64), StringComparison.Ordinal));
+        var stale = Reports(Map(args))[0]!;
+        Assert.Equal("staleApplication", (string?)stale["status"]);
+        Assert.Null(stale["cases"]);
+        File.WriteAllText(In("checkout.json"), record);
+        File.AppendAllText(In("Prices.trulic"), "\n// new revision");
+        stale = Reports(Show("Go"))[0]!;
+        Assert.Equal("staleRule", (string?)stale["status"]);
+        Assert.Null(stale["cases"]);
+    }
+
+    [Fact]
+    public void An_unresolved_step_and_an_invalid_report_give_no_rule_credit()
+    {
+        Domain();
+        var domain = Digest.Of(File.ReadAllBytes(In("Domain.dll")));
+        var record = $$$"""
+            {"version":1,"test":"Checkout.Custom","application":["{{{domain}}}"],"domain":"{{{domain}}}",
+             "cases":[{"result":"agrees","steps":[{"command":null,"result":"agrees","compared":["answers"],"ignored":[],"difference":null}]}]}
+            """;
+        File.WriteAllText(In("custom.json"), record);
+        File.WriteAllText(In("wrong.json"), record.Replace("answers", "private@example.com", StringComparison.Ordinal));
+        File.WriteAllText(In("invalid.json"), record.Replace("agrees", "differs", StringComparison.Ordinal));
+        File.WriteAllText(In("new.json"), record.Replace("version\":1", "version\":2", StringComparison.Ordinal));
+        var result = Map("--app", "Domain.dll", "--host-report", "custom.json", "--host-report", "wrong.json",
+            "--host-report", "invalid.json", "--host-report", "new.json", "--host-report", "missing.json");
+        var reports = result["host"]!["observations"]!["reports"]!;
+        Assert.Equal(["unresolved", "unavailable", "unavailable", "unavailable", "absent"],
+            reports.AsArray().Select(r => (string?)r!["status"]));
+        Assert.Equal("""[{"number":1,"result":"unresolved","steps":[{"result":"unresolved"}]}]""", reports[0]!["cases"]!.ToJsonString());
+        Assert.DoesNotContain("private", reports.ToJsonString());
+        var error = CliCommandHarness.RunIn<ShowCommand>(_root, "show", "Old", "--host-report", "custom.json", "--json");
+        Assert.Equal(1, error.ExitCode);
+        Assert.Equal("""{"version":1,"error":"Select the application with --app."}""", JsonNode.Parse(error.Output)!.ToJsonString());
+    }
+
+    [Fact]
     public void Invalid_input_returns_a_single_json_error()
     {
         var (exit, output) = CliCommandHarness.RunIn<MapCommand>(_root, "map", "--app", "Prices.trulic", "--json");

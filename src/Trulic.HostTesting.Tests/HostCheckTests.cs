@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using Store.Orders;
 using Xunit;
 using static Store.Orders.Order;
@@ -72,6 +74,55 @@ public class HostCheckTests
 
             Compared: Id, Total, Customer, Lines, Labels, Note, Status, events, answers, rejection details.
             """, await FailureAsync(host, Underpayment, Payment));
+    }
+
+    [Fact]
+    public async Task Export_keeps_the_first_difference_and_the_gaps_without_test_values()
+    {
+        var test = GetType().GetMethod(nameof(Export_keeps_the_first_difference_and_the_gaps_without_test_values))!;
+        var resets = 0;
+        var host = new OrderHost
+        {
+            Reset = _ => { if (++resets == 2) throw new TimeoutException("private failure"); },
+            Save = (before, command, next) => command is Command.Pay && resets == 1 ? Paid(before) : next,
+            Expose = order => new HostState<Order>()
+                .NotExposed(o => o.Id).NotExposed(o => o.Total).NotExposed(o => o.Customer)
+                .NotExposed(o => o.Lines).NotExposed(o => o.Labels).NotExposed(o => o.Note)
+                .Case(o => o.Status, order.Status is OrderStatus.Variants.Paid ? "Paid" : "Draft"),
+            Show = _ => HostEvents.NotExposed,
+        };
+        var refusal = new HostCase<Order, Command>("private name", Draft, [new Command.Pay(TooLittle)]);
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => RunAsync(host, Underpayment, refusal, refusal));
+        var app = GetType().Assembly;
+        var domain = typeof(Order).Assembly;
+        static string Hash(System.Reflection.Assembly file) =>
+            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file.Location)));
+        var pay = """{"module":"Store.Orders","owner":"Order","key":"Pay"}""";
+        var scope = """
+            "compared":["answers","rejection details","Status (case only)"],"ignored":["Id","Total","Customer","Lines","Labels","Note","events"]
+            """;
+        var notRun = """
+            "result":"notRun","compared":[],"ignored":[],"difference":null
+            """;
+        var expected = $$$"""
+            {
+              "version":1,"test":"{{{GetType().FullName}}}.{{{test.Name}}}",
+              "application":["{{{Hash(domain)}}}","{{{Hash(app)}}}"],"domain":"{{{Hash(domain)}}}",
+              "cases":[
+                {"result":"differs","steps":[
+                  {"command":{{{pay}}},"result":"differs",{{{scope}}},"difference":"Status"},
+                  {"command":{{{pay}}},{{{notRun}}}},
+                  {"command":{"module":"Store.Orders","owner":"Order","key":"Ship"},{{{notRun}}}}
+                ]},
+                {"result":"noVerdict","steps":[{"command":{{{pay}}},{{{notRun}}}}]},
+                {"result":"agrees","steps":[{"command":{{{pay}}},"result":"agrees",{{{scope}}},"difference":null}]}
+              ]
+            }
+            """;
+        var json = failure.Report.ToJson(test, app);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), JsonNode.Parse(json)), json);
+        var success = (await RunAsync(host, refusal)).ToJson(test, app);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(json)!["cases"]![2], JsonNode.Parse(success)!["cases"]![0]));
     }
 
     [Fact]

@@ -1,6 +1,12 @@
 {
   "0.6": [
     {
+      "topic": "tooling",
+      "section": "review-a-host-test",
+      "title": "Find the wrong save before a retry hides it",
+      "description": "Checkout refuses a payment but saves the order as paid. Follow the first difference in the host test to the exact rule it compared."
+    },
+    {
       "topic": "governance",
       "section": "try-two-leaks",
       "title": "Keep a private name off a public badge",

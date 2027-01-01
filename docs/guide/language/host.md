@@ -96,6 +96,9 @@ Keep the tests of a rule in its `verify` block, where the build checks that they
 a change. Test the code around the rule in C#. The package `Trulic.HostTesting` runs the
 same commands against the rule and the application, and names the first command after
 which the answer, the saved state or the events differ.
+Export the report with `HostReport.ToJson`. Pass `--host-report checkout.json`
+to `trulic map` or `trulic show` with the same application and domain assemblies.
+A test covers only the steps and fields it compared.
 
 ## Check the caller
 
