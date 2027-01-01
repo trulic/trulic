@@ -1549,9 +1549,14 @@ public static partial class TaintAnalyzer
                 else if (locals.TracksFields(ctx) && HirBinder.Unwrap(call.Callee) is BoundMemberAccess walk
                     && (walk.Member == "remove" || Operation(call)?.ResultKind is CollectionResultKind.Walk
                         or CollectionResultKind.ElementOption or CollectionResultKind.StringList))
+                {
                     tags.UnionWith(InferExpressionTags(walk.Object, func, ctx, locals));
+                    if (Operation(call)?.ResultKind == CollectionResultKind.Walk)
+                        tags.UnionWith(Project(call, Cardinality, func, ctx, locals));
+                }
                 else if (locals.TracksFields(ctx) && Operation(call) is
                     { ResultKind: CollectionResultKind.LambdaList or CollectionResultKind.Zipped or CollectionResultKind.NumericSelector
+                        or CollectionResultKind.Boolean or CollectionResultKind.Integer
                         or CollectionResultKind.FoldSeed or CollectionResultKind.ReduceElement } operation
                     && operation.CallbackArgumentIndex < call.Arguments.Length && operation.CallbackArgumentIndex >= 0
                     && HirBinder.Unwrap(call.Arguments[operation.CallbackArgumentIndex]) is BoundLambda callback)

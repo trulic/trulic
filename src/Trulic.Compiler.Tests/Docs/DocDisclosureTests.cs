@@ -139,16 +139,18 @@ public sealed class DocDisclosureTests
     }
 
     [Theory]
-    [InlineData("ps")]
-    [InlineData("[ps].Flatten")]
-    public void StructuralFoldHidesTheCountOfProtectedChildren(string children)
+    [InlineData("ps.sum(_ => 1)")]
+    [InlineData("[ps].Flatten.sum(_ => 1)")]
+    [InlineData("Map<Integer, Integer> { ps.Length: 1, 1: 2 }.Length")]
+    [InlineData("match [ps.Length, 0].groupBy(x => x).get(0) { Some(g) => g.Length, None => 0 }")]
+    public void StructuralFoldHidesTheCountOfProtectedChildren(string count)
     {
         var function = Build($$"""
             module Probe.Trees
             tag Secret redacts
             shape Tree { Parts: List<Tree> }
             pure Read(t: @Secret Tree): Integer {
-              return fold t { Tree { Parts: ps } => {{children}}.sum(_ => 1) }
+              return fold t { Tree { Parts: ps } => {{count}} }
               verify "read" { (Tree { Parts: [Tree { Parts: [] }] }) == 1 }
             }
             """).Functions.Single();

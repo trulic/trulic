@@ -254,6 +254,53 @@ public class TagPolicyTests
             """, (7, "Show.x"));
     }
 
+    [Theory]
+    [InlineData("Map<Integer, Integer> { ps.Length: 1, 0: 2 }.Length")]
+    [InlineData("(bag with { Named[ps.Length]: 1 }).Named.Length")]
+    [InlineData("match [ps.Length, 0].groupBy(x => x).get(0) { Some(g) => g.Length, None => 0 }")]
+    [InlineData("match [ps.Length, 0].groupBy(x => x).Values.get(0) { Some(g) => g.Length, None => 0 }")]
+    [InlineData("match [ps.Length, 0].groupBy(x => x).Entries.get(0) { Some(e) => e.Value.Length, None => 0 }")]
+    [InlineData("[1, 2].take(ps.Length).count(_ => true)")]
+    [InlineData("[[1, 2].take(ps.Length), [1]].Distinct.Length")]
+    public void StructuralFoldKeepsTheChildCountThroughKeysAndNestedLists(string count)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { @Contact Parts: List<Tree> }
+            shape Bag { Named: Map<Integer, Integer> }
+            private pure Show(x: @Analytics Integer): Integer { return x }
+            pure Count(t: Tree, bag: Bag): Integer {
+              return fold t { Tree { Parts: ps } => Show({{count}}) }
+            }
+            pure Fixed(t: Tree, bag: Bag): Integer {
+              return fold t { Tree { Parts: ps } =>
+                Show(Map<Integer, Integer> { 0: ps.Length, 1: 1 }.Length) +
+                Show((bag with { Named[0]: ps.Length }).Named.Length)
+              }
+            }
+            """, (8, "Show.x"));
+    }
+
+    [Fact]
+    public void StructuralFoldKeepsTheCountWhenAPredicateIgnoresEachElement()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { @Contact Parts: List<Tree> }
+            private pure Show(x: @Analytics Boolean): Integer { return x ? 1 : 0 }
+            pure Count(t: Tree): Integer {
+              return fold t { Tree { Parts: ps } =>
+                Show([1].take(ps.Length).any(_ => true)) +
+                Show([1].take(ps.Length).all(_ => false))
+              }
+            }
+            """, (8, "Show.x"), (9, "Show.x"));
+    }
+
     [Fact]
     public void StructuralFoldCountsTheListThatSuppliedTheChildren()
     {

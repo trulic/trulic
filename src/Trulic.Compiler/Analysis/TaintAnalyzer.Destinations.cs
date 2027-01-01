@@ -354,6 +354,8 @@ public static partial class TaintAnalyzer
         }
         if (name == Cardinality)
         {
+            if (source is BoundMap { Entries.Length: > 1 })
+                return Project(source, Entry + "|Key", caller, context, scope);
             if (source is BoundList or BoundMap) return selected;
             if (source is BoundCall transform && HirBinder.Unwrap(transform.Callee) is BoundMemberAccess receiver
                 && (receiver.Member == "remove" || Operation(transform)?.ResultKind is CollectionResultKind.LambdaList
@@ -388,6 +390,8 @@ public static partial class TaintAnalyzer
                         if (name == Element || tail == "Value" || tail?.StartsWith("Value|", StringComparison.Ordinal) == true)
                         {
                             var group = name == Element ? tail : AfterStep(tail);
+                            if (group == Cardinality)
+                                return Project(operation, Cardinality, caller, context, scope);
                             return Project(access.Object, group ?? Element, caller, context, scope);
                         }
                         tail = AfterStep(tail);
@@ -487,7 +491,14 @@ public static partial class TaintAnalyzer
                 foreach (var write in Destinations.Writes(owner, part, context))
                 {
                     var readPath = AtWrite(owner, path, write.Path, context);
-                    if (write.Path == readPath || write.Path.StartsWith(readPath + "|", StringComparison.Ordinal))
+                    // A key can replace an existing entry or insert a new one. The value cannot change the size.
+                    if (readPath.EndsWith("|" + Cardinality, StringComparison.Ordinal)
+                        && write.Path == readPath.Substring(0, readPath.Length - Cardinality.Length) + Entry + "|Key")
+                    {
+                        selected.UnionWith(Project(update.Base, write.Path, caller, context, scope));
+                        selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
+                    }
+                    else if (write.Path == readPath || write.Path.StartsWith(readPath + "|", StringComparison.Ordinal))
                         selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
                     else if (readPath.StartsWith(write.Path + "|", StringComparison.Ordinal))
                     {
