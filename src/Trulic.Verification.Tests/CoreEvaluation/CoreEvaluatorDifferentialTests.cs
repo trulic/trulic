@@ -1023,10 +1023,8 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
 
     private int AssertParity(string configPath, bool requireRows = true)
     {
-        var root = TrulicRoot.Open(configPath);
-        Assert.False(root.HasErrors, string.Join(Environment.NewLine, root.Diagnostics.Select(d => d.Message)));
-        var (modules, paths) = Analyze(root.Sources.Select(path => (path, File.ReadAllText(path))).ToList());
-        var comparison = CoreEvaluatorParity.Compare(modules, paths, root.Config);
+        var project = ParityProject.Open(configPath);
+        var comparison = CoreEvaluatorParity.Compare(project.Modules, project.Paths, project.Root.Config);
         output.WriteLine(comparison.Report);
         if (Environment.GetEnvironmentVariable("TRULIC_PARITY_REPORT") is { Length: > 0 } reportPath)
             File.AppendAllText(reportPath, configPath + Environment.NewLine + comparison.Report);

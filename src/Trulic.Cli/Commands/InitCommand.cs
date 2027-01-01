@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.CommandPolicy;
 using Trulic.Verification;
 
 namespace Trulic.Cli.Commands;
@@ -39,6 +40,11 @@ public sealed class InitCommand : Command<InitCommand.Settings>
     {
         var targetDir = Path.GetFullPath(settings.Directory);
         System.IO.Directory.CreateDirectory(targetDir);
+        if (!CommandPolicyFunctions.ValidLayout(settings.Workspace, settings.InHost))
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] --in-host cannot be used with --workspace. Set \"layout\": \"in-host\" on each in-host member project instead.");
+            return 1;
+        }
         if (settings.Workspace)
             return InitWorkspace(targetDir, settings);
 
@@ -96,11 +102,6 @@ public sealed class InitCommand : Command<InitCommand.Settings>
     /// a trulic.json is a member. It owns no module and needs no .csproj.</summary>
     private static int InitWorkspace(string targetDir, Settings settings)
     {
-        if (settings.InHost)
-        {
-            AnsiConsole.MarkupLine("[red]Error:[/] --in-host cannot be used with --workspace. Set \"layout\": \"in-host\" on each in-host member project instead.");
-            return 1;
-        }
         var created = new List<string>();
         var skipped = new List<string>();
         var projects = ProjectsBelow(targetDir, out var workspaces);

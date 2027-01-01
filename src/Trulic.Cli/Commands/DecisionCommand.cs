@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.CommandPolicy;
 using Trulic.Cli.Output;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
@@ -246,9 +247,12 @@ public static class DecisionCommands
         {
             if (settings is ChangeSettings changeSettings)
             {
-                if (changeSettings.Selection.Length == 0 || string.IsNullOrWhiteSpace(changeSettings.Reviewer))
+                var missing = CommandPolicyFunctions.Review(changeSettings.Selection.Length > 0,
+                    !string.IsNullOrWhiteSpace(changeSettings.Reviewer), action == "acknowledge",
+                    !string.IsNullOrWhiteSpace(changeSettings.Reason));
+                if (missing == Missing.SelectionOrReviewer)
                     throw new InvalidDataException("Select the targets and supply --reviewer.");
-                if (action == "acknowledge" && string.IsNullOrWhiteSpace(changeSettings.Reason))
+                if (missing == Missing.Reason)
                     throw new InvalidDataException("Supply --reason for the acknowledgement.");
             }
             var root = TrulicRoot.Find(CommandInput.StartDirectory) ?? throw new InvalidDataException("No trulic.json found.");
@@ -265,9 +269,8 @@ public static class DecisionCommands
             var shown = all.Where(e => settings switch
             {
                 ShowSettings show => e.Id == show.Id,
-                ListSettings list => !list.Open && !list.NeedsReview && !list.Unconfirmed ||
-                    list.Open && e.Status == "Open" || list.NeedsReview && e.Status == "NeedsReview" ||
-                    list.Unconfirmed && e.Unconfirmed,
+                ListSettings list => CommandPolicyFunctions.IncludeDecision(list.Open, list.NeedsReview,
+                    list.Unconfirmed, e.Status, e.Unconfirmed),
                 _ => true,
             }).ToArray();
             if (action == "show" && shown.Length != 1) throw new InvalidDataException("Unknown decision.");
@@ -300,7 +303,8 @@ public static class DecisionCommands
                 }
                 if (report.Incomplete) Write("Project analysis incomplete.");
             }
-            return report.Incomplete || action == "check" && report.Diagnostics.Any(d => d.Severity == "Error") ? 1 : 0;
+            return CommandPolicyFunctions.DecisionFails(report.Incomplete, action == "check",
+                report.Diagnostics.Any(d => d.Severity == "Error")) ? 1 : 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {

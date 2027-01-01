@@ -144,8 +144,9 @@ internal sealed class ProofArtifactWriter : IDisposable
                 claim.Line, claim.Column, claim.Outcome, files));
         }
 
-        _canPublish = failures.Count == 0;
-        if (_canPublish && Claims.All(c => c.Query is null))
+        var publication = ProofCheckingFunctions.Manifest(failures.Count > 0, Claims.Any(c => c.Query is not null));
+        _canPublish = publication != Publication.Blocked;
+        if (publication == Publication.Empty)
             failures.Add(new("verification run", ProofLogGenerationStatus.GenerationRejected));
         return failures;
     }

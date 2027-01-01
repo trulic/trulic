@@ -1,4 +1,5 @@
 using Spectre.Console;
+using Trulic.Cli.OutputPolicy;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Cli;
@@ -14,13 +15,15 @@ internal static class DiagnosticOutput
     }
 
     public static string Position(string? sourceFile, int line, int column) =>
-        (sourceFile, line > 0) switch
-        {
-            (not null, true) => $"{sourceFile}({line},{column})",
-            (not null, false) => sourceFile,
-            (null, true) => $"({line},{column})",
-            (null, false) => "",
-        };
+        (sourceFile ?? "") + (line > 0 ? $"({line},{column})" : "");
+
+    internal static BuildSeverity Severity(DiagnosticSeverity severity) => severity switch
+    {
+        DiagnosticSeverity.Error => BuildSeverity.Error,
+        DiagnosticSeverity.Warning => BuildSeverity.Warning,
+        DiagnosticSeverity.Info => BuildSeverity.Info,
+        _ => throw new ArgumentOutOfRangeException(nameof(severity)),
+    };
 
     public static string Location(Diagnostic diagnostic, string? sourceFile)
     {
@@ -30,17 +33,11 @@ internal static class DiagnosticOutput
 
     public static void WriteDiagnosticLine(Diagnostic diagnostic, string? sourceFile)
     {
-        var (color, prefix) = diagnostic.Severity switch
-        {
-            DiagnosticSeverity.Error => ("red", "ERR"),
-            DiagnosticSeverity.Warning => ("yellow", "WRN"),
-            _ => ("blue", "INF"),
-        };
-
+        var mark = OutputPolicyFunctions.DiagnosticMark(Severity(diagnostic.Severity));
         var location = Markup.Escape(Location(diagnostic, sourceFile));
 
         AnsiConsole.MarkupLine(
-            $"  [{color}]{prefix} {diagnostic.Code}[/]{location}: {Markup.Escape(diagnostic.Message)}");
+            $"  [{mark.Color}]{mark.Label} {diagnostic.Code}[/]{location}: {Markup.Escape(diagnostic.Message)}");
         if (diagnostic.Help is { Length: > 0 } help)
             AnsiConsole.MarkupLine($"       {Markup.Escape(help).Replace("\n", "\n       ", StringComparison.Ordinal)}");
         if (Output.GitHubActions.Current is { } github)
@@ -73,6 +70,5 @@ internal static class DiagnosticOutput
     }
 
     private static bool UseColor() =>
-        !Console.IsOutputRedirected
-        && Environment.GetEnvironmentVariable("NO_COLOR") is null;
+        OutputPolicyFunctions.UseColor(Console.IsOutputRedirected, Environment.GetEnvironmentVariable("NO_COLOR") is not null);
 }

@@ -953,6 +953,8 @@ public sealed class ExplorationCommandTests : IDisposable
     }
 
     [Theory]
+    [InlineData("--explore-rule", "  ", "a fully qualified rule")]
+    [InlineData("--explore-budget", "1.5", "an integer from 1 to 100000")]
     [InlineData("--explore-budget", "0", "an integer from 1 to 100000")]
     [InlineData("--explore-budget", "100001", "an integer from 1 to 100000")]
     [InlineData("--explore-seed", "2147483648", "an integer from 0 to 2147483647")]

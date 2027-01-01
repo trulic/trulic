@@ -54,6 +54,7 @@
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Lsp\Trulic.Lsp.csproj" />
+    <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
     <!-- Trulic.Verification is a RID-agnostic Exe (launched via `dotnet Trulic.Verification.dll`);
          undefine RID/R2R properties on the ProjectReference so it builds once without duplicate runtimeconfig.json
          while Trulic.Cli's publish step still ReadyToRun-compiles its assembly into each RID tool package. -->

@@ -1,10 +1,10 @@
 module Trulic.Cli.OutputPolicy
 
+import Trulic.Verification.VerificationPolicy { VerificationState }
+
 rationale {
-  The pure decisions behind how `trulic compile` reports while it works:
-  which progress style the mutation step shows, when a log gets a progress
-  line, and which GitHub Actions command annotates a diagnostic. The build
-  calls the functions generated from this module.
+  Keep a build log short without hiding a failed check or missing evidence.
+  The console and GitHub Actions report the same diagnostic severity.
 }
 
 /// How `trulic compile` shows the progress of its mutation step.
@@ -69,5 +69,122 @@ pure AnnotationCommandOf(severity: BuildSeverity): String {
     (BuildSeverity.Error) == "error"
     (BuildSeverity.Warning) == "warning"
     (BuildSeverity.Info) == "notice"
+  }
+}
+
+private shape Mark {
+  Color: String
+  Label: String
+}
+
+private pure DiagnosticMark(severity: BuildSeverity): Mark {
+  return match severity {
+    Error => Mark { Color: "red", Label: "ERR" }
+    Warning => Mark { Color: "yellow", Label: "WRN" }
+    Info => Mark { Color: "blue", Label: "INF" }
+  }
+
+  verify "each diagnostic severity" {
+    (BuildSeverity.Error) is { Color: "red", Label: "ERR" }
+    (BuildSeverity.Warning) is { Color: "yellow", Label: "WRN" }
+    (BuildSeverity.Info) is { Color: "blue", Label: "INF" }
+  }
+}
+
+private pure ResultMark(state: VerificationState): Mark {
+  return match state {
+    Verified => Mark { Color: "green", Label: "PASS" }
+    Failed => Mark { Color: "red", Label: "FAIL" }
+    Unverified => Mark { Color: "red", Label: "UNV " }
+    Refused => Mark { Color: "yellow", Label: "REF " }
+  }
+
+  verify "the four states have distinct labels" {
+    (VerificationState.Verified) is { Color: "green", Label: "PASS" }
+    (VerificationState.Failed) is { Color: "red", Label: "FAIL" }
+    (VerificationState.Unverified) is { Color: "red", Label: "UNV " }
+    (VerificationState.Refused) is { Color: "yellow", Label: "REF " }
+  }
+}
+
+private enum CrossCheck {
+  Absent
+  Confirmed
+  Disputed
+  NotRun
+  EmptyDomain
+}
+
+private pure CheckLabel(cross: CrossCheck, duplicate: Boolean): String {
+  if (duplicate) {
+    return ""
+  }
+  return match cross {
+    Absent => ""
+    Confirmed => "cross-checked"
+    Disputed => "disputed by the run"
+    NotRun => "not cross-checked"
+    EmptyDomain => "empty assertion domain"
+  }
+
+  verify "show a separate detail once" {
+    (CrossCheck.Absent, false) == ""
+    (CrossCheck.Confirmed, true) == ""
+    (CrossCheck.Confirmed, false) == "cross-checked"
+    (CrossCheck.Disputed, false) == "disputed by the run"
+    (CrossCheck.NotRun, false) == "not cross-checked"
+    (CrossCheck.EmptyDomain, false) == "empty assertion domain"
+  }
+}
+
+private pure NeedsAttention(
+  state: VerificationState,
+  domainNote: Boolean,
+  resourceLoss: Boolean
+): Boolean {
+  return state != VerificationState.Verified || domainNote || resourceLoss
+
+  verify "a successful result can still lose evidence or exclude inputs" {
+    (VerificationState.Verified, domainNote: false, resourceLoss: false) == false
+    (VerificationState.Verified, domainNote: true, resourceLoss: false) == true
+    (VerificationState.Verified, domainNote: false, resourceLoss: true) == true
+    (VerificationState.Failed, domainNote: false, resourceLoss: false) == true
+    (VerificationState.Unverified, domainNote: false, resourceLoss: false) == true
+    (VerificationState.Refused, domainNote: false, resourceLoss: false) == true
+  }
+}
+
+private pure PrintResult(attention: Boolean, cross: CrossCheck): Boolean {
+  return attention || cross == CrossCheck.NotRun || cross == CrossCheck.EmptyDomain
+
+  verify "an unanswered cross-check warrants a line of its own" {
+    (true, CrossCheck.Absent) == true
+    (false, CrossCheck.Absent) == false
+    (false, CrossCheck.Confirmed) == false
+    (false, CrossCheck.Disputed) == false
+    (false, CrossCheck.NotRun) == true
+    (false, CrossCheck.EmptyDomain) == true
+  }
+}
+
+private pure PrintMessage(attention: Boolean, witness: Boolean, reachability: Boolean): Boolean {
+  return attention || witness || reachability
+
+  verify "a witness or a table check explains an otherwise quiet result" {
+    (attention: false, witness: false, reachability: false) == false
+    (attention: true, witness: false, reachability: false) == true
+    (attention: false, witness: true, reachability: false) == true
+    (attention: false, witness: false, reachability: true) == true
+  }
+}
+
+private pure UseColor(redirected: Boolean, noColor: Boolean): Boolean {
+  return !redirected && !noColor
+
+  verify "the terminal must permit color" {
+    (redirected: false, noColor: false) == true
+    (redirected: true, noColor: false) == false
+    (redirected: false, noColor: true) == false
+    (redirected: true, noColor: true) == false
   }
 }

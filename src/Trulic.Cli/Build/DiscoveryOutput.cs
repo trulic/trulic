@@ -1,9 +1,9 @@
 using Spectre.Console;
+using Trulic.Cli.CommandPolicy;
 using Trulic.Cli.Commands;
 using Trulic.Compiler.Config;
 using Trulic.Verification;
 using Trulic.Verification.Discovery;
-using Trulic.Verification.DiscoveryPolicy;
 
 namespace Trulic.Cli.Build;
 
@@ -13,7 +13,7 @@ internal static class DiscoveryOutput
     internal const string Notice = "These describe the current code. They are not requirements.";
 
     internal static bool Enabled(TrulicProjectConfig config, CompileCommand.Settings settings) =>
-        !settings.NoDiscover && config.Verify?.Discover != false;
+        CommandPolicyFunctions.Discover(settings.NoDiscover, config.Verify?.Discover ?? true);
 
     internal static DiscoveryRun Run(VerifyRun run, string root, bool verbose, CompactReport? report, CancellationToken token)
     {
@@ -35,7 +35,7 @@ internal static class DiscoveryOutput
     /// <summary>Prints and returns each candidate about which the two engines disagree.</summary>
     internal static IReadOnlyList<string> Faults(DiscoveryRun found)
     {
-        string[] faults = [.. found.Properties.Where(p => p.Answer == Answer.Contradicted).Select(fault =>
+        string[] faults = [.. found.Properties.Where(p => CommandPolicyFunctions.DiscoveryFault(p.Answer)).Select(fault =>
             $"The solver and the interpreter disagree about {fault.Candidate.Target} ({Limit(fault)}). "
             + $"This can be a fault in Trulic. Please report it. {fault.Detail}")];
         foreach (var fault in faults) AnsiConsole.WriteLine("Discovery: " + fault);

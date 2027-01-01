@@ -4,14 +4,15 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.BuildPolicy;
 using Trulic.Cli.Output;
+using Trulic.Cli.ReportPolicy;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
-using Trulic.Compiler.Hir;
-using ClaimKind = Trulic.Verification.VerificationPolicy.ClaimKind;
 using Trulic.Verification;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Smt;
@@ -98,12 +99,13 @@ internal sealed class CompactReport : IDisposable
                 Analysis = check.Analysis, Modules = check.Modules, ModulePaths = check.ModulePaths,
                 ReferenceModules = check.ReferenceModules, ModuleDiagnostics = check.ModuleDiagnostics, Config = config,
             }, check.Sources, null);
+        var rules = CliPolicyAdapter.FailureRules(config);
         foreach (var row in check.FreshResults)
-            Result(row, check.Analysis, config, check.FreshFailures.GetValueOrDefault(row),
+            Result(row, check.Analysis, rules, check.FreshFailures.GetValueOrDefault(row),
                 check.WithheldFresh.ContainsKey(row) || check.ProtectedFreshKeys.Contains(VerifyRun.ClaimKey(row.TargetFunction, row.EntryName)));
         _reused += check.ReusedResults.Count;
         foreach (var entry in check.ReusedResults)
-            Result(FocusedCheck.ToMinimalResult(entry), check.Analysis, config, null, entry.IsProtected, entry.SelectedSites);
+            Result(FocusedCheck.ToMinimalResult(entry), check.Analysis, rules, null, entry.IsProtected, entry.SelectedSites);
     }
 
     internal void Build(VerifyRun run, string root, TrulicProjectConfig config,
@@ -111,6 +113,7 @@ internal sealed class CompactReport : IDisposable
     {
         _root = root;
         _skipped += run.SkippedClaims.Count;
+        var rules = CliPolicyAdapter.FailureRules(config);
         var bound = run.Analysis?.Hir ?? [];
         DocDiagnosticRedaction? disclosure = null;
         foreach (var row in run.Results)
@@ -119,7 +122,7 @@ internal sealed class CompactReport : IDisposable
                 && (withheld.ContainsKey(row) || BuildReports.HideResult(row,
                     run.ModuleFiles.FirstOrDefault(pair => ProjectFolders.SamePath(pair.Value, row.SourceFile)).Key,
                     disclosure ??= DocDiagnosticRedaction.ForBoundModules(bound), bound));
-            Result(row, run.Analysis, config, failures.GetValueOrDefault(row), hidden);
+            Result(row, run.Analysis, rules, failures.GetValueOrDefault(row), hidden);
         }
     }
 
@@ -172,24 +175,25 @@ internal sealed class CompactReport : IDisposable
             .SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundForall>()
             .FirstOrDefault(c => c.Location == location)?.Syntax;
 
-    private void Result(VerificationResult result, AnalysisResult? analysis, TrulicProjectConfig config,
+    private void Result(VerificationResult result, AnalysisResult? analysis, FailOn rules,
         FailedExample? failure, bool hidden, int[]? cachedSites = null)
     {
         var state = result.State;
         _counts[state] = _counts.GetValueOrDefault(state) + 1;
-        var failOn = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
+        var policyState = state.ToPolicy();
+        var rejected = BuildPolicyFunctions.RejectsClaim(rules, policyState, result.SampledCases is not null);
         if (state == VerificationState.Verified)
         {
             if (result.SampledCases is null) return;
             _sampled++;
-            if (failOn.Contains("sampled"))
+            if (rejected)
                 _findings.Add(new("claim", "error", "The project requires more than a sample.", Rule: result.TargetFunction,
                     File: Relative(result.SourceFile), Line: result.Line, Column: result.Column, State: "sampled", Rerun: FullBuild));
             return;
         }
 
         var rule = CheckOwners.DeclarationTarget(result.TargetFunction);
-        var example = _command == "check" || VerificationStatePolicy.ClaimKindOf(result) == ClaimKind.Verify;
+        var example = ReportPolicyFunctions.Example(_command == "check", VerificationStatePolicy.ClaimKindOf(result));
         var at = example ? CallerRows.Locate(analysis?.Hir ?? [], result) : null;
         var block = VerificationStatePolicy.IsForall(result)
             ? ClaimAt(analysis, rule, new(result.Line, result.Column)) : at?.Block.Syntax;
@@ -199,16 +203,21 @@ internal sealed class CompactReport : IDisposable
         var shown = failure?.Display ?? result;
         hidden |= analysis is null || shown.Expected == DocRedaction.Placeholder || shown.Actual == DocRedaction.Placeholder;
         var name = state.ToString().ToLowerInvariant();
-        var fails = example && state is VerificationState.Failed or VerificationState.Unverified
-            || failOn.Contains(name);
+        var severity = ReportPolicyFunctions.Severity(policyState, example, rejected);
         var line = result.Line.ToString(CultureInfo.InvariantCulture);
-        Repeat? rerun = hidden ? null : !example ? FullBuild
-            : at is null ? new(["check", "--all", "--fresh"], "all examples because the rule has no unique row")
-            : _prefix.Length > 0 ? new(["check", "--all", "--line", line, "--fresh"], "all workspace examples on this line")
-            : analysis!.Modules.Any(m => m.Name == rule) ? new(["check", "--all", "--line", line, "--fresh"], "all project examples on this line")
-            : new(["check", rule, "--line", line, "--fresh"],
-                "all examples of this rule on this line");
-        _findings.Add(new(example ? "example" : "claim", fails ? "error" : "warning",
+        var scope = ReportPolicyFunctions.Repeat(hidden, example, at is not null, _prefix.Length > 0,
+            analysis?.Modules.Any(m => m.Name == rule) == true);
+        Repeat? rerun = scope switch
+        {
+            RepeatScope.Hidden => null,
+            RepeatScope.Build => FullBuild,
+            RepeatScope.AllExamples => new(["check", "--all", "--fresh"], "all examples because the rule has no unique row"),
+            RepeatScope.WorkspaceLine => new(["check", "--all", "--line", line, "--fresh"], "all workspace examples on this line"),
+            RepeatScope.ProjectLine => new(["check", "--all", "--line", line, "--fresh"], "all project examples on this line"),
+            RepeatScope.RuleLine => new(["check", rule, "--line", line, "--fresh"], "all examples of this rule on this line"),
+            _ => throw new InvalidOperationException(),
+        };
+        _findings.Add(new(example ? "example" : "claim", severity,
             hidden ? "Evidence withheld." : shown.Message ?? name, File: Relative(result.SourceFile),
             Line: result.Line, Column: result.Column, Length: hidden ? null : at?.Row.Syntax.Span.Length ?? block?.Span.Length,
             Rule: rule, Row: !hidden && at is { } location ? location.Block.Rows.IndexOf(location.Row) + 1 : null,
@@ -221,7 +230,8 @@ internal sealed class CompactReport : IDisposable
 
     internal void Exploration(VerifyRun run, ExplorationCheck check, string? file)
     {
-        var hidden = check.Search.Withheld;
+        var replay = ReportPolicyFunctions.ReplayOf(check.Search.Withheld, file is not null);
+        var hidden = replay == ReplayCase.Protected;
         var message = hidden ? "Evidence withheld." : check.Witness is { } witness
             ? ProjectExploration.Failure(witness) ?? "Exploration failed." : "Exploration failed.";
         _findings.Add(new("exploration", "error", message, Rule: check.Target,
@@ -229,8 +239,13 @@ internal sealed class CompactReport : IDisposable
             Line: hidden ? null : check.Location.Line, Column: hidden ? null : check.Location.Column,
             DecisionIds: hidden ? null : Decisions(run.Analysis, check.Target,
                 check.Assertion is null ? null : ClaimAt(run.Analysis, check.Target, check.Location), null),
-            Rerun: file is null || hidden ? null : new(["compile", "replay", file], "reproduce the saved failure"),
-            Unavailable: hidden ? "The case is protected." : file is null ? "No replay case was saved." : null));
+            Rerun: replay == ReplayCase.Saved ? new(["compile", "replay", file!], "reproduce the saved failure") : null,
+            Unavailable: replay switch
+            {
+                ReplayCase.Protected => "The case is protected.",
+                ReplayCase.Missing => "No replay case was saved.",
+                _ => null,
+            }));
     }
 
     internal void Discovery(IEnumerable<string> faults)
@@ -241,14 +256,18 @@ internal sealed class CompactReport : IDisposable
 
     internal int Write(int exit)
     {
-        var repeat = _command != "check" ? FullBuild : _executed
-            ? new Repeat(["check", "--all", "--fresh"], "all examples and source checks")
-            : new Repeat(["check", "--errors-only"], "source errors only");
+        var repeat = ReportPolicyFunctions.DiagnosticRepeat(_command == "check", _executed) switch
+        {
+            DiagnosticScope.Build => FullBuild,
+            DiagnosticScope.Examples => new Repeat(["check", "--all", "--fresh"], "all examples and source checks"),
+            DiagnosticScope.Source => new Repeat(["check", "--errors-only"], "source errors only"),
+            _ => throw new InvalidOperationException(),
+        };
         foreach (var d in Diagnostics.Findings())
             _findings.Add(new("diagnostic", d.Severity, d.Message, d.Code, d.File, d.Line, d.Column, d.Length, d.Rule,
                 Rerun: d.Hidden ? null : repeat,
                 Unavailable: d.Hidden ? "The diagnostic is protected." : null));
-        var result = exit == 130 ? "cancelled" : _replay ?? (exit == 0 ? "passed" : "failed");
+        var result = ReportPolicyFunctions.Verdict(exit, _replay is null ? default : Trulic.Runtime.Option.Some(_replay));
         if (result == "failed" && !_findings.Any(f => f.Severity == "error"))
             Error("The command could not finish. Check the project and command options.");
         var totals = new

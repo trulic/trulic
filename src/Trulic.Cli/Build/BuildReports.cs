@@ -1,4 +1,6 @@
 using Spectre.Console;
+using Trulic.Cli.BuildPolicy;
+using Trulic.Cli.ReportPolicy;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
@@ -48,7 +50,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
     }
 
     public void Project(VerifyRun run, IReadOnlyList<AttributedDiagnostic> errors, string configFile,
-        IReadOnlySet<VerificationState>? failOn = null, bool failOnSampled = false)
+        FailOn failOn)
     {
         var bound = HirBinder.Bind(run.Modules);
         var redaction = DocDiagnosticRedaction.ForBoundModules(bound);
@@ -72,40 +74,33 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
 
         foreach (var result in run.Results)
         {
-            var diagnosed = claims.Contains(result);
             var row = redaction.ProtectsImplementation(result.TargetFunction) ? result with
             {
                 EntryName = redaction.Entry(result.TargetFunction, result.EntryName, result.Line, result.Column),
             } : result;
-            if (diagnosed && row.State != VerificationState.Verified
-                && !(row.State == VerificationState.Refused && VerificationStatePolicy.IsForall(row)))
-                continue;
+            var state = row.State.ToPolicy();
+            var route = ReportPolicyFunctions.Route(state, VerificationStatePolicy.ClaimKindOf(row), claims.Contains(result),
+                BuildPolicyFunctions.RejectsClaim(failOn, state, row.SampledCases is not null), Infrastructure(row));
+            if (route == RowRoute.DiagnosticOnly) continue;
             var module = names[row.SourceFile].FirstOrDefault();
             var hide = HideResult(row, module, redaction, bound);
             var message = hide ? DocRedaction.Placeholder : row.Message;
-            if (row.State is VerificationState.Failed or VerificationState.Unverified
-                && VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify)
+            if (route == RowRoute.Excluded)
             {
-                if (failOn?.Contains(row.State) == false)
-                {
-                    Add(new(row.EntryName, row.SourceFile, row.Line, row.Column,
-                        $"{row.State} excluded by verify.failOn. {message}", BuildProblemKind.Excluded));
-                    continue;
-                }
-                if (Infrastructure(row))
-                {
-                    Add(new(row.EntryName, row.SourceFile, row.Line, row.Column,
-                        $"{row.TargetFunction} ({row.State}): {message}", BuildProblemKind.Error));
-                    continue;
-                }
+                Add(new(row.EntryName, row.SourceFile, row.Line, row.Column,
+                    $"{row.State} excluded by verify.failOn. {message}", BuildProblemKind.Excluded));
+                continue;
+            }
+            if (route == RowRoute.Error)
+            {
+                Add(new(row.EntryName, row.SourceFile, row.Line, row.Column,
+                    $"{row.TargetFunction} ({row.State}): {message}", BuildProblemKind.Error));
+                continue;
             }
 
             _rows.Add(hide ? row with { Message = message, Actual = null, Expected = null } : row);
-            if (diagnosed) continue;
-            if (row.State == VerificationState.Refused && failOn?.Contains(row.State) == true)
-                Reject(row, "refused");
-            if (failOnSampled && row.State == VerificationState.Verified && row.SampledCases is not null)
-                Reject(row, "sampled");
+            if (route == RowRoute.RejectRefused) Reject(row, "refused");
+            if (route == RowRoute.RejectSampled) Reject(row, "sampled");
         }
     }
 
@@ -117,8 +112,9 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
             generated: row.State == VerificationState.Unverified || VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify);
 
     private static bool Infrastructure(VerificationResult? row) =>
-        row?.Reason is VerificationFailureReason.OperationalResourceFailure or VerificationFailureReason.EncoderError
-            or VerificationFailureReason.TimeoutInDischarge or VerificationFailureReason.ToolchainDisagreement;
+        ReportPolicyFunctions.Infrastructure(row?.Reason == VerificationFailureReason.OperationalResourceFailure,
+            row?.Reason == VerificationFailureReason.EncoderError, row?.Reason == VerificationFailureReason.TimeoutInDischarge,
+            row?.Reason == VerificationFailureReason.ToolchainDisagreement);
 
     private void Reject(VerificationResult row, string state) =>
         Add(new($"verify.failOn {state} {row.EntryName}", row.SourceFile, row.Line, row.Column,
@@ -134,12 +130,12 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
         if (item.Claim is { } claim)
             message = $"{redaction.Entry(claim.TargetFunction, claim.EntryName, claim.Line, claim.Column)} ({claim.State}): {message}";
         Add(new(name, item.SourceFile ?? configFile, at.Line, at.Column, message,
-            diagnostic.Code is DiagnosticCodes.ToolchainDisagreement or DiagnosticCodes.EncoderInternalFailure
-                || Infrastructure(item.Claim) ? BuildProblemKind.Error : BuildProblemKind.Failure));
+            ReportPolicyFunctions.Problem(diagnostic.Code == DiagnosticCodes.ToolchainDisagreement,
+                diagnostic.Code == DiagnosticCodes.EncoderInternalFailure, Infrastructure(item.Claim))));
     }
 
     public void Exploration(string name, string file, int line, int column, string detail, bool toolchain) =>
-        Add(new(name, file, line, column, detail, toolchain ? BuildProblemKind.Error : BuildProblemKind.Failure));
+        Add(new(name, file, line, column, detail, ReportPolicyFunctions.Problem(toolchain, false, false)));
 
     public void Exploration(IReadOnlyList<AttributedDiagnostic> errors, VerifyRun run, string project)
     {

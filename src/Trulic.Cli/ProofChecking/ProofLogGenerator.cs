@@ -1,15 +1,5 @@
 namespace Trulic.Cli.ProofChecking;
 
-internal enum ProofLogGenerationStatus
-{
-    Generated,
-    GeneratedAndChecked,
-    ArtifactPathCollision,
-    GenerationRejected,
-    ProofRejected,
-    TimedOut
-}
-
 internal sealed record ProofLogGenerationResult(
     ProofLogGenerationStatus Status,
     string? ProofLogPath = null,
@@ -42,19 +32,11 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
                 deadlineToken,
                 cancellationToken).ConfigureAwait(false);
 
-            if (completion == ProofWorkerCompletionStatus.TimedOut)
-                return new(ProofLogGenerationStatus.TimedOut);
-
-            if (completion != ProofWorkerCompletionStatus.Completed
-                || !File.Exists(fullProofLogPath)
-                || new FileInfo(fullProofLogPath).Length == 0)
-                return new(ProofLogGenerationStatus.GenerationRejected);
-
-            keepArtifact = true;
-            return new(
-                ProofLogGenerationStatus.Generated,
-                fullProofLogPath,
-                new FileInfo(fullProofLogPath).Length);
+            var bytes = completion == ProofWorkerCompletionStatus.Completed && File.Exists(fullProofLogPath)
+                ? new FileInfo(fullProofLogPath).Length : 0;
+            var status = ProofCheckingFunctions.Generation(completion, bytes > 0);
+            keepArtifact = status == ProofLogGenerationStatus.Generated;
+            return keepArtifact ? new(status, fullProofLogPath, bytes) : new(status);
         }
         finally
         {
@@ -85,15 +67,9 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
                 generated.ProofLogPath!,
                 deadlineToken,
                 cancellationToken).ConfigureAwait(false);
-            if (checkedProof.Status == ProofLogCheckStatus.Checked)
-            {
-                checkedSuccessfully = true;
-                return generated with { Status = ProofLogGenerationStatus.GeneratedAndChecked };
-            }
-
-            return new(checkedProof.Status == ProofLogCheckStatus.TimedOut
-                ? ProofLogGenerationStatus.TimedOut
-                : ProofLogGenerationStatus.ProofRejected);
+            var status = ProofCheckingFunctions.AfterCheck(checkedProof.Status);
+            checkedSuccessfully = status == ProofLogGenerationStatus.GeneratedAndChecked;
+            return checkedSuccessfully ? generated with { Status = status } : new(status);
         }
         finally
         {

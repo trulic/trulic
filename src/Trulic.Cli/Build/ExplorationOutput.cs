@@ -1,15 +1,17 @@
 using System.Globalization;
 using Spectre.Console;
+using Trulic.Cli.CommandPolicy;
 using Trulic.Cli.Commands;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 using Trulic.Verification;
 using Trulic.Verification.ExplorationPolicy;
-using Trulic.Verification.Smt;
 using Trulic.Verification.Mutation;
+using Trulic.Verification.Smt;
 
 namespace Trulic.Cli.Build;
 
@@ -18,21 +20,30 @@ internal static class ExplorationOutput
     private static int? Number(string? text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
 
+    private static Option<string> Text(string? text) => text is null ? default : Option.Some(text);
+
+    // NumberStyles.None cannot parse a negative number. Keep a malformed option distinct from an absent one.
+    private static Option<long> Numeric(string? text) => text is null ? default : Option.Some<long>(Number(text) ?? -1);
+
+    private static SearchOptions Options(CompileCommand.Settings settings) =>
+        new(settings.Explore, Text(settings.Rule is { } rule && string.IsNullOrWhiteSpace(rule) ? "" : settings.Rule),
+            Numeric(settings.Budget), Numeric(settings.Seed), Text(settings.Engines), Text(settings.Claims));
+
+    private static Result<bool, ExploreError> Request(CompileCommand.Settings settings) =>
+        CommandPolicyFunctions.Explore(Options(settings), settings.NoExplore, ExplorationConfig.MaximumBudget);
+
     internal static string? Invalid(CompileCommand.Settings settings)
     {
-        if (settings.NoExplore && Requested(settings))
-            return "Error: --no-explore cannot be combined with exploration options.";
-        if (settings.Rule is not null && string.IsNullOrWhiteSpace(settings.Rule))
-            return "Error: --explore-rule requires a fully qualified rule.";
-        if (settings.Budget is not null && Number(settings.Budget) is not (>= 1 and <= ExplorationConfig.MaximumBudget))
-            return "Error: --explore-budget requires an integer from 1 to 100000.";
-        if (settings.Seed is not null && Number(settings.Seed) is null)
-            return "Error: --explore-seed requires an integer from 0 to 2147483647.";
-        if (settings.Engines is not (null or "both" or "evaluator"))
-            return "Error: --explore-engines requires both or evaluator.";
-        if (settings.Claims is not (null or "on" or "off"))
-            return "Error: --explore-claims requires on or off.";
-        return null;
+        var request = Request(settings);
+        return request.IsOk ? null : request.Error switch
+        {
+            ExploreError.Variants.Disabled => "Error: --no-explore cannot be combined with exploration options.",
+            ExploreError.Variants.Rule => "Error: --explore-rule requires a fully qualified rule.",
+            ExploreError.Variants.Budget => $"Error: --explore-budget requires an integer from 1 to {ExplorationConfig.MaximumBudget}.",
+            ExploreError.Variants.Seed => "Error: --explore-seed requires an integer from 0 to 2147483647.",
+            ExploreError.Variants.Engines => "Error: --explore-engines requires both or evaluator.",
+            ExploreError.Variants.Claims => "Error: --explore-claims requires on or off.",
+        };
     }
 
     internal static TrulicRoot? Owner(IEnumerable<TrulicRoot> members, string selector, CancellationToken token)
@@ -51,21 +62,13 @@ internal static class ExplorationOutput
         return null;
     }
 
-    private static bool Requested(CompileCommand.Settings settings) =>
-        settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
-        || settings.Engines is not null || settings.Claims is not null;
-
     private static ExplorationConfig Effective(TrulicRoot project, CompileCommand.Settings settings)
     {
         var config = project.Config.Verify?.Explore ?? new();
-        return config with
-        {
-            Rule = settings.Rule ?? config.Rule,
-            Seed = Number(settings.Seed) ?? config.Seed,
-            Budget = Number(settings.Budget) ?? config.Budget,
-            Engines = settings.Engines ?? config.Engines,
-            Claims = settings.Claims is null ? config.Claims : settings.Claims == "on",
-        };
+        var search = CommandPolicyFunctions.Effective(Options(settings),
+            new SearchSettings(Text(config.Rule), config.Budget, config.Seed, config.Engines, config.Claims));
+        return new ExplorationConfig(search.Rule.IsSome ? search.Rule.Value : null,
+            (int)search.Budget, (int)search.Seed, search.Engines, search.Claims);
     }
 
     /// <summary>The settings of <c>trulic.json</c> with the exploration and discovery options of this build over them.</summary>
@@ -94,7 +97,6 @@ internal static class ExplorationOutput
         diagnosticErrors = [];
         searches = [];
         suggest = null;
-        var requested = Requested(settings);
         var config = Effective(project, settings);
         var checks = ProjectExploration.RunProject(run, config, token, baseline);
         if (config.Rule is not null && checks.Count == 0)
@@ -103,7 +105,7 @@ internal static class ExplorationOutput
                 && Owner(TrulicRoot.Open(path).Members, config.Rule, token) is { } owner
                 && !ProjectFolders.SamePath(owner.ConfigPath, project.ConfigPath))
             {
-                if (requested) AnsiConsole.WriteLine("Exploration skipped. The selected module belongs to another member.");
+                if (Request(settings).Value) AnsiConsole.WriteLine("Exploration skipped. The selected module belongs to another member.");
                 return 0;
             }
             const string error = "Exploration failed: no rule or transition owner matches the selected name in this project.";

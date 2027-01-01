@@ -1,0 +1,217 @@
+module Trulic.Cli.ReportPolicy
+
+import Trulic.Verification.VerificationPolicy { BuildProblemKind, ClaimKind, CountsAsFailure, VerificationState }
+
+private enum RowRoute {
+  DiagnosticOnly
+  Excluded
+  Error
+  Row
+  RejectRefused
+  RejectSampled
+}
+
+/// Count a diagnosed obligation once. Keep the evidence for a refusal or a successful sample.
+private pure Route(
+  state: VerificationState,
+  kind: ClaimKind,
+  diagnosed: Boolean,
+  rejected: Boolean,
+  infrastructure: Boolean
+): RowRoute {
+  if (diagnosed) {
+    if (state == VerificationState.Verified || state == VerificationState.Refused && kind == ClaimKind.Forall) {
+      return RowRoute.Row
+    }
+    return RowRoute.DiagnosticOnly
+  }
+  if (CountsAsFailure(state) && kind != ClaimKind.Verify) {
+    if (!rejected) {
+      return RowRoute.Excluded
+    }
+    if (infrastructure) {
+      return RowRoute.Error
+    }
+  }
+  if (rejected && state == VerificationState.Refused) {
+    return RowRoute.RejectRefused
+  }
+  if (rejected && state == VerificationState.Verified) {
+    return RowRoute.RejectSampled
+  }
+  return RowRoute.Row
+
+  verify "a diagnostic already reports the failure" {
+    (VerificationState.Failed, ClaimKind.Verify, diagnosed: true, rejected: true, infrastructure: false) == RowRoute.DiagnosticOnly
+    (VerificationState.Unverified, ClaimKind.Forall, diagnosed: true, rejected: false, infrastructure: true) == RowRoute.DiagnosticOnly
+    (VerificationState.Refused, ClaimKind.ModuleVc, diagnosed: true, rejected: true, infrastructure: false) == RowRoute.DiagnosticOnly
+    (VerificationState.Refused, ClaimKind.Forall, diagnosed: true, rejected: true, infrastructure: false) == RowRoute.Row
+    (VerificationState.Verified, ClaimKind.Forall, diagnosed: true, rejected: true, infrastructure: false) == RowRoute.Row
+  }
+
+  verify "examples keep their result and other claims can have a separate problem" {
+    (VerificationState.Failed, ClaimKind.Verify, diagnosed: false, rejected: false, infrastructure: true) == RowRoute.Row
+    (VerificationState.Failed, ClaimKind.Forall, diagnosed: false, rejected: false, infrastructure: true) == RowRoute.Excluded
+    (VerificationState.Unverified, ClaimKind.ModuleVc, diagnosed: false, rejected: true, infrastructure: true) == RowRoute.Error
+    (VerificationState.Unverified, ClaimKind.Forall, diagnosed: false, rejected: true, infrastructure: false) == RowRoute.Row
+    (VerificationState.Refused, ClaimKind.Forall, diagnosed: false, rejected: true, infrastructure: false) == RowRoute.RejectRefused
+    (VerificationState.Refused, ClaimKind.Forall, diagnosed: false, rejected: false, infrastructure: true) == RowRoute.Row
+    (VerificationState.Verified, ClaimKind.Forall, diagnosed: false, rejected: true, infrastructure: false) == RowRoute.RejectSampled
+    (VerificationState.Verified, ClaimKind.Forall, diagnosed: false, rejected: false, infrastructure: false) == RowRoute.Row
+  }
+}
+
+private pure Infrastructure(
+  resource: Boolean,
+  encoder: Boolean,
+  timeout: Boolean,
+  disagreement: Boolean
+): Boolean {
+  return resource || encoder || timeout || disagreement
+
+  verify "each tool failure counts" {
+    (resource: false, encoder: false, timeout: false, disagreement: false) == false
+    (resource: true, encoder: false, timeout: false, disagreement: false) == true
+    (resource: false, encoder: true, timeout: false, disagreement: false) == true
+    (resource: false, encoder: false, timeout: true, disagreement: false) == true
+    (resource: false, encoder: false, timeout: false, disagreement: true) == true
+  }
+}
+
+private pure Problem(
+  toolchain: Boolean,
+  encoder: Boolean,
+  infrastructure: Boolean
+): BuildProblemKind {
+  return toolchain || encoder || infrastructure ? BuildProblemKind.Error : BuildProblemKind.Failure
+
+  verify "a tool error differs from a failed rule" {
+    (toolchain: false, encoder: false, infrastructure: false) == BuildProblemKind.Failure
+    (toolchain: true, encoder: false, infrastructure: false) == BuildProblemKind.Error
+    (toolchain: false, encoder: true, infrastructure: false) == BuildProblemKind.Error
+    (toolchain: false, encoder: false, infrastructure: true) == BuildProblemKind.Error
+  }
+}
+
+private pure Example(checking: Boolean, kind: ClaimKind): Boolean {
+  return checking || kind == ClaimKind.Verify
+
+  verify "check always reports examples" {
+    (true, ClaimKind.Forall) == true
+    (false, ClaimKind.Verify) == true
+    (false, ClaimKind.Forall) == false
+    (false, ClaimKind.ModuleVc) == false
+  }
+}
+
+private pure Severity(state: VerificationState, example: Boolean, rejected: Boolean): String {
+  return example && CountsAsFailure(state) || rejected ? "error" : "warning"
+
+  verify "a failed example stays an error even if the build excludes the state" {
+    (VerificationState.Failed, example: true, rejected: false) == "error"
+    (VerificationState.Unverified, example: true, rejected: false) == "error"
+    (VerificationState.Failed, example: false, rejected: false) == "warning"
+    (VerificationState.Refused, example: true, rejected: false) == "warning"
+    (VerificationState.Refused, example: false, rejected: true) == "error"
+  }
+}
+
+private enum RepeatScope {
+  Hidden
+  Build
+  AllExamples
+  WorkspaceLine
+  ProjectLine
+  RuleLine
+}
+
+private pure Repeat(
+  hidden: Boolean,
+  example: Boolean,
+  located: Boolean,
+  workspace: Boolean,
+  moduleName: Boolean
+): RepeatScope {
+  if (hidden) {
+    return RepeatScope.Hidden
+  }
+  if (!example) {
+    return RepeatScope.Build
+  }
+  if (!located) {
+    return RepeatScope.AllExamples
+  }
+  if (workspace) {
+    return RepeatScope.WorkspaceLine
+  }
+  return moduleName ? RepeatScope.ProjectLine : RepeatScope.RuleLine
+
+  verify "do not suggest a narrower command than the location permits" {
+    (hidden: true, example: false, located: false, workspace: false, moduleName: false) == RepeatScope.Hidden
+    (hidden: false, example: false, located: false, workspace: false, moduleName: false) == RepeatScope.Build
+    (hidden: false, example: true, located: false, workspace: true, moduleName: false) == RepeatScope.AllExamples
+    (hidden: false, example: true, located: true, workspace: true, moduleName: true) == RepeatScope.WorkspaceLine
+    (hidden: false, example: true, located: true, workspace: false, moduleName: true) == RepeatScope.ProjectLine
+    (hidden: false, example: true, located: true, workspace: false, moduleName: false) == RepeatScope.RuleLine
+  }
+}
+
+private pure Verdict(exit: Integer, replay: Option<String>): String {
+  if (exit == 130) {
+    return "cancelled"
+  }
+  return match replay {
+    Some(status) => status
+    None => exit == 0 ? "passed" : "failed"
+  }
+
+  verify "replay can confirm a failure with exit zero" {
+    (130, Some("stale")) == "cancelled"
+    (129, None) == "failed"
+    (131, None) == "failed"
+    (0, Some("reproduced")) == "reproduced"
+    (1, Some("stale")) == "stale"
+    (0, None) == "passed"
+    (1, None) == "failed"
+  }
+}
+
+private enum ReplayCase {
+  Protected
+  Missing
+  Saved
+}
+
+private pure ReplayOf(hidden: Boolean, saved: Boolean): ReplayCase {
+  if (hidden) {
+    return ReplayCase.Protected
+  }
+  return saved ? ReplayCase.Saved : ReplayCase.Missing
+
+  verify "a protected case never gives a path" {
+    (hidden: true, saved: true) == ReplayCase.Protected
+    (hidden: true, saved: false) == ReplayCase.Protected
+    (hidden: false, saved: true) == ReplayCase.Saved
+    (hidden: false, saved: false) == ReplayCase.Missing
+  }
+}
+
+private enum DiagnosticScope {
+  Build
+  Examples
+  Source
+}
+
+private pure DiagnosticRepeat(checking: Boolean, executed: Boolean): DiagnosticScope {
+  if (!checking) {
+    return DiagnosticScope.Build
+  }
+  return executed ? DiagnosticScope.Examples : DiagnosticScope.Source
+
+  verify "a check without examples needs only source errors" {
+    (checking: false, executed: false) == DiagnosticScope.Build
+    (checking: false, executed: true) == DiagnosticScope.Build
+    (checking: true, executed: false) == DiagnosticScope.Source
+    (checking: true, executed: true) == DiagnosticScope.Examples
+  }
+}

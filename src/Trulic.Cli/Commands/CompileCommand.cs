@@ -4,6 +4,7 @@ using System.Text.Json;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli.Build;
+using Trulic.Cli.BuildPolicy;
 using Trulic.Cli.ProofChecking;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
@@ -312,8 +313,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         var failed = outcomes.Count(o => o.Exit != 0);
         errors += FinishReports(reports.Results, settings.Output, workspace.Directory, proofErrors, docs.Errors,
-            proofs, workspace: true, failed == 0 && errors == 0, cancellationToken);
-        if (failed > 0 || errors > 0)
+            proofs, workspace: true, BuildPolicyFunctions.Passed(failed > 0, errors), cancellationToken);
+        if (!BuildPolicyFunctions.Passed(failed > 0, errors))
         {
             AnsiConsole.MarkupLine(
                 $"[red]Workspace build failed[/]{(failed > 0 ? $" ({failed} of {outcomes.Count} member(s) failed)" : "")}.");
@@ -630,7 +631,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 var obligations = errorsBeforeRun.Where(a => a.Diagnostic.Code is
                     DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification
                     or DiagnosticCodes.UntakenOutcome).ToList();
-                if (obligations.Count > 0) results.Project(run, obligations, system.ConfigPath);
+                if (obligations.Count > 0) results.Project(run, obligations, system.ConfigPath, CliPolicyAdapter.FailureRules(null));
                 var other = errorsBeforeRun.Except(obligations).ToList();
                 if (other.Count > 0)
                     results.Abort("compilation errors", other[0].SourceFile ?? displayRoot, other, run.Modules);
@@ -714,11 +715,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 EntryName = disclosure.Value.Entry(claim.TargetFunction, claim.EntryName, claim.Line, claim.Column),
             }, displayRoot);
 
-        var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
-        var failOn = new HashSet<VerificationState>(failOnStates.SelectMany(ToState));
-        var failOnSampled = failOnStates.Contains("sampled");
+        var failOn = CliPolicyAdapter.FailureRules(config);
         reports.Results?.Project(run, [.. attributed.Where(a => a.Diagnostic.Severity == DiagnosticSeverity.Error),
-            .. effectiveFormatErrors], system.ConfigPath, failOn, failOnSampled);
+            .. effectiveFormatErrors], system.ConfigPath, failOn);
 
         IReadOnlyList<Trulic.Verification.Coverage.FunctionCoverage>? computedCoverage = run.OutcomeCoverage;
         var proofErrors = 0;
@@ -772,10 +771,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var stateExit = (int)VerificationPolicyFunctions.VerifyExitCode(
             ResultCount.Create(failed).Value, ResultCount.Create(unverified).Value,
             ResultCount.Create(refused).Value, ResultCount.Create(sampled).Value,
-            failOn.Contains(VerificationState.Failed),
-            failOn.Contains(VerificationState.Unverified),
-            failOn.Contains(VerificationState.Refused),
-            failOnSampled);
+            failOn.Failed, failOn.Unverified, failOn.Refused, failOn.Sampled);
 
         if (verifies && !run.StoppedBeforeRunning && DiscoveryOutput.Enabled(config, settings))
             run = run with { Discovery = DiscoveryOutput.Run(run, system.Directory, settings.Verbose, settings.Output, cancellationToken) };
@@ -790,13 +786,12 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 out suggest, out searches, out publish, out searchErrors)
             : 0;
         if (searches.Count > 0) run = run with { Searches = searches };
-        if (explorationErrors > 0 && settings.UpdateBaseline)
+        var plan = BuildPolicyFunctions.Mutation(settings.UpdateBaseline, explorationErrors, errors, untaken, stateExit != 0);
+        if (settings.UpdateBaseline && !plan.Update)
             AnsiConsole.WriteLine("Exploration failed. The mutation baseline stays unchanged.");
 
         var mutation = verifies
-            ? MutationGate.Run(system, run, settings.UpdateBaseline && explorationErrors == 0,
-                hasErrorDiagnostics: errors > untaken,
-                hasFailingStates: stateExit != 0 || untaken > 0,
+            ? MutationGate.Run(system, run, plan.Update, plan.DiagnosticErrors, plan.FailingStates,
                 cancellationToken, settings.Verbose, member?.DisplayRoot, suggest, preloadedBaseline)
             : new MutationGateResult(0, null);
         if (verifies && mutation.Evidence is null) MutationResults.RecordSkipped(system.Directory);
@@ -813,7 +808,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             .ToList();
         var postExecStatus = FailedBuildDocs.BuildPostExecutionStatus(
             run, postExecErrorDiags, failed, unverified, refused, sampled,
-            failOn, failOnSampled, mutation.Errors, proofErrors, mutation.SkippedTargets, explorationErrors);
+            failOn, mutation.Errors, proofErrors, mutation.SkippedTargets, explorationErrors);
 
         var docsErrors = 0;
         var docsSettings = ExplorationOutput.SettingsOf(system, run, settings);
@@ -836,15 +831,15 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         var clauses = new List<string>();
         var skipped = verifies && (failed > 0 || unverified > 0) ? MutationBaseline.SkippedRowsOf(run) : [];
-        if (skipped.Any(row => !failOn.Contains(row.State)))
+        if (skipped.Any(row => !BuildPolicyFunctions.RejectsClaim(failOn, row.State.ToPolicy(), row.SampledCases is not null)))
             clauses.Add("verify.failOn cannot waive skipped mutation analysis");
 
         var excluded = new List<string>();
         var otherFailed = failed - skipped.Count(row => row.State == VerificationState.Failed);
         var otherUnverified = unverified - skipped.Count(row => row.State == VerificationState.Unverified);
-        if (otherFailed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{otherFailed} failed");
-        if (otherUnverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{otherUnverified} unverified");
-        if (refused > 0 && !failOn.Contains(VerificationState.Refused)) excluded.Add($"{refused} refused");
+        if (BuildPolicyFunctions.Counted(otherFailed, failOn.Failed) == Treatment.Excluded) excluded.Add($"{otherFailed} failed");
+        if (BuildPolicyFunctions.Counted(otherUnverified, failOn.Unverified) == Treatment.Excluded) excluded.Add($"{otherUnverified} unverified");
+        if (BuildPolicyFunctions.Counted(refused, failOn.Refused) == Treatment.Excluded) excluded.Add($"{refused} refused");
 
         if (verifies && run.Results.Count == 0)
             clauses.Add(VerificationRunNotes.NoRowsEvaluated);
@@ -853,7 +848,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             clauses.Add("claims not run");
             clauses.Add("mutation not run");
         }
-        if (failOnSampled && sampled > 0)
+        if (BuildPolicyFunctions.Counted(sampled, failOn.Sampled) == Treatment.Rejected)
             clauses.Add($"{sampled} sampled claim(s) fail by verify.failOn");
         if (excluded.Count > 0)
         {
@@ -865,8 +860,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         if (member is null)
             errors += FinishReports(reports.Results, settings.Output, system.Directory, proofErrors, docsErrors,
-                proofs, workspace: false, stateExit == 0 && errors == 0, cancellationToken);
-        if (stateExit != 0 || errors > 0)
+                proofs, workspace: false, BuildPolicyFunctions.Passed(stateExit != 0, errors), cancellationToken);
+        if (!BuildPolicyFunctions.Passed(stateExit != 0, errors))
         {
             AnsiConsole.MarkupLine($"[red]{label} failed[/]{note}.");
             return new ProjectOutcome(system, 1, memberRun);
@@ -888,7 +883,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         if (proofErrors > 0) Error("Proof artifact failed");
         if (docsErrors > 0) Error("Documentation failed");
         var errors = reports?.Write() ?? 0;
-        var publicationErrors = PublishProofs(proofs, workspace, passed && errors == 0, cancellationToken);
+        var publicationErrors = PublishProofs(proofs, workspace, BuildPolicyFunctions.Passed(!passed, errors), cancellationToken);
         if (publicationErrors > 0)
         {
             Error("Proof publication failed");
@@ -896,15 +891,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
         return errors + publicationErrors;
     }
-
-    private static IEnumerable<VerificationState> ToState(string name) => name switch
-    {
-        "failed" => [VerificationState.Failed],
-        "unverified" => [VerificationState.Unverified],
-        "refused" => [VerificationState.Refused],
-        "sampled" => [],
-        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "the loader admits no other state"),
-    };
 
     private static async Task<int> PrepareProofsAsync(ProofArtifactWriter proofs, CancellationToken cancellationToken)
     {
