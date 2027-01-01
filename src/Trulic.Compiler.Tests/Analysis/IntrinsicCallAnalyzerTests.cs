@@ -6,18 +6,27 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public sealed class IntrinsicCallAnalyzerTests
 {
-    [Fact]
-    public void ListAddReportsTheOutOfRangeItemOnceAtTheReturnSlot()
+    [Theory]
+    [InlineData("List<Integer>", "xs.add(9223372036854775808)", "List<Integer>", "[1]")]
+    [InlineData("List<Integer>", "xs.add(9223372036854775808).add(0)", "List<Integer>", "[1, 0]")]
+    [InlineData("List<Integer>", "[1].add(9223372036854775808).add(0)", "List<Integer>", "[1, 2, 0]")]
+    [InlineData("List<Option<Integer>>", "xs.contains(Some(9223372036854775808))", "Boolean", "false")]
+    [InlineData("List<List<Integer>>", "xs.contains([1].add(9223372036854775808))", "Boolean", "false")]
+    [InlineData("List<Integer>", "xs.concat([9223372036854775808])", "List<Integer>", "[1]")]
+    [InlineData("List<Integer>", "xs.concat([1].add(9223372036854775808))", "List<Integer>", "[1, 2]")]
+    [InlineData("List<Integer>", "xs.add(9223372036854775808)", "Two", "[1]")]
+    public void ListOperationsReportOneErrorAtTheOutOfRangeLiteral(string input, string expression, string result, string expected)
     {
-        var diagnostic = Assert.Single(Errors("""
+        var diagnostic = Assert.Single(Errors($$"""
             module App
-            pure Check(xs: List<Integer>): List<Integer> {
-              return xs.add(9223372036854775808)
-              verify "empty" { ([]) == [1] }
+            union Two(List<Integer>, String)
+            pure Check(xs: {{input}}): {{result}} {
+              return {{expression}}
+              verify "empty" { ([]) == {{expected}} }
             }
             """));
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
-        Assert.Equal((3, 17), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Equal((4, 10 + expression.IndexOf("9223", StringComparison.Ordinal)), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     [Theory]

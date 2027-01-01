@@ -85,22 +85,8 @@ public static class IntegerRangeAnalyzer
                 CheckSlotLiterals(row.Result, target, analysis, diagnostics);
             return;
         }
-        if (slot.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" }
-            || !TryIntegerLiteral(unwrapped, out var literal, out var location))
-        {
-            return;
-        }
-
-        var (lo, hi) = (long.MinValue, long.MaxValue);
-        var judgment = IntegerRangePolicyFunctions.Judge(literal < lo || literal > hi, false);
-        if (judgment is RangeJudgment.Variants.Accepted)
-            return;
-        diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.IntegerCheckOutOfRange,
-            FormattableString.Invariant($"integer literal `{literal}` is outside the runtime range [{lo}, {hi}] ")
-            + $"of the `{target.Name.Format()}` slot required here",
-            DiagnosticSeverity.Error,
-            location));
+        if (slot.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
+            CheckIntegerLiteral(unwrapped, target, diagnostics);
     }
 
     private static BoundExpr? AddReceiverOf(BoundCall call)
@@ -132,7 +118,7 @@ public static class IntegerRangeAnalyzer
         return Analyze(HirBinder.BindOver(module, owner.For(module)));
     }
 
-    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir)
+    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir, IReadOnlyList<Diagnostic>? slotDiagnostics = null)
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));
 
@@ -178,17 +164,22 @@ public static class IntegerRangeAnalyzer
             foreach (var expr in literals)
             {
                 if (expr is BoundLiteral && signedOperands.Contains(expr.Location)
-                    || hir.Facts.SlotAt(expr.Syntax) is not null
-                    || expr.Type is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } } own
-                    || diagnostics.Any(diagnostic => diagnostic.Code == DiagnosticCodes.IntegerCheckOutOfRange
-                        && diagnostic.Location == expr.Location))
+                    || expr.Type is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } } own)
                     continue;
-                CheckStandaloneIntegerLiteral(expr, own, diagnostics);
+
+                // A slot tells us the type, but only some slots have a separate range check.
+                var slot = hir.Facts.SlotAt(expr.Syntax);
+                if (slot is not null && hir.Analysis.ResolveBaseType(slot)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" })
+                    continue;
+                CheckIntegerLiteral(expr, slot ?? own, diagnostics, slotDiagnostics);
             }
         }
 
         return diagnostics;
     }
+
+    private static bool ReportedAt(IReadOnlyList<Diagnostic> diagnostics, SourceLocation location) =>
+        diagnostics.Count != 0 && diagnostics.Any(d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange && d.Location == location);
 
     /// <summary>The values that a row compares with a result, or with a field of a result or a payload. The comparison of
     /// an <c>Option</c> reads the payload of a <c>Some</c> itself.</summary>
@@ -203,15 +194,16 @@ public static class IntegerRangeAnalyzer
                 yield return field.Value;
     }
 
-    private static void CheckStandaloneIntegerLiteral(
-        BoundExpr expr, BoundType target, List<Diagnostic> diagnostics)
+    private static void CheckIntegerLiteral(
+        BoundExpr expr, BoundType target, List<Diagnostic> diagnostics, IReadOnlyList<Diagnostic>? slotDiagnostics = null)
     {
         if (!TryIntegerLiteral(expr, out var literal, out var location))
             return;
 
         var (lo, hi) = (long.MinValue, long.MaxValue);
         var judgment = IntegerRangePolicyFunctions.Judge(literal < lo || literal > hi, false);
-        if (judgment is RangeJudgment.Variants.Accepted)
+        if (judgment is RangeJudgment.Variants.Accepted || ReportedAt(diagnostics, location)
+            || slotDiagnostics is not null && ReportedAt(slotDiagnostics, location))
             return;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntegerCheckOutOfRange,

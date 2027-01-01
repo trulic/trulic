@@ -769,7 +769,7 @@ public sealed class SemanticAnalyzer
                 list.AddRange(FieldNameAnalyzer.Analyze(h));
                 list.AddRange(DivisionGuardAnalyzer.Analyze(h));
                 list.AddRange(OptionPresence.Analyze(h));
-                list.AddRange(IntegerRangeAnalyzer.Analyze(h));
+                list.AddRange(IntegerRangeAnalyzer.Analyze(h, slotOwnerArray[i]));
                 list.AddRange(MemberCallAnalyzer.AnalyzePostRewrite(h));
                 list.AddRange(IntrinsicCallAnalyzer.Analyze(h));
                 stageBResults[t] = list;
@@ -815,7 +815,7 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(inputs[i].Name, OptionPresence.Analyze(hir[i]));
 
             foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, IntegerRangeAnalyzer.Analyze(hir[i]));
+                AddModuleDiagnostics(inputs[i].Name, IntegerRangeAnalyzer.Analyze(hir[i], slotOwnerArray[i]));
 
             foreach (var i in TargetIndices())
             {

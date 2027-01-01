@@ -805,6 +805,9 @@ public class PropertyVerificationIntegrationTests : IDisposable
     [Theory]
     [InlineData("x: Line", "Line { Name: \"a\", Tags: [], Rush: false }", "x.Name.Length > 0 || x.Rush", VerificationState.Failed, "x = Line { Name: \"\", Tags: [], Rush: false }")]
     [InlineData("x: String", "\"\"", "x.Length <= 100", VerificationState.Failed, "x = String { Length: 101 }")]
+    [InlineData("x: RightsCase, y: Boolean", "x: Set<Integer> { 1 }, y: true", "y", VerificationState.Failed, "x = Set<Integer> { }, y = false")]
+    [InlineData("x: Rights", "Has(Set<Integer> { 1 })", "match x { Has(grants) => grants.Length >= 1 }", VerificationState.Failed, "x = Has(Set<Integer> { })")]
+    [InlineData("x: Held", "Held.Nope", "x == Held.Nope", VerificationState.Failed, "x = Box { Grants: Set<Integer> { }, Access: Access { Grants: Set<Integer> { } } }")]
     [InlineData("x: Access", "Access { Grants: Set<Integer> { 1 } }", "x.Grants.Length >= 1", VerificationState.Failed, "x = Access { Grants: Set<Integer> { } }")]
     [InlineData("x: Set<Integer>", "Set<Integer> { 1 }", "x.Length >= 1", VerificationState.Failed, "x = Set<Integer> { }")]
     [InlineData("x: List<Integer>", "[]", "x.Length < 2", VerificationState.Failed, "x = [0, 0]")]
@@ -831,6 +834,9 @@ public class PropertyVerificationIntegrationTests : IDisposable
             type Day: Date
               check value >= "2024-02-28" && value <= "2024-03-01" rejects TextError.Refused
             shape Access { Grants: Set<Integer> }
+            union Rights { Has(Grants: Set<Integer>) }
+            union RightsCase(Set<Integer>, Integer)
+            union Held { Box(Grants: Set<Integer>, Access: Access), Nope }
             shape Line {
               Name: String
               Tags: List<String>

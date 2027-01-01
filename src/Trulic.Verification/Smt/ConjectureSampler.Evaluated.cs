@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Runtime;
 using ReplayKind = Trulic.Verification.ProofPolicy.ReplayKind;
 
@@ -209,6 +210,18 @@ public sealed partial class ConjectureSampler
             {
                 EvaluatedAlias alias => ShowInput(alias.Value, basis),
                 TrulicSet<object> set when set.Length == 0 => basis.Name.Format() + " { }",
+                EvaluatedTypeUnion { CaseType: null } union => ShowInput(union.Value, basis),
+                EvaluatedTypeUnion { CaseType: { } held } union =>
+                    held.Identity is BoundTypeIdentity.BuiltIn { Name: "Set" }
+                        ? ShowInput(union.Value, held)
+                        : $"{union.CaseTag}({ShowInput(union.Value, held)})",
+                EvaluatedCase { Values.Length: > 0 } variant
+                    when analysis.DeclarationOf(basis) is { Kind: TypeDeclarationKind.Union } declaration
+                    && CheckCarriers.CasesOf(basis, declaration, analysis)
+                        .FirstOrDefault(c => !c.TypeCase && c.Name == variant.CaseName) is { } item
+                    && item.Payload.Count == variant.Values.Length =>
+                    VariantValue.Format(variant.CaseName, variant.FieldNames,
+                        [.. item.Payload.Select((field, i) => ShowInput(variant.Values[i], field.Type))]),
                 EvaluatedRecord record => record.HostTypeName + " { " +
                     string.Join(", ", record.FieldNames.Select((name, i) => name + ": " +
                         (analysis.MemberTypeOf(basis, name) is { } field

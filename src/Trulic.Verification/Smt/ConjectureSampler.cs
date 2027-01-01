@@ -966,13 +966,16 @@ public sealed partial class ConjectureSampler
     internal sealed record VariantValue(string Union, string Variant, IReadOnlyList<object>? Payload = null,
         IReadOnlyList<string>? FieldNames = null)
     {
-        public override string ToString() => Payload switch
-        {
-            null or { Count: 0 } => Variant,
-            { Count: > 1 } payload when FieldNames is { } names =>
-                $"{Variant} {{ {string.Join(", ", payload.Select((value, i) => $"{names[i]}: {Show(value)}"))} }}",
-            _ => $"{Variant}({string.Join(", ", Payload.Select(Show))})",
-        };
+        public override string ToString() => Payload is null ? Variant : Format(Variant, FieldNames, [.. Payload.Select(Show)]);
+
+        internal static string Format(string variant, IReadOnlyList<string>? names, IReadOnlyList<string> values) =>
+            values.Count switch
+            {
+                0 => variant,
+                > 1 when names is not null =>
+                    $"{variant} {{ {string.Join(", ", values.Select((value, i) => $"{names[i]}: {value}"))} }}",
+                _ => $"{variant}({string.Join(", ", values)})",
+            };
     }
 
     /// <summary>A map value: its entries, compared regardless of order.</summary>
