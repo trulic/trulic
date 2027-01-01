@@ -24,7 +24,7 @@ _Project: `src/Trulic.Compiler`_
 - a capability's slot type · `SlotType` · verified
 - only Collation is capability-only · `IsCapabilityOnlyType` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 19 passed ([DeclaredCapabilities](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c6974696573) 1, [DeclaredCapability](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c697479) 9, [SlotType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/536c6f7454797065) 5, [IsCapabilityOnlyType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/49734361706162696c6974794f6e6c7954797065) 4)
@@ -33,11 +33,13 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [1 change](Trulic.Compiler.Analysis.CapabilityPolicy.md#/evidence) · 1 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
 
 <a id="/declarations/function/4465636c617265644361706162696c6974696573"></a>
 
-### `pure DeclaredCapabilities`(): `List<String>`
+### `private pure DeclaredCapabilities`(): `List<String>`
 
 Every capability a `using [...]` clause may declare.
 
@@ -54,7 +56,7 @@ Every capability a `using [...]` clause may declare.
 
 <a id="/declarations/function/4465636c617265644361706162696c697479"></a>
 
-### `pure DeclaredCapability`(spelling: `String`): `String`
+### `private pure DeclaredCapability`(spelling: `String`): `String`
 
 The declared capability a written spelling names, or "" when it names none.
 
@@ -88,7 +90,7 @@ The declared capability a written spelling names, or "" when it names none.
 
 <a id="/declarations/function/536c6f7454797065"></a>
 
-### `pure SlotType`(spelling: `String`): `String`
+### `private pure SlotType`(spelling: `String`): `String`
 
 The Trulic type a capability's slot holds, or "" when the spelling names no
 capability. `Instant` is a zoned point in time, which is what the emitted
@@ -120,7 +122,7 @@ parameter's host type is the mapping of.
 
 <a id="/declarations/function/49734361706162696c6974794f6e6c7954797065"></a>
 
-### `pure IsCapabilityOnlyType`(typeName: `String`): `Boolean`
+### `private pure IsCapabilityOnlyType`(typeName: `String`): `Boolean`
 
 Whether a built-in type exists only as a synthesized capability slot.
 

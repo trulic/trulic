@@ -29,7 +29,7 @@ _Project: `src/Trulic.Compiler`_
 - equality domains · `EqualityAccepts` · verified
 - stored carriers · `StoredCarrier` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 86 passed ([RankOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/52616e6b4f66) 4, [ScalarStep](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/5363616c617253746570) 8, [StepOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/537465704f66) 8, [Fills](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/46696c6c73) 7, [NumericJoin](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4e756d657269634a6f696e) 6, [JoinOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4a6f696e4f66) 4, [CaseFitOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436173654669744f66) 5, [EntersACaseAsAnElement](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/456e7465727341436173654173416e456c656d656e74) 7, [WidensAsATypeArgument](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/576964656e7341734154797065417267756d656e74) 7, [ComparisonCarrier](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436f6d70617269736f6e43617272696572) 9, [EqualityAccepts](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/457175616c69747941636365707473) 11, [StoredCarrier](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/53746f72656443617272696572) 10)
@@ -38,11 +38,63 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [78 changes](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/evidence) · 74 detected · 4 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/union/53746570"></a>
+
+### `private union Step`
+
+The step a value takes to fill a slot. Identity is no step. Refused is a
+positive statement that no step exists, not "unknown".
+
+- **`Identity`**
+- **`Widen`**
+- **`ToBase`**
+- **`ToAlias`**
+- **`ToTrait`**
+- **`ToCase`**
+- **`Refused`**
+
+<a id="/declarations/union/52656c6174696f6e"></a>
+
+### `private union Relation`
+
+How the adapter relates a value's type to a slot's type.
+
+- **`SameType`** — The two are one type.
+- **`Scalars`(Value: `String`, Slot: `String`)** — Two built-in scalars, by name.
+- **`AlongAliasChain`** — The slot is a type along the value's alias chain.
+- **`IntoAliasChain`** — The value is a type along the slot's alias chain: the alias checks it.
+- **`DeclaredTrait`** — The slot is a trait the value's shape or entity declares.
+- **`CaseOfUnion`** — The slot is a union that lists the value's type as a case, or whose case a pattern narrowed the value to: one step (#1241, D8).
+- **`Unrelated`** — Nothing above.
+
+<a id="/declarations/union/4a6f696e4f7574636f6d65"></a>
+
+### `private union JoinOutcome`
+
+What a join over the candidates of a hole gives (D4).
+
+- **`Joined`** — One candidate: the hole takes it.
+- **`NoCandidate`** — No candidate holds every value.
+- **`Ambiguous`** — Two candidates that neither holds the other.
+
+<a id="/declarations/union/43617365466974"></a>
+
+### `private union CaseFit`
+
+Which case of a union a value fills (#1241, D8b).
+
+- **`OwnType`** — The case whose type is the value's own type.
+- **`Converted`** — The one case the value converts to in one step.
+- **`Ambiguous`** — Two or more cases the value converts to, and none is its own type: an error at the use that names each.
+- **`NoCase`** — No case holds the value.
 
 <a id="/declarations/function/52616e6b4f66"></a>
 
-### `pure RankOf`(name: `String`): `Integer`
+### `private pure RankOf`(name: `String`): `Integer`
 
 The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
 for a name that is not a number.
@@ -72,7 +124,7 @@ for a name that is not a number.
 
 <a id="/declarations/function/5363616c617253746570"></a>
 
-### `pure ScalarStep`(value: `String`, slot: `String`): [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)
+### `private pure ScalarStep`(value: `String`, slot: `String`): [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)
 
 The step a built-in scalar takes to fill a slot of another. An Integer
 widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
@@ -135,7 +187,7 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 
 <a id="/declarations/function/537465704f66"></a>
 
-### `pure StepOf`(relation: [Relation](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/52656c6174696f6e)): [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)
+### `private pure StepOf`(relation: [Relation](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/52656c6174696f6e)): [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)
 
 The step a value takes to fill a slot, by how the two relate.
 
@@ -179,7 +231,7 @@ The step a value takes to fill a slot, by how the two relate.
 
 <a id="/declarations/function/46696c6c73"></a>
 
-### `pure Fills`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
+### `private pure Fills`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
 
 Whether a step lets the value fill the slot.
 
@@ -210,7 +262,7 @@ Whether a step lets the value fill the slot.
 
 <a id="/declarations/function/4e756d657269634a6f696e"></a>
 
-### `pure NumericJoin`(left: `String`, right: `String`): `String`
+### `private pure NumericJoin`(left: `String`, right: `String`): `String`
 
 The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). An empty name is no join.
@@ -264,7 +316,7 @@ it is on (#1120). An empty name is no join.
 
 <a id="/declarations/function/4a6f696e4f66"></a>
 
-### `pure JoinOf`(candidates: `Integer`): [JoinOutcome](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/4a6f696e4f7574636f6d65)
+### `private pure JoinOf`(candidates: `Integer`): [JoinOutcome](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/4a6f696e4f7574636f6d65)
 
 What a join gives, from how many candidates hold every value (D4). One is
 the join. None is an error that names the values; two or more an error
@@ -296,13 +348,6 @@ that names each candidate.
   - <a id="/functions/JoinOf/verify/1/row/3"></a>`2` == JoinOutcome.Ambiguous _[verified]_ — returned a value
   - <a id="/functions/JoinOf/verify/1/row/4"></a>`3` == JoinOutcome.Ambiguous _[verified]_ — returned a value
 
-**Generated questions**
-
-Ask the policy owner for the expected result. Each replay shows what the current rule does.
-
-- <a id="/declarations/function/4a6f696e4f66/questions/FABED8E59FA07E658A200412149067E6560C313E4D43805999D881541192FD01"></a>**Should JoinOf return a value when candidates is -1?**
-  `JoinOf(-1)` returned `JoinOutcome.Ambiguous`. Based on ["join outcomes", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/JoinOf/verify/1/row/1).
-
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
 **Mutation:** 7 changes · 7 caught by examples
@@ -317,7 +362,7 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 <a id="/declarations/function/436173654669744f66"></a>
 
-### `pure CaseFitOf`(ownType: `Integer`, converting: `Integer`): [CaseFit](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/43617365466974)
+### `private pure CaseFitOf`(ownType: `Integer`, converting: `Integer`): [CaseFit](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/43617365466974)
 
 The case a value fills, from how many of the union's cases are its own
 type and how many it converts to in one step (D8b). A case whose type is
@@ -356,15 +401,6 @@ case is the value's own type.
   - <a id="/functions/CaseFitOf/verify/1/row/4"></a>`(ownType: 0, converting: 2)` == CaseFit.Ambiguous _[verified]_ — returned a value
   - <a id="/functions/CaseFitOf/verify/1/row/5"></a>`(ownType: 0, converting: 0)` == CaseFit.NoCase _[verified]_ — returned a value
 
-**Generated questions**
-
-Ask the policy owner for the expected result. Each replay shows what the current rule does.
-
-- <a id="/declarations/function/436173654669744f66/questions/63C5602C80D05D31AD8A0F71B6E194477B20E079D6F9331B7F9C3B7ACC08F2CB"></a>**Should CaseFitOf return a value when ownType is -1?**
-  `CaseFitOf(-1, 2)` returned `CaseFit.Ambiguous`. Based on ["case fits", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/2).
-- <a id="/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A"></a>**Should CaseFitOf return a value when ownType is -1?**
-  `CaseFitOf(-1, 0)` returned `CaseFit.NoCase`. Based on ["case fits", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/1).
-
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
 **Mutation:** 11 changes · 11 caught by examples
@@ -383,7 +419,7 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 <a id="/declarations/function/456e7465727341436173654173416e456c656d656e74"></a>
 
-### `pure EntersACaseAsAnElement`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
+### `private pure EntersACaseAsAnElement`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
 
 Whether a stored container's element enters a case of the slot's union by
 the step it takes to the case's type (§3.5.3): as the case's own type, or
@@ -420,7 +456,7 @@ trait is no landing inside a container.
 
 <a id="/declarations/function/576964656e7341734154797065417267756d656e74"></a>
 
-### `pure WidensAsATypeArgument`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
+### `private pure WidensAsATypeArgument`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
 
 Whether a type argument of a stored generic instance takes the step to
 the slot instance's argument (§3.9): it stays, reads down its alias chain,
@@ -460,7 +496,7 @@ narrows, so it enters no alias and no trait.
 
 <a id="/declarations/function/436f6d70617269736f6e43617272696572"></a>
 
-### `pure ComparisonCarrier`(name: `String`): `Boolean`
+### `private pure ComparisonCarrier`(name: `String`): `Boolean`
 
 Numeric comparison joins recurse through every container a stored value
 converts in: a list, an option, a map and either arm of a result.
@@ -494,7 +530,7 @@ converts in: a list, an option, a map and either arm of a result.
 
 <a id="/declarations/function/457175616c69747941636365707473"></a>
 
-### `pure EqualityAccepts`(left: `String`, right: `String`): `Boolean`
+### `private pure EqualityAccepts`(left: `String`, right: `String`): `Boolean`
 
 Numeric equality compares exact values at their common numeric representation.
 
@@ -529,7 +565,7 @@ Numeric equality compares exact values at their common numeric representation.
 
 <a id="/declarations/function/53746f72656443617272696572"></a>
 
-### `pure StoredCarrier`(name: `String`, resultArms: `Boolean`): `Boolean`
+### `private pure StoredCarrier`(name: `String`, resultArms: `Boolean`): `Boolean`
 
 Which stored container a conversion walks. Generic payload admission uses
 the List/Option/Map boundary; existing consumers also walk Result arms.
@@ -562,58 +598,6 @@ the List/Option/Map boundary; existing consumers also walk Result arms.
 - `== -> !=` (occurrence 3) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 10](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/10), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/4), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/5), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/8)
 - `&& -> ||` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 10](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/10), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/4)
 - `== -> !=` (occurrence 4) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 10](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/10), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 9](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/9)
-
-## Unions
-
-<a id="/declarations/union/53746570"></a>
-
-### `Step`
-
-The step a value takes to fill a slot. Identity is no step. Refused is a
-positive statement that no step exists, not "unknown".
-
-- **`Identity`**
-- **`Widen`**
-- **`ToBase`**
-- **`ToAlias`**
-- **`ToTrait`**
-- **`ToCase`**
-- **`Refused`**
-
-<a id="/declarations/union/52656c6174696f6e"></a>
-
-### `Relation`
-
-How the adapter relates a value's type to a slot's type.
-
-- **`SameType`** — The two are one type.
-- **`Scalars`(Value: `String`, Slot: `String`)** — Two built-in scalars, by name.
-- **`AlongAliasChain`** — The slot is a type along the value's alias chain.
-- **`IntoAliasChain`** — The value is a type along the slot's alias chain: the alias checks it.
-- **`DeclaredTrait`** — The slot is a trait the value's shape or entity declares.
-- **`CaseOfUnion`** — The slot is a union that lists the value's type as a case, or whose case a pattern narrowed the value to: one step (#1241, D8).
-- **`Unrelated`** — Nothing above.
-
-<a id="/declarations/union/4a6f696e4f7574636f6d65"></a>
-
-### `JoinOutcome`
-
-What a join over the candidates of a hole gives (D4).
-
-- **`Joined`** — One candidate: the hole takes it.
-- **`NoCandidate`** — No candidate holds every value.
-- **`Ambiguous`** — Two candidates that neither holds the other.
-
-<a id="/declarations/union/43617365466974"></a>
-
-### `CaseFit`
-
-Which case of a union a value fills (#1241, D8b).
-
-- **`OwnType`** — The case whose type is the value's own type.
-- **`Converted`** — The one case the value converts to in one step.
-- **`Ambiguous`** — Two or more cases the value converts to, and none is its own type: an error at the use that names each.
-- **`NoCase`** — No case holds the value.
 
 ## Verification work
 

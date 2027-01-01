@@ -28,7 +28,7 @@ _Project: `src/Trulic.Compiler`_
 - A near case is one edit away, or one edit for each three letters · `IsNearCase` · verified
 - One noun for each owner · `CaseNoun` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 93 passed ([ClassOfType](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f6654797065) 22, [ClassOfLiteral](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f664c69746572616c) 6, [ClassifyLiteralPattern](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173736966794c69746572616c5061747465726e) 36, [ClosableByWildcard](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6f7361626c65427957696c6463617264) 6, [RemediesFor](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/52656d6564696573466f72) 6, [SpellsCase](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/5370656c6c7343617365) 5, [IsNearCase](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/49734e65617243617365) 8, [CaseNoun](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436173654e6f756e) 4)
@@ -37,11 +37,72 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [49 changes](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/evidence) · 49 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/union/5363616c6172436c617373"></a>
+
+### `private union ScalarClass`
+
+The scalar class a literal pattern or a subject type belongs to.
+Opaque is the built-in scalar family with a known lowering and no
+CONSTANT-PATTERN spelling: Date, Time, Instant, LocalDateTime, Duration,
+CalendarDuration, Uuid
+and Bytes. They are open domains a match must still close, and domains no
+literal pattern can ever hit. Unclassified is the decline: outside the closed
+vocabulary this table reasons over — a union, a shape, an entity, a
+generic instantiation (Option, Result, List, Map), an error type, or any
+user-declared name.
+
+- **`Bool`**
+- **`Integral`**
+- **`Fractional`**
+- **`Text`**
+- **`Opaque`**
+- **`Unclassified`**
+
+<a id="/declarations/union/4c69746572616c5061747465726e466974"></a>
+
+### `private union LiteralPatternFit`
+
+Whether a literal pattern of one class can match a subject of another.
+
+- **`Compatible`**
+- **`Incompatible`**
+- **`Undetermined`**
+
+<a id="/declarations/union/4c69746572616c52656d656479"></a>
+
+### `private union LiteralRemedy`
+
+Which remedies a TRULIC2101 message may name for a subject of a given
+class. A guard and a wildcard compile for EVERY class and are not
+enumerated here; this is only what a class adds to them.
+
+The remedy is a property of the class, so it lives beside the
+classification rather than as a branch in the analyzer.
+
+- **`LiteralOrComparison`**
+- **`LiteralOnly`**
+- **`NoLiteral`**
+
+<a id="/declarations/union/436173654f776e6572"></a>
+
+### `private union CaseOwner`
+
+What owns a case that a pattern position can match: a variant of a
+union, a member of an enum, a type case of a union, or a kind of an
+error.
+
+- **`Variant`**
+- **`Member`**
+- **`TypeCase`**
+- **`Kind`**
 
 <a id="/declarations/function/436c6173734f6654797065"></a>
 
-### `pure ClassOfType`(name: `String`): [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)
+### `private pure ClassOfType`(name: `String`): [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)
 
 The scalar class a Trulic type name denotes. The name is the terminal
 of the subject's alias chain, so a refined alias over Integer arrives
@@ -131,7 +192,7 @@ Time, and CalendarDuration and Zone join them for the same reason.
 
 <a id="/declarations/function/436c6173734f664c69746572616c"></a>
 
-### `pure ClassOfLiteral`(kind: `String`): [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)
+### `private pure ClassOfLiteral`(kind: `String`): [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)
 
 The scalar class a lexed literal kind denotes. HexByte is Integral:
 `0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
@@ -172,7 +233,7 @@ Integer literal does. None declines because the parser never builds one:
 
 <a id="/declarations/function/436c6173736966794c69746572616c5061747465726e"></a>
 
-### `pure ClassifyLiteralPattern`(literal: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373), subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): [LiteralPatternFit](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/4c69746572616c5061747465726e466974)
+### `private pure ClassifyLiteralPattern`(literal: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373), subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): [LiteralPatternFit](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/4c69746572616c5061747465726e466974)
 
 The verdict for a literal pattern of class `literal` against a subject
 of class `subject`. Undetermined whenever either side is Unclassified —
@@ -260,7 +321,7 @@ second answer, rather than per-width classes squaring this table.
 
 <a id="/declarations/function/436c6f7361626c65427957696c6463617264"></a>
 
-### `pure ClosableByWildcard`(subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): `Boolean`
+### `private pure ClosableByWildcard`(subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): `Boolean`
 
 Whether a subject of this class has a domain the value-match
 exhaustiveness rule (TRULIC2102) can reason about: a closed or open
@@ -309,7 +370,7 @@ destructuring arm over the subject's own members, for every Opaque name.
 
 <a id="/declarations/function/52656d6564696573466f72"></a>
 
-### `pure RemediesFor`(subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): [LiteralRemedy](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/4c69746572616c52656d656479)
+### `private pure RemediesFor`(subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): [LiteralRemedy](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/4c69746572616c52656d656479)
 
 The remedies a TRULIC2101 message may name, beyond the guard and the
 wildcard that compile for every class. An advised form passes analysis and
@@ -350,7 +411,7 @@ subject in each covered class.
 
 <a id="/declarations/function/5370656c6c7343617365"></a>
 
-### `pure SpellsCase`(binder: `String`, caseName: `String`): `Boolean`
+### `private pure SpellsCase`(binder: `String`, caseName: `String`): `Boolean`
 
 Whether a lowercase name that binds spells a case of its position
 (#1364). A pattern is read by the case of its first letter (ADR-0040),
@@ -376,7 +437,7 @@ two spellings differ only in case.
 
 <a id="/declarations/function/49734e65617243617365"></a>
 
-### `pure IsNearCase`(distance: `Integer`, length: `Integer`): `Boolean`
+### `private pure IsNearCase`(distance: `Integer`, length: `Integer`): `Boolean`
 
 Whether a binder that nothing reads, `distance` edits from a case name of
 `length` letters, reads as a misspelling of that case (#1668). One edit is
@@ -397,21 +458,6 @@ name. Zero edits is SpellsCase, which has its own diagnostic.
   - <a id="/functions/IsNearCase/verify/1/row/7"></a>`(distance: 3074457345618258602, length: 9223372036854775807)` == true _[verified]_ — returned a value
   - <a id="/functions/IsNearCase/verify/1/row/8"></a>`(distance: 3074457345618258603, length: 9223372036854775807)` == false _[verified]_ — returned a value
 
-**Generated questions**
-
-Ask the policy owner for the expected result. Each replay shows what the current rule does.
-
-- <a id="/declarations/function/49734e65617243617365/questions/69565D13582C8CDC494D146ACC1E29748CB26C43C9C250F2DB9927DBB5525FC7"></a>**What should IsNearCase do when distance is 0?**
-  `IsNearCase(0, 2)` returned `false`. Based on ["A near case is one edit away, or one edit for each three letters", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/2).
-- <a id="/declarations/function/49734e65617243617365/questions/457C590C6D2D3902FF2A6216DFFCA98BA01C48960146B05E785DA3A3425AC267"></a>**Should IsNearCase return a value when distance is -1?**
-  `IsNearCase(-1, 2)` returned `false`. Based on ["A near case is one edit away, or one edit for each three letters", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/2).
-- <a id="/declarations/function/49734e65617243617365/questions/376A69E5801020C5A5913570A39F23A41C01CB8E788A55FE9970841F7A3FA3B7"></a>**What should IsNearCase do when distance is 2?**
-  `IsNearCase(2, 2)` returned `false`. Based on ["A near case is one edit away, or one edit for each three letters", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/2).
-- <a id="/declarations/function/49734e65617243617365/questions/F90176205AAAF5CD60A342A9C68E945A1857A5ED7E292DBCB4B9553D88B4916D"></a>**What should IsNearCase do when distance is 0?**
-  `IsNearCase(0, 9)` returned `false`. Based on ["A near case is one edit away, or one edit for each three letters", row 5](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/5).
-- <a id="/declarations/function/49734e65617243617365/questions/ACE4BD8CA044C8DFC7B133196E2402631A4F5883D30C049EBFD74B8A208D10D9"></a>**Should IsNearCase return a value when distance is -1?**
-  `IsNearCase(-1, 9)` returned `false`. Based on ["A near case is one edit away, or one edit for each three letters", row 5](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/5).
-
 **Evidence:** no branch outcomes to cover · CC 1
 
 **Mutation:** 6 changes · 6 caught by examples
@@ -425,7 +471,7 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 <a id="/declarations/function/436173654e6f756e"></a>
 
-### `pure CaseNoun`(owner: [CaseOwner](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/436173654f776e6572)): `String`
+### `private pure CaseNoun`(owner: [CaseOwner](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/436173654f776e6572)): `String`
 
 The word a message uses for a case of each owner.
 
@@ -449,67 +495,6 @@ The word a message uses for a case of each owner.
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
 **Mutation:** No changes tested
-
-## Unions
-
-<a id="/declarations/union/5363616c6172436c617373"></a>
-
-### `ScalarClass`
-
-The scalar class a literal pattern or a subject type belongs to.
-Opaque is the built-in scalar family with a known lowering and no
-CONSTANT-PATTERN spelling: Date, Time, Instant, LocalDateTime, Duration,
-CalendarDuration, Uuid
-and Bytes. They are open domains a match must still close, and domains no
-literal pattern can ever hit. Unclassified is the decline: outside the closed
-vocabulary this table reasons over — a union, a shape, an entity, a
-generic instantiation (Option, Result, List, Map), an error type, or any
-user-declared name.
-
-- **`Bool`**
-- **`Integral`**
-- **`Fractional`**
-- **`Text`**
-- **`Opaque`**
-- **`Unclassified`**
-
-<a id="/declarations/union/4c69746572616c5061747465726e466974"></a>
-
-### `LiteralPatternFit`
-
-Whether a literal pattern of one class can match a subject of another.
-
-- **`Compatible`**
-- **`Incompatible`**
-- **`Undetermined`**
-
-<a id="/declarations/union/4c69746572616c52656d656479"></a>
-
-### `LiteralRemedy`
-
-Which remedies a TRULIC2101 message may name for a subject of a given
-class. A guard and a wildcard compile for EVERY class and are not
-enumerated here; this is only what a class adds to them.
-
-The remedy is a property of the class, so it lives beside the
-classification rather than as a branch in the analyzer.
-
-- **`LiteralOrComparison`**
-- **`LiteralOnly`**
-- **`NoLiteral`**
-
-<a id="/declarations/union/436173654f776e6572"></a>
-
-### `CaseOwner`
-
-What owns a case that a pattern position can match: a variant of a
-union, a member of an enum, a type case of a union, or a kind of an
-error.
-
-- **`Variant`**
-- **`Member`**
-- **`TypeCase`**
-- **`Kind`**
 
 ## Verification work
 

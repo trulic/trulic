@@ -22,7 +22,7 @@ _Project: `src/Trulic.Compiler`_
 - Override effect · `ApplyOverride` · verified
 - Override bands · `IsOverridable` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 53 passed ([ParseSeverityToken](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/50617273655365766572697479546f6b656e) 5, [RenderSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/52656e6465725365766572697479) 4, [ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465) 4, [IsOverridable](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/49734f76657272696461626c65) 40)
@@ -31,11 +31,54 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [32 changes](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/evidence) · 32 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/union/436f6e6669675365766572697479"></a>
+
+### `private union ConfigSeverity`
+
+A recognized trulic.json severity override value.
+
+- **`Error`**
+- **`Warning`**
+- **`Info`**
+- **`Suppressed`**
+
+<a id="/declarations/union/53657665726974795061727365"></a>
+
+### `private union SeverityParse`
+
+Result of parsing a trulic.json severity token (already lowercased at
+the boundary).
+
+- **`Recognized`(Value: [ConfigSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/436f6e6669675365766572697479))**
+- **`Unrecognized`**
+
+<a id="/declarations/union/52656e64657265645365766572697479"></a>
+
+### `private union RenderedSeverity`
+
+Severity vocabulary a rendered diagnostic can carry.
+
+- **`Error`**
+- **`Warning`**
+- **`Info`**
+
+<a id="/declarations/union/4f76657272696465456666656374"></a>
+
+### `private union OverrideEffect`
+
+What applying an override does to a diagnostic: Suppressed drops it,
+anything else adjusts its severity.
+
+- **`Dropped`**
+- **`Adjusted`(Severity: [RenderedSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/52656e64657265645365766572697479))**
 
 <a id="/declarations/function/50617273655365766572697479546f6b656e"></a>
 
-### `pure ParseSeverityToken`(token: `String`): [SeverityParse](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/53657665726974795061727365)
+### `private pure ParseSeverityToken`(token: `String`): [SeverityParse](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/53657665726974795061727365)
 
 Parse a lowercased trulic.json severity token.
 
@@ -69,7 +112,7 @@ Parse a lowercased trulic.json severity token.
 
 <a id="/declarations/function/52656e6465725365766572697479"></a>
 
-### `pure RenderSeverity`(o: [ConfigSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/436f6e6669675365766572697479)): [RenderedSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/52656e64657265645365766572697479)
+### `private pure RenderSeverity`(o: [ConfigSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/436f6e6669675365766572697479)): [RenderedSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/52656e64657265645365766572697479)
 
 How an override value renders as a diagnostic severity. Suppressed
 never renders — its diagnostics are dropped before rendering — so it
@@ -103,7 +146,7 @@ maps to the weakest severity to keep the function total.
 
 <a id="/declarations/function/4170706c794f76657272696465"></a>
 
-### `pure ApplyOverride`(o: [ConfigSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/436f6e6669675365766572697479)): [OverrideEffect](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/4f76657272696465456666656374)
+### `private pure ApplyOverride`(o: [ConfigSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/436f6e6669675365766572697479)): [OverrideEffect](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/4f76657272696465456666656374)
 
 What applying a configured override does to a diagnostic.
 
@@ -130,7 +173,7 @@ What applying a configured override does to a diagnostic.
 
 <a id="/declarations/function/49734f76657272696461626c65"></a>
 
-### `pure IsOverridable`(band: `Integer`, code: `String`): `Boolean`
+### `private pure IsOverridable`(band: `Integer`, code: `String`): `Boolean`
 
 Whether a diagnostic code accepts a trulic.json severity override.
 Syntax and semantic errors are locked except for the four advisory
@@ -240,49 +283,6 @@ evidence, a failed proof gate or a failure to build the program.
 - `false -> true` (occurrence 19) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 32](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/32)
 - `false -> true` (occurrence 20) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 33](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/33)
 - `true -> false` (occurrence 5) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 34](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/34), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 35](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/35), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 39](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/39), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 40](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/40)
-
-## Unions
-
-<a id="/declarations/union/436f6e6669675365766572697479"></a>
-
-### `ConfigSeverity`
-
-A recognized trulic.json severity override value.
-
-- **`Error`**
-- **`Warning`**
-- **`Info`**
-- **`Suppressed`**
-
-<a id="/declarations/union/53657665726974795061727365"></a>
-
-### `SeverityParse`
-
-Result of parsing a trulic.json severity token (already lowercased at
-the boundary).
-
-- **`Recognized`(Value: [ConfigSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/436f6e6669675365766572697479))**
-- **`Unrecognized`**
-
-<a id="/declarations/union/52656e64657265645365766572697479"></a>
-
-### `RenderedSeverity`
-
-Severity vocabulary a rendered diagnostic can carry.
-
-- **`Error`**
-- **`Warning`**
-- **`Info`**
-
-<a id="/declarations/union/4f76657272696465456666656374"></a>
-
-### `OverrideEffect`
-
-What applying an override does to a diagnostic: Suppressed drops it,
-anything else adjusts its severity.
-
-- **`Dropped`**
-- **`Adjusted`(Severity: [RenderedSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/52656e64657265645365766572697479))**
 
 ## Verification work
 
