@@ -111,10 +111,7 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     /// <summary>
     /// Whether the list holds <paramref name="item"/> under the element's
-    /// DECLARED equality. The immutable list's own <c>Contains</c> uses
-    /// <c>EqualityComparer&lt;T&gt;.Default</c>, which answers reference
-    /// identity for a <c>Bytes</c> element and so missed a byte string the
-    /// list held.
+    /// declared equality. See <see cref="TrulicEquality"/>.
     /// </summary>
     public bool Contains(T item)
     {

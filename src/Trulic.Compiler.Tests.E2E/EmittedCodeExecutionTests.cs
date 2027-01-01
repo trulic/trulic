@@ -74,8 +74,10 @@ public class EmittedCodeExecutionTests
         Assert.All(rows, row => Assert.Equal(VerifyOutcome.Pass, row.Outcome));
     }
 
-    [Fact]
-    public void ScalarComparisons_CompileWhenTheHostTreatsWarningsAsErrors()
+    [Theory]
+    [InlineData(EmitMode.Production)]
+    [InlineData(EmitMode.Verification)]
+    public void ScalarComparisons_CompileWhenTheHostTreatsWarningsAsErrors(EmitMode mode)
     {
         const string source = """
             module Test.Strict
@@ -83,13 +85,27 @@ public class EmittedCodeExecutionTests
               return n == n
               verify "same value" { (1) == true }
             }
+            pure Large(flag: Boolean): Boolean {
+              return (flag ? 1 : 2) == 2147483648
+              verify "above Int32" { (true) == false }
+            }
+            pure Reversed(flag: Boolean): Boolean {
+              return 2147483648 != (flag ? 1 : 2)
+              verify "above Int32" { (false) == true }
+            }
+            pure Negated(flag: Boolean): Boolean {
+              return -(flag ? 1 : 2) == 2147483648
+              verify "negated choice" { (true) == false }
+            }
             pure Pick(n: Integer): Integer {
               if (1 == 2) { return 0 }
               return n
               verify "constant test" { (2) == 2 }
             }
             """;
-        var files = EmitModules(source);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.Empty(analysis.Diagnostics);
+        var files = CodeGenPipeline.EmitProject(analysis.Modules, ["Strict.trulic"], null, mode);
         var compilation = RoslynReferences.CreateCompilation(
             files.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning));

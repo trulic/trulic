@@ -396,6 +396,9 @@ internal sealed partial class ExpressionEmitSession
     private string EqualityOperand(CoreExpr side, BoundType? type)
     {
         var written = Value(side);
+        // Without a target type, C# can infer int for a choice of two small Integer literals.
+        if (type?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" } && side is CoreConditional or CoreUnary)
+            return $"((long)({ScalarRead(side.Type, written)}))";
         if (type is null || side.Type is not { } own || ModuleAnalysis.SameType(own, type) || _typeAnalysis is not { } analysis)
             return written;
         if (type.Identity is BoundTypeIdentity.BuiltIn { Name: var numeric } && type.TypeArguments.Count == 0

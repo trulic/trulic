@@ -95,7 +95,7 @@ internal sealed partial class ExpressionEmitSession
         if (type == "Integer")
             return whole is { } n && n >= long.MinValue && n <= long.MaxValue ? FormatLongPatternLiteral(n) : null;
 
-        // A C# decimal literal can round. Keep the exact comparison when the pattern does not fit.
+        // CSharpEmitter.Emit can receive a parsed module before TRULIC2101 rejects an inexact Decimal pattern.
         var digits = whole?.ToString(CultureInfo.InvariantCulture)
             ?? (literal.Kind == LiteralKind.Decimal ? (literal.Negated ? "-" : "") + literal.Raw : null);
         if (digits is null)
