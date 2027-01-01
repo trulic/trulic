@@ -9,9 +9,12 @@ check_snapshot() {
     -- RunConfiguration.TreatNoTestsAsError=true
 }
 
-# The compiler built from the new snapshot must emit the same files.
+# A policy can change how the compiler emits its own snapshot. Generate
+# once with the old policies, once with the new ones, then check for drift.
+UPDATE_GOLDENS=1 check_snapshot
 UPDATE_GOLDENS=1 check_snapshot
 UPDATE_GOLDENS=0 check_snapshot
 
-dotnet run --project src/Trulic.Cli -c Release -- compile --update-baseline
+# The CLI build loads the compiler we just replaced as a Roslyn analyzer.
+dotnet run --project src/Trulic.Cli -c Release --disable-build-servers -- compile --update-baseline
 dotnet run --project src/Trulic.Cli -c Release --no-build -- compile

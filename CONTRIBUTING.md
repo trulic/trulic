@@ -255,10 +255,13 @@ eng/update-bootstrap.sh
 
 The first build needs the checked-in [stage-0 snapshot](docs/adr/0018-bootstrap-via-checked-in-snapshot.md) of the `.trulic` modules under `src/Trulic.Compiler/`.
 If a new C# call needs a new policy, add the call after you regenerate the snapshot.
-The script replaces the snapshot and checks that the rebuilt compiler emits the same files.
+The script regenerates the snapshot with the old policies and again with the new ones.
+It checks that the rebuilt compiler emits the same files.
 It then runs both [workspace builds](#regenerating-generated-docs) below to check the `verify` rows and run mutation analysis.
 
-The script stops at the first failure. Fix the failure and run the command again.
+The script stops at the first failure.
+If the new snapshot fails to compile, restore the last working `src/Trulic.Compiler/Generated/` from Git.
+Fix the failure and run the command again.
 Review the changes in `src/Trulic.Compiler/Generated/`, `docs/generated/` and each `mutation-baseline.json`.
 Commit them with the source.
 
