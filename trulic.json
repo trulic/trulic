@@ -5,6 +5,8 @@
     "src/Trulic.Verification",
     "src/Trulic.Lsp",
     "src/Trulic.Cli",
+    "src/Trulic.HostTesting",
+    "src/Trulic.AspNetCore",
     "stdlib",
     "patterns",
     "examples"

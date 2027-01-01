@@ -1,0 +1,120 @@
+module Trulic.AspNetCore.BindingPolicy
+
+/// ASP.NET Core supplies the canonical spelling of known methods.
+private pure HasBody(method: String): Boolean {
+  return match method {
+    "GET" => false
+    "HEAD" => false
+    "DELETE" => false
+    "OPTIONS" => false
+    _ => true
+  }
+
+  verify "a custom method can also have a body" {
+    ("GET") == false
+    ("HEAD") == false
+    ("DELETE") == false
+    ("OPTIONS") == false
+    ("POST") == true
+    ("PUT") == true
+    ("PATCH") == true
+    ("COPY") == true
+  }
+}
+
+private enum Binding {
+  Text
+  Fields
+  Body
+  Header
+  Defer
+  InvalidHeader
+}
+
+/// A single text keeps its name in the route or query even on a method with a body.
+private pure Parameter(isText: Boolean, hasBody: Boolean): Binding {
+  return match (isText, hasBody) {
+    (true, _) => Binding.Text
+    (_, true) => Binding.Body
+    (_, _) => Binding.Fields
+  }
+
+  verify "only a structured parameter can take the body" {
+    (isText: true, hasBody: true) == Binding.Text
+    (isText: true, hasBody: false) == Binding.Text
+    (isText: false, hasBody: true) == Binding.Body
+    (isText: false, hasBody: false) == Binding.Fields
+  }
+}
+
+private enum Source {
+  Body
+  Header
+  OtherGreedy
+  Values
+}
+
+/// A binder of the host takes precedence, even for an otherwise invalid header.
+private pure MvcBinding(
+  generated: Boolean,
+  customBinder: Boolean,
+  source: Source,
+  isText: Boolean
+): Binding {
+  if (!generated || customBinder) {
+    return Binding.Defer
+  }
+  return match source {
+    OtherGreedy => Binding.Defer
+    Body => Binding.Body
+    Header => isText ? Binding.Header : Binding.InvalidHeader
+    Values => isText ? Binding.Text : Binding.Fields
+  }
+
+  verify "MVC owns other types, explicit binders and other greedy sources" {
+    (generated: false, customBinder: false, source: Source.Header, isText: false) == Binding.Defer
+    (generated: true, customBinder: true, source: Source.Header, isText: false) == Binding.Defer
+    (generated: true, customBinder: false, source: Source.OtherGreedy, isText: true) == Binding.Defer
+  }
+  verify "the explicit source comes first" {
+    (generated: true, customBinder: false, source: Source.Body, isText: true) == Binding.Body
+    (generated: true, customBinder: false, source: Source.Body, isText: false) == Binding.Body
+    (generated: true, customBinder: false, source: Source.Header, isText: true) == Binding.Header
+    (generated: true, customBinder: false, source: Source.Header, isText: false) == Binding.InvalidHeader
+    (generated: true, customBinder: false, source: Source.Values, isText: true) == Binding.Text
+    (generated: true, customBinder: false, source: Source.Values, isText: false) == Binding.Fields
+  }
+}
+
+private enum Response {
+  Invoke
+  ValidationProblem
+  StatusProblem
+}
+
+private pure Respond(refused: Boolean, errors: Boolean): Response {
+  return match (refused, errors) {
+    (true, _) => Response.StatusProblem
+    (_, true) => Response.ValidationProblem
+    (_, _) => Response.Invoke
+  }
+
+  verify "a server refusal takes precedence over parameter errors" {
+    (refused: true, errors: true) == Response.StatusProblem
+    (refused: true, errors: false) == Response.StatusProblem
+    (refused: false, errors: true) == Response.ValidationProblem
+    (refused: false, errors: false) == Response.Invoke
+  }
+}
+
+/// Only the unsupported content type has a corresponding MVC model error.
+private pure UseModelError(status: Integer): Boolean {
+  return status == 415
+
+  verify "preserve other server refusals" {
+    (413) == false
+    (414) == false
+    (415) == true
+    (416) == false
+  }
+}

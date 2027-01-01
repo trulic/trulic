@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using Trulic.HostTesting.CheckPolicy;
+using Policy = Trulic.HostTesting.CheckPolicy.CheckPolicyFunctions;
 
 namespace Trulic.HostTesting;
 
@@ -11,11 +13,11 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
     private const string Details = "rejection details";
 
     private readonly List<string> _lines = [];
-    private readonly Dictionary<Verdict, int> _verdicts = [];
+    private readonly Dictionary<Outcome, int> _verdicts = [];
     private readonly Dictionary<string, (int Compared, int Seen)> _parts = [];
     private Exception? _thrown;
     private bool _hidesState;
-    private bool _stopped;
+    private bool _missingField;
 
     private readonly List<string> _compared = [];
     private readonly List<string> _ignored = [];
@@ -23,6 +25,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
 
     public async Task<HostReport> RunAsync(IReadOnlyList<HostCase<TState, TStep>> cases)
     {
+        var status = RunState.Passing;
         var records = new List<RecordedCase>();
         var commands = new Dictionary<Type, RecordedCommand?>();
         foreach (var @case in cases)
@@ -35,20 +38,21 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                     commands.Add(type, command = StartStates.Command(typeof(TState), type));
                 return new RecordedStep(command, Verdict.NotRun, [], [], null);
             }).ToArray();
-            var verdict = _stopped ? Verdict.NotRun : await RunCaseAsync(@case, steps);
-            records.Add(new(verdict, steps));
+            var verdict = status == RunState.Stopped ? Outcome.NotRun : await RunCaseAsync(@case, steps);
+            status = Policy.AfterCase(status, verdict, _missingField);
+            records.Add(new(Recorded(verdict), steps));
             _verdicts[verdict] = _verdicts.GetValueOrDefault(verdict) + 1;
-            _lines.InsertRange(heading, ["", $"{Heading(verdict)}: {@case.Name}"]);
+            _lines.InsertRange(heading, ["", $"{Policy.Heading(verdict)}: {@case.Name}"]);
         }
 
         var text = string.Join('\n', [$"Host check of {Values.NameOf(typeof(TState))}: {Summary()}.", .. _lines, "", .. Exposed()]);
         var report = new HostReport(text, typeof(TState).Assembly, [.. records]);
-        return _verdicts.Keys.All(verdict => verdict == Verdict.Agrees)
+        return status == RunState.Passing
             ? report
             : throw new HostCheckException(report, _thrown);
     }
 
-    private async Task<Verdict> RunCaseAsync(HostCase<TState, TStep> @case, RecordedStep[] records)
+    private async Task<Outcome> RunCaseAsync(HostCase<TState, TStep> @case, RecordedStep[] records)
     {
         List<string> steps = [.. @case.Steps.Select((step, i) => $"{i + 1}. {Values.StepText(step)}")];
         var at = "Start";
@@ -79,23 +83,24 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                 if (differences.Count > 0) _difference ??= Answers;
                 differences.AddRange(Compare(state, observed.State));
                 differences.AddRange(CompareEvents(events, observed.Events));
-                if (answer.Kind == AnswerKind.NotExposed && observed is { Events: null, ExposesState: false })
+                var verdict = Policy.Step(compared: _compared.Count > 0, differs: differences.Count > 0);
+                if (verdict == Outcome.NoVerdict)
                     throw new GapException("The host exposes no field, event or answer, so the check compared nothing.");
 
                 records[ran - 1] = records[ran - 1] with
                 {
-                    Result = differences.Count == 0 ? Verdict.Agrees : Verdict.Differs,
+                    Result = Recorded(verdict),
                     Compared = [.. _compared], Ignored = [.. _ignored], Difference = _difference,
                 };
                 at += expected.Rejection is { } rejection ? $": rejected with {RejectionText(rejection)}" : ": accepted";
-                if (differences.Count > 0)
+                if (verdict == Outcome.Differs)
                 {
                     _lines.AddRange([$"  {at}. The host differs:", .. differences.Select(difference => $"     {difference}"), .. NotRun()]);
-                    return Verdict.Differs;
+                    return verdict;
                 }
                 _lines.Add($"  {at}");
             }
-            return Verdict.Agrees;
+            return Outcome.Agrees;
         }
         catch (GapException gap)
         {
@@ -103,7 +108,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                 records[ran - 1] = records[ran - 1] with { Result = Verdict.NoVerdict };
             _thrown ??= gap.InnerException;
             _lines.AddRange([$"  {at}: no verdict. {gap.Message}", .. NotRun()]);
-            return Verdict.NoVerdict;
+            return Outcome.NoVerdict;
         }
 
         IEnumerable<string> NotRun() => ran < steps.Count ? [$"  Not run: {string.Join(", ", steps.Skip(ran))}"] : [];
@@ -143,7 +148,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
         if (missing.Count == 0)
             return observed;
 
-        _stopped = true;
+        _missingField = true;
         throw new GapException(
             "The observation does not name each field. Give its value with .Field, or accept the gap:"
             + string.Concat(missing.Select(path => $"\n     .NotExposed(state => state{string.Concat(path.Select(field => "." + field))})")));
@@ -170,34 +175,41 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
 
     private List<string> Compare(object? rejection, HostAnswer answer)
     {
-        Saw(Answers, answer.Kind != AnswerKind.NotExposed);
-        if (answer.Kind == AnswerKind.NotExposed)
-            return [];
-        if (rejection is null)
+        var check = Policy.CompareAnswer(rejection is not null, answer.Kind);
+        Saw(Answers, check != AnswerCheck.Ignore);
+        switch (check)
         {
-            return answer.Kind == AnswerKind.Accepted ? []
-                : [$"answer: the rule accepts the step, the host rejects it{(answer.Rejection ?? answer.Name) switch
+            case AnswerCheck.Ignore:
+            case AnswerCheck.Agree:
+                return [];
+            case AnswerCheck.UnexpectedRejection:
+                return [$"answer: the rule accepts the step, the host rejects it{(answer.Rejection ?? answer.Name) switch
                 {
                     null => "",
-                    string name => $" with {name}",
+                    string reason => $" with {reason}",
                     var value => $" with {RejectionText(value)}",
                 }}"];
+            case AnswerCheck.UnexpectedAcceptance:
+                return ["answer: the rule rejects the step, the host accepts it"];
+            case AnswerCheck.NoReason:
+                Saw(Details, compared: false);
+                _ignored.Add("rejection name");
+                return [];
+            case AnswerCheck.CompareName:
+                Saw(Details, compared: false);
+                _compared.Add("rejection name");
+                var name = Values.CaseOf(Values.ErrorOf(rejection!, _hidesState));
+                if (answer.Name == name) return [];
+                _difference = "rejection name";
+                return [$"rejection: the rule has {name}, the host has {answer.Name}"];
+            case AnswerCheck.CompareDetails:
+                Saw(Details, compared: true);
+                var differences = Values.Compare(Values.ErrorOf(rejection!, _hidesState), Values.ErrorOf(answer.Rejection!, _hidesState));
+                if (differences.Count > 0) _difference = PartOf(differences[0], "rejection");
+                return [.. differences.Select(difference => LineIn("rejection", difference))];
+            default:
+                throw new InvalidOperationException();
         }
-        if (answer.Kind == AnswerKind.Accepted)
-            return ["answer: the rule rejects the step, the host accepts it"];
-
-        Saw(Details, answer.Rejection is not null);
-        var error = Values.ErrorOf(rejection, _hidesState);
-        if (answer.Rejection is { } given)
-        {
-            var differences = Values.Compare(error, Values.ErrorOf(given, _hidesState));
-            if (differences.Count > 0) _difference = PartOf(differences[0], "rejection");
-            return [.. differences.Select(difference => LineIn("rejection", difference))];
-        }
-        (answer.Name is null ? _ignored : _compared).Add("rejection name");
-        if (answer.Name is not { } text || text == Values.CaseOf(error)) return [];
-        _difference = "rejection name";
-        return [$"rejection: the rule has {Values.CaseOf(error)}, the host has {text}"];
     }
 
     private List<string> Compare(object? state, HostState<TState> observed)
@@ -247,14 +259,20 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
         if (observed is null)
             return [];
         var equal = 0;
-        while (equal < rule.Count && equal < observed.Count && Values.Compare(rule[equal], observed[equal]).Count == 0)
+        IReadOnlyList<Difference> differences = [];
+        while (equal < rule.Count && equal < observed.Count)
+        {
+            differences = Values.Compare(rule[equal], observed[equal]);
+            if (differences.Count > 0) break;
             equal++;
-        if (equal == rule.Count && equal == observed.Count)
+        }
+        var check = Policy.CompareEvents(equal < rule.Count, equal < observed.Count,
+            differences.Count > 0 && Values.CaseOf(rule[equal]) == Values.CaseOf(observed[equal]));
+        if (check == EventCheck.Agree)
             return [];
         var part = $"events[{equal + 1}]";
-        if (equal < rule.Count && equal < observed.Count && Values.CaseOf(rule[equal]) == Values.CaseOf(observed[equal]))
+        if (check == EventCheck.Payload)
         {
-            var differences = Values.Compare(rule[equal], observed[equal]);
             _difference ??= PartOf(differences[0], part);
             return [.. differences.Select(difference => LineIn($"event {equal + 1}", difference))];
         }
@@ -289,30 +307,32 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
         _parts[part] = (before + (compared ? 1 : 0), seen + 1);
     }
 
-    private static string Heading(Verdict verdict) => verdict switch
+    // The CLI also compiles the report contract, without the private policies of this package.
+    private static Verdict Recorded(Outcome outcome) => outcome switch
     {
-        Verdict.Agrees => "AGREES",
-        Verdict.Differs => "DIFFERS",
-        Verdict.NoVerdict => "NO VERDICT",
-        _ => "NOT RUN",
+        Outcome.Agrees => Verdict.Agrees,
+        Outcome.Differs => Verdict.Differs,
+        Outcome.NoVerdict => Verdict.NoVerdict,
+        Outcome.NotRun => Verdict.NotRun,
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 
     private string Summary() =>
-        string.Join(", ", _verdicts.OrderBy(entry => entry.Key).Select(entry => (entry.Key, entry.Value) switch
-        {
-            (Verdict.Agrees, 1) => "1 case agrees",
-            (Verdict.Agrees, var count) => $"{count} cases agree",
-            (Verdict.Differs, 1) => "1 case differs",
-            (Verdict.Differs, var count) => $"{count} cases differ",
-            (Verdict.NoVerdict, var count) => $"{count} without a verdict",
-            (_, var count) => $"{count} not run",
-        }));
+        string.Join(", ", _verdicts.OrderBy(entry => entry.Key).Select(entry => Policy.Summary(entry.Key, entry.Value)));
 
     private IEnumerable<string> Exposed()
     {
-        var compared = _parts.Where(part => part.Value.Compared > 0).Select(part =>
-            part.Value.Compared == part.Value.Seen ? part.Key : $"{part.Key} ({part.Value.Compared} of {part.Value.Seen})").ToList();
-        var hidden = _parts.Where(part => part.Value.Compared == 0).Select(part => part.Key).ToList();
+        var compared = new List<string>();
+        var hidden = new List<string>();
+        foreach (var (name, counts) in _parts)
+        {
+            switch (Policy.ExposureOf(counts.Compared, counts.Seen))
+            {
+                case Scope.Hidden: hidden.Add(name); break;
+                case Scope.Full: compared.Add(name); break;
+                case Scope.Partial: compared.Add($"{name} ({counts.Compared} of {counts.Seen})"); break;
+            }
+        }
         if (compared.Count > 0)
             yield return $"Compared: {string.Join(", ", compared)}.";
         if (hidden.Count > 0)

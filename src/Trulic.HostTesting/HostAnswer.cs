@@ -1,3 +1,5 @@
+using Trulic.HostTesting.CheckPolicy;
+
 namespace Trulic.HostTesting;
 
 /// <summary>What the host answered to one step.</summary>
@@ -30,7 +32,7 @@ public sealed class HostAnswer
     public static HostAnswer Rejected(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return new HostAnswer(AnswerKind.Rejected, name: name);
+        return new HostAnswer(AnswerKind.Named, name: name);
     }
 
     /// <summary>The host rejected the step with <paramref name="rejection"/>, a value of the error of the rule or the whole
@@ -38,13 +40,6 @@ public sealed class HostAnswer
     public static HostAnswer Rejected(object rejection)
     {
         ArgumentNullException.ThrowIfNull(rejection);
-        return new HostAnswer(AnswerKind.Rejected, rejection);
+        return new HostAnswer(AnswerKind.Detailed, rejection);
     }
-}
-
-internal enum AnswerKind
-{
-    Accepted,
-    Rejected,
-    NotExposed,
 }

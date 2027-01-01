@@ -3,9 +3,14 @@
     <PackageId>Trulic.HostTesting</PackageId>
     <Description>Runs the same steps against a Trulic rule and the code that hosts it, in any C# test framework, and reports the first difference in state, rejection or events.</Description>
     <PackageTags>trulic;dsl;domain;testing</PackageTags>
+    <TrulicProductionEmit>true</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers">
@@ -17,4 +22,5 @@
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
   </ItemGroup>
+  <Import Project="..\Trulic.SourceGenerator\build\Trulic.SourceGenerator.props" />
 </Project>

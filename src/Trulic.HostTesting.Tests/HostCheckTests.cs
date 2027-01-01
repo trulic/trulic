@@ -85,14 +85,16 @@ public class HostCheckTests
         {
             Reset = _ => { if (++resets == 2) throw new TimeoutException("private failure"); },
             Save = (before, command, next) => command is Command.Pay && resets == 1 ? Paid(before) : next,
-            Expose = order => new HostState<Order>()
-                .NotExposed(o => o.Id).NotExposed(o => o.Total).NotExposed(o => o.Customer)
-                .NotExposed(o => o.Lines).NotExposed(o => o.Labels).NotExposed(o => o.Note)
-                .Case(o => o.Status, order.Status is OrderStatus.Variants.Paid ? "Paid" : "Draft"),
+            Expose = order => resets == 4 && order.Status is OrderStatus.Variants.Paid
+                ? new HostState<Order>()
+                : new HostState<Order>()
+                    .NotExposed(o => o.Id).NotExposed(o => o.Total).NotExposed(o => o.Customer)
+                    .NotExposed(o => o.Lines).NotExposed(o => o.Labels).NotExposed(o => o.Note)
+                    .Case(o => o.Status, order.Status is OrderStatus.Variants.Paid ? "Paid" : "Draft"),
             Show = _ => HostEvents.NotExposed,
         };
         var refusal = new HostCase<Order, Command>("private name", Draft, [new Command.Pay(TooLittle)]);
-        var failure = await Assert.ThrowsAsync<HostCheckException>(() => RunAsync(host, Underpayment, refusal, refusal));
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => RunAsync(host, Underpayment, refusal, refusal, Payment, refusal));
         var app = GetType().Assembly;
         var domain = typeof(Order).Assembly;
         static string Hash(System.Reflection.Assembly file) =>
@@ -115,7 +117,12 @@ public class HostCheckTests
                   {"command":{"module":"Store.Orders","owner":"Order","key":"Ship"},{{{notRun}}}}
                 ]},
                 {"result":"noVerdict","steps":[{"command":{{{pay}}},{{{notRun}}}}]},
-                {"result":"agrees","steps":[{"command":{{{pay}}},"result":"agrees",{{{scope}}},"difference":null}]}
+                {"result":"agrees","steps":[{"command":{{{pay}}},"result":"agrees",{{{scope}}},"difference":null}]},
+                {"result":"noVerdict","steps":[
+                  {"command":{{{pay}}},"result":"noVerdict","compared":[],"ignored":[],"difference":null},
+                  {"command":{"module":"Store.Orders","owner":"Order","key":"Ship"},{{{notRun}}}}
+                ]},
+                {"result":"notRun","steps":[{"command":{{{pay}}},{{{notRun}}}}]}
               ]
             }
             """;

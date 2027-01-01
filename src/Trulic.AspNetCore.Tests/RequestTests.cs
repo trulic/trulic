@@ -32,6 +32,7 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
         { "POST", "/orders", "application/json; charset=utf-16", Draft, """400 {"":["InvalidFormat"]}""" },
         { "POST", "/orders", Json, new string(' ', 5000) + Draft, "413" },
         { "PUT", "/orders/7", Json, Draft, "200 [\"7 1\"]" },
+        { "PUT", "/orders/x", "text/plain", Draft, "415" },
         { "PUT", "/orders/x", Json, """{"id":0}""", """400 {"channel":["MissingRequired"],"gift":["MissingRequired"],"id":["InvalidFormat","InvalidOrderId"],"lines":["MissingRequired"],"tags":["MissingRequired"]}""" },
         { "POST", "/orders/bulk", Json, """[{"sku":"A","count":2},{"sku":"B","count":0}]""", """400 {"[1].count":["InvalidQuantity"]}""" },
         { "POST", "/orders/bulk", Json, """[{"sku":"A","count":2}]""", "200 [1]" },
