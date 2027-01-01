@@ -10,7 +10,6 @@ using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime;
 using Trulic.Verification.Smt;
-using Policy = Trulic.Verification.MutationPolicy;
 using Trulic.Verification.MutationPolicy;
 using Trulic.Verification.ProofPolicy;
 
@@ -426,7 +425,7 @@ internal sealed class EquivalenceChecker(
     private EquivalenceAssessment Sample(Pair pair, CancellationToken cancellationToken) =>
         _sampleOverride?.Invoke()
         ?? ConjectureSampler.SampleEquivalence(pair.Original, pair.Candidate, pair.OriginalHir, pair.CandidateHir,
-            pair.Seeds, (ulong)Policy.EquivalenceSampling.Seed, (int)Policy.EquivalenceSampling.Cases, cancellationToken,
+            pair.Seeds, (ulong)EquivalenceSampling.Seed, (int)EquivalenceSampling.Cases, cancellationToken,
             aliasOwner: pair.AliasOwner, originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
 
     private sealed record Pair(BoundFunctionDecl Original, BoundFunctionDecl Candidate, BoundModule OriginalHir,

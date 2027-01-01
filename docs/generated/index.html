@@ -11448,6 +11448,9 @@ a <code>verify … forall</code> block: Z3 proves it, or samples it when Z3 refu
 <p><a id="m-Trulic.Verification.VerificationPolicy/declarations/union/43726f7373436865636b46696e64696e67"></a></p>
 <h3><code>CrossCheckFinding</code></h3>
 <h4 class="rule-name"><small>Trulic.Verification.VerificationPolicy · CrossCheckFinding</small>Cross check finding</h4>
+<section class="contract">
+<p><strong>Used by:</strong> <a href="#m-Trulic.Verification.ProofPolicy">Trulic.Verification.ProofPolicy</a></p>
+</section>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Trulic.Verification.VerificationPolicy/declarations/union/43726f7373436865636b46696e64696e67/description" data-passage="Author’s description">
 <p>What the run's check of Z3's answer to a forall claim found (#1049).
 Disputed: the run contradicts Z3, so the toolchain is wrong. EmptyDomain:
@@ -11786,7 +11789,7 @@ UNSAT-dead one, and a variant only a callee raises from either.</p>
 <li>record one input per boundary attempted · <code>BoundariesMatch</code> · verified</li>
 </ul>
 <section class="evidence-summary">
-<p><strong>Evidence in this build</strong> · source <code>d76c01d117dc</code></p>
+<p><strong>Evidence in this build</strong> · source <code>790c6c74fd4b</code></p>
 <ul>
 <li><strong>Build:</strong> passed</li>
 <li><strong>Examples:</strong> 56 passed (<a href="#m-Trulic.Verification.BaselinePolicy/declarations/function/52656164536368656d61">ReadSchema</a> 6, <a href="#m-Trulic.Verification.BaselinePolicy/declarations/function/436865636b53616d706c65">CheckSample</a> 17, <a href="#m-Trulic.Verification.BaselinePolicy/declarations/function/436f6e73697374656e74">Consistent</a> 11, <a href="#m-Trulic.Verification.BaselinePolicy/declarations/function/41677265656d656e74">Agreement</a> 6, <a href="#m-Trulic.Verification.BaselinePolicy/declarations/function/537570706f72747341677265656d656e74">SupportsAgreement</a> 6, <a href="#m-Trulic.Verification.BaselinePolicy/declarations/function/56616c6964526f7773">ValidRows</a> 5, <a href="#m-Trulic.Verification.BaselinePolicy/declarations/function/426f756e6461726965734d61746368">BoundariesMatch</a> 5)</li>
@@ -16261,7 +16264,7 @@ first.</p>
 <li>only a safe edit without opt-in can run automatically · <code>WrittenEdit</code> · verified</li>
 </ul>
 <section class="evidence-summary">
-<p><strong>Evidence in this build</strong> · source <code>d76c01d117dc</code></p>
+<p><strong>Evidence in this build</strong> · source <code>790c6c74fd4b</code></p>
 <ul>
 <li><strong>Build:</strong> passed</li>
 <li><strong>Examples:</strong> 31 passed (<a href="#m-Trulic.Verification.FixPolicy/declarations/function/53756767657374">Suggest</a> 15, <a href="#m-Trulic.Verification.FixPolicy/declarations/function/5772697474656e45646974">WrittenEdit</a> 16)</li>
@@ -16568,7 +16571,7 @@ first.</p>
 <li>direction needs a visible input and edit · <code>CanDirect</code> · verified</li>
 </ul>
 <section class="evidence-summary">
-<p><strong>Evidence in this build</strong> · source <code>d76c01d117dc</code></p>
+<p><strong>Evidence in this build</strong> · source <code>790c6c74fd4b</code></p>
 <ul>
 <li><strong>Build:</strong> passed</li>
 <li><strong>Examples:</strong> 32 passed (<a href="#m-Trulic.Verification.GatePolicy/declarations/function/4265666f7265557064617465">BeforeUpdate</a> 4, <a href="#m-Trulic.Verification.GatePolicy/declarations/function/556e6d65617375726564">Unmeasured</a> 4, <a href="#m-Trulic.Verification.GatePolicy/declarations/function/4265666f72654d6561737572656d656e74">BeforeMeasurement</a> 5, <a href="#m-Trulic.Verification.GatePolicy/declarations/function/47756964616e6365">Guidance</a> 9, <a href="#m-Trulic.Verification.GatePolicy/declarations/function/4472616674466f72">DraftFor</a> 6, <a href="#m-Trulic.Verification.GatePolicy/declarations/function/43616e446972656374">CanDirect</a> 4)</li>
@@ -20122,6 +20125,9 @@ none of them can disagree.</p>
 <h1>Module: Trulic.Verification.ProofPolicy</h1>
 <p><a href="../../src/Trulic.Verification/ProofPolicy.trulic">Source file</a></p>
 <p><em>Project: <code>src/Trulic.Verification</code></em></p>
+<section class="contract">
+<p><strong>Imports:</strong> <a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a> { CrossCheckFinding }</p>
+</section>
 <h2>Scenarios</h2>
 <ul>
 <li>only a complete input can contradict the solver on reachability · <code>Counterexample</code> · verified</li>
@@ -20142,7 +20148,7 @@ none of them can disagree.</p>
 <li>do not replace a concrete input that the interpreter cannot judge · <code>NeedsCompletion</code> · verified</li>
 </ul>
 <section class="evidence-summary">
-<p><strong>Evidence in this build</strong> · source <code>d76c01d117dc</code></p>
+<p><strong>Evidence in this build</strong> · source <code>790c6c74fd4b</code></p>
 <ul>
 <li><strong>Build:</strong> passed</li>
 <li><strong>Examples:</strong> 112 passed (<a href="#m-Trulic.Verification.ProofPolicy/declarations/function/436f756e7465726578616d706c65">Counterexample</a> 11, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/446f6d61696e5265706c6179">DomainReplay</a> 9, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/50726f6f6653616d706c65">ProofSample</a> 5, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/56657264696374">Verdict</a> 18, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/536561726368526573756c74">SearchResult</a> 4, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/4e657874">Next</a> 9, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/526566757365556e72656164">RefuseUnread</a> 4, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/41667465724672616374696f6e">AfterFraction</a> 4, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/416674657243726f7373436865636b">AfterCrossCheck</a> 6, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/526561736f6e">Reason</a> 9, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/4d697373696e6745766964656e6365">MissingEvidence</a> 5, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/5265706f727453616d706c65">ReportSample</a> 4, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/46696e64696e674f66">FindingOf</a> 4, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/5265706c6179446966666572656e6365">ReplayDifference</a> 9, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/436f6d706c65746564446f6d61696e">CompletedDomain</a> 6, <a href="#m-Trulic.Verification.ProofPolicy/declarations/function/4e65656473436f6d706c6574696f6e">NeedsCompletion</a> 5)</li>
@@ -20460,28 +20466,6 @@ none of them can disagree.</p>
   <em>FailureWithRefusal</em>
   <em>Held</em>
   <em>NoAnswer</em>
-}</code></pre></details>
-</div>
-<div class="decl" id="d-Trulic.Verification.ProofPolicy.Finding" data-name="finding">
-<p><a id="m-Trulic.Verification.ProofPolicy/declarations/enum/46696e64696e67"></a></p>
-<h3><code>private enum Finding</code></h3>
-<h4 class="rule-name"><small>Trulic.Verification.ProofPolicy · Finding</small>Finding</h4>
-<table>
-<thead>
-<tr><th>Member</th><th>Value</th><th>Wire string</th></tr>
-</thead>
-<tbody>
-<tr><td><code>Disputed</code></td><td>0</td><td><code>Disputed</code></td></tr>
-<tr><td><code>EmptyDomain</code></td><td>1</td><td><code>EmptyDomain</code></td></tr>
-<tr><td><code>ConfirmedDefect</code></td><td>2</td><td><code>ConfirmedDefect</code></td></tr>
-<tr><td><code>NoFinding</code></td><td>3</td><td><code>NoFinding</code></td></tr>
-</tbody>
-</table>
-<details class="fold listing"><summary>Read the rule</summary><pre class="trulic"><code><b>private</b> <b>enum</b> <em>Finding</em> {
-  <em>Disputed</em>
-  <em>EmptyDomain</em>
-  <em>ConfirmedDefect</em>
-  <em>NoFinding</em>
 }</code></pre></details>
 </div>
 <div class="decl" id="d-Trulic.Verification.ProofPolicy.WitnessSource" data-name="witnesssource">
@@ -21340,45 +21324,45 @@ match replay {
 </div>
 <div class="decl" id="d-Trulic.Verification.ProofPolicy.FindingOf" data-name="findingof">
 <p><a id="m-Trulic.Verification.ProofPolicy/declarations/function/46696e64696e674f66"></a></p>
-<h3><code>private pure FindingOf</code>(disputed: <code>Boolean</code>, empty: <code>Boolean</code>, defect: <code>Boolean</code>): <a href="#m-Trulic.Verification.ProofPolicy/declarations/enum/46696e64696e67">Finding</a></h3>
+<h3><code>private pure FindingOf</code>(disputed: <code>Boolean</code>, empty: <code>Boolean</code>, defect: <code>Boolean</code>): <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/43726f7373436865636b46696e64696e67">CrossCheckFinding</a></h3>
 <h4 class="rule-name"><small>Trulic.Verification.ProofPolicy · FindingOf</small>Finding of</h4>
-<details class="fold kinds"><summary>3 inputs → Finding</summary>
+<details class="fold kinds"><summary>3 inputs → CrossCheckFinding</summary>
 <table>
 <thead>
 <tr><th>Value</th><th>Type</th></tr>
 </thead>
 <tbody>
 <tr><td>Disputed, Empty, Defect</td><td>Either true or false (<code>Boolean</code>)</td></tr>
-<tr><td>Return value</td><td><a href="#m-Trulic.Verification.ProofPolicy/declarations/enum/46696e64696e67">Finding</a></td></tr>
+<tr><td>Return value</td><td><a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/43726f7373436865636b46696e64696e67">CrossCheckFinding</a></td></tr>
 </tbody>
 </table>
 </details>
-<details class="fold listing" id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/rule" data-passage="Rule"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>private</b> <b>pure</b> <em>FindingOf</em>(disputed: <em>Boolean</em>, empty: <em>Boolean</em>, defect: <em>Boolean</em>): <em>Finding</em> {
+<details class="fold listing" id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/rule" data-passage="Rule"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>private</b> <b>pure</b> <em>FindingOf</em>(disputed: <em>Boolean</em>, empty: <em>Boolean</em>, defect: <em>Boolean</em>): <em>CrossCheckFinding</em> {
   <b>if</b> (disputed) {
-    <b>return</b> <em>Finding</em>.<em>Disputed</em>
+    <b>return</b> <em>CrossCheckFinding</em>.<em>Disputed</em>
   }
   <b>if</b> (empty) {
-    <b>return</b> <em>Finding</em>.<em>EmptyDomain</em>
+    <b>return</b> <em>CrossCheckFinding</em>.<em>EmptyDomain</em>
   }
-  <b>return</b> defect ? <em>Finding</em>.<em>ConfirmedDefect</em> : <em>Finding</em>.<em>NoFinding</em><span class="verify-block">
+  <b>return</b> defect ? <em>CrossCheckFinding</em>.<em>ConfirmedDefect</em> : <em>CrossCheckFinding</em>.<em>NoFinding</em><span class="verify-block">
 
   <b>verify</b> <i>"a disputed answer precedes a defect"</i> {
-    (disputed: <b>true</b>, empty: <b>false</b>, defect: <b>true</b>) == <em>Finding</em>.<em>Disputed</em>
-    (disputed: <b>false</b>, empty: <b>true</b>, defect: <b>true</b>) == <em>Finding</em>.<em>EmptyDomain</em>
-    (disputed: <b>false</b>, empty: <b>false</b>, defect: <b>true</b>) == <em>Finding</em>.<em>ConfirmedDefect</em>
-    (disputed: <b>false</b>, empty: <b>false</b>, defect: <b>false</b>) == <em>Finding</em>.<em>NoFinding</em>
+    (disputed: <b>true</b>, empty: <b>false</b>, defect: <b>true</b>) == <em>CrossCheckFinding</em>.<em>Disputed</em>
+    (disputed: <b>false</b>, empty: <b>true</b>, defect: <b>true</b>) == <em>CrossCheckFinding</em>.<em>EmptyDomain</em>
+    (disputed: <b>false</b>, empty: <b>false</b>, defect: <b>true</b>) == <em>CrossCheckFinding</em>.<em>ConfirmedDefect</em>
+    (disputed: <b>false</b>, empty: <b>false</b>, defect: <b>false</b>) == <em>CrossCheckFinding</em>.<em>NoFinding</em>
   }</span>
 }</code></pre></details>
-<table class="business checked"><thead><tr><th>Input</th><th>Verified expectation</th></tr></thead><tbody><tr><td><a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1"><span>Disputed</span> true<br><span>Empty</span> false<br><span>Defect</span> true</a></td><td>Finding.Disputed</td></tr><tr><td><a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2"><span>Disputed</span> false<br><span>Empty</span> true<br><span>Defect</span> true</a></td><td>Finding.EmptyDomain</td></tr><tr><td><a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3"><span>Disputed</span> false<br><span>Empty</span> false<br><span>Defect</span> true</a></td><td>Finding.ConfirmedDefect</td></tr></tbody></table>
+<table class="business checked"><thead><tr><th>Input</th><th>Verified expectation</th></tr></thead><tbody><tr><td><a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1"><span>Disputed</span> true<br><span>Empty</span> false<br><span>Defect</span> true</a></td><td>CrossCheckFinding.Disputed</td></tr><tr><td><a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2"><span>Disputed</span> false<br><span>Empty</span> true<br><span>Defect</span> true</a></td><td>CrossCheckFinding.EmptyDomain</td></tr><tr><td><a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3"><span>Disputed</span> false<br><span>Empty</span> false<br><span>Defect</span> true</a></td><td>CrossCheckFinding.ConfirmedDefect</td></tr></tbody></table>
 <details class="fold examples"><summary>All 4 examples</summary>
 <p><strong>Examples</strong></p>
 <ul>
 <li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1" data-passage="Examples" data-verdict="verified"></a>Author label · <strong>a disputed answer precedes a defect</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1" data-input="(disputed: true, empty: false, defect: true)" data-result="verified"></a><code>(disputed: true, empty: false, defect: true)</code> == Finding.Disputed <span class="badge verified">verified</span> — returned a value</li>
-<li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2" data-input="(disputed: false, empty: true, defect: true)" data-result="verified"></a><code>(disputed: false, empty: true, defect: true)</code> == Finding.EmptyDomain <span class="badge verified">verified</span> — returned a value</li>
-<li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3" data-input="(disputed: false, empty: false, defect: true)" data-result="verified"></a><code>(disputed: false, empty: false, defect: true)</code> == Finding.ConfirmedDefect <span class="badge verified">verified</span> — returned a value</li>
-<li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/4" data-input="(disputed: false, empty: false, defect: false)" data-result="verified"></a><code>(disputed: false, empty: false, defect: false)</code> == Finding.NoFinding <span class="badge verified">verified</span> — returned a value</li>
+<li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1" data-input="(disputed: true, empty: false, defect: true)" data-result="verified"></a><code>(disputed: true, empty: false, defect: true)</code> == CrossCheckFinding.Disputed <span class="badge verified">verified</span> — returned a value</li>
+<li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2" data-input="(disputed: false, empty: true, defect: true)" data-result="verified"></a><code>(disputed: false, empty: true, defect: true)</code> == CrossCheckFinding.EmptyDomain <span class="badge verified">verified</span> — returned a value</li>
+<li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3" data-input="(disputed: false, empty: false, defect: true)" data-result="verified"></a><code>(disputed: false, empty: false, defect: true)</code> == CrossCheckFinding.ConfirmedDefect <span class="badge verified">verified</span> — returned a value</li>
+<li><a id="m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/4" data-input="(disputed: false, empty: false, defect: false)" data-result="verified"></a><code>(disputed: false, empty: false, defect: false)</code> == CrossCheckFinding.NoFinding <span class="badge verified">verified</span> — returned a value</li>
 </ul>
 </li>
 </ul>
@@ -21387,7 +21371,7 @@ match replay {
 <p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 4</p>
 <p><strong>Mutation:</strong> 9 changes · 9 caught by examples</p>
 </details>
-<section class="catches"><h4>Which changes did the checks catch?</h4><p class="summary">Trulic tests one deliberate change at a time on a copy of the rule.</p><p>9 changes · 9 caught by examples</p><article class="change"><strong>Swap two inputs <code>(disputed: Boolean, empty: Boolean) -&gt; (empty: Boolean, disputed: Boolean)</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1">(disputed: true, empty: false, defect: true)</a> · expected <strong>Finding.Disputed</strong></li><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2">(disputed: false, empty: true, defect: true)</a> · expected <strong>Finding.EmptyDomain</strong></li></ul></article><details class="fold more-changes"><summary>Show 8 more changes</summary><article class="change"><strong>Swap two inputs <code>(empty: Boolean, defect: Boolean) -&gt; (defect: Boolean, empty: Boolean)</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3">(disputed: false, empty: false, defect: true)</a> · expected <strong>Finding.ConfirmedDefect</strong></li></ul></article><article class="change"><strong>Remove a condition <code>if (disputed) { … } -&gt; (removed)</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1">(disputed: true, empty: false, defect: true)</a> · expected <strong>Finding.Disputed</strong></li></ul></article><article class="change"><strong>Choose a different value <code>Finding.Disputed -&gt; Finding.EmptyDomain</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1">(disputed: true, empty: false, defect: true)</a> · expected <strong>Finding.Disputed</strong></li></ul></article><article class="change"><strong>Remove a condition <code>if (empty) { … } -&gt; (removed)</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2">(disputed: false, empty: true, defect: true)</a> · expected <strong>Finding.EmptyDomain</strong></li></ul></article><article class="change"><strong>Choose a different value <code>Finding.EmptyDomain -&gt; Finding.ConfirmedDefect</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2">(disputed: false, empty: true, defect: true)</a> · expected <strong>Finding.EmptyDomain</strong></li></ul></article><article class="change"><strong>Reverse the condition <code>defect ? … -&gt; !defect ? …</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3">(disputed: false, empty: false, defect: true)</a> · expected <strong>Finding.ConfirmedDefect</strong></li><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/4">(disputed: false, empty: false, defect: false)</a> · expected <strong>Finding.NoFinding</strong></li></ul></article><article class="change"><strong>Choose a different value <code>Finding.ConfirmedDefect -&gt; Finding.NoFinding</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3">(disputed: false, empty: false, defect: true)</a> · expected <strong>Finding.ConfirmedDefect</strong></li></ul></article><article class="change"><strong>Choose a different value <code>Finding.NoFinding -&gt; Finding.Disputed</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/4">(disputed: false, empty: false, defect: false)</a> · expected <strong>Finding.NoFinding</strong></li></ul></article></details></section>
+<section class="catches"><h4>Which changes did the checks catch?</h4><p class="summary">Trulic tests one deliberate change at a time on a copy of the rule.</p><p>9 changes · 9 caught by examples</p><article class="change"><strong>Swap two inputs <code>(disputed: Boolean, empty: Boolean) -&gt; (empty: Boolean, disputed: Boolean)</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1">(disputed: true, empty: false, defect: true)</a> · expected <strong>CrossCheckFinding.Disputed</strong></li><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2">(disputed: false, empty: true, defect: true)</a> · expected <strong>CrossCheckFinding.EmptyDomain</strong></li></ul></article><details class="fold more-changes"><summary>Show 8 more changes</summary><article class="change"><strong>Swap two inputs <code>(empty: Boolean, defect: Boolean) -&gt; (defect: Boolean, empty: Boolean)</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3">(disputed: false, empty: false, defect: true)</a> · expected <strong>CrossCheckFinding.ConfirmedDefect</strong></li></ul></article><article class="change"><strong>Remove a condition <code>if (disputed) { … } -&gt; (removed)</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1">(disputed: true, empty: false, defect: true)</a> · expected <strong>CrossCheckFinding.Disputed</strong></li></ul></article><article class="change"><strong>Choose a different value <code>CrossCheckFinding.Disputed -&gt; CrossCheckFinding.EmptyDomain</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/1">(disputed: true, empty: false, defect: true)</a> · expected <strong>CrossCheckFinding.Disputed</strong></li></ul></article><article class="change"><strong>Remove a condition <code>if (empty) { … } -&gt; (removed)</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2">(disputed: false, empty: true, defect: true)</a> · expected <strong>CrossCheckFinding.EmptyDomain</strong></li></ul></article><article class="change"><strong>Choose a different value <code>CrossCheckFinding.EmptyDomain -&gt; CrossCheckFinding.ConfirmedDefect</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/2">(disputed: false, empty: true, defect: true)</a> · expected <strong>CrossCheckFinding.EmptyDomain</strong></li></ul></article><article class="change"><strong>Reverse the condition <code>defect ? … -&gt; !defect ? …</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3">(disputed: false, empty: false, defect: true)</a> · expected <strong>CrossCheckFinding.ConfirmedDefect</strong></li><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/4">(disputed: false, empty: false, defect: false)</a> · expected <strong>CrossCheckFinding.NoFinding</strong></li></ul></article><article class="change"><strong>Choose a different value <code>CrossCheckFinding.ConfirmedDefect -&gt; CrossCheckFinding.NoFinding</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/3">(disputed: false, empty: false, defect: true)</a> · expected <strong>CrossCheckFinding.ConfirmedDefect</strong></li></ul></article><article class="change"><strong>Choose a different value <code>CrossCheckFinding.NoFinding -&gt; CrossCheckFinding.Disputed</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Trulic.Verification.ProofPolicy/functions/FindingOf/verify/1/row/4">(disputed: false, empty: false, defect: false)</a> · expected <strong>CrossCheckFinding.NoFinding</strong></li></ul></article></details></section>
 </div>
 <div class="decl" id="d-Trulic.Verification.ProofPolicy.ReplayDifference" data-name="replaydifference">
 <p><a id="m-Trulic.Verification.ProofPolicy/declarations/function/5265706c6179446966666572656e6365"></a></p>
@@ -40956,7 +40940,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <tr><td><a href="#m-Trulic.Lsp.LspPolicy/declarations/union/436f6d706c6574696f6e4b696e64">CompletionKind</a></td><td>union</td><td><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></td><td>Completion suggestion kinds the Trulic completion engine produces.</td><td>—</td><td>—</td></tr>
 <tr><td><a href="#m-Trulic.Verification.ChangePolicy/declarations/enum/436f6e646974696f6e">Condition</a></td><td>enum</td><td><a href="#m-Trulic.Verification.ChangePolicy">Trulic.Verification.ChangePolicy</a></td><td><em>No description</em></td><td>—</td><td>—</td></tr>
 <tr><td><a href="#m-Examples.CourierDispatch/declarations/shape/436f7572696572">Courier</a></td><td>shape</td><td><a href="#m-Examples.CourierDispatch">Examples.CourierDispatch</a></td><td>A courier as the dispatch rules see one.</td><td>—</td><td>—</td></tr>
-<tr><td><a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/43726f7373436865636b46696e64696e67">CrossCheckFinding</a></td><td>union</td><td><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></td><td>What the run's check of Z3's answer to a forall claim found (#1049). Disputed: the run contradicts Z3, so the toolchain is wrong. EmptyDomain: no input reaches an assertion, so the claim remains unverified.</td><td>—</td><td>—</td></tr>
+<tr><td><a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/43726f7373436865636b46696e64696e67">CrossCheckFinding</a></td><td>union</td><td><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></td><td>What the run's check of Z3's answer to a forall claim found (#1049). Disputed: the run contradicts Z3, so the toolchain is wrong. EmptyDomain: no input reaches an assertion, so the claim remains unverified.</td><td>—</td><td><a href="#m-Trulic.Verification.ProofPolicy">Trulic.Verification.ProofPolicy</a></td></tr>
 <tr><td><a href="#m-Examples.AdvancedPatterns/declarations/entity/437573746f6d6572">Customer</a></td><td>entity</td><td><a href="#m-Examples.AdvancedPatterns">Examples.AdvancedPatterns</a></td><td><em>No description</em></td><td>—</td><td>—</td></tr>
 <tr><td><a href="#m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264">CustomerDashboard</a></td><td>shape</td><td><a href="#m-Examples.EventsAndProjections">Examples.EventsAndProjections</a></td><td><em>No description</em></td><td>—</td><td>—</td></tr>
 <tr><td><a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/4465666563744b696e64">DefectKind</a></td><td>union</td><td><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></td><td>The closed defect category a partial operation reaches (ADR-0009). Every tier that reports a defect names it from this set.</td><td>—</td><td>—</td></tr>

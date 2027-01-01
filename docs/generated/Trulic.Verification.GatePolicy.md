@@ -13,7 +13,7 @@ _Project: `src/Trulic.Verification`_
 - protected inputs stay out of draft rows · `DraftFor` · verified
 - direction needs a visible input and edit · `CanDirect` · verified
 
-**Evidence in this build** · source `d76c01d117dc`
+**Evidence in this build** · source `790c6c74fd4b`
 
 - **Build:** passed
 - **Examples:** 32 passed ([BeforeUpdate](Trulic.Verification.GatePolicy.md#/declarations/function/4265666f7265557064617465) 4, [Unmeasured](Trulic.Verification.GatePolicy.md#/declarations/function/556e6d65617375726564) 4, [BeforeMeasurement](Trulic.Verification.GatePolicy.md#/declarations/function/4265666f72654d6561737572656d656e74) 5, [Guidance](Trulic.Verification.GatePolicy.md#/declarations/function/47756964616e6365) 9, [DraftFor](Trulic.Verification.GatePolicy.md#/declarations/function/4472616674466f72) 6, [CanDirect](Trulic.Verification.GatePolicy.md#/declarations/function/43616e446972656374) 4)

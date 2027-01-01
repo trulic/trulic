@@ -1047,6 +1047,8 @@ a `verify … forall` block: Z3 proves it, or samples it when Z3 refuses.
 
 ### `CrossCheckFinding`
 
+**Used by:** [Trulic.Verification.ProofPolicy](Trulic.Verification.ProofPolicy.md)
+
 What the run's check of Z3's answer to a forall claim found (#1049).
 Disputed: the run contradicts Z3, so the toolchain is wrong. EmptyDomain:
 no input reaches an assertion, so the claim remains unverified.

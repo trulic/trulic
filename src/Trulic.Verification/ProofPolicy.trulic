@@ -1,5 +1,7 @@
 module Trulic.Verification.ProofPolicy
 
+import Trulic.Verification.VerificationPolicy { CrossCheckFinding }
+
 private enum ReplayKind {
   Falsified
   Held
@@ -368,27 +370,20 @@ private pure ReportSample(
   }
 }
 
-private enum Finding {
-  Disputed
-  EmptyDomain
-  ConfirmedDefect
-  NoFinding
-}
-
-private pure FindingOf(disputed: Boolean, empty: Boolean, defect: Boolean): Finding {
+private pure FindingOf(disputed: Boolean, empty: Boolean, defect: Boolean): CrossCheckFinding {
   if (disputed) {
-    return Finding.Disputed
+    return CrossCheckFinding.Disputed
   }
   if (empty) {
-    return Finding.EmptyDomain
+    return CrossCheckFinding.EmptyDomain
   }
-  return defect ? Finding.ConfirmedDefect : Finding.NoFinding
+  return defect ? CrossCheckFinding.ConfirmedDefect : CrossCheckFinding.NoFinding
 
   verify "a disputed answer precedes a defect" {
-    (disputed: true, empty: false, defect: true) == Finding.Disputed
-    (disputed: false, empty: true, defect: true) == Finding.EmptyDomain
-    (disputed: false, empty: false, defect: true) == Finding.ConfirmedDefect
-    (disputed: false, empty: false, defect: false) == Finding.NoFinding
+    (disputed: true, empty: false, defect: true) == CrossCheckFinding.Disputed
+    (disputed: false, empty: true, defect: true) == CrossCheckFinding.EmptyDomain
+    (disputed: false, empty: false, defect: true) == CrossCheckFinding.ConfirmedDefect
+    (disputed: false, empty: false, defect: false) == CrossCheckFinding.NoFinding
   }
 }
 

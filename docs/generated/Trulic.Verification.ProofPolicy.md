@@ -4,6 +4,8 @@
 
 _Project: `src/Trulic.Verification`_
 
+**Imports:** [Trulic.Verification.VerificationPolicy](Trulic.Verification.VerificationPolicy.md) { CrossCheckFinding }
+
 ## Scenarios
 
 - only a complete input can contradict the solver on reachability · `Counterexample` · verified
@@ -23,7 +25,7 @@ _Project: `src/Trulic.Verification`_
 - a completed input must reach the assertion · `CompletedDomain` · verified
 - do not replace a concrete input that the interpreter cannot judge · `NeedsCompletion` · verified
 
-**Evidence in this build** · source `d76c01d117dc`
+**Evidence in this build** · source `790c6c74fd4b`
 
 - **Build:** passed
 - **Examples:** 112 passed ([Counterexample](Trulic.Verification.ProofPolicy.md#/declarations/function/436f756e7465726578616d706c65) 11, [DomainReplay](Trulic.Verification.ProofPolicy.md#/declarations/function/446f6d61696e5265706c6179) 9, [ProofSample](Trulic.Verification.ProofPolicy.md#/declarations/function/50726f6f6653616d706c65) 5, [Verdict](Trulic.Verification.ProofPolicy.md#/declarations/function/56657264696374) 18, [SearchResult](Trulic.Verification.ProofPolicy.md#/declarations/function/536561726368526573756c74) 4, [Next](Trulic.Verification.ProofPolicy.md#/declarations/function/4e657874) 9, [RefuseUnread](Trulic.Verification.ProofPolicy.md#/declarations/function/526566757365556e72656164) 4, [AfterFraction](Trulic.Verification.ProofPolicy.md#/declarations/function/41667465724672616374696f6e) 4, [AfterCrossCheck](Trulic.Verification.ProofPolicy.md#/declarations/function/416674657243726f7373436865636b) 6, [Reason](Trulic.Verification.ProofPolicy.md#/declarations/function/526561736f6e) 9, [MissingEvidence](Trulic.Verification.ProofPolicy.md#/declarations/function/4d697373696e6745766964656e6365) 5, [ReportSample](Trulic.Verification.ProofPolicy.md#/declarations/function/5265706f727453616d706c65) 4, [FindingOf](Trulic.Verification.ProofPolicy.md#/declarations/function/46696e64696e674f66) 4, [ReplayDifference](Trulic.Verification.ProofPolicy.md#/declarations/function/5265706c6179446966666572656e6365) 9, [CompletedDomain](Trulic.Verification.ProofPolicy.md#/declarations/function/436f6d706c65746564446f6d61696e) 6, [NeedsCompletion](Trulic.Verification.ProofPolicy.md#/declarations/function/4e65656473436f6d706c6574696f6e) 5)
@@ -189,17 +191,6 @@ Only this module uses these declarations: another module cannot import them, and
 | `FailureWithRefusal` | 1 | `FailureWithRefusal` |
 | `Held` | 2 | `Held` |
 | `NoAnswer` | 3 | `NoAnswer` |
-
-<a id="/declarations/enum/46696e64696e67"></a>
-
-### `private enum Finding`
-
-| Member | Value | Wire string |
-|---|---|---|
-| `Disputed` | 0 | `Disputed` |
-| `EmptyDomain` | 1 | `EmptyDomain` |
-| `ConfirmedDefect` | 2 | `ConfirmedDefect` |
-| `NoFinding` | 3 | `NoFinding` |
 
 <a id="/declarations/enum/5769746e657373536f75726365"></a>
 
@@ -727,7 +718,7 @@ match replay {
 
 <a id="/declarations/function/46696e64696e674f66"></a>
 
-### `private pure FindingOf`(disputed: `Boolean`, empty: `Boolean`, defect: `Boolean`): [Finding](Trulic.Verification.ProofPolicy.md#/declarations/enum/46696e64696e67)
+### `private pure FindingOf`(disputed: `Boolean`, empty: `Boolean`, defect: `Boolean`): [CrossCheckFinding](Trulic.Verification.VerificationPolicy.md#/declarations/union/43726f7373436865636b46696e64696e67)
 
 **Rule:**
 
@@ -736,12 +727,12 @@ match replay {
 ```trulic
 {
     if (disputed) {
-        return Finding.Disputed
+        return CrossCheckFinding.Disputed
     }
     if (empty) {
-        return Finding.EmptyDomain
+        return CrossCheckFinding.EmptyDomain
     }
-    return defect ? Finding.ConfirmedDefect : Finding.NoFinding
+    return defect ? CrossCheckFinding.ConfirmedDefect : CrossCheckFinding.NoFinding
 }
 ```
 
@@ -750,10 +741,10 @@ match replay {
 **Verified behaviors:**
 
 - **a disputed answer precedes a defect** _[verified]_ — listed examples checked
-  - <a id="/functions/FindingOf/verify/1/row/1"></a>`(disputed: true, empty: false, defect: true)` == Finding.Disputed _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/2"></a>`(disputed: false, empty: true, defect: true)` == Finding.EmptyDomain _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/3"></a>`(disputed: false, empty: false, defect: true)` == Finding.ConfirmedDefect _[verified]_ — returned a value
-  - <a id="/functions/FindingOf/verify/1/row/4"></a>`(disputed: false, empty: false, defect: false)` == Finding.NoFinding _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/1"></a>`(disputed: true, empty: false, defect: true)` == CrossCheckFinding.Disputed _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/2"></a>`(disputed: false, empty: true, defect: true)` == CrossCheckFinding.EmptyDomain _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/3"></a>`(disputed: false, empty: false, defect: true)` == CrossCheckFinding.ConfirmedDefect _[verified]_ — returned a value
+  - <a id="/functions/FindingOf/verify/1/row/4"></a>`(disputed: false, empty: false, defect: false)` == CrossCheckFinding.NoFinding _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
@@ -762,12 +753,12 @@ match replay {
 - `(disputed: Boolean, empty: Boolean) -> (empty: Boolean, disputed: Boolean)` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 1](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/1), `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 2](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/2)
 - `(empty: Boolean, defect: Boolean) -> (defect: Boolean, empty: Boolean)` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 3](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/3)
 - `if (disputed) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 1](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/1)
-- `Finding.Disputed -> Finding.EmptyDomain` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 1](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/1)
+- `CrossCheckFinding.Disputed -> CrossCheckFinding.EmptyDomain` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 1](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/1)
 - `if (empty) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 2](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/2)
-- `Finding.EmptyDomain -> Finding.ConfirmedDefect` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 2](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/2)
+- `CrossCheckFinding.EmptyDomain -> CrossCheckFinding.ConfirmedDefect` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 2](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/2)
 - `defect ? … -> !defect ? …` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 3](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/3), `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 4](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/4)
-- `Finding.ConfirmedDefect -> Finding.NoFinding` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 3](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/3)
-- `Finding.NoFinding -> Finding.Disputed` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 4](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/4)
+- `CrossCheckFinding.ConfirmedDefect -> CrossCheckFinding.NoFinding` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 3](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/3)
+- `CrossCheckFinding.NoFinding -> CrossCheckFinding.Disputed` (occurrence 1) caught by `Trulic.Verification.ProofPolicy.FindingOf` ["a disputed answer precedes a defect", row 4](Trulic.Verification.ProofPolicy.md#/functions/FindingOf/verify/1/row/4)
 
 <a id="/declarations/function/5265706c6179446966666572656e6365"></a>
 

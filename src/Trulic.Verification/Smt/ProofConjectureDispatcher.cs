@@ -813,14 +813,7 @@ public static class ProofConjectureDispatcher
 
     internal static VerificationPolicy.CrossCheckFinding CrossCheckFindingOf(VerificationResult r) =>
         ProofPolicyFunctions.FindingOf(r.CrossCheck?.Kind == CrossCheckKind.Disputed,
-            r.CrossCheck?.Kind == CrossCheckKind.EmptyDomain, r.Defect is not null) switch
-        {
-            Finding.Disputed => VerificationPolicy.CrossCheckFinding.Disputed,
-            Finding.EmptyDomain => VerificationPolicy.CrossCheckFinding.EmptyDomain,
-            Finding.ConfirmedDefect => VerificationPolicy.CrossCheckFinding.ConfirmedDefect,
-            Finding.NoFinding => VerificationPolicy.CrossCheckFinding.NoFinding,
-            _ => throw new InvalidOperationException("Unmapped cross-check finding."),
-        };
+            r.CrossCheck?.Kind == CrossCheckKind.EmptyDomain, r.Defect is not null);
 
     internal static string EmptyDomainText(VerificationResult r) =>
         $"on `{r.TargetFunction}`: {r.CrossCheck?.Detail}. "

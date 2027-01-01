@@ -9,7 +9,7 @@ _Project: `src/Trulic.Verification`_
 - recognized values and the fallback · `Suggest` · verified
 - only a safe edit without opt-in can run automatically · `WrittenEdit` · verified
 
-**Evidence in this build** · source `d76c01d117dc`
+**Evidence in this build** · source `790c6c74fd4b`
 
 - **Build:** passed
 - **Examples:** 31 passed ([Suggest](Trulic.Verification.FixPolicy.md#/declarations/function/53756767657374) 15, [WrittenEdit](Trulic.Verification.FixPolicy.md#/declarations/function/5772697474656e45646974) 16)
