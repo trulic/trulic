@@ -209,6 +209,7 @@ public class TagPolicyTests
     }
 
     [Theory]
+    [InlineData("[ps].Flatten.sum(_ => 1)")]
     [InlineData("ps.sum(_ => 1)")]
     [InlineData("ps.map(_ => 1).Length")]
     [InlineData("ps.fold(0, (a, _) => a + 1)")]
@@ -228,6 +229,29 @@ public class TagPolicyTests
             """)]);
         Assert.Equal([("TRULIC2046", 7)], analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Theory]
+    [InlineData("[1, 2].take(n).sum(_ => 1)")]
+    [InlineData("[1, 2].drop(n).Length")]
+    [InlineData("[n, 0].Distinct.map(_ => 1).Length")]
+    [InlineData("[n, 0].groupBy(x => x).Values.fold(0, (a, _) => a + 1)")]
+    [InlineData("[1, 2].filter(x => x == n).sum(_ => 1)")]
+    public void StructuralFoldTracksTheValuesThatDetermineACount(string count)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { Parts: List<Tree> }
+            private pure Show(x: @Analytics Integer): Integer { return x }
+            pure Count(t: Tree, n: @Contact Integer): Integer {
+              return fold t { Tree { Parts: _ } => Show({{count}}) }
+            }
+            pure Fixed(t: Tree, n: @Contact Integer): Integer {
+              return fold t { Tree { Parts: _ } => Show([n, 0].map(x => x).Length) }
+            }
+            """, (7, "Show.x"));
     }
 
     [Fact]

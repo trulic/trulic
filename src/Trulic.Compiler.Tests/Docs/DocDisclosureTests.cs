@@ -138,15 +138,17 @@ public sealed class DocDisclosureTests
         Assert.IsType<DocValue.Redacted>(Assert.Single(rule.Arms).Result);
     }
 
-    [Fact]
-    public void StructuralFoldHidesTheCountOfProtectedChildren()
+    [Theory]
+    [InlineData("ps")]
+    [InlineData("[ps].Flatten")]
+    public void StructuralFoldHidesTheCountOfProtectedChildren(string children)
     {
-        var function = Build("""
+        var function = Build($$"""
             module Probe.Trees
             tag Secret redacts
             shape Tree { Parts: List<Tree> }
             pure Read(t: @Secret Tree): Integer {
-              return fold t { Tree { Parts: ps } => ps.sum(_ => 1) }
+              return fold t { Tree { Parts: ps } => {{children}}.sum(_ => 1) }
               verify "read" { (Tree { Parts: [Tree { Parts: [] }] }) == 1 }
             }
             """).Functions.Single();

@@ -203,6 +203,32 @@ public static partial class TaintAnalyzer
     private static HashSet<string> Project(BoundExpr value, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope) =>
         scope.Projected(HirBinder.UnwrapConversions(value), path, caller, context);
 
+    private static HashSet<string> CollectionCountTags(BoundCall transform, BoundMemberAccess receiver,
+        BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
+    {
+        var selected = receiver.Member == "split" ? InferExpressionTags(receiver.Object, caller, context, scope)
+            : Project(receiver.Object, Cardinality, caller, context, scope);
+        if (transform.Arguments.Length == 0) return selected;
+        var argument = transform.Arguments[0];
+        switch (receiver.Member)
+        {
+            case "concat":
+                selected.UnionWith(Project(argument, Cardinality, caller, context, scope));
+                break;
+            case "take" or "drop" or "split":
+                selected.UnionWith(InferExpressionTags(argument, caller, context, scope));
+                break;
+            case "filter" or "groupBy" when HirBinder.Unwrap(argument) is BoundLambda selector:
+                selected.UnionWith(LambdaResult(selector, caller, context, CallbackScope(transform, selector, caller, context, scope)));
+                break;
+            case "remove" or "set" when IsMap(receiver.Object.Type, context):
+                selected.UnionWith(Project(receiver.Object, Entry + "|Key", caller, context, scope));
+                selected.UnionWith(InferExpressionTags(argument, caller, context, scope));
+                break;
+        }
+        return selected;
+    }
+
     private static HashSet<string> ProjectCore(BoundExpr source, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
     {
         BoundType? owner;
@@ -240,6 +266,8 @@ public static partial class TaintAnalyzer
             && context.Analysis.ResolveBaseType(owner)?.Base is { } pair && MapEntry.Is(pair);
         if (!entryField && IntrinsicMemberCalls.IsReserved(name) && owner is not null && !context.Analysis.DeclaresMember(owner, name))
         {
+            if (name == "Length" && context.Analysis.ResolveBaseType(owner)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" })
+                return Project(source, Cardinality, caller, context, scope);
             if (name is "Keys" or "Values" && CallbackElement(source, caller, context, scope) == Entry)
             {
                 var memberPath = name == "Keys" ? "Key" : "Value";
@@ -266,7 +294,14 @@ public static partial class TaintAnalyzer
         {
             if (name == Cardinality && IntrinsicMemberCalls.IsReserved(member.Member)
                 && member.Object.Type is { } container && !context.Analysis.DeclaresMember(container, member.Member))
-                return Project(member.Object, Cardinality, caller, context, scope);
+            {
+                selected.UnionWith(Project(member.Object, Cardinality, caller, context, scope));
+                if (member.Member == "Flatten")
+                    selected.UnionWith(Project(member.Object, Element + "|" + Cardinality, caller, context, scope));
+                else if (member.Member == "Distinct")
+                    selected.UnionWith(InferExpressionTags(member.Object, caller, context, scope));
+                return selected;
+            }
             if (name == Element && member.Member is "Keys" or "Values" or "Entries" && CallbackElement(member.Object, caller, context, scope) == Entry)
             {
                 var mapped = member.Member switch
@@ -320,18 +355,10 @@ public static partial class TaintAnalyzer
         if (name == Cardinality)
         {
             if (source is BoundList or BoundMap) return selected;
-            if (source is BoundCall split && Operation(split)?.ResultKind == CollectionResultKind.StringList
-                && HirBinder.Unwrap(split.Callee) is BoundMemberAccess text)
-                return InferExpressionTags(text.Object, caller, context, scope);
             if (source is BoundCall transform && HirBinder.Unwrap(transform.Callee) is BoundMemberAccess receiver
                 && (receiver.Member == "remove" || Operation(transform)?.ResultKind is CollectionResultKind.LambdaList
-                    or CollectionResultKind.Walk or CollectionResultKind.Receiver or CollectionResultKind.Groups))
-            {
-                selected.UnionWith(Project(receiver.Object, Cardinality, caller, context, scope));
-                if (receiver.Member == "concat" && transform.Arguments.Length == 1)
-                    selected.UnionWith(Project(transform.Arguments[0], Cardinality, caller, context, scope));
-                return selected;
-            }
+                    or CollectionResultKind.Walk or CollectionResultKind.Receiver or CollectionResultKind.Groups or CollectionResultKind.StringList))
+                return CollectionCountTags(transform, receiver, caller, context, scope);
         }
         if (name is Element or Entry)
         {
