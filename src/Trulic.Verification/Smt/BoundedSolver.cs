@@ -10,15 +10,11 @@ using BoolExpr = Trulic.Verification.Smt.Ir.BoolExpr;
 using Context = Trulic.Verification.Smt.Ir.Context;
 using Expr = Trulic.Verification.Smt.Ir.Expr;
 using IrSolver = Trulic.Verification.Smt.Ir.Solver;
+using CrossCheckOutcome = Trulic.Verification.SolverPolicy.Comparison;
+using InternalSolverMode = Trulic.Verification.SolverPolicy.Mode;
+using Trulic.Verification.SolverPolicy;
 
 namespace Trulic.Verification.Smt;
-
-internal enum CrossCheckOutcome
-{
-    Agreed,
-    Disagreed,
-    Inconclusive,
-}
 
 internal sealed class BoundedSolver : IDisposable
 {
@@ -89,13 +85,8 @@ internal sealed class BoundedSolver : IDisposable
 
         var solverMode = SolverBounds.EffectiveSolverMode;
 
-        // O(1) decision path for the internal pure-C# solver:
-        // skips immediately in Z3-only mode, or on tracked assertions, experiments, or test worker hooks.
-        var canTryInternal = solverMode != InternalSolverMode.Z3Only
-            && !hasTracked
-            && _experiment is null
-            && SolverBounds.WorkerDelayForTests <= 0
-            && SolverBounds.WorkerStartObserverForTests is null;
+        var canTryInternal = SolverPolicyFunctions.TryInternal(solverMode == InternalSolverMode.Z3Only,
+            hasTracked, _experiment is not null, SolverBounds.WorkerDelayForTests > 0, SolverBounds.WorkerStartObserverForTests is not null);
 
         if (canTryInternal)
         {
@@ -139,14 +130,8 @@ internal sealed class BoundedSolver : IDisposable
         return _last.Status;
     }
 
-    internal static CrossCheckOutcome CompareCrossCheckStatus(Status internalStatus, Status z3Status)
-    {
-        if (z3Status == Status.UNKNOWN)
-            return CrossCheckOutcome.Inconclusive;
-        return z3Status == internalStatus
-            ? CrossCheckOutcome.Agreed
-            : CrossCheckOutcome.Disagreed;
-    }
+    internal static CrossCheckOutcome CompareCrossCheckStatus(Status internalStatus, Status z3Status) =>
+        SolverPolicyFunctions.Compare(z3Status == Status.UNKNOWN, z3Status == internalStatus);
 
     private SmtWorkerResponse RunViaZ3(
         IReadOnlyList<BoolExpr> assertionsList,

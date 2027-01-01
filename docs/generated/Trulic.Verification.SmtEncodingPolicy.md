@@ -41,7 +41,7 @@ _Project: `src/Trulic.Verification`_
 - the unit and origin · `TimelineOf` · verified
 - time arithmetic · `IsTimeline` · verified
 
-**Evidence in this build** · source `71198ecc769f`
+**Evidence in this build** · source `8c2276bf320b`
 
 - **Build:** passed
 - **Examples:** 99 passed ([SortFamily](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/536f727446616d696c79) 17, [EqualityEncodingFor](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/457175616c697479456e636f64696e67466f72) 7, [UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479) 21, [PrimitiveEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5072696d6974697665457175616c697479) 5, [CanCarrySlotObligation](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/43616e4361727279536c6f744f626c69676174696f6e) 10, [RefusalOwnershipOf](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5265667573616c4f776e6572736869704f66) 15, [HasDecimalDomain](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/486173446563696d616c446f6d61696e) 3, [SizeHasHostWidth](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/53697a65486173486f73745769647468) 8, [TimelineOf](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/54696d656c696e654f66) 7, [IsTimeline](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/497354696d656c696e65) 6)
@@ -641,18 +641,18 @@ Only these counts support arithmetic on a timeline. A duration has no calendar b
 
 ## Verification work
 
-- `Trulic.Verification.SmtEncodingPolicy.SortFamily` arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 17, Trace 1, Boundary 1, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor` arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 7, Boundary 11, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 18, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain` arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 3, Boundary 3, Draw 17. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 8, Boundary 10, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.TimelineOf` arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 7, Trace 1, Boundary 6, Draw 15. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.IsTimeline` arguments · routine check · reached the input budget. Distinct inputs 19 of 19, checked 19, excluded 0, lost 0. Evaluator calls 19. Evaluator only. Sources Example 6, Trace 1, Boundary 6, Draw 16. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.SortFamily` arguments · routine check · reached the input budget. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 8, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor` arguments · routine check · reached the input budget. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 7, Boundary 1, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` arguments · routine check · reached the input budget. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 8, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` arguments · routine check · reached the input budget. Population 10 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf` arguments · routine check · reached the input budget. Population 15 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain` arguments · routine check · reached the input budget. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 3, Boundary 3, Draw 6. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` arguments · routine check · reached the input budget. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.TimelineOf` arguments · routine check · reached the input budget. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 7, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.IsTimeline` arguments · routine check · reached the input budget. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 6, Trace 1, Boundary 1, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality` arguments · routine check · checked the full admitted domain. Population 5 before admission. Distinct inputs 5 of 5, checked 5, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Example 5, Trace 1, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` arguments · routine check · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf` arguments · routine check · checked the full admitted domain. Population 15 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 10, failures 0, unresolved 7.
-- Inputs from the budget 163. Evaluator calls 163, emitted calls 0, reused observations 0.
+- Exploration · questions 10, failures 0, unresolved 9.
+- Inputs from the budget 86. Evaluator calls 86, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

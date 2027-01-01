@@ -24,14 +24,15 @@ _Project: `src/Trulic.Verification`_
 - Evidence precedence over every combination · `EvidenceOf` · verified
 - Report credit per evidence kind · `CountsInReport` · verified
 - Obligation credit per evidence kind · `MeetsObligation` · verified
+- each source of line evidence · `ReportLine` · verified
 
-**Evidence in this build** · source `71198ecc769f`
+**Evidence in this build** · source `8c2276bf320b`
 
 - **Build:** passed
-- **Examples:** 44 passed ([EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 32, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 6, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 6)
+- **Examples:** 50 passed ([EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 32, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 6, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 6, [ReportLine](Trulic.Verification.CoveragePolicy.md#/declarations/function/5265706f72744c696e65) 6)
 - **Claims about all inputs:** none
-- **Outcomes:** 17 of 17 with passing evidence (17 by examples: [EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 10, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 3, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 4)
-- **Would we notice a change?** [22 changes](Trulic.Verification.CoveragePolicy.md#/evidence) · 22 detected
+- **Outcomes:** 22 of 22 with passing evidence (22 by examples: [EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 10, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 3, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 4, [ReportLine](Trulic.Verification.CoveragePolicy.md#/declarations/function/5265706f72744c696e65) 5)
+- **Would we notice a change?** [27 changes](Trulic.Verification.CoveragePolicy.md#/evidence) · 27 detected
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -208,13 +209,66 @@ first.
 - **`Dead`** — Z3 proves that no legal input reaches it, and nothing else does.
 - **`Unestablished`** — Nothing establishes it.
 
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/enum/4c696e655265706f7274"></a>
+
+### `private enum LineReport`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Omit` | 0 | `Omit` |
+| `Plain` | 1 | `Plain` |
+| `Proven` | 2 | `Proven` |
+| `Sampled` | 3 | `Sampled` |
+| `Unverified` | 4 | `Unverified` |
+
+<a id="/declarations/function/5265706f72744c696e65"></a>
+
+### `private pure ReportLine`(evidence: [OutcomeEvidence](Trulic.Verification.CoveragePolicy.md#/declarations/union/4f7574636f6d6545766964656e6365)): [LineReport](Trulic.Verification.CoveragePolicy.md#/declarations/enum/4c696e655265706f7274)
+
+Cobertura includes a line without evidence so that it counts against the rate.
+
+**Rule:** cases of `evidence`
+
+| case | result | shown by |
+|---|---|---|
+| `Dead` | `LineReport.Omit` | ["each source of line evidence", row 1](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/1) |
+| `ByProofOnly` | `LineReport.Proven` | ["each source of line evidence", row 3](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/3) |
+| `SampledOnly` | `LineReport.Sampled` | ["each source of line evidence", row 4](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/4) |
+| `UnverifiedOnly` | `LineReport.Unverified` | ["each source of line evidence", row 5](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/5) |
+| `_` | `LineReport.Plain` | ["each source of line evidence", row 2](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/2), ["each source of line evidence", row 6](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **each source of line evidence** _[verified]_ — listed examples checked
+  - <a id="/functions/ReportLine/verify/1/row/1"></a>`OutcomeEvidence.Dead` == LineReport.Omit _[verified]_ — returned a value
+  - <a id="/functions/ReportLine/verify/1/row/2"></a>`OutcomeEvidence.ByExample` == LineReport.Plain _[verified]_ — returned a value
+  - <a id="/functions/ReportLine/verify/1/row/3"></a>`OutcomeEvidence.ByProofOnly` == LineReport.Proven _[verified]_ — returned a value
+  - <a id="/functions/ReportLine/verify/1/row/4"></a>`OutcomeEvidence.SampledOnly` == LineReport.Sampled _[verified]_ — returned a value
+  - <a id="/functions/ReportLine/verify/1/row/5"></a>`OutcomeEvidence.UnverifiedOnly` == LineReport.Unverified _[verified]_ — returned a value
+  - <a id="/functions/ReportLine/verify/1/row/6"></a>`OutcomeEvidence.Unestablished` == LineReport.Plain _[verified]_ — returned a value
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 changes · 5 caught by examples
+
+- `LineReport.Omit -> LineReport.Plain` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.ReportLine` ["each source of line evidence", row 1](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/1)
+- `LineReport.Proven -> LineReport.Sampled` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.ReportLine` ["each source of line evidence", row 3](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/3)
+- `LineReport.Sampled -> LineReport.Unverified` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.ReportLine` ["each source of line evidence", row 4](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/4)
+- `LineReport.Unverified -> LineReport.Omit` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.ReportLine` ["each source of line evidence", row 5](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/5)
+- `LineReport.Plain -> LineReport.Proven` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.ReportLine` ["each source of line evidence", row 2](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/2), `Trulic.Verification.CoveragePolicy.ReportLine` ["each source of line evidence", row 6](Trulic.Verification.CoveragePolicy.md#/functions/ReportLine/verify/1/row/6)
+
 ## Verification work
 
-- `Trulic.Verification.CoveragePolicy.EvidenceOf` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 20, Draw 2. Independent draws 2. Generator 5, seed 42.
+- `Trulic.Verification.CoveragePolicy.EvidenceOf` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.CoveragePolicy.CountsInReport` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.CoveragePolicy.MeetsObligation` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 32. Evaluator calls 32, emitted calls 0, reused observations 0.
+- `Trulic.Verification.CoveragePolicy.ReportLine` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
+- Exploration · questions 4, failures 0, unresolved 1.
+- Inputs from the budget 28. Evaluator calls 28, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -223,9 +277,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 17 outcomes · 17 by rows · CC 13
+**Evidence:** 22 outcomes · 22 by rows · CC 18
 
-**Mutation:** 22 changes · 22 caught by examples
+**Mutation:** 27 changes · 27 caught by examples
 
 ## Trust
 

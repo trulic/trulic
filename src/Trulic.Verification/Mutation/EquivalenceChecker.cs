@@ -10,7 +10,8 @@ using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime;
 using Trulic.Verification.Smt;
-using Policy = Trulic.Verification.MutationPolicy;
+using Trulic.Verification.MutationPolicy;
+using Trulic.Verification.ProofPolicy;
 
 namespace Trulic.Verification.Mutation;
 
@@ -26,8 +27,6 @@ internal sealed class EquivalenceChecker(
     Func<EquivalenceAssessment>? sampleOverride = null,
     bool keepInputs = false) : IEquivalenceProver
 {
-    private enum SamplingPremise { Refusal, Disproof }
-
     internal const string AliasProjectionName = "__TrulicEquivalenceAlias";
 
     private readonly IEquivalenceProver _prover = prover ?? new SmtEquivalenceProver();
@@ -69,18 +68,17 @@ internal sealed class EquivalenceChecker(
         var assessment = _prover is SmtEquivalenceProver
             ? SmtEquivalenceProver.CheckWithContext(originalModule, allModules, variant, context, cancellationToken)
             : _prover.Check(originalModule, allModules, variant, cancellationToken);
-        if (assessment.Reason == VerificationFailureReason.OperationalResourceFailure)
-            return assessment;
-        if (assessment.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement)
+        if (MutationPolicyFunctions.StopComparison(assessment.Reason == VerificationFailureReason.OperationalResourceFailure,
+                assessment.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement))
             return assessment;
         cancellationToken.ThrowIfCancellationRequested();
-        var checkedAssessment = assessment.Verdict switch
+        var checkedAssessment = MutationPolicyFunctions.AfterProver(MutationOutcomePolicy.ToPolicy(assessment.Verdict)) switch
         {
-            EquivalenceVerdict.Refused => SampleRefusal(assessment, originalModule, allModules, variant, context, cancellationToken),
-            EquivalenceVerdict.Proved => CrossCheckProof(assessment, originalModule, allModules, variant, context, cancellationToken),
-            EquivalenceVerdict.Disproved => CrossCheckDisproof(
-                assessment, originalModule, allModules, variant, context, cancellationToken),
-            _ => assessment,
+            ComparisonStep.Sample => SampleRefusal(assessment, originalModule, allModules, variant, context, cancellationToken),
+            ComparisonStep.CheckProof => CrossCheckProof(assessment, originalModule, allModules, variant, context, cancellationToken),
+            ComparisonStep.CheckDisproof => CrossCheckDisproof(assessment, originalModule, allModules, variant, context, cancellationToken),
+            ComparisonStep.Complete => assessment,
+            _ => throw new InvalidOperationException("Unmapped comparison step."),
         };
         return keepInputs ? checkedAssessment : checkedAssessment with { Arguments = null, ArgumentsComplete = false };
     }
@@ -107,20 +105,19 @@ internal sealed class EquivalenceChecker(
             sampled = ValidateSampledDisproof(sampled, pair);
         var sampling = sampled.Sampling! with
             { ProverDiagnosticCode = assessment.DiagnosticCode, ProverCause = assessment.Cause };
-        if (sampled.Verdict != EquivalenceVerdict.Disproved)
-            sampled = sampled with { Cause = UnresolvedCause(assessment.Cause, premise, sampled.Cause) };
-        if (premise == SamplingPremise.Disproof && sampled.Verdict != EquivalenceVerdict.Disproved)
-            return sampled.Reason == VerificationFailureReason.OperationalResourceFailure
-                ? sampled with { Sampling = sampling }
-                : assessment with
-                {
-                    Verdict = EquivalenceVerdict.Refused, Row = null, Sampling = sampling, EvidenceKind = null,
-                    Cause = sampled.Cause,
-                };
-        return sampled with
+        var action = MutationPolicyFunctions.AfterSample(premise, sampled.Verdict == EquivalenceVerdict.Disproved,
+            sampled.Reason == VerificationFailureReason.OperationalResourceFailure);
+        if (action == SampleAction.UseSample) return sampled with { Sampling = sampling };
+        var cause = UnresolvedCause(assessment.Cause, premise, sampled.Cause);
+        return action switch
         {
-            EvidenceKind = sampled.Verdict == EquivalenceVerdict.Disproved ? sampled.EvidenceKind : null,
-            Sampling = sampling,
+            SampleAction.Loss => sampled with { Sampling = sampling, Cause = cause },
+            SampleAction.Refuse => assessment with
+            {
+                Verdict = EquivalenceVerdict.Refused, Row = null, Sampling = sampling, EvidenceKind = null, Cause = cause,
+            },
+            SampleAction.Unresolved => sampled with { Sampling = sampling, Cause = cause, EvidenceKind = null },
+            _ => throw new InvalidOperationException("Unmapped sample after refusal or disproof."),
         };
     }
 
@@ -139,16 +136,20 @@ internal sealed class EquivalenceChecker(
         var (pair, _) = Prepare(originalModule, allModules, variant, context);
         if (pair is null) return assessment;
         var sampled = Sample(pair, cancellationToken);
-        if (sampled.Reason == VerificationFailureReason.OperationalResourceFailure) return sampled;
-        if (sampled.Verdict == EquivalenceVerdict.Disproved)
+        var lost = sampled.Reason == VerificationFailureReason.OperationalResourceFailure;
+        if (!lost && sampled.Verdict == EquivalenceVerdict.Disproved)
             sampled = ValidateSampledDisproof(sampled, pair);
-        return sampled.Verdict == EquivalenceVerdict.Disproved
-            ? sampled with
+        return MutationPolicyFunctions.AfterSample(SamplingPremise.Proof, sampled.Verdict == EquivalenceVerdict.Disproved, lost) switch
+        {
+            SampleAction.Loss => sampled,
+            SampleAction.Dispute => sampled with
             {
                 DiagnosticCode = DiagnosticCodes.ToolchainDisagreement,
                 Cause = $"Z3 proved the variant equivalent, and the run tells it apart at {sampled.Witness}",
-            }
-            : assessment with { Sampling = sampled.Sampling, EvidenceKind = null };
+            },
+            SampleAction.KeepProof => assessment with { Sampling = sampled.Sampling, EvidenceKind = null },
+            _ => throw new InvalidOperationException("Unmapped sample after proof."),
+        };
     }
 
     private EquivalenceAssessment CrossCheckDisproof(EquivalenceAssessment assessment, ParsedModule originalModule,
@@ -174,17 +175,10 @@ internal sealed class EquivalenceChecker(
         {
             var predicate = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
                 pair.CandidateHir, arguments, index, originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
-            EquivalenceAssessment Disputed(string what) => EquivalenceAssessment.Refused(
-                DiagnosticCodes.ToolchainDisagreement,
-                $"Z3 found an input that tells the variant apart, and {what}: {predicate.Detail}") with
-                {
-                    Witness = assessment.Witness,
-                };
-            if (predicate.Kind == ConjectureSampler.ReplayKind.Held)
-                return Disputed("the run gives the same result for both there");
-            if (predicate.Kind == ConjectureSampler.ReplayKind.OutsideDomain && assessment.ArgumentsComplete)
-                return Disputed("that input is outside the function's checks when run");
-            if (predicate.Kind != ConjectureSampler.ReplayKind.Falsified)
+            var check = ProofPolicyFunctions.ReplayDifference(predicate.Kind, assessment.ArgumentsComplete, WitnessSource.Subject);
+            if (check is WitnessAction.DisputeAgreement or WitnessAction.DisputeOutside)
+                return Disputed(check, predicate.Detail);
+            if (check != WitnessAction.Difference)
                 return SampleAfterProverOutcome(Refused(assessment, pair.Original.Parameters.Any(parameter =>
                         ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalHir.Analysis))
                     ? $"the full exact Rational witness could not be validated: {predicate.Detail}"
@@ -194,23 +188,15 @@ internal sealed class EquivalenceChecker(
         var whole = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
             pair.CandidateHir, arguments, editedCheck: null, aliasOwner: pair.AliasOwner,
             originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
-        if (whole.Kind == ConjectureSampler.ReplayKind.Falsified)
+        var source = ordered ? WitnessSource.Order : edited.HasValue ? WitnessSource.Predicate : WitnessSource.Subject;
+        var action = ProofPolicyFunctions.ReplayDifference(whole.Kind, assessment.ArgumentsComplete, source);
+        if (action == WitnessAction.Difference)
             return Distinguished(assessment, pair, arguments);
         if (whole.Original is not null && whole.Candidate is not null)
             assessment = assessment with { Observation = Observation(pair, arguments, whole) };
-        if (whole.Kind == ConjectureSampler.ReplayKind.OutsideDomain && assessment.ArgumentsComplete)
-            return EquivalenceAssessment.Refused(DiagnosticCodes.ToolchainDisagreement,
-                $"Z3 found an input that tells the variant apart, and that input is outside the function's checks when run: {whole.Detail}") with
-                {
-                    Witness = assessment.Witness,
-                };
-        if (edited is null && !ordered && whole.Kind == ConjectureSampler.ReplayKind.Held)
-            return EquivalenceAssessment.Refused(DiagnosticCodes.ToolchainDisagreement,
-                $"Z3 found an input that tells the variant apart, and the run gives the same result for both there: {whole.Detail}") with
-                {
-                    Witness = assessment.Witness,
-                };
-        if (whole.Kind != ConjectureSampler.ReplayKind.Held)
+        if (action is WitnessAction.DisputeAgreement or WitnessAction.DisputeOutside)
+            return Disputed(action, whole.Detail);
+        if (action == WitnessAction.Sample)
             return SampleAfterProverOutcome(Refused(assessment, edited is null && pair.Original.Parameters.Any(parameter =>
                     ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalHir.Analysis))
                 ? $"the full exact Rational witness could not be validated: {whole.Detail}"
@@ -218,37 +204,46 @@ internal sealed class EquivalenceChecker(
 
         var differs = ordered ? "T" + decides[1..] : "The edited predicates differ";
         var sampled = Sample(pair, cancellationToken);
-        if (sampled.Reason == VerificationFailureReason.OperationalResourceFailure)
-            return sampled with
+        var result = MutationPolicyFunctions.AfterMaskedInput(sampled.Reason == VerificationFailureReason.OperationalResourceFailure,
+            sampled.Verdict == EquivalenceVerdict.Disproved, sampled.Arguments is not null,
+            sampled.EvidenceKind == EquivalenceEvidenceKind.NoDifferenceFound, variant.Op == MutationOp.CheckOperandDrop);
+        return result switch
+        {
+            MaskedResult.Loss => sampled with
             {
                 EvidenceKind = EquivalenceEvidenceKind.OperationalLoss,
                 Observation = assessment.Observation,
-            };
-        if (sampled.Verdict == EquivalenceVerdict.Disproved)
-            return sampled.Arguments is { } sampledArguments
-                ? Distinguished(sampled, pair, sampledArguments)
-                : Inconclusive(assessment, "Whole-subject sampling found a difference but did not retain its input.");
-        return sampled.EvidenceKind == EquivalenceEvidenceKind.NoDifferenceFound
-            ? variant.Op == MutationOp.CheckOperandDrop
-                ? assessment with
-                {
-                    Verdict = EquivalenceVerdict.Refused,
-                    DiagnosticCode = sampled.DiagnosticCode,
-                    Witness = null,
-                    Row = null,
-                    Sampling = sampled.Sampling,
-                    Cause = $"Whole-subject sampling compared {sampled.Sampling?.Compared ?? 0} input(s) and found the same outcome.",
-                    EvidenceKind = EquivalenceEvidenceKind.NoDifferenceFound,
-                    Observation = assessment.Observation,
-                }
-                : Inconclusive(assessment,
-                    $"{differs}, and whole-subject sampling found no distinguishing input.", sampled.Sampling)
-            : Inconclusive(assessment,
-                variant.Op == MutationOp.CheckOperandDrop
-                    ? "The solver input is masked by a later step, and whole-subject sampling could not decide equivalence: "
-                        + sampled.Cause
-                    : $"{differs}, and whole-subject sampling could not decide equivalence: " + sampled.Cause,
-                sampled.Sampling);
+            },
+            MaskedResult.Difference => Distinguished(sampled, pair, sampled.Arguments!),
+            MaskedResult.MissingInput => Inconclusive(assessment, "Whole-subject sampling found a difference but did not retain its input."),
+            MaskedResult.Agreement => assessment with
+            {
+                Verdict = EquivalenceVerdict.Refused,
+                DiagnosticCode = sampled.DiagnosticCode,
+                Witness = null,
+                Row = null,
+                Sampling = sampled.Sampling,
+                Cause = $"Whole-subject sampling compared {sampled.Sampling?.Compared ?? 0} input(s) and found the same outcome.",
+                EvidenceKind = EquivalenceEvidenceKind.NoDifferenceFound,
+            },
+            MaskedResult.NoWitness => Inconclusive(assessment,
+                $"{differs}, and whole-subject sampling found no distinguishing input.", sampled.Sampling),
+            MaskedResult.Unresolved => Inconclusive(assessment,
+                "The solver input is masked by a later step, and whole-subject sampling could not decide equivalence: " + sampled.Cause,
+                sampled.Sampling),
+            MaskedResult.Inconclusive => Inconclusive(assessment,
+                $"{differs}, and whole-subject sampling could not decide equivalence: " + sampled.Cause, sampled.Sampling),
+            _ => throw new InvalidOperationException("Unmapped whole-subject sample."),
+        };
+
+        EquivalenceAssessment Disputed(WitnessAction dispute, string detail)
+        {
+            var what = dispute == WitnessAction.DisputeOutside
+                ? "that input is outside the function's checks when run"
+                : "the run gives the same result for both there";
+            return EquivalenceAssessment.Refused(DiagnosticCodes.ToolchainDisagreement,
+                $"Z3 found an input that tells the variant apart, and {what}: {detail}") with { Witness = assessment.Witness };
+        }
     }
 
     private static EquivalenceAssessment Inconclusive(
@@ -285,7 +280,7 @@ internal sealed class EquivalenceChecker(
         var compared = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
             pair.CandidateHir, chosen, editedCheck: null, aliasOwner: pair.AliasOwner,
             originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
-        if (compared.Kind != ConjectureSampler.ReplayKind.Falsified)
+        if (compared.Kind != ReplayKind.Falsified)
             return Refused(assessment, "whole-subject comparison did not retain a distinguishing input");
         var row = ConjectureSampler.ValidatedEquivalenceRow(pair.Original, pair.Candidate,
             pair.OriginalHir, pair.CandidateHir, chosen, compared, pair.AliasOwner);
@@ -345,7 +340,7 @@ internal sealed class EquivalenceChecker(
                 var compared = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
                     pair.CandidateHir, arguments, editedCheck: null, aliasOwner: pair.AliasOwner,
                     originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
-                if (compared.Kind == ConjectureSampler.ReplayKind.Falsified
+                if (compared.Kind == ReplayKind.Falsified
                     && ConjectureSampler.ValidatedEquivalenceRow(pair.Original, pair.Candidate,
                         pair.OriginalHir, pair.CandidateHir, arguments, compared, pair.AliasOwner) is not null)
                     return arguments;
@@ -430,7 +425,7 @@ internal sealed class EquivalenceChecker(
     private EquivalenceAssessment Sample(Pair pair, CancellationToken cancellationToken) =>
         _sampleOverride?.Invoke()
         ?? ConjectureSampler.SampleEquivalence(pair.Original, pair.Candidate, pair.OriginalHir, pair.CandidateHir,
-            pair.Seeds, (ulong)Policy.EquivalenceSampling.Seed, (int)Policy.EquivalenceSampling.Cases, cancellationToken,
+            pair.Seeds, (ulong)EquivalenceSampling.Seed, (int)EquivalenceSampling.Cases, cancellationToken,
             aliasOwner: pair.AliasOwner, originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
 
     private sealed record Pair(BoundFunctionDecl Original, BoundFunctionDecl Candidate, BoundModule OriginalHir,

@@ -1,0 +1,214 @@
+module Trulic.Verification.BaselinePolicy
+
+private const CurrentSchema: String = "0.5"
+
+private enum Schema {
+  Retired
+  Remeasure
+  Current
+  Malformed
+}
+
+private pure ReadSchema(version: String): Schema {
+  return match version {
+    "0.1" => Schema.Retired
+    "0.2" => Schema.Retired
+    "0.3" => Schema.Retired
+    "0.4" => Schema.Remeasure
+    _ => version == CurrentSchema ? Schema.Current : Schema.Malformed
+  }
+
+  verify "only the current schema can supply evidence" {
+    ("0.1") == Schema.Retired
+    ("0.2") == Schema.Retired
+    ("0.3") == Schema.Retired
+    ("0.4") == Schema.Remeasure
+    ("0.5") == Schema.Current
+    ("0.6") == Schema.Malformed
+  }
+}
+
+private error InvalidSample {
+  Budget
+  Counts
+  Boundaries
+}
+
+private shape SampleCounts {
+  Requested: Integer
+  Attempted: Integer
+  Compared: Integer
+  Excluded: Integer
+  Lost: Integer
+  Required: Integer
+  Complete: Boolean
+  Recorded: Integer
+
+  check Requested > 0 && Attempted >= 0 && Attempted <= Requested rejects InvalidSample.Budget
+  check Compared >= 0 && Excluded >= 0 && Excluded <= Attempted - Compared && Lost == Attempted - Compared - Excluded
+    rejects InvalidSample.Counts
+  check Required >= 0 && BoundariesMatch(Required, Recorded, Attempted)
+    rejects InvalidSample.Boundaries
+  check !Complete || Required > 0 && Attempted >= Required rejects InvalidSample.Boundaries
+}
+
+private pure CheckSample(
+  requested: Integer,
+  attempted: Integer,
+  compared: Integer,
+  excluded: Integer,
+  lost: Integer,
+  required: Integer,
+  complete: Boolean,
+  recorded: Integer
+): SampleCounts
+  rejects InvalidSample
+{
+  return SampleCounts {
+    Requested: requested
+    Attempted: attempted
+    Compared: compared
+    Excluded: excluded
+    Lost: lost
+    Required: required
+    Complete: complete
+    Recorded: recorded
+  }
+
+  verify "one disposition per attempt" {
+    (requested: 6, attempted: 6, compared: 3, excluded: 2, lost: 1, required: 2, complete: true, recorded: 2) is {
+      Excluded: 2
+    }
+    (requested: 1, attempted: 0, compared: 0, excluded: 0, lost: 0, required: 0, complete: false, recorded: 0) is {
+      Attempted: 0
+    }
+    (requested: 2, attempted: 1, compared: 1, excluded: 0, lost: 0, required: 2, complete: false, recorded: 1) is {
+      Recorded: 1
+    }
+    (requested: 1, attempted: 1, compared: 0, excluded: 1, lost: 0, required: 1, complete: true, recorded: 1) is {
+      Complete: true
+    }
+    (requested: 0, attempted: 0, compared: 0, excluded: 0, lost: 0, required: 0, complete: false, recorded: 0) rejects InvalidSample.Budget
+    (requested: 1, attempted: -1, compared: 0, excluded: 0, lost: 0, required: 0, complete: false, recorded: 0) rejects InvalidSample.Budget
+    (requested: 1, attempted: 2, compared: 2, excluded: 0, lost: 0, required: 0, complete: false, recorded: 0) rejects InvalidSample.Budget
+    (requested: 1, attempted: 1, compared: -1, excluded: 1, lost: 1, required: 0, complete: false, recorded: 0) rejects InvalidSample.Counts
+    (requested: 1, attempted: 1, compared: 2, excluded: 0, lost: -1, required: 0, complete: false, recorded: 0) rejects InvalidSample.Counts
+    (requested: 1, attempted: 0, compared: 0, excluded: -1, lost: 0, required: -1, complete: false, recorded: -2) rejects InvalidSample.Counts
+    (requested: 1, attempted: 1, compared: 1, excluded: -1, lost: 1, required: 0, complete: false, recorded: 0) rejects InvalidSample.Counts
+    (requested: 1, attempted: 1, compared: 1, excluded: 1, lost: -1, required: 0, complete: false, recorded: 0) rejects InvalidSample.Counts
+    (requested: 1, attempted: 1, compared: 0, excluded: 0, lost: 0, required: 0, complete: false, recorded: 0) rejects InvalidSample.Counts
+    (requested: 1, attempted: 1, compared: 1, excluded: 0, lost: 0, required: -1, complete: false, recorded: -1) rejects InvalidSample.Boundaries
+    (requested: 1, attempted: 1, compared: 1, excluded: 0, lost: 0, required: 1, complete: true, recorded: 0) rejects InvalidSample.Boundaries
+    (requested: 1, attempted: 1, compared: 1, excluded: 0, lost: 0, required: 0, complete: true, recorded: 0) rejects InvalidSample.Boundaries
+    (requested: 2, attempted: 1, compared: 1, excluded: 0, lost: 0, required: 2, complete: true, recorded: 1) rejects InvalidSample.Boundaries
+  }
+}
+
+private enum Measured {
+  Proof
+  Exhaustion
+  Survivor
+  Other
+}
+
+private enum Evidence {
+  Proof
+  Exhaustion
+  Refused
+  Other
+}
+
+private pure Consistent(
+  verdict: Measured,
+  evidence: Evidence,
+  sampled: Boolean,
+  proverCode: Boolean,
+  cause: Boolean
+): Boolean {
+  return match verdict {
+    Proof => evidence == Evidence.Proof && !proverCode
+    Exhaustion => evidence == Evidence.Exhaustion && !sampled && cause
+    _ => evidence != Evidence.Proof && evidence != Evidence.Exhaustion
+  }
+
+  verify "equivalence requires the corresponding evidence" {
+    (Measured.Proof, Evidence.Proof, sampled: true, proverCode: false, cause: false) == true
+    (Measured.Proof, Evidence.Proof, sampled: true, proverCode: true, cause: false) == false
+    (Measured.Proof, Evidence.Other, sampled: false, proverCode: false, cause: false) == false
+    (Measured.Exhaustion, Evidence.Exhaustion, sampled: false, proverCode: false, cause: true) == true
+    (Measured.Exhaustion, Evidence.Proof, sampled: false, proverCode: false, cause: true) == false
+    (Measured.Exhaustion, Evidence.Exhaustion, sampled: true, proverCode: false, cause: true) == false
+    (Measured.Exhaustion, Evidence.Exhaustion, sampled: false, proverCode: false, cause: false) == false
+    (Measured.Survivor, Evidence.Refused, sampled: true, proverCode: true, cause: false) == true
+    (Measured.Other, Evidence.Other, sampled: true, proverCode: true, cause: true) == true
+    (Measured.Other, Evidence.Proof, sampled: false, proverCode: false, cause: true) == false
+    (Measured.Other, Evidence.Exhaustion, sampled: false, proverCode: false, cause: true) == false
+  }
+}
+
+private pure Agreement(
+  verdict: Measured,
+  evidence: Evidence,
+  comparison: Boolean,
+  attempted: Integer,
+  limited: Boolean
+): Boolean {
+  return verdict == Measured.Survivor && evidence == Evidence.Refused && !comparison && attempted > 0 && !limited
+
+  verify "partial evidence does not assert agreement" {
+    (Measured.Survivor, Evidence.Refused, comparison: false, attempted: 1, limited: false) == true
+    (Measured.Other, Evidence.Refused, comparison: false, attempted: 1, limited: false) == false
+    (Measured.Survivor, Evidence.Other, comparison: false, attempted: 1, limited: false) == false
+    (Measured.Survivor, Evidence.Refused, comparison: true, attempted: 1, limited: false) == false
+    (Measured.Survivor, Evidence.Refused, comparison: false, attempted: 0, limited: false) == false
+    (Measured.Survivor, Evidence.Refused, comparison: false, attempted: 1, limited: true) == false
+  }
+}
+
+private pure SupportsAgreement(
+  compared: Integer,
+  complete: Boolean,
+  lost: Integer,
+  code: Boolean,
+  cause: Boolean
+): Boolean {
+  return compared > 0 && complete && lost == 0 && code && cause
+
+  verify "agreement includes the reason the proof stopped" {
+    (compared: 1, complete: true, lost: 0, code: true, cause: true) == true
+    (compared: 0, complete: true, lost: 0, code: true, cause: true) == false
+    (compared: 1, complete: false, lost: 0, code: true, cause: true) == false
+    (compared: 1, complete: true, lost: 1, code: true, cause: true) == false
+    (compared: 1, complete: true, lost: 0, code: false, cause: true) == false
+    (compared: 1, complete: true, lost: 0, code: true, cause: false) == false
+  }
+}
+
+private pure ValidRows(
+  occurrence: Integer,
+  oracle: Integer,
+  disqualified: Integer,
+  executed: Integer
+): Boolean {
+  return occurrence >= 1 && oracle >= 0 && disqualified >= 0 && executed >= 0
+
+  verify "occurrences start at one and counts start at zero" {
+    (occurrence: 1, oracle: 0, disqualified: 0, executed: 0) == true
+    (occurrence: 0, oracle: 0, disqualified: 0, executed: 0) == false
+    (occurrence: 1, oracle: -1, disqualified: 0, executed: 0) == false
+    (occurrence: 1, oracle: 0, disqualified: -1, executed: 0) == false
+    (occurrence: 1, oracle: 0, disqualified: 0, executed: -1) == false
+  }
+}
+
+private pure BoundariesMatch(required: Integer, recorded: Integer, attempted: Integer): Boolean {
+  return recorded == (required < attempted ? required : attempted)
+
+  verify "record one input per boundary attempted" {
+    (required: 1, recorded: 1, attempted: 2) == true
+    (required: 2, recorded: 1, attempted: 1) == true
+    (required: 1, recorded: 1, attempted: 1) == true
+    (required: 2, recorded: 2, attempted: 1) == false
+    (required: 1, recorded: 2, attempted: 2) == false
+  }
+}

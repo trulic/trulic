@@ -12,6 +12,7 @@ using Trulic.Verification.Coverage;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Lowering;
+using Trulic.Verification.MutationPolicy;
 
 namespace Trulic.Verification.Mutation;
 
@@ -127,14 +128,21 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static EquivalenceAssessment CheckCore(
         ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules, MutationVariant variant, EquivalenceContext? context)
     {
-        if (variant.Op == MutationOp.CheckReorder)
-            return CheckOrder(originalModule, allModules, variant, context) with { ComparesOrder = true };
-        if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
-            return CheckAlias(originalModule, allModules, variant, context);
-        if (KindName(variant.SubjectKind) is not null && variant.Op == MutationOp.UpdateDeletion)
-            return CheckRemovedUpdate(originalModule, allModules, variant, context);
-        if (KindName(variant.SubjectKind) is { } kind)
-            return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions and aliases only");
+        var kind = KindName(variant.SubjectKind);
+        switch (MutationPolicyFunctions.Route(variant.Op == MutationOp.CheckReorder, variant.SubjectKind == MutationSubjectKind.TypeAlias,
+            kind is not null, variant.Op == MutationOp.UpdateDeletion))
+        {
+            case ProverRoute.Order:
+                return CheckOrder(originalModule, allModules, variant, context) with { ComparesOrder = true };
+            case ProverRoute.Alias:
+                return CheckAlias(originalModule, allModules, variant, context);
+            case ProverRoute.RemovedUpdate:
+                return CheckRemovedUpdate(originalModule, allModules, variant, context);
+            case ProverRoute.Unsupported:
+                return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions and aliases only");
+            case ProverRoute.Function: break;
+            default: throw new InvalidOperationException("Unmapped equivalence target.");
+        }
         var targetName = SimpleName(variant.TargetFqn);
         var originalHir = context?.OriginalHir ?? EngineModules.Bind(originalModule, allModules);
         var original = originalHir.Declaration<BoundFunctionDecl>(targetName);
@@ -147,8 +155,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         original = WithCapabilities(original);
         mutated = WithCapabilities(mutated);
         var whole = CheckFunctions(originalHir, candidateHir, allModules, candidateModules, original, mutated, context);
-        return variant.Op == MutationOp.ArmReorder && whole.Verdict == EquivalenceVerdict.Refused
-            && whole.Reason != VerificationFailureReason.OperationalResourceFailure
+        return MutationPolicyFunctions.TryArmOrder(variant.Op == MutationOp.ArmReorder, whole.Verdict == EquivalenceVerdict.Refused,
+                whole.Reason == VerificationFailureReason.OperationalResourceFailure)
             && ArmOrder() is { Verdict: not EquivalenceVerdict.Refused } order
                 ? order with { ComparesOrder = true } : whole;
 
@@ -196,10 +204,17 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         BoundFunctionDecl mutated,
         EquivalenceContext? context = null)
     {
-        if (original.Kind == FunctionKind.Extern) return Refused("the host implements the target function");
-        if (!original.CommandEvents.IsEmpty || !mutated.CommandEvents.IsEmpty) return Refused("the target function emits an event");
-        if (original.Body is null || mutated.Body is null) return Refused("the target function has no body");
-        if (original.Parameters.Length == 0) return Refused("the target function has no parameter to quantify");
+        switch (MutationPolicyFunctions.Eligible(original.Kind == FunctionKind.Extern,
+            !original.CommandEvents.IsEmpty || !mutated.CommandEvents.IsEmpty, original.Body is null || mutated.Body is null,
+            original.Parameters.Length == 0))
+        {
+            case Eligibility.Extern: return Refused("the host implements the target function");
+            case Eligibility.Events: return Refused("the target function emits an event");
+            case Eligibility.Bodyless: return Refused("the target function has no body");
+            case Eligibility.Constant: return Refused("the target function has no parameter to quantify");
+            case Eligibility.Compare: break;
+            default: throw new InvalidOperationException("Unmapped comparison eligibility.");
+        }
         var edited = EditedCheck(original, mutated);
         if (edited is { ConditionChanged: false })
             return Refused("the variant changes the error a check rejects with; the equivalence check decides where a check passes, not which error it names");

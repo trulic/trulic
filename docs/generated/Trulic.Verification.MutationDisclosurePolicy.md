@@ -24,7 +24,7 @@ _Project: `src/Trulic.Verification`_
 - only a row or a defect identifies a catching row · `ShowsCatchingRows` · verified
 - a public row that passed · `ShowsReference` · verified
 
-**Evidence in this build** · source `71198ecc769f`
+**Evidence in this build** · source `8c2276bf320b`
 
 - **Build:** passed
 - **Examples:** 47 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6, [HidesText](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/486964657354657874) 5, [ShowsCatchingRows](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f77734361746368696e67526f7773) 5, [ShowsReference](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f77735265666572656e6365) 4)
@@ -271,13 +271,13 @@ Where the edited source stands in its declaration.
 
 ## Verification work
 
-- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 18, Draw 2. Independent draws 2. Generator 5, seed 42.
-- `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationDisclosurePolicy.HidesText` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · reached the input budget. Population 18 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 6, Boundary 6, Draw 4. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.HidesText` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 5, Boundary 5, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.ShowsCatchingRows` arguments · routine check · reached the input budget. Population 16 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 5, Boundary 5, Draw 3. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.MutationDisclosurePolicy.ShowsReference` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 5, failures 0, unresolved 1.
-- Inputs from the budget 74. Evaluator calls 74, emitted calls 0, reused observations 0.
+- Exploration · questions 5, failures 0, unresolved 4.
+- Inputs from the budget 44. Evaluator calls 44, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

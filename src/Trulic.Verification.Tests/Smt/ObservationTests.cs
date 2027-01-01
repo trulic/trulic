@@ -7,6 +7,7 @@ using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using Xunit;
+using ReplayKind = Trulic.Verification.ProofPolicy.ReplayKind;
 
 namespace Trulic.Verification.Tests.Smt;
 
@@ -122,13 +123,67 @@ public sealed class ObservationTests
 
         work.Calls.Clear();
         var proof = ClaimCrossCheck.SampleProof(claim, fn, hir, 1);
-        Assert.Equal(CrossCheckKind.Disputed, proof.Check.Kind);
+        Assert.Equal(new CrossCheck(CrossCheckKind.Disputed, "Z3 proved the claim, and the run falsifies it: " + proof.Sample.Detail), proof.Check);
         Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
         work.Calls.Clear();
         var replay = ConjectureSampler.Replay(claim, fn, hir, new Dictionary<string, object> { ["n"] = new BigInteger(10) });
-        Assert.Equal(ConjectureSampler.ReplayKind.Falsified, replay.Kind);
+        Assert.Equal(ReplayKind.Falsified, replay.Kind);
         Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
         Assert.Single(work.Reused);
+    }
+
+    [Fact]
+    public void TheReplayExplainsWhichPartOfTheSolverAnswerItDisputes()
+    {
+        var (hir, fn) = Bind("""
+            module Test.Fees
+            error E { Invalid }
+            pure Rate(n: Integer): Integer rejects E
+              check n > 0 rejects E.Invalid
+            {
+              return n
+              verify "zero" { (0) rejects E.Invalid }
+              verify "positive" { (1) == 1 }
+              verify "filtered" forall (n) where n > 0 { (n) > 1 }
+              verify "threshold" forall (n) { (n) > 1 }
+            }
+            """);
+        ConjectureSampler.ReplayResult Replay(BoundForall claim, int n) =>
+            ConjectureSampler.Replay(claim, fn, hir, new Dictionary<string, object> { ["n"] = new BigInteger(n) });
+
+        var outside = Replay(fn.Forall[0], 0);
+        var claim = fn.Forall[1];
+        var rejected = Replay(claim, 0);
+        var unknown = ConjectureSampler.Replay(claim, fn, hir, new Dictionary<string, object>());
+        Check(outside, true,
+            new(CrossCheckKind.Disputed, "Z3's counterexample is outside the claim's domain when run: n = 0"),
+            new(CrossCheckKind.Disputed, "Z3's domain input is outside the claim's domain when run: n = 0"));
+        Check(outside, false,
+            new(CrossCheckKind.NotRun, "a value Z3 left free took its zero, which is outside the domain: n = 0"),
+            new(CrossCheckKind.NotRun, "the interpreter cannot judge Z3's input: n = 0"));
+        Check(rejected, true,
+            new(CrossCheckKind.Disputed, "every row rejects Z3's counterexample when run: n = 0"),
+            new(CrossCheckKind.Disputed, "the assertion rejects Z3's domain input when run: n = 0"));
+        Check(rejected, false,
+            new(CrossCheckKind.NotRun, "a value Z3 left free took its zero, which every row rejects: n = 0"),
+            new(CrossCheckKind.NotRun, "the interpreter cannot judge Z3's input: n = 0"));
+        Check(Replay(claim, 1), true,
+            new(CrossCheckKind.Confirmed, "Z3's counterexample fails when run: n = 1", Cases: 1),
+            new(CrossCheckKind.Disputed, "Z3 proved the claim, and its domain input fails when run: n = 1"));
+        Check(Replay(claim, 2), true,
+            new(CrossCheckKind.Disputed, "Z3's counterexample holds when run: n = 2"),
+            new(CrossCheckKind.Confirmed, "Z3's input holds when run: n = 2", Cases: 1));
+        Check(unknown, false,
+            new(CrossCheckKind.NotRun, "the interpreter cannot run Z3's counterexample: binding `n` has no value"),
+            new(CrossCheckKind.NotRun, "the interpreter cannot judge Z3's input: binding `n` has no value"));
+        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "the run rejects it: n = 0"),
+            ClaimCrossCheck.OfCounterexample(rejected, complete: true, unreadCheck: "n > 0"));
+
+        static void Check(ConjectureSampler.ReplayResult replay, bool complete, CrossCheck counterexample, CrossCheck domain)
+        {
+            Assert.Equal(counterexample, ClaimCrossCheck.OfCounterexample(replay, complete));
+            Assert.Equal(domain, ClaimCrossCheck.OfDomainInput(replay, complete));
+        }
     }
 
     [Fact]

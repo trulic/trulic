@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
 using Xunit.Sdk;
+using ReplayKind = Trulic.Verification.ProofPolicy.ReplayKind;
 
 namespace Trulic.Verification.Tests.Smt;
 
@@ -72,7 +73,7 @@ internal static class DecimalConversionProof
 
         // Contract tests can corrupt the observation after the actual fixture has run.
         observed = observeReplay is null ? actual : observeReplay(actual!.Value);
-        Require(observed is { Kind: ConjectureSampler.ReplayKind.Falsified }, "replay-kind");
+        Require(observed is { Kind: ReplayKind.Falsified }, "replay-kind");
         var replay = observed.GetValueOrDefault();
         Require(replay.Reason is null, "replay-reason");
         Require(replay.Detail.StartsWith("defect (non-representable conversion): ", StringComparison.Ordinal), "replay-defect");

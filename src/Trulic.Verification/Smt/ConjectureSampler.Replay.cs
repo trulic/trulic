@@ -2,26 +2,12 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using ReplayKind = Trulic.Verification.ProofPolicy.ReplayKind;
 
 namespace Trulic.Verification.Smt;
 
 public sealed partial class ConjectureSampler
 {
-    internal enum ReplayKind
-    {
-        Falsified,
-
-        Held,
-
-        OutsideDomain,
-
-        Unreached,
-
-        LandingThrew,
-
-        Unknown,
-    }
-
     internal readonly record struct ReplayResult(
         ReplayKind Kind,
         string Detail,

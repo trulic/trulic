@@ -178,7 +178,7 @@ public sealed class CoreLoweringCorpusTests
               }
             }
 
-            pure Builds(n: Integer): Box
+            private pure Builds(n: Integer): Box
               rejects NumError
             {
               return Box { Count: n }
@@ -222,8 +222,7 @@ public sealed class CoreLoweringCorpusTests
     {
         var emitted = CodeGenPipeline.EmitProject(modules, paths, config).ToList();
         var catchText = $"catch ({EmittedTypeNames.LandingRejectionException} __landing)";
-        // Generated functions emit as public static methods; catches inside a module belong to the preceding public method.
-        var methodHeader = new Regex(@"^\s*public\s+static\s+.+?\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]+>)?\s*\(", RegexOptions.Compiled);
+        var methodHeader = new Regex(@"^\s*(?:public|internal)\s+static\s+.+?\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]+>)?\s*\(", RegexOptions.Compiled);
         var namespaceHeader = new Regex(@"^\s*namespace\s+([A-Za-z0-9_.]+)", RegexOptions.Compiled);
 
         var writtenByMethod = new Dictionary<string, int>(StringComparer.Ordinal);

@@ -13,6 +13,7 @@ using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Mutation;
+using ReplayKind = Trulic.Verification.ProofPolicy.ReplayKind;
 
 namespace Trulic.Verification.Smt;
 

@@ -14,6 +14,8 @@ using Xunit;
 using IrArithExpr = Trulic.Verification.Smt.Ir.ArithExpr;
 using IrBoolExpr = Trulic.Verification.Smt.Ir.BoolExpr;
 using IrContext = Trulic.Verification.Smt.Ir.Context;
+using CrossCheckOutcome = Trulic.Verification.SolverPolicy.Comparison;
+using InternalSolverMode = Trulic.Verification.SolverPolicy.Mode;
 
 namespace Trulic.Verification.Tests.Smt;
 

@@ -3,15 +3,10 @@ using System.Globalization;
 using System.Threading;
 using Microsoft.Z3;
 using IrContext = Trulic.Verification.Smt.Ir.Context;
+using InternalSolverMode = Trulic.Verification.SolverPolicy.Mode;
+using Trulic.Verification.SolverPolicy;
 
 namespace Trulic.Verification.Smt;
-
-internal enum InternalSolverMode
-{
-    Default,
-    Z3Only,
-    CrossCheck,
-}
 
 internal static class SolverBounds
 {
@@ -37,34 +32,16 @@ internal static class SolverBounds
 
     internal static InternalSolverMode ResolveSolverMode(string? configured)
     {
-        if (string.IsNullOrWhiteSpace(configured))
-            return InternalSolverMode.Default;
-
-        return configured.Trim().ToLowerInvariant() switch
-        {
-            "auto" or "default" or "internal" => InternalSolverMode.Default,
-            "z3" => InternalSolverMode.Z3Only,
-            "cross-check" or "crosscheck" => InternalSolverMode.CrossCheck,
-            _ => throw new InvalidOperationException(
-                $"Unknown {SolverModeVariable} value '{configured}'. Expected 'auto', 'z3', or 'cross-check'."),
-        };
+        var mode = SolverPolicyFunctions.ConfiguredMode(configured?.Trim().ToLowerInvariant() ?? "");
+        return mode != InternalSolverMode.Invalid ? mode : throw new InvalidOperationException(
+            $"Unknown {SolverModeVariable} value '{configured}'. Expected 'auto', 'z3', or 'cross-check'.");
     }
 
-    internal static InternalSolverMode EffectiveSolverMode
-    {
-        get
-        {
-            if (InternalSolverDisabled.Value) return InternalSolverMode.Z3Only;
-            if (InternalSolverCrossCheck.Value) return InternalSolverMode.CrossCheck;
-            return ConfiguredSolverMode;
-        }
-    }
+    internal static InternalSolverMode EffectiveSolverMode =>
+        SolverPolicyFunctions.EffectiveMode(ConfiguredSolverMode, InternalSolverDisabled.Value, InternalSolverCrossCheck.Value);
 
-    public static uint EffectiveRlimit(uint rlimitOverride = 0)
-    {
-        var resolved = ResolveRlimit(rlimitOverride, Environment.GetEnvironmentVariable(RlimitOverrideVariable));
-        return RlimitCeiling.Value is > 0 and var ceiling && ceiling < resolved ? ceiling : resolved;
-    }
+    public static uint EffectiveRlimit(uint rlimitOverride = 0) =>
+        ResolveRlimit(rlimitOverride, Environment.GetEnvironmentVariable(RlimitOverrideVariable), RlimitCeiling.Value);
 
     /// <summary>Bounds each solver request in the scope to <paramref name="ceiling"/> steps, or to the configured limit
     /// when that is lower.</summary>
@@ -75,15 +52,10 @@ internal static class SolverBounds
         return new CallbackScope(() => RlimitCeiling.Value = previous);
     }
 
-    internal static uint ResolveRlimit(uint rlimitOverride, string? configured)
+    internal static uint ResolveRlimit(uint rlimitOverride, string? configured, uint ceiling = 0)
     {
-        if (rlimitOverride > 0) return rlimitOverride;
-
-        return !string.IsNullOrWhiteSpace(configured)
-            && uint.TryParse(configured, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
-            && parsed > 0
-                ? parsed
-                : DefaultRlimit;
+        uint.TryParse(configured, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed);
+        return (uint)SolverPolicyFunctions.Limit(rlimitOverride, parsed, DefaultRlimit, ceiling);
     }
 
     public static BoundedSolver NewSolver(IrContext ctx, uint rlimitOverride = 0, bool coreFallback = true)

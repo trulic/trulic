@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using Trulic.Verification.CoveragePolicy;
 
 namespace Trulic.Verification.Coverage;
 
@@ -72,7 +73,10 @@ public static class CoberturaExporter
     }
 
     private static IEnumerable<LineCoverage> Reported(FunctionCoverage fn) =>
-        fn.Lines.Where(l => l.Evidence != CoverageEvidence.Dead);
+        fn.Lines.Where(line => Report(line) != LineReport.Omit);
+
+    private static LineReport Report(LineCoverage line) =>
+        CoveragePolicyFunctions.ReportLine(CoverageEvidencePolicy.ToPolicy(line.Evidence));
 
     private static int Hits(LineCoverage line) => line.Hits + line.UnverifiedHits + line.ProofHits + line.SampledHits;
 
@@ -90,12 +94,14 @@ public static class CoberturaExporter
                 "condition-coverage",
                 $"{percent.ToString(CultureInfo.InvariantCulture)}% ({reported.ToString(CultureInfo.InvariantCulture)}/{line.TotalOutcomes.ToString(CultureInfo.InvariantCulture)})"));
         }
-        if (line.Evidence == CoverageEvidence.ByProofOnly)
-            element.Add(new XAttribute("proven", "true"));
-        else if (line.Evidence == CoverageEvidence.SampledOnly)
-            element.Add(new XAttribute("sampled", "true"));
-        else if (line.Evidence == CoverageEvidence.UnverifiedOnly)
-            element.Add(new XAttribute("unverified", "true"));
+        var attribute = Report(line) switch
+        {
+            LineReport.Proven => "proven",
+            LineReport.Sampled => "sampled",
+            LineReport.Unverified => "unverified",
+            _ => null,
+        };
+        if (attribute is not null) element.Add(new XAttribute(attribute, "true"));
         return element;
     }
 
