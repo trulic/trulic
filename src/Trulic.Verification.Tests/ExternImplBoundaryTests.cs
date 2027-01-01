@@ -112,6 +112,29 @@ public sealed class ExternImplBoundaryTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("public partial class ExtFunctions", "must be declared 'static partial class ExtFunctions'.")]
+    [InlineData("public unsafe static partial class ExtFunctions", "has disallowed modifiers; declare it as 'static partial class ExtFunctions'.")]
+    [InlineData("public static partial class ExtFunctions : Base", "must not declare a base type or interface list.")]
+    [InlineData("public static partial class ExtFunctions<T>", "must not declare type parameters or a primary constructor.")]
+    public void InvalidHeaderReportsTheProblemAtTheClassName(string header, string problem)
+    {
+        WriteBaseExternModule();
+        Write("Ext.impl.cs", $$"""
+            namespace Test.Ext;
+            {{header}}
+            {
+                private static partial long Hash__Impl(string input) => input.Length;
+            }
+            """);
+
+        var error = Assert.Single(VerifyRunner.Run(_tempDir).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Equal(DiagnosticCodes.ExternImplUnrelatedDeclaration, error.Code);
+        Assert.Equal($"[Ext.impl.cs] Extern implementation class 'Test.Ext.ExtFunctions' {problem}", error.Message);
+        Assert.Equal(2, error.Location.Line);
+        Assert.Equal(header.IndexOf("ExtFunctions", StringComparison.Ordinal) + 1, error.Location.Column);
+    }
+
     [Fact]
     public void EachInvalidMemberReportsItsFirstViolationAtTheWrittenDeclaration()
     {
@@ -124,6 +147,10 @@ public sealed class ExternImplBoundaryTests : IDisposable
                 public extern long Helper();
                 private unsafe int counter;
                 private int Current { get; set; }
+                private static int total;
+                private static int Count { get; set; }
+                private static extern long Read();
+                internal static int Visible;
             }
             """);
 
@@ -136,6 +163,10 @@ public sealed class ExternImplBoundaryTests : IDisposable
             (code, 5, 24, "[Ext.impl.cs] Extern implementation method 'Helper' must be private; unrelated public or internal helpers are not allowed."),
             (code, 6, 5, "[Ext.impl.cs] Extern implementation field 'counter' must not use the 'unsafe' modifier."),
             (code, 7, 17, "[Ext.impl.cs] Extern implementation property 'Current' must be static."),
+            (code, 8, 5, "[Ext.impl.cs] Extern implementation field 'total' must be 'private const' or 'private static readonly'."),
+            (code, 9, 24, "[Ext.impl.cs] Extern implementation property 'Count' must be get-only; mutable static properties are not allowed."),
+            (code, 10, 32, "[Ext.impl.cs] Extern implementation method 'Read' must not use the C# 'extern' modifier."),
+            (code, 11, 5, "[Ext.impl.cs] Extern implementation field 'Visible' must be private."),
         ], errors);
     }
 
@@ -229,22 +260,6 @@ public sealed class ExternImplBoundaryTests : IDisposable
             private static extern object Forge();
         }
         """, "Forge")]
-    [InlineData("mutable-static-field", """
-        namespace Test.Ext;
-        public static partial class ExtFunctions
-        {
-            private static int _counter;
-            private static partial long Hash__Impl(string input) => ++_counter + input.Length;
-        }
-        """, "_counter")]
-    [InlineData("mutable-static-property", """
-        namespace Test.Ext;
-        public static partial class ExtFunctions
-        {
-            private static int Counter { get; set; }
-            private static partial long Hash__Impl(string input) => Counter + input.Length;
-        }
-        """, "Counter")]
     [InlineData("private-static-event", """
         namespace Test.Ext;
         public static partial class ExtFunctions

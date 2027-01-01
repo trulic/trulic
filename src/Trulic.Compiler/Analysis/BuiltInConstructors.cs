@@ -32,9 +32,9 @@ public static class BuiltInConstructors
             MembersOf("CalendarDuration")),
     ];
 
-    private static Constructor[] MembersOf(string owner) =>
-        ConstructorPolicyFunctions.ConstructorsOf(owner)
-            .Select(m => new Constructor(m.Name, (int)m.Arity.Value, m.Call.IsNone)).ToArray();
+    private static IReadOnlyList<Constructor> MembersOf(string owner) =>
+        [.. ConstructorPolicyFunctions.ConstructorsOf(owner)
+            .Select(m => new Constructor(m.Name, (int)m.Arity.Value, m.Call.IsNone))];
 
     public static IReadOnlyList<string> Owners { get; } =
         All.Select(o => o.Name).ToList();

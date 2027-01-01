@@ -75,7 +75,8 @@ public static class EntityIdentityAnalyzer
             return null;
         }
 
-        var identity = ((Selection.Selected)selection).Names.ToArray();
+        IReadOnlyList<string> identity = decl.IdentityFields is { } keys
+            ? keys : ((Selection.Selected)selection).Names.ToArray();
         return ValidateIdentityFields(decl, identity, fieldNames, diagnostics) ? identity : null;
     }
 
@@ -239,6 +240,6 @@ public static class EntityIdentityAnalyzer
         var declared = decl.ExplicitIdentityFields;
         var index = declared is null ? null : new HashSet<string>(names, StringComparer.Ordinal);
         var selection = Select(StripTypeParams(decl.Name ?? ""), names, declared, name => index!.Contains(name));
-        return selection is Selection.Selected selected ? selected.Names.ToArray() : Array.Empty<string>();
+        return selection is Selection.Selected selected ? declared ?? selected.Names.ToList() : Array.Empty<string>();
     }
 }
