@@ -207,6 +207,7 @@ public class BoundaryParserTypeAnalyzerTests
     /// </summary>
     [Theory]
     [InlineData("case", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
+    [InlineData("field", "MapEntry<String, Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
     [InlineData("field", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
     [InlineData("alias", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
     [InlineData("case", "Pair<Totalled>", "'Totalled' is a trait, which has no boundary parser")]

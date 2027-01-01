@@ -482,15 +482,17 @@ internal sealed partial class ExpressionEmitSession
             && BaseOf(result) is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments: [var element] }
             ? Common.ResolveType(element)
             : null;
-        var key = arguments.Length > 0 && arguments[^1] is CoreLambda { ResultType: { } keyType }
-            ? Common.ResolveType(keyType)
+        var selectorResult = arguments.Length > 0 && arguments[^1] is CoreLambda { ResultType: { } selected }
+            ? Common.ResolveType(selected)
             : null;
         return new IntrinsicTypes(
             CollectionTypes.Of(this, receiver.Type),
             result is null ? null : Common.ResolveType(result),
             resultElement,
-            key,
-            result);
+            selectorResult,
+            result,
+            call.Name == "zip" && arguments is [var right, _] && ListElementOf(right.Type) is { } other
+                ? Common.ResolveType(other) : null);
     }
 
     /// <summary>A built-in constructor: a literal of a scalar type, or a constructor of a list, bytes, a zone or a

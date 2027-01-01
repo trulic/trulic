@@ -12,7 +12,7 @@ _Project: `src/Trulic.Compiler`_
 - a relative path with forward slashes · `PathIssue` · verified
 - a recursive wildcard occupies its whole segment · `SegmentIssue` · verified
 
-**Evidence in this build** · source `24082048d634`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 33 passed ([Setting](Trulic.Compiler.Config.ProjectPolicy.md#/declarations/function/53657474696e67) 10, [InvalidProjectSetting](Trulic.Compiler.Config.ProjectPolicy.md#/declarations/function/496e76616c696450726f6a65637453657474696e67) 5, [MissingIndex](Trulic.Compiler.Config.ProjectPolicy.md#/declarations/function/4d697373696e67496e646578) 3, [PathIssue](Trulic.Compiler.Config.ProjectPolicy.md#/declarations/function/506174684973737565) 8, [SegmentIssue](Trulic.Compiler.Config.ProjectPolicy.md#/declarations/function/5365676d656e744973737565) 7)

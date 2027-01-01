@@ -1089,10 +1089,9 @@ internal sealed class MutationSource
             ? Replace(site, Postfix(written, member: true) + ".Reverse")
             : null;
 
-    /// <summary>Appends <c>.Reverse</c> to the receiver of <paramref name="site"/>.</summary>
-    public IReadOnlyList<TextChange>? ReverseReceiver(BoundNode site, BoundExpr receiver) =>
+    public IReadOnlyList<TextChange>? AppendToReceiver(BoundNode site, BoundExpr receiver, string suffix) =>
         ReceiverOf(site, receiver) is { } target
-            ? [new TextChange(target.Span, Postfix(target, member: true) + ".Reverse")]
+            ? [new TextChange(target.Span, Postfix(target, member: true) + suffix)]
             : null;
 
     /// <summary>Replaces <paramref name="site"/> with <c>(receiver == other)</c>, unwrapping aliases on each side.</summary>

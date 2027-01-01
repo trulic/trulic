@@ -9,7 +9,7 @@ _Project: `src/Trulic.Compiler`_
 - the representation determines which defaults need evaluation · `StorageOf` · verified
 - an unchecked chain has no predicate to violate · `DefaultOf` · verified
 
-**Evidence in this build** · source `24082048d634`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 20 passed ([StorageOf](Trulic.Compiler.Lowering.AliasPolicy.md#/declarations/function/53746f726167654f66) 14, [DefaultOf](Trulic.Compiler.Lowering.AliasPolicy.md#/declarations/function/44656661756c744f66) 6)

@@ -292,7 +292,8 @@ internal sealed partial class ExpressionEmitSession
     }
 
     private sealed record IntrinsicTypes(
-        CollectionTypes Receiver, string? Result, string? ResultElement, string? Key, Analysis.BoundType? ResultType = null)
+        CollectionTypes Receiver, string? Result, string? ResultElement, string? SelectorResult,
+        Analysis.BoundType? ResultType = null, string? OtherElement = null)
     {
         public static readonly IntrinsicTypes None = new(CollectionTypes.None, null, null, null);
 
@@ -304,9 +305,11 @@ internal sealed partial class ExpressionEmitSession
             string?[] arguments = hostMember switch
             {
                 ".Select" => [e, ResultElement],
+                ".GroupBy" => [SelectorResult],
+                ".Zip" => [OtherElement, SelectorResult],
                 ".Where" or ".Any" or ".All" or ".TrulicSum" or ".TrulicCount" => [e],
-                ".TrulicSortBy" => argumentCount == 2 ? [e] : [e, Key],
-                ".TrulicMinBy" or ".TrulicMaxBy" => [e, Key],
+                ".TrulicSortBy" => argumentCount == 2 ? [e] : [e, SelectorResult],
+                ".TrulicMinBy" or ".TrulicMaxBy" => [e, SelectorResult],
                 ".TrulicKeys" or ".TrulicValues" => [Receiver.Key, Receiver.Value],
                 ".Aggregate" => argumentCount == 2 ? [e, Result] : [e],
                 _ => [],

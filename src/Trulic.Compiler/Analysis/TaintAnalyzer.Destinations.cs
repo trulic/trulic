@@ -234,7 +234,9 @@ public static partial class TaintAnalyzer
                 return Project(source, string.Join("|", mapped) + (tail is null ? "" : "|" + tail), caller, context, scope);
             }
         }
-        if (IntrinsicMemberCalls.IsReserved(name) && owner is not null && !context.Analysis.DeclaresMember(owner, name))
+        var entryField = name is "Key" or "Value" && owner is not null
+            && context.Analysis.ResolveBaseType(owner)?.Base is { } pair && MapEntry.Is(pair);
+        if (!entryField && IntrinsicMemberCalls.IsReserved(name) && owner is not null && !context.Analysis.DeclaresMember(owner, name))
         {
             if (name is "Keys" or "Values" && CallbackElement(source, caller, context, scope) == Entry)
             {
@@ -256,12 +258,17 @@ public static partial class TaintAnalyzer
             selected.UnionWith(local);
             return selected;
         }
-        var projectsField = declared is not null || name is Element or Entry;
+        var projectsField = declared is not null || entryField || name is Element or Entry;
         if (source is BoundMemberAccess member && projectsField)
         {
-            if (name == Element && member.Member is "Keys" or "Values" && CallbackElement(member.Object, caller, context, scope) == Entry)
+            if (name == Element && member.Member is "Keys" or "Values" or "Entries" && CallbackElement(member.Object, caller, context, scope) == Entry)
             {
-                var mapped = Entry + (member.Member == "Keys" ? "|Key" : "|Value");
+                var mapped = member.Member switch
+                {
+                    "Keys" => Entry + "|Key",
+                    "Values" => Entry + "|Value",
+                    _ => Entry,
+                };
                 return Project(member.Object, mapped + (tail is null ? "" : "|" + tail), caller, context, scope);
             }
             var prefix = member.Member + "|";
@@ -312,9 +319,25 @@ public static partial class TaintAnalyzer
             if (source is BoundCall operation && HirBinder.Unwrap(operation.Callee) is BoundMemberAccess access)
             {
                 var behavior = Operation(operation);
-                if (behavior is { ResultKind: CollectionResultKind.LambdaList, CallbackArgumentIndex: var position }
+                if (behavior is { ResultKind: CollectionResultKind.LambdaList or CollectionResultKind.Zipped or CollectionResultKind.Groups,
+                        CallbackArgumentIndex: var position }
                     && position >= 0 && position < operation.Arguments.Length && HirBinder.Unwrap(operation.Arguments[position]) is BoundLambda callback)
+                {
+                    if (behavior.ResultKind == CollectionResultKind.Groups)
+                    {
+                        if (name == Entry && tail is null)
+                            return InferExpressionTags(operation, caller, context, scope);
+                        if (name == Element || tail == "Value" || tail?.StartsWith("Value|", StringComparison.Ordinal) == true)
+                        {
+                            var group = name == Element ? tail : AfterStep(tail);
+                            return Project(access.Object, group ?? Element, caller, context, scope);
+                        }
+                        tail = AfterStep(tail);
+                    }
+                    else if (behavior.ResultKind == CollectionResultKind.Zipped)
+                        tail = AfterStep(tail);
                     return LambdaResult(callback, caller, context, CallbackScope(operation, callback, caller, context, scope), tail);
+                }
                 if (behavior?.ResultKind == CollectionResultKind.Receiver && access.Member is "add" or "set"
                     && operation.Arguments.Length > 0)
                 {
@@ -427,6 +450,13 @@ public static partial class TaintAnalyzer
         HashSet<string> AssignedTags(BoundExpr expression) => tail is null
             ? InferExpressionTags(expression, caller, context, scope)
             : Project(expression, tail, caller, context, scope);
+    }
+
+    private static string? AfterStep(string? path)
+    {
+        if (path is null) return null;
+        var split = path.IndexOf('|');
+        return split < 0 ? null : path.Substring(split + 1);
     }
 
     private static bool RepeatsStep(BoundType? owner, string path, TaintContext context)

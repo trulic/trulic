@@ -313,7 +313,7 @@ internal sealed partial class CoreLowerer
     {
         if (receiver.Type is not { } owner || _analysis.ResolveBaseType(owner) is not { } resolved
             || resolved.Base.Identity is not BoundTypeIdentity.BuiltIn
-            || (resolved.AliasHops > 0 && member == "Value")
+            || (resolved.AliasHops > 0 && member == "Value" && !MapEntry.Is(resolved.Base))
             || _analysis.DeclaresMember(owner, member))
             return null;
         return new CoreIntrinsicCall(

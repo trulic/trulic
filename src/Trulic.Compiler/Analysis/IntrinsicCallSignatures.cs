@@ -39,6 +39,7 @@ internal enum IntrinsicMutationKind
     ReplaceWithReceiver,
     ReverseResult,
     ReverseReceiver,
+    DropFirst,
     ReplaceWithEquality,
 }
 
@@ -427,6 +428,8 @@ internal static class IntrinsicCallSignatures
                 (IntrinsicMutationKind.ReverseResult, (string?)null),
             Policy.MutationContract.Variants.ReverseReceiver =>
                 (IntrinsicMutationKind.ReverseReceiver, (string?)null),
+            Policy.MutationContract.Variants.DropFirst =>
+                (IntrinsicMutationKind.DropFirst, (string?)null),
             Policy.MutationContract.Variants.ReplaceWithEquality =>
                 (IntrinsicMutationKind.ReplaceWithEquality, (string?)null),
             _ => throw new InvalidOperationException("Unknown intrinsic mutation contract."),

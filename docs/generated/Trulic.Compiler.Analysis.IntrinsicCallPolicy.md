@@ -19,15 +19,15 @@ _Project: `src/Trulic.Compiler`_
 - every argument-taking member of every kind · `ArgumentsOf` · verified
 - every result the keyed rows state · `ResultOf` · verified
 - every host spelling · `HostSpelling` · verified
-- drop a list or change the order · `CollectionMutation` · verified
+- omit a list or its first item · `CollectionMutation` · verified
 
-**Evidence in this build** · source `24082048d634`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 148 passed ([Lookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/4c6f6f6b7570) 21, [CollectionOperationOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/436f6c6c656374696f6e4f7065726174696f6e4f66) 25, [IsCollatedSort](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/4973436f6c6c61746564536f7274) 3, [ArgumentsOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/417267756d656e74734f66) 45, [ResultOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/526573756c744f66) 23, [HostSpelling](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/486f73745370656c6c696e67) 26, [CollectionMutation](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/436f6c6c656374696f6e4d75746174696f6e) 5)
 - **Claims about all inputs:** none
-- **Outcomes:** 138 of 138 with passing evidence (138 by examples: [Lookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/4c6f6f6b7570) 21, [CollectionOperationOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/436f6c6c656374696f6e4f7065726174696f6e4f66) 25, [ArgumentsOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/417267756d656e74734f66) 43, [ResultOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/526573756c744f66) 22, [HostSpelling](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/486f73745370656c6c696e67) 22, [CollectionMutation](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/436f6c6c656374696f6e4d75746174696f6e) 5)
-- **Would we notice a change?** [175 changes](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/evidence) · 175 detected
+- **Outcomes:** 137 of 137 with passing evidence (137 by examples: [Lookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/4c6f6f6b7570) 21, [CollectionOperationOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/436f6c6c656374696f6e4f7065726174696f6e4f66) 25, [ArgumentsOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/417267756d656e74734f66) 43, [ResultOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/526573756c744f66) 22, [HostSpelling](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/486f73745370656c6c696e67) 22, [CollectionMutation](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/436f6c6c656374696f6e4d75746174696f6e) 4)
+- **Would we notice a change?** [174 changes](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/evidence) · 174 detected
 - **Assumptions and limits:** none listed in the trust report
 
 ## Private
@@ -77,6 +77,7 @@ over one.
 - **`ReplaceWithReceiver`**
 - **`ReverseResult`**
 - **`ReverseReceiver`**
+- **`DropFirst`**
 - **`ReplaceWithEquality`**
 
 <a id="/declarations/union/5369676e61747572654c6f6f6b7570"></a>
@@ -277,7 +278,7 @@ does, so no member is suggested for it, not even by edit distance.
 - `ReceiverContract.StringListReceiver -> ReceiverContract.NestedListReceiver` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup` ["all intrinsic contracts", row 15](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/Lookup/verify/1/row/15)
 - `false -> true` (occurrence 16) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup` ["all intrinsic contracts", row 15](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/Lookup/verify/1/row/15)
 - `false -> true` (occurrence 17) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup` ["all intrinsic contracts", row 15](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/Lookup/verify/1/row/15)
-- `MutationContract.ReverseReceiver -> MutationContract.ReplaceWithEquality` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup` ["all intrinsic contracts", row 15](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/Lookup/verify/1/row/15)
+- `MutationContract.ReverseReceiver -> MutationContract.DropFirst` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup` ["all intrinsic contracts", row 15](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/Lookup/verify/1/row/15)
 - `ReceiverContract.ListReceiver -> ReceiverContract.StringListReceiver` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup` ["all intrinsic contracts", row 16](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/Lookup/verify/1/row/16)
 - `ResultContract.OptionOfElement -> ResultContract.OptionOfMapValue` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup` ["all intrinsic contracts", row 16](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/Lookup/verify/1/row/16)
 - `true -> false` (occurrence 6) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup` ["all intrinsic contracts", row 16](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/Lookup/verify/1/row/16)
@@ -770,29 +771,27 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 
 | case | result | shown by |
 |---|---|---|
-| `"concat"` | `Some(MutationContract.ReplaceWithReceiver)` | ["drop a list or change the order", row 1](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/1) |
-| `"groupBy"` | `Some(MutationContract.ReverseReceiver)` | ["drop a list or change the order", row 2](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/2) |
-| `"zip"` | `Some(MutationContract.ReverseReceiver)` | ["drop a list or change the order", row 3](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/3) |
-| `"Entries"` | `Some(MutationContract.ReverseResult)` | ["drop a list or change the order", row 4](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/4) |
-| `_` | `None` | ["drop a list or change the order", row 5](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/5) |
+| `"concat"` | `Some(MutationContract.ReplaceWithReceiver)` | ["omit a list or its first item", row 1](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/1) |
+| `"groupBy"` | `Some(MutationContract.DropFirst)` | ["omit a list or its first item", row 2](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/2) |
+| `"zip"` | `Some(MutationContract.DropFirst)` | ["omit a list or its first item", row 3](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/3) |
+| `_` | `None` | ["omit a list or its first item", row 4](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/4), ["omit a list or its first item", row 5](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/5) |
 
 **Verified behaviors:**
 
-- **drop a list or change the order** _[verified]_ — listed examples checked
+- **omit a list or its first item** _[verified]_ — listed examples checked
   - <a id="/functions/CollectionMutation/verify/1/row/1"></a>`"concat"` == Some(MutationContract.ReplaceWithReceiver) _[verified]_ — returned a value
-  - <a id="/functions/CollectionMutation/verify/1/row/2"></a>`"groupBy"` == Some(MutationContract.ReverseReceiver) _[verified]_ — returned a value
-  - <a id="/functions/CollectionMutation/verify/1/row/3"></a>`"zip"` == Some(MutationContract.ReverseReceiver) _[verified]_ — returned a value
-  - <a id="/functions/CollectionMutation/verify/1/row/4"></a>`"Entries"` == Some(MutationContract.ReverseResult) _[verified]_ — returned a value
+  - <a id="/functions/CollectionMutation/verify/1/row/2"></a>`"groupBy"` == Some(MutationContract.DropFirst) _[verified]_ — returned a value
+  - <a id="/functions/CollectionMutation/verify/1/row/3"></a>`"zip"` == Some(MutationContract.DropFirst) _[verified]_ — returned a value
+  - <a id="/functions/CollectionMutation/verify/1/row/4"></a>`"Entries"` == None — inferred: `None: Option<MutationContract>` _[verified]_ — returned a value
   - <a id="/functions/CollectionMutation/verify/1/row/5"></a>`"Length"` == None — inferred: `None: Option<MutationContract>` _[verified]_ — returned a value
 
-**Evidence:** 5 outcomes · 5 by rows · CC 5
+**Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 4 changes · 4 caught by examples
+**Mutation:** 3 changes · 3 caught by examples
 
-- `MutationContract.ReplaceWithReceiver -> MutationContract.ReverseResult` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` ["drop a list or change the order", row 1](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/1)
-- `MutationContract.ReverseReceiver -> MutationContract.ReplaceWithEquality` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` ["drop a list or change the order", row 2](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/2)
-- `MutationContract.ReverseReceiver -> MutationContract.ReplaceWithEquality` (occurrence 2) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` ["drop a list or change the order", row 3](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/3)
-- `MutationContract.ReverseResult -> MutationContract.ReverseReceiver` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` ["drop a list or change the order", row 4](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/4)
+- `MutationContract.ReplaceWithReceiver -> MutationContract.ReverseResult` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` ["omit a list or its first item", row 1](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/1)
+- `MutationContract.DropFirst -> MutationContract.ReplaceWithEquality` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` ["omit a list or its first item", row 2](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/2)
+- `MutationContract.DropFirst -> MutationContract.ReplaceWithEquality` (occurrence 2) caught by `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` ["omit a list or its first item", row 3](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/functions/CollectionMutation/verify/1/row/3)
 
 ## Verification work
 
@@ -802,7 +801,7 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 - `Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 5, Boundary 6, Draw 8. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation` arguments · routine check · reached the input budget. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 5, Boundary 5, Draw 8. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 7, failures 0, unresolved 7.
 - Inputs from the budget 77. Evaluator calls 77, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
@@ -813,9 +812,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 138 outcomes · 138 by rows · CC 139
+**Evidence:** 137 outcomes · 137 by rows · CC 138
 
-**Mutation:** 175 changes · 175 caught by examples
+**Mutation:** 174 changes · 174 caught by examples
 
 ## Trust
 

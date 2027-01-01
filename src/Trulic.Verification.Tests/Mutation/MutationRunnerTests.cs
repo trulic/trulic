@@ -100,6 +100,34 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void MissingInputsChangeKeysAndPairCountsEvenWhenOrderDoesNotMatter()
+    {
+        using var runner = new MutationRunner();
+        var result = runner.Run(Baseline("""
+            module Test.Inventory
+            pure Codes(xs: List<String>): List<String> {
+              return xs.groupBy(x => x).Keys
+              verify "unique" { (["tea", "cup", "cup"]) == ["cup", "tea"] }
+            }
+            pure Pair(xs: List<Integer>): Option<List<Integer>> {
+              return xs.zip(xs, (x, y) => y)
+              verify "one per item" { ([2, 1]) == Some([2, 1]) }
+            }
+            pure Total(prices: Map<String, Integer>): Integer {
+              return prices.Entries.sum(r => r.Value)
+              verify "total" { (Map { "tea": 2, "cup": 1 }) == 3 }
+            }
+            pure Copy(xs: List<Integer>): List<Integer> {
+              return xs.concat([])
+              verify "same" { ([2, 1]) == [2, 1] }
+            }
+            """));
+        var calls = result.Variants.Where(v => v.Variant.Op == MutationOp.IntrinsicCallReplacement).ToList();
+        Assert.Equal(2, calls.Count);
+        Assert.All(calls, variant => Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome));
+    }
+
+    [Fact]
     public void BranchSelection_Allocations_StayLocal_WhenUnrelatedFunctionsGrow()
     {
         var small = Allocated(0);

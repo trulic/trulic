@@ -40,6 +40,7 @@ private union MutationContract {
   ReplaceWithReceiver
   ReverseResult
   ReverseReceiver
+  DropFirst
   ReplaceWithEquality
 }
 
@@ -1042,17 +1043,16 @@ private pure HostSpelling(
 private pure CollectionMutation(member: String): Option<MutationContract> {
   return match member {
     "concat" => Some(MutationContract.ReplaceWithReceiver)
-    "groupBy" => Some(MutationContract.ReverseReceiver)
-    "zip" => Some(MutationContract.ReverseReceiver)
-    "Entries" => Some(MutationContract.ReverseResult)
+    "groupBy" => Some(MutationContract.DropFirst)
+    "zip" => Some(MutationContract.DropFirst)
     _ => None
   }
 
-  verify "drop a list or change the order" {
+  verify "omit a list or its first item" {
     ("concat") == Some(MutationContract.ReplaceWithReceiver)
-    ("groupBy") == Some(MutationContract.ReverseReceiver)
-    ("zip") == Some(MutationContract.ReverseReceiver)
-    ("Entries") == Some(MutationContract.ReverseResult)
+    ("groupBy") == Some(MutationContract.DropFirst)
+    ("zip") == Some(MutationContract.DropFirst)
+    ("Entries") == None
     ("Length") == None
   }
 }

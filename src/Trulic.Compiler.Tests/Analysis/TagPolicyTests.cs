@@ -485,6 +485,53 @@ public class TagPolicyTests
     }
 
     [Fact]
+    public void MapEntriesDistinguishTheKeyFromTheValue()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            pure Names(name: @Contact String): @Analytics List<String> {
+                return Map { "a": name }.Entries.map(e => e.Value)
+            }
+            pure Codes(name: @Contact String): @Analytics List<String> {
+                return Map { "a": name }.Entries.map(e => e.Key)
+            }
+            pure Labels(name: @Contact String): @Analytics List<String> {
+                return Map<String, String> { name: "a" }.Entries.map(e => e.Key)
+            }
+            pure Prices(name: @Contact String): @Analytics List<String> {
+                return Map<String, String> { name: "a" }.Entries.map(e => e.Value)
+            }
+            """, (5, "Names.return"), (11, "Labels.return"));
+    }
+
+    [Theory]
+    [InlineData("users.Entries.map(e => e.Value.Name)", "users.Entries.map(e => e.Value.Email)")]
+    [InlineData("users.map(e => Code(e))", "users.map(e => Email(e))")]
+    [InlineData("people.groupBy(u => u.Name).Keys", "people.groupBy(u => u.Email).Keys")]
+    [InlineData("people.groupBy(u => u.Name).Values.Flatten.map(u => u.Name)", "people.groupBy(u => u.Name).Values.Flatten.map(u => u.Email)")]
+    [InlineData("match people.zip(ns, (u, n) => u) { Some(us) => us.map(u => u.Name), None => [] }",
+        "match people.zip(ns, (u, n) => u) { Some(us) => us.map(u => u.Email), None => [] }")]
+    public void CollectionResultsCarryOnlyTheSelectedField(string safe, string blocked)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { @Contact Email: String, Name: String }
+            pure Code(row: MapEntry<String, User>): String { return row.Key }
+            pure Email(row: MapEntry<String, User>): String { return row.Value.Email }
+            pure Safe(users: Map<String, User>, people: List<User>, ns: List<Integer>): @Analytics List<String> {
+                return {{safe}}
+            }
+            pure Blocked(users: Map<String, User>, people: List<User>, ns: List<Integer>): @Analytics List<String> {
+                return {{blocked}}
+            }
+            """, (11, "Blocked.return"));
+    }
+
+    [Fact]
     public void MapCallbacksDistinguishTheKeyFromTheValue()
     {
         AssertProhibited("""

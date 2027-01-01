@@ -9,7 +9,7 @@ _Project: `src/Trulic.Lsp`_
 - the first obstacle · `CheckRenameable` · verified
 - names by role · `CheckName` · verified
 
-**Evidence in this build** · source `24082048d634`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 23 passed ([CheckRenameable](Trulic.Lsp.RenamePolicy.md#/declarations/function/436865636b52656e616d6561626c65) 10, [CheckName](Trulic.Lsp.RenamePolicy.md#/declarations/function/436865636b4e616d65) 13)

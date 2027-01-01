@@ -715,6 +715,12 @@ internal static class MutationVariantGenerator
             ? new BoundUnresolvedReference(Synthesis.NoSyntax, receiverType, parts[0]) { Synthesized = true }
             : new BoundPath(Synthesis.NoSyntax, receiverType, [.. parts.Take(prefixCount)], null, null) { Synthesized = true };
 
+    private static BoundCall DropFirst(BoundExpr receiver) =>
+        new(Synthesis.NoSyntax, null,
+            new BoundMemberAccess(Synthesis.NoSyntax, null, receiver, "drop", null) { Synthesized = true },
+            [new BoundLiteral(Synthesis.NoSyntax, null, LiteralKind.Integer, "1") { Synthesized = true }],
+            null, true, receiver.Type) { Synthesized = true };
+
     private static void AddIntrinsicReplacement(
         Context ctx, BoundExpr node, BoundScope? scope, string targetFqn)
     {
@@ -766,6 +772,9 @@ internal static class MutationVariantGenerator
             && IntrinsicCallSignatures.Accepts(collection, resolved.Arguments.Length)
             && IntrinsicCallSignatures.CollectionMutation(resolved.MemberName) is { } change)
         {
+            if (resolved.MemberName == "concat" && resolved.Arguments is [var other]
+                && HirBinder.Unwrap(other).View is { } view && ListBuilders.AlwaysEmpty(view))
+                return;
             mutation = change;
             aliasHops = resolvedCollection.AliasHops;
         }
@@ -805,7 +814,8 @@ internal static class MutationVariantGenerator
             IntrinsicMutationKind.ReplaceMember => source => source.Rename(node, signature!.MutationMember!),
             IntrinsicMutationKind.ReplaceWithReceiver => source => source.ReplaceWithReceiver(node, receiverExpr, aliasHops),
             IntrinsicMutationKind.ReverseResult => source => source.ReverseResult(node),
-            IntrinsicMutationKind.ReverseReceiver => source => source.ReverseReceiver(node, receiverExpr),
+            IntrinsicMutationKind.ReverseReceiver => source => source.AppendToReceiver(node, receiverExpr, ".Reverse"),
+            IntrinsicMutationKind.DropFirst => source => source.AppendToReceiver(node, receiverExpr, ".drop(1)"),
             IntrinsicMutationKind.ReplaceWithEquality
                 when node is BoundCall { Arguments.Length: 1 } eqCall
                      && argumentTypes[0] is { } otherType
@@ -819,7 +829,7 @@ internal static class MutationVariantGenerator
             IntrinsicMutationKind.ReplaceWithReceiver => UnwrapReceiver(receiverExpr, aliasHops),
             IntrinsicMutationKind.ReverseResult =>
                 new BoundMemberAccess(Synthesis.NoSyntax, null, node, "Reverse", null) { Synthesized = true },
-            IntrinsicMutationKind.ReverseReceiver
+            IntrinsicMutationKind.ReverseReceiver or IntrinsicMutationKind.DropFirst
                 when node is BoundCall joined && (receiverExpr.View is not { } receiverView || !ListBuilders.AlwaysEmpty(receiverView)) =>
                 joined with
                 {
@@ -827,7 +837,9 @@ internal static class MutationVariantGenerator
                     Synthesized = true,
                     Callee = new BoundMemberAccess(
                         Synthesis.NoSyntax, null,
-                        new BoundMemberAccess(Synthesis.NoSyntax, null, receiverExpr, "Reverse", null) { Synthesized = true },
+                        mutation == IntrinsicMutationKind.DropFirst
+                            ? DropFirst(receiverExpr)
+                            : new BoundMemberAccess(Synthesis.NoSyntax, null, receiverExpr, "Reverse", null) { Synthesized = true },
                         resolved.MemberName, null)
                     {
                         Synthesized = true,

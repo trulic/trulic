@@ -19,7 +19,7 @@ _Project: `src/Trulic.Compiler`_
 - try addition when division changes the type · `TypeKeepingFallback` · verified
 - both spellings · `IsNegation` · verified
 
-**Evidence in this build** · source `24082048d634`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 40 passed ([BinaryKind](Trulic.Compiler.Analysis.Mutation.md#/declarations/function/42696e6172794b696e64) 13, [Rewrite](Trulic.Compiler.Analysis.Mutation.md#/declarations/function/52657772697465) 21, [TypeKeepingFallback](Trulic.Compiler.Analysis.Mutation.md#/declarations/function/547970654b656570696e6746616c6c6261636b) 3, [IsNegation](Trulic.Compiler.Analysis.Mutation.md#/declarations/function/49734e65676174696f6e) 3)

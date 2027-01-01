@@ -4004,6 +4004,8 @@ internal sealed partial class HirTyping
                 if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is { Body: { } mapperBody } mapper
                     && LambdaBodyType(mapper, mapperBody) is { } produced
                     && !_analysis.ValueFitsSlot(produced, element)
+                    && !(ConversionLattice.ConvertsContents(produced, element, _analysis)
+                        && ConversionLattice.StoredLands(produced, element, _analysis))
                     && !LiteralShaped(mapperBody))
                 {
                     RecordMappedResults(mapperBody);

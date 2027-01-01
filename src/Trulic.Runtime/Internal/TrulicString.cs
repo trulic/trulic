@@ -54,8 +54,24 @@ public static class TrulicString
     public static Option<long> IndexOf(string value, string part)
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
-        var offset = value.IndexOf(part, StringComparison.Ordinal);
+        if (part is null) throw new ArgumentNullException(nameof(part));
+        if (part.Length == 0) return Option.Some(0L);
+        var offset = FindPart(value, part, 0);
         return offset < 0 ? Option.None<long>() : Option.Some(CountCodePoints(value, offset));
+    }
+
+    private static int FindPart(string value, string part, int from)
+    {
+        while (from <= value.Length - part.Length)
+        {
+            var at = value.IndexOf(part, from, StringComparison.Ordinal);
+            if (at < 0) return -1;
+            var end = at + part.Length;
+            if ((at == 0 || !SplitsPair(value, at)) && (end == value.Length || !SplitsPair(value, end)))
+                return at;
+            from = at + 1;
+        }
+        return -1;
     }
 
     public static bool IsAsciiDigit(string value) =>
@@ -199,19 +215,12 @@ public static class TrulicString
         if (old.Length == 0) return value;
         var result = new StringBuilder(value.Length);
         var copied = 0;
-        var from = 0;
-        while (from <= value.Length - old.Length)
+        while (true)
         {
-            var at = value.IndexOf(old, from, StringComparison.Ordinal);
+            var at = FindPart(value, old, copied);
             if (at < 0) break;
-            var end = at + old.Length;
-            if ((at > 0 && SplitsPair(value, at)) || (end < value.Length && SplitsPair(value, end)))
-            {
-                from = at + 1;
-                continue;
-            }
             result.Append(value, copied, at - copied).Append(replacement);
-            copied = from = end;
+            copied = at + old.Length;
         }
         return copied == 0 ? value : result.Append(value, copied, value.Length - copied).ToString();
     }

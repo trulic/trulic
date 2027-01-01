@@ -563,11 +563,7 @@ public static class ParserEmitter
                 sb.AppendLine($"{ind}    bool __has{name}{t} = __pair{t}.TryGetValue({Quote(name)}, out object? {raw});");
                 sb.AppendLine($"{ind}    if (!draft || __has{name}{t})");
                 sb.AppendLine($"{ind}    {{");
-                sb.AppendLine($"{ind}        if ({NullExpr(raw)} && !{EmittedTypeNames.TrulicJson}.AllowsNullArgument<{render(part)}>()) errors.Add(new {EmittedTypeNames.ParseError}({path}, \"MissingRequired\"));");
-                sb.AppendLine($"{ind}        else");
-                sb.AppendLine($"{ind}        {{");
-                EmitParseValue(sb, ind + "            ", raw, path, part, field, registry, typeParams, render, redact, ok, ctr);
-                sb.AppendLine($"{ind}        }}");
+                EmitElementParse(sb, ind + "        ", raw, path, part, field, registry, typeParams, render, redact, ok, ctr);
                 sb.AppendLine($"{ind}    }}");
             }
             sb.AppendLine($"{ind}    if (__KeyOk{t} && __ValueOk{t}) {{ if (!draft) {assignTo} = new {render(type)}(__Key{t}, __Value{t}); {okFlag} = true; }}");
@@ -673,6 +669,26 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}else foreach ({EmittedTypeNames.ParseError} __e{t} in {resultVar}.Errors) {add};");
     }
 
+    private static void EmitElementParse(
+        StringBuilder sb, string ind, string raw, string path, BoundTypeRef elem,
+        string field, Registry registry, HashSet<string> typeParams, Func<BoundTypeRef, string> render,
+        bool redact, string ok, Ctr ctr)
+    {
+        if (registry.IsOptionAlias(elem))
+        {
+            EmitParseValue(sb, ind, raw, path, elem, field, registry, typeParams, render, redact, ok, ctr);
+            return;
+        }
+        if (elem.Arity == 0 && typeParams.Contains(elem.Head))
+            sb.AppendLine($"{ind}if ({NullExpr(raw)} && !{EmittedTypeNames.TrulicJson}.AllowsNullArgument<{render(elem)}>()) errors.Add(new {EmittedTypeNames.ParseError}({path}, \"MissingRequired\"));");
+        else
+            sb.AppendLine($"{ind}if ({NullExpr(raw)}){NullElementBranch(elem, render, field, ok, path)}");
+        sb.AppendLine($"{ind}else");
+        sb.AppendLine($"{ind}{{");
+        EmitParseValue(sb, ind + "    ", raw, path, elem, field, registry, typeParams, render, redact, ok, ctr);
+        sb.AppendLine($"{ind}}}");
+    }
+
     private static void EmitListParse(
         StringBuilder sb, string ind, string rawExpr, string pathExpr, BoundTypeRef elem,
         string assignTo, Registry registry, HashSet<string> typeParams, Func<BoundTypeRef, string> render,
@@ -690,26 +706,8 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        string __elemPath{t} = {EmittedTypeNames.ParseSupportClass}.Index({pathExpr}, __i{t});");
         sb.AppendLine($"{ind}        {elemCs} __elem{t} = default!;");
         sb.AppendLine($"{ind}        bool __elemOk{t} = false;");
-        if (registry.IsOptionAlias(elem))
-        {
-            EmitParseValue(sb, ind + "        ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
-        }
-        else if (elem.Arity == 0 && typeParams.Contains(elem.Head))
-        {
-            sb.AppendLine($"{ind}        if ({NullExpr($"__list{t}[__i{t}]")} && !{EmittedTypeNames.TrulicJson}.AllowsNullArgument<{elemCs}>()) errors.Add(new {EmittedTypeNames.ParseError}(__elemPath{t}, \"MissingRequired\"));");
-            sb.AppendLine($"{ind}        else");
-            sb.AppendLine($"{ind}        {{");
-            EmitParseValue(sb, ind + "            ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
-            sb.AppendLine($"{ind}        }}");
-        }
-        else
-        {
-            sb.AppendLine($"{ind}        if ({NullExpr($"__list{t}[__i{t}]")}){NullElementBranch(elem, render, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
-            sb.AppendLine($"{ind}        else");
-            sb.AppendLine($"{ind}        {{");
-            EmitParseValue(sb, ind + "            ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
-            sb.AppendLine($"{ind}        }}");
-        }
+        EmitElementParse(sb, ind + "        ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem,
+            $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
         if (TypeContainsRecordOrUnion(elem.Type, registry.Analysis, includeTypeParameters: false))
         {
             sb.AppendLine($"{ind}        if (__elemOk{t}) {{ if (!draft) __acc{t}.Add(__elem{t}); }} else __listOk{t} = false;");
@@ -764,26 +762,8 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        {valCs} __val{t} = default!;");
         sb.AppendLine($"{ind}        bool __valOk{t} = false;");
         sb.AppendLine($"{ind}        object? __rawVal{t} = __srcMap{t}[__k{t}];");
-        if (registry.IsOptionAlias(valType))
-        {
-            EmitParseValue(sb, ind + "        ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
-        }
-        else if (valType.Arity == 0 && typeParams.Contains(valType.Head))
-        {
-            sb.AppendLine($"{ind}        if ({NullExpr($"__rawVal{t}")} && !{EmittedTypeNames.TrulicJson}.AllowsNullArgument<{valCs}>()) errors.Add(new {EmittedTypeNames.ParseError}(__entryPath{t}, \"MissingRequired\"));");
-            sb.AppendLine($"{ind}        else");
-            sb.AppendLine($"{ind}        {{");
-            EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
-            sb.AppendLine($"{ind}        }}");
-        }
-        else
-        {
-            sb.AppendLine($"{ind}        if ({NullExpr($"__rawVal{t}")}){NullElementBranch(valType, render, $"__val{t}", $"__valOk{t}", "__entryPath" + t)}");
-            sb.AppendLine($"{ind}        else");
-            sb.AppendLine($"{ind}        {{");
-            EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
-            sb.AppendLine($"{ind}        }}");
-        }
+        EmitElementParse(sb, ind + "        ", $"__rawVal{t}", $"__entryPath{t}", valType,
+            $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
         if (TypeContainsRecordOrUnion(keyType.Type, registry.Analysis, includeTypeParameters: false)
             || TypeContainsRecordOrUnion(valType.Type, registry.Analysis, includeTypeParameters: false))
         {

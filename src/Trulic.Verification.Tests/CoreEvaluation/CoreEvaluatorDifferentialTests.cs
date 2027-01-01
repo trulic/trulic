@@ -353,7 +353,7 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
     /// <summary>Each module is one that an author can write: it compiles, and the editor and the CLI give its rows
     /// the same evidence.</summary>
     [Theory]
-    [InlineData(40, """
+    [InlineData(44, """
         shape Entry {
           Amount: Integer
         }
@@ -390,7 +390,33 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         pure Wider(xs: List<Integer>): Option<List<Decimal>> {
           return xs.zip(xs, (x, y) => x)
 
-          verify "wider" { ([2]) == Some([2.0]) }
+          verify "wider" { ([2, 1]) == Some([2.0, 1.0]) }
+        }
+
+        pure Nested(xs: List<Integer>): Option<List<List<Decimal>>> {
+          return xs.zip(xs, (x, y) => [x])
+
+          verify "wider elements" { ([2, 1]) == Some([[2.0], [1.0]]) }
+        }
+
+        pure Codes(xs: List<Integer>): Option<List<Integer>> {
+          return xs.zip(xs, (x, y) => 3)
+
+          verify "codes" { ([2, 1]) == Some([3, 3]) }
+        }
+
+        pure Together(xs: List<String>): Map<Integer, List<String>> {
+          return xs.groupBy(x => 3)
+
+          verify "one group" { (["tea", "cup"]) == Map<Integer, List<String>> { 3: ["tea", "cup"] } }
+        }
+
+        type Line: MapEntry<String, Integer>
+
+        pure ReadLine(row: Line): Integer {
+          return row.Value
+
+          verify "price" { (Line(Map { "tea": 2 }.reduce((first, _) => first))) == 2 }
         }
 
         pure Sum(a: List<Integer>, b: List<String>): Option<List<Integer>> {

@@ -13,7 +13,7 @@ _Project: `src/Trulic.Compiler`_
 - a constant or a read-only static field · `Field` · verified
 - a private static property with only a getter · `Property` · verified
 
-**Evidence in this build** · source `24082048d634`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 39 passed ([Spellings](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/5370656c6c696e6773) 2, [Infrastructure](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/496e667261737472756374757265) 15, [Header](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/486561646572) 6, [Method](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/4d6574686f64) 5, [Field](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/4669656c64) 6, [Property](Trulic.Compiler.Analysis.LibraryPolicy.md#/declarations/function/50726f7065727479) 5)

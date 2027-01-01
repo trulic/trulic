@@ -4093,7 +4093,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract": {
       "Logic": "82988cacd35812eb",
-      "Rows": "97990adc21945142",
+      "Rows": "9782bb16323389ae",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4392,11 +4392,11 @@
       "Variants": []
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation": {
-      "Logic": "dd51b6d9b4a73ef6",
-      "Rows": "7cb48dce2df7c48d",
+      "Logic": "f9407a5479d7cac5",
+      "Rows": "82eb15575d8b00c5",
       "Verdicts": {
-        "Variants": 4,
-        "ByRow": 4,
+        "Variants": 3,
+        "ByRow": 3,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -4434,7 +4434,7 @@
             "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation"
           ],
           "Op": "VariantValueStep",
-          "Edit": "MutationContract.ReverseReceiver -> MutationContract.ReplaceWithEquality",
+          "Edit": "MutationContract.DropFirst -> MutationContract.ReplaceWithEquality",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -4455,29 +4455,8 @@
             "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation"
           ],
           "Op": "VariantValueStep",
-          "Edit": "MutationContract.ReverseReceiver -> MutationContract.ReplaceWithEquality",
+          "Edit": "MutationContract.DropFirst -> MutationContract.ReplaceWithEquality",
           "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation",
-          "Owners": [
-            "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionMutation"
-          ],
-          "Op": "VariantValueStep",
-          "Edit": "MutationContract.ReverseResult -> MutationContract.ReverseReceiver",
-          "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -6463,8 +6442,8 @@
       "Variants": []
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature": {
-      "Logic": "7132d6752553d215",
-      "Rows": "a46b6d13964585c2",
+      "Logic": "6ba4440d12859add",
+      "Rows": "555c7d5dcd18d312",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6561,8 +6540,8 @@
       ]
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup": {
-      "Logic": "27368555d9d4ea35",
-      "Rows": "9c998dd6401f17dd",
+      "Logic": "ac03c7780929e8ae",
+      "Rows": "9abca922d934b012",
       "Verdicts": {
         "Variants": 64,
         "ByRow": 64,
@@ -7149,7 +7128,7 @@
             "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"
           ],
           "Op": "VariantValueStep",
-          "Edit": "MutationContract.ReverseReceiver -> MutationContract.ReplaceWithEquality",
+          "Edit": "MutationContract.ReverseReceiver -> MutationContract.DropFirst",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -7923,8 +7902,8 @@
       ]
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract": {
-      "Logic": "abd5507e095b03cb",
-      "Rows": "30efea38f53ec551",
+      "Logic": "10c7c8e14a1b3303",
+      "Rows": "f36afffe1e3029ca",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -7941,7 +7920,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract": {
       "Logic": "abe9be938634fd5c",
-      "Rows": "a46b6d13964585c2",
+      "Rows": "555c7d5dcd18d312",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -7958,7 +7937,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract": {
       "Logic": "4947b4dd55b1cca4",
-      "Rows": "539a51a9be3d66a7",
+      "Rows": "eea5995c78ee3ee3",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8114,8 +8093,8 @@
       ]
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup": {
-      "Logic": "0b95c5de7f78cf69",
-      "Rows": "a46b6d13964585c2",
+      "Logic": "4c72984453f5511a",
+      "Rows": "555c7d5dcd18d312",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

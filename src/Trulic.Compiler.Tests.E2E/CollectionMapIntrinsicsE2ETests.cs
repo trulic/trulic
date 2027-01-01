@@ -61,6 +61,7 @@ public class CollectionMapIntrinsicsE2ETests
         var asm = CompileToAssembly("""
             module Test.Boundary
             shape Receipt { Line: MapEntry<String, Integer> }
+            shape Quote { Line: MapEntry<String, Option<Integer>> }
             pure Code(rows: List<MapEntry<String, Integer>>): List<String> {
               return rows.map(row => row.Key)
 
@@ -77,6 +78,15 @@ public class CollectionMapIntrinsicsE2ETests
         var parsed = System.Text.Json.JsonSerializer.Deserialize("""{"Line":{"Key":"A","Value":2}}""", receipt);
         Assert.Equal("""{"Line":{"Key":"A","Value":2}}""", System.Text.Json.JsonSerializer.Serialize(parsed, receipt));
         Assert.Equal(lines[0], receipt.GetProperty("Line")!.GetValue(parsed));
+
+        var quote = asm.GetType("Test.Boundary.Quote", throwOnError: true)!;
+        const string missing = """{"Line":{"Key":"tea","Value":null}}""";
+        foreach (var json in new[] { missing, """{"Line":{"Key":"tea"}}""" })
+        {
+            var value = System.Text.Json.JsonSerializer.Deserialize(json, quote);
+            Assert.Equal(new KeyValuePair<string, Option<long>>("tea", Option.None<long>()), quote.GetProperty("Line")!.GetValue(value));
+            Assert.Equal(missing, System.Text.Json.JsonSerializer.Serialize(value, quote));
+        }
     }
 
     [Fact]

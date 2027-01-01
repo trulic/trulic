@@ -152,7 +152,7 @@ public static class BoundaryParserTypeAnalyzer
                 case "List" when type.TypeArgs.Count == 1:
                 case "Option" when type.TypeArgs.Count == 1:
                     return FindUnsupported(type.TypeArgs[0], moduleName, ownerName, typeParams, analysis);
-                case "Map" when type.TypeArgs.Count == 2:
+                case "Map" or MapEntry.TypeName when type.TypeArgs.Count == 2:
                     return FindUnsupported(type.TypeArgs[0], moduleName, ownerName, typeParams, analysis)
                         ?? FindUnsupported(type.TypeArgs[1], moduleName, ownerName, typeParams, analysis);
             }
@@ -204,7 +204,7 @@ public static class BoundaryParserTypeAnalyzer
         var argName = arg.Name ?? "";
         if (bound.Identity is BoundTypeIdentity.BuiltIn)
             return ParserSurface.HasScalarParser(argName) ? null
-                : argName is "List" or "Map" or "Option" ? new(arg.Format(), "is a container, " + NotComposable)
+                : argName is "List" or "Map" or MapEntry.TypeName or "Option" ? new(arg.Format(), "is a container, " + NotComposable)
                 : new(arg.Format(), "is a built-in type, which has no boundary parser");
         if (ParserSurface.ParserDeclarationOf(bound, analysis) is { } parserDeclaration)
         {
@@ -237,7 +237,7 @@ public static class BoundaryParserTypeAnalyzer
                 case "List" when type.Arguments.Count == 1:
                 case "Option" when type.Arguments.Count == 1:
                     return FindUnsupported(type.Arguments[0], analysis);
-                case "Map" when type.Arguments.Count == 2:
+                case "Map" or MapEntry.TypeName when type.Arguments.Count == 2:
                     return FindUnsupported(type.Arguments[0], analysis)
                         ?? FindUnsupported(type.Arguments[1], analysis);
             }
@@ -265,7 +265,7 @@ public static class BoundaryParserTypeAnalyzer
             return null;
         if (bound.Identity is BoundTypeIdentity.BuiltIn)
             return ParserSurface.HasScalarParser(arg.Head) ? null
-                : arg.Head is "List" or "Map" or "Option" ? new(arg.Format(), "is a container, " + NotComposable)
+                : arg.Head is "List" or "Map" or MapEntry.TypeName or "Option" ? new(arg.Format(), "is a container, " + NotComposable)
                 : new(arg.Format(), "is a built-in type, which has no boundary parser");
         if (ParserSurface.ParserDeclarationOf(bound, analysis) is { } parserDeclaration)
         {

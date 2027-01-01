@@ -26,7 +26,7 @@ _Project: `src/Trulic.Verification`_
 - Obligation credit per evidence kind · `MeetsObligation` · verified
 - each source of line evidence · `ReportLine` · verified
 
-**Evidence in this build** · source `24082048d634`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 50 passed ([EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 32, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 6, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 6, [ReportLine](Trulic.Verification.CoveragePolicy.md#/declarations/function/5265706f72744c696e65) 6)

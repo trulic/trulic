@@ -28,7 +28,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static SignatureLookup Lookup__Body(string name)
     {
         #line default
-        #line 61 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 62 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject0 = name;
         switch (@__trulic_match_subject0)
         {
@@ -89,7 +89,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static CollectionOperationLookup CollectionOperationOf__Body(string name)
     {
         #line default
-        #line 444 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 445 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject1 = name;
         switch (@__trulic_match_subject1)
         {
@@ -161,7 +161,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static bool IsCollatedSort__Body(string name, long arity)
     {
         #line default
-        #line 791 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 792 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((name == "sort") && (arity == 2));
         #line default
     }
@@ -183,7 +183,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static ArgumentLookup ArgumentsOf__Body(string kind, string member)
     {
         #line default
-        #line 809 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 810 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column2 = kind;
         string @__trulic_match_column3 = member;
         {
@@ -379,7 +379,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static ResultLookup ResultOf__Body(string kind, string member)
     {
         #line default
-        #line 913 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 914 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column4 = kind;
         string @__trulic_match_column5 = member;
         {
@@ -496,7 +496,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static HostSpellingLookup HostSpelling__Body(string name, string comparison, long arguments, bool onString)
     {
         #line default
-        #line 987 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 988 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column6 = name;
         string @__trulic_match_column7 = comparison;
         long @__trulic_match_column8 = ((long)(arguments));
@@ -604,18 +604,16 @@ internal static class IntrinsicCallPolicyFunctions
     internal static global::Trulic.Runtime.Option<MutationContract> CollectionMutation__Body(string member)
     {
         #line default
-        #line 1043 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 1044 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject10 = member;
         switch (@__trulic_match_subject10)
         {
             case "concat":
                 return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.ReplaceWithReceiver);
             case "groupBy":
-                return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.ReverseReceiver);
+                return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.DropFirst);
             case "zip":
-                return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.ReverseReceiver);
-            case "Entries":
-                return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.ReverseResult);
+                return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.DropFirst);
             default:
                 return default(global::Trulic.Runtime.Option<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>);
         }
