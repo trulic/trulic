@@ -9,6 +9,22 @@ namespace Trulic.Compiler.Tests.Docs;
 public sealed class DocDisclosureTests
 {
     [Fact]
+    public void StructuralFoldHidesAResultFromAProtectedChild()
+    {
+        var function = Build("""
+            module Probe.Trees
+            tag Secret redacts
+            union Tree { Leaf(Email: String), More(@Secret Child: Tree) }
+            pure Label(tree: Tree): String {
+              return fold tree { Leaf(e) => e, More(s) => s + "!" }
+              verify "nested" { (More(Leaf("private"))) == "private!" }
+            }
+            """).Functions.Single();
+        var example = Assert.Single(Assert.Single(function.Verifications).Assertions);
+        Assert.IsType<DocValue.Redacted>(Assert.IsType<DocExpected.Compares>(example.Expected).Value);
+    }
+
+    [Fact]
     public void StructuralFoldHidesAProtectedResultInEveryParent()
     {
         var function = Build("""

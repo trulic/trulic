@@ -172,6 +172,7 @@ public static partial class TaintAnalyzer
         }
     }
 
+    private const string FoldNode = "<node>";
     private const string Element = "[]";
     private const string Entry = "{}";
 
@@ -258,7 +259,7 @@ public static partial class TaintAnalyzer
             selected.UnionWith(local);
             return selected;
         }
-        var projectsField = declared is not null || entryField || name is Element or Entry;
+        var projectsField = declared is not null || entryField || name is Element or Entry or FoldNode;
         if (source is BoundMemberAccess member && projectsField)
         {
             if (name == Element && member.Member is "Keys" or "Values" or "Entries" && CallbackElement(member.Object, caller, context, scope) == Entry)
@@ -402,20 +403,31 @@ public static partial class TaintAnalyzer
         }
         if (source is BoundRecord record)
         {
-            foreach (var part in record.Fields.Where(field => field.Path[0] == name))
-                selected.UnionWith(AssignedTags(part.Value));
+            foreach (var part in record.Fields)
+                ReadField(part.Path[0], part.Value);
             return selected;
         }
         if (source is BoundCall { Target: BoundVariantSymbol variant } construct
             && context.VariantDomainOf(variant.Owner)?.PayloadOf(variant.Name) is { } fields)
         {
             for (var i = 0; i < Math.Min(fields.Count, construct.Arguments.Length); i++)
-                if (fields[i].Name == name)
-                    selected.UnionWith(AssignedTags(construct.Arguments[i]));
+                ReadField(fields[i].Name, construct.Arguments[i]);
             return selected;
         }
         if (source is BoundWith update)
         {
+            if (name == FoldNode && tail is not null && owner is not null && context.Analysis.DeclarationOf(owner) is { } shape)
+            {
+                foreach (var field in shape.FieldNames)
+                {
+                    if (context.Analysis.MemberTypeOf(owner, field) is { } slot && StructuralFold.RouteOf(slot, owner) is { } route)
+                        selected.UnionWith(Project(source, field + "|" + (route == StructuralFold.Route.Direct ? "" : Element + "|") + path,
+                            caller, context, scope));
+                    else if (tail == field || tail.StartsWith(field + "|", StringComparison.Ordinal))
+                        selected.UnionWith(Project(source, tail, caller, context, scope));
+                }
+                return selected;
+            }
             var replaced = false;
             foreach (var part in update.Updates)
                 foreach (var write in Destinations.Writes(owner, part, context))
@@ -439,6 +451,25 @@ public static partial class TaintAnalyzer
                 selected.Add(input);
         }
         return selected;
+
+        void ReadField(string field, BoundExpr value)
+        {
+            if (name != FoldNode || tail is null || owner is null)
+            {
+                if (field == name) selected.UnionWith(AssignedTags(value));
+                return;
+            }
+
+            // A fold reads the same field on each descendant, including after a let or a helper call.
+            if (value.Type is { } held && StructuralFold.RouteOf(context.Analysis.AtItsUnion(held),
+                context.Analysis.AtItsUnion(owner)) is { } route)
+                selected.UnionWith(Project(value, route == StructuralFold.Route.Direct ? path : Element + "|" + path,
+                    caller, context, scope));
+            else if (tail == field)
+                selected.UnionWith(InferExpressionTags(value, caller, context, scope));
+            else if (tail.StartsWith(field + "|", StringComparison.Ordinal))
+                selected.UnionWith(Project(value, tail.Substring(field.Length + 1), caller, context, scope));
+        }
 
         void AddEntry(BoundExpr? key, BoundExpr value)
         {
@@ -511,10 +542,16 @@ public static partial class TaintAnalyzer
 
     private static HashSet<string> PathTags(BoundType? owner, string path, TaintContext context)
     {
+        BoundType? foldInput = null;
         var tags = new HashSet<string>();
         foreach (var step in path.Split('|'))
         {
             if (owner is null) break;
+            if (step == FoldNode)
+            {
+                foldInput = context.Analysis.UnionOfCase(owner) ?? owner;
+                continue;
+            }
             if (step is Entry or Element)
             {
                 owner = StepType(owner, step, context);
@@ -535,7 +572,8 @@ public static partial class TaintAnalyzer
                 tags.UnionWith(own);
             owner = context.Analysis.MemberTypeOf(owner, name);
         }
-        if (owner is not null) tags.UnionWith(context.Contents(owner));
+        if (owner is not null && (foldInput is null || StructuralFold.RouteOf(owner, foldInput) is null))
+            tags.UnionWith(context.Contents(owner));
         return tags;
     }
 

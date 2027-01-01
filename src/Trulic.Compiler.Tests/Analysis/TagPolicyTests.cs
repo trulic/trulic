@@ -8,6 +8,111 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TagPolicyTests
 {
+    [Theory]
+    [InlineData("Tree", "Log(s)")]
+    [InlineData("List<Tree>", "s.sum(n => Log(n))")]
+    [InlineData("Option<Tree>", "match s { Some(n) => Log(n), None => 0 }")]
+    public void StructuralFoldKeepsTheTagOnAChildField(string slot, string result)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), More(@Contact Child: {{slot}}) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(t: Tree): Integer {
+              return fold t { Leaf(n) => n, More(s) => {{result}} }
+            }
+            """, (7, "Log.n"));
+    }
+
+    [Theory]
+    [InlineData("Tree", "More(leaf)")]
+    [InlineData("List<Tree>", "More([leaf])")]
+    [InlineData("Option<Tree>", "More(Some(leaf))")]
+    public void StructuralFoldKeepsLeafFieldsSeparateAtEveryDepth(string slot, string tree)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer, Code: Integer), More(Child: {{slot}}) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(secret: @Contact Integer): Integer {
+              let leaf = Leaf { Size: secret, Code: 1 }
+              return fold {{tree}} {
+                Leaf { Size: n, Code: c } =>
+                  Log(n) +
+                  Log(c)
+                More(_) => 0
+              }
+            }
+            """, (10, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldTracksAValueInANestedConstructor()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), More(Child: Tree) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(secret: @Contact Integer): Integer {
+              return fold More(Leaf(secret)) { Leaf(n) => n, More(s) => Log(s) }
+            }
+            pure Count(secret: @Contact Integer): Integer {
+              return fold More(Leaf(secret)) { Leaf(_) => 1, More(s) => Log(s) }
+            }
+            """, (7, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldReadsTheSameFieldBelowTheRoot()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), More(Child: Tree) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(secret: @Contact Integer): Integer {
+              return fold More(Leaf(secret)) { Leaf(n) => Log(n), More(s) => s }
+            }
+            pure Local(secret: @Contact Integer): Integer {
+              let tree = More(Leaf(secret))
+              return fold tree { Leaf(n) => Log(n), More(s) => s }
+            }
+            pure Read(t: Tree): Integer {
+              return fold t { Leaf(n) => n, More(s) => s }
+            }
+            pure Call(secret: @Contact Integer): Integer { return Log(Read(More(Leaf(secret)))) }
+            shape Folder { @Contact Parts: List<Folder> }
+            pure Count(t: Folder): Integer {
+              return fold t { Folder { Parts: ps } => 1 + Log(ps.sum(p => p)) }
+            }
+            """, (7, "Log.n"), (11, "Log.n"), (16, "Log.n"), (19, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldReadsAnUpdatedRootAndItsNewChildren()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            shape Tree { Label: String, Parts: List<Tree> }
+            private pure Log(label: @Analytics String): String { return label }
+            pure Direct(tree: Tree, email: @Contact String): String {
+              return fold (tree with { Label: email }) { Tree { Label: s } => Log(s) }
+            }
+            pure Update(tree: Tree, email: @Contact String): String {
+              return fold (tree with { Parts: [Tree { Label: email, Parts: [] }] }) { Tree { Label: s } => Log(s) }
+            }
+            """, (7, "Log.label"), (10, "Log.label"));
+    }
+
     [Fact]
     public void StructuralFoldChildResultsCarryOnlyTheTagsThatReachThem()
     {

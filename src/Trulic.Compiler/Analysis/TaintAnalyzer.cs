@@ -845,7 +845,8 @@ public static partial class TaintAnalyzer
             ResolveSubjectType(match.Subject, func, ctx, locals),
             handling,
             handling is null ? null : InferRejectionTags(match.Subject, func, ctx, locals),
-            ctx.Policy is null ? null : field => Project(match.Subject, field, func, ctx, locals));
+            ctx.Policy is null ? null : field => Project(match.Subject,
+                match.Fold is null ? field : FoldNode + "|" + field, func, ctx, locals));
         if (match.Fold is not { } fold) return subject;
 
         var whole = new HashSet<string>();
@@ -923,15 +924,20 @@ public static partial class TaintAnalyzer
         {
             foreach (var (binder, route) in results.Fold.ChildBindings(arm.Pattern))
             {
+                // The field protects every projection. Its contents contribute only through the child result.
+                var protection = scope.GetDirectTags(binder.Name);
                 HashSet<string> Select(string path)
                 {
-                    if (route == StructuralFold.Route.Direct) return results.Read(path);
-                    if (path == Element) return new(results.Tags);
-                    return path.StartsWith(Element + "|", StringComparison.Ordinal)
-                        ? results.Read(path.Substring(Element.Length + 1)) : new(results.Tags);
+                    var tags = route == StructuralFold.Route.Direct ? results.Read(path)
+                        : path.StartsWith(Element + "|", StringComparison.Ordinal)
+                            ? results.Read(path.Substring(Element.Length + 1)) : new(results.Tags);
+                    tags.UnionWith(protection);
+                    return tags;
                 }
 
-                scope.Bind(binder.Name, new(results.Tags), new(results.Tags), binder.Type,
+                var tags = new HashSet<string>(results.Tags);
+                tags.UnionWith(protection);
+                scope.Bind(binder.Name, tags, tags, binder.Type,
                     select: ctx.Policy is null ? null : Select);
             }
         }
