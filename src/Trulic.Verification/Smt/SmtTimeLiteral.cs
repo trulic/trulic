@@ -7,6 +7,7 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
+using Trulic.Verification.SmtEncodingPolicy;
 
 namespace Trulic.Verification.Smt;
 
@@ -19,12 +20,12 @@ internal static class SmtTimeLiteral
         var (min, max) = SmtTypeMapping.TemporalDomain(baseTypeName) ?? (long.MinValue, long.MaxValue);
         if (number < min || number > max) return null;
         var whole = (long)number;
-        return baseTypeName switch
+        return SmtEncodingPolicyFunctions.TimelineOf(baseTypeName) switch
         {
-            "Instant" => new DateTimeOffset(whole + SmtTypeMapping.UnixEpochTicks, TimeSpan.Zero),
-            "Date" => DateOnly.FromDayNumber((int)whole + SmtTypeMapping.UnixEpochDayNumber),
-            "Time" => new TimeOnly(whole),
-            "Duration" => TimeSpan.FromTicks(whole),
+            Timeline.EpochTicks => new DateTimeOffset(whole + SmtTypeMapping.UnixEpochTicks, TimeSpan.Zero),
+            Timeline.EpochDays => DateOnly.FromDayNumber((int)whole + SmtTypeMapping.UnixEpochDayNumber),
+            Timeline.MidnightTicks => new TimeOnly(whole),
+            Timeline.DurationTicks => TimeSpan.FromTicks(whole),
             _ => null,
         };
     }

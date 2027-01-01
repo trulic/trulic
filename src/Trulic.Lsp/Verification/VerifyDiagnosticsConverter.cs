@@ -18,32 +18,9 @@ public static class VerifyDiagnosticsConverter
             return coverage;
 
         if (result.Claim == ModuleVcClaim.AliasLanding)
-        {
-            return result.State == VerificationState.Verified
-                ? null
-                : new CompilerDiagnostic(
-                    Code: result.Reason == VerificationFailureReason.TypeUninhabited
-                        ? DiagnosticCodes.SureLandingFailure
-                        : DiagnosticCodes.UnprovenLanding,
-                    Message: result.Message ?? "cannot prove this alias landing",
-                    Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                    Location: new SourceLocation(result.Line, result.Column))
-                {
-                    Help = result.Help,
-                };
-        }
+            return LandingProofGenerator.DiagnosticFor(result, new SourceLocation(result.Line, result.Column));
 
-        var choice = VerificationStatePolicy.ClaimKindOf(result).DiagnosticFor(
-            result.State.ToPolicy(),
-            result.Reason == VerificationFailureReason.ExternTaint,
-            result.Reason == VerificationFailureReason.TimeoutInDischarge,
-            result.Reason == VerificationFailureReason.DefectFreedomUnproven,
-            result.ProofEvidence is { } evidence
-                && (evidence.Availability == ProofEvidenceAvailability.Unavailable
-                    || evidence.Obligations.Any(e =>
-                        e.IsVacuous || e.UnusedAssumptions.Count > 0)),
-            result.SampledCases is not null,
-            ProofConjectureDispatcher.CrossCheckFindingOf(result));
+        var choice = ProofConjectureDispatcher.ChoiceFor(result);
         if (choice is not DiagnosticChoice.Variants.Emit emit) return null;
 
         return new CompilerDiagnostic(

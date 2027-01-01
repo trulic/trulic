@@ -1741,9 +1741,8 @@ internal static partial class LandingProofGenerator
         VerificationFailureReason reason, string message, string? help = null)
     {
         help ??= Help(landing, reason);
-        return new Outcome(
-            Result(landing, sourceFile, target, state, message, reason, help),
-            Error(landing, reason, message, help));
+        var row = Result(landing, sourceFile, target, state, message, reason, help);
+        return new Outcome(row, DiagnosticFor(row, landing.Value.Location));
     }
 
     private static Outcome FromCache(ModuleVcSubject subject, VerificationResult cached, Owed landing)
@@ -1753,7 +1752,8 @@ internal static partial class LandingProofGenerator
             return new Outcome(row, null);
         var reason = cached.Reason ?? VerificationFailureReason.RefusedOperator;
         var help = cached.Help ?? Help(landing, reason);
-        return new Outcome(row with { Help = help }, Error(landing, reason, cached.Message, help));
+        row = row with { Help = help };
+        return new Outcome(row, DiagnosticFor(row, landing.Value.Location));
     }
 
     private static VerificationResult Result(
@@ -1773,12 +1773,15 @@ internal static partial class LandingProofGenerator
             Help: help,
             ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.ModuleVc);
 
-    private static Diagnostic Error(Owed landing, VerificationFailureReason reason, string message, string help) =>
-        new(reason == SureFailureReason ? DiagnosticCodes.SureLandingFailure : DiagnosticCodes.UnprovenLanding,
-            message, DiagnosticSeverity.Error, landing.Value.Location)
-        {
-            Help = help,
-        };
+    internal static Diagnostic? DiagnosticFor(VerificationResult row, SourceLocation location)
+    {
+        var choice = VerificationPolicy.VerificationPolicyFunctions.LandingDiagnostic(
+            row.State.ToPolicy(), row.Reason == SureFailureReason);
+        return choice is VerificationPolicy.DiagnosticChoice.Variants.Emit emit
+            ? new Diagnostic(emit.Code, row.Message ?? "cannot prove this alias landing",
+                VerificationDischargePolicy.FromPolicy(emit.Severity), location) { Help = row.Help }
+            : null;
+    }
 
     private static string Help(Owed landing, VerificationFailureReason reason)
     {

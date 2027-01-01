@@ -181,3 +181,42 @@ pure IsFreshPublish(
     (sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: false) == false
   }
 }
+
+/// Live admission failures invalidate even a build whose hashes still match.
+pure SupersedesBuild(state: LiveEvidenceState): Boolean {
+  return match state {
+    UnavailableNoRoot => true
+    UnavailableFolderModuleNames => true
+    UnavailableClosureErrors => true
+    UnavailableOwnRowsFailed => true
+    _ => false
+  }
+
+  verify "admission and live work" {
+    (LiveEvidenceState.UnavailableNoRoot) == true
+    (LiveEvidenceState.UnavailableFolderModuleNames) == true
+    (LiveEvidenceState.UnavailableClosureErrors) == true
+    (LiveEvidenceState.UnavailableOwnRowsFailed) == true
+    (LiveEvidenceState.UnavailableCheckFailed) == false
+    (LiveEvidenceState.Unmeasured) == false
+    (LiveEvidenceState.InputsChanged) == false
+    (LiveEvidenceState.Pending) == false
+    (LiveEvidenceState.Checking) == false
+    (LiveEvidenceState.Current) == false
+  }
+}
+
+/// A current live result needs the counts that the hover shows.
+pure DisplayState(state: LiveEvidenceState, hasCounts: Boolean): LiveEvidenceState {
+  return match (state, hasCounts) {
+    (Current, false) => LiveEvidenceState.UnavailableCheckFailed
+    (_, _) => state
+  }
+
+  verify "missing counts" {
+    (LiveEvidenceState.Current, false) == LiveEvidenceState.UnavailableCheckFailed
+    (LiveEvidenceState.Current, true) == LiveEvidenceState.Current
+    (LiveEvidenceState.Pending, false) == LiveEvidenceState.Pending
+    (LiveEvidenceState.Checking, true) == LiveEvidenceState.Checking
+  }
+}

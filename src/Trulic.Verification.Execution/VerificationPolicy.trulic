@@ -778,3 +778,33 @@ pure RouteEvidence(state: VerificationState, exit: RouteExit): RouteResult {
     (VerificationState.Refused, RouteExit.Unknown) == RouteResult.Unverified
   }
 }
+
+/// An alias landing must succeed. A value that fails on every path has its own diagnostic.
+pure LandingDiagnostic(state: VerificationState, sureFailure: Boolean): DiagnosticChoice {
+  return match (state, sureFailure) {
+    (Verified, _) => DiagnosticChoice.NoDiagnostic
+    (_, true) => DiagnosticChoice.Emit { Code: "TRULIC2173", Severity: DiagnosticSeverity.Error }
+    (_, false) => DiagnosticChoice.Emit { Code: "TRULIC3020", Severity: DiagnosticSeverity.Error }
+  }
+
+  verify "the build and the editor agree" {
+    (VerificationState.Verified, false) == DiagnosticChoice.NoDiagnostic
+    (VerificationState.Verified, true) == DiagnosticChoice.NoDiagnostic
+    (VerificationState.Failed, true) == DiagnosticChoice.Emit {
+      Code: "TRULIC2173"
+      Severity: DiagnosticSeverity.Error
+    }
+    (VerificationState.Failed, false) == DiagnosticChoice.Emit {
+      Code: "TRULIC3020"
+      Severity: DiagnosticSeverity.Error
+    }
+    (VerificationState.Unverified, false) == DiagnosticChoice.Emit {
+      Code: "TRULIC3020"
+      Severity: DiagnosticSeverity.Error
+    }
+    (VerificationState.Refused, false) == DiagnosticChoice.Emit {
+      Code: "TRULIC3020"
+      Severity: DiagnosticSeverity.Error
+    }
+  }
+}

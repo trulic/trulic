@@ -422,14 +422,24 @@ pure CountsInDenominator(outcome: MutationOutcome): Boolean {
 }
 
 /// Operational failure and missing outcomes carry no mutation evidence.
-pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason {
+pure ExecutedRowReason(
+  state: RowState,
+  noOutcome: Boolean,
+  operationalFailure: Boolean
+): RowReason {
+  if (state != RowState.Unverified) {
+    return RowReason.NotApplicable
+  }
   return noOutcome || operationalFailure ? RowReason.Infrastructure : RowReason.Defect
 
   verify "all executed row loss states" {
-    (noOutcome: false, operationalFailure: false) == RowReason.Defect
-    (noOutcome: true, operationalFailure: false) == RowReason.Infrastructure
-    (noOutcome: false, operationalFailure: true) == RowReason.Infrastructure
-    (noOutcome: true, operationalFailure: true) == RowReason.Infrastructure
+    (RowState.Verified, noOutcome: false, operationalFailure: false) == RowReason.NotApplicable
+    (RowState.Failed, noOutcome: false, operationalFailure: false) == RowReason.NotApplicable
+    (RowState.Refused, noOutcome: false, operationalFailure: true) == RowReason.NotApplicable
+    (RowState.Unverified, noOutcome: false, operationalFailure: false) == RowReason.Defect
+    (RowState.Unverified, noOutcome: true, operationalFailure: false) == RowReason.Infrastructure
+    (RowState.Unverified, noOutcome: false, operationalFailure: true) == RowReason.Infrastructure
+    (RowState.Unverified, noOutcome: true, operationalFailure: true) == RowReason.Infrastructure
   }
 }
 
@@ -475,22 +485,67 @@ union ProgressTally {
   Other
 }
 
-/// Whether a build measures the exchange of two arms or two checks. An order
-/// decides nothing unless one input takes both, and authors often write
-/// conditions that exclude each other. An exchange that the comparison leaves
-/// open, without an input that shows a difference, can be one that no row
-/// catches.
-pure MeasuresExchange(outcome: MutationOutcome, inputFound: Boolean, leftOpen: Boolean): Boolean {
+/// A farther move of the same arm asks a second question once a nearer move counts.
+pure StopsArmMoves(outcome: MutationOutcome, measured: Boolean): Boolean {
   return match outcome {
-    Indistinguishable => inputFound || !leftOpen
-    _ => true
+    Equivalent(_) => false
+    Distinguished(channel) => measured && channel != DistinguishedBy.ByAnalysis
+    _ => measured
+  }
+
+  verify "only a measured move can stop the search" {
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Proved), true) == false
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive), true) == false
+    (MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), true) == false
+    (MutationOutcome.Distinguished(DistinguishedBy.ByProof), true) == true
+    (MutationOutcome.Distinguished(DistinguishedBy.ByDefect), true) == true
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true) == true
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), false) == false
+    (MutationOutcome.Indistinguishable, true) == true
+    (MutationOutcome.Indistinguishable, false) == false
+    (MutationOutcome.NoIndependentOracle, true) == true
+    (MutationOutcome.Unassessed, true) == true
+  }
+}
+
+enum Exchange {
+  Arm
+  Check
+  Other
+}
+
+/// A refusal with a cause or a disagreement must remain visible.
+pure OpenExchange(refused: Boolean, hasReason: Boolean, disagreement: Boolean): Boolean {
+  return refused && !hasReason && !disagreement
+
+  verify "only an unexplained refusal leaves the exchange open" {
+    (refused: true, hasReason: false, disagreement: false) == true
+    (refused: false, hasReason: false, disagreement: false) == false
+    (refused: true, hasReason: true, disagreement: false) == false
+    (refused: true, hasReason: false, disagreement: true) == false
+  }
+}
+
+/// Omit an open exchange without an input that the order decides.
+pure Measures(
+  exchange: Exchange,
+  outcome: MutationOutcome,
+  inputFound: Boolean,
+  leftOpen: Boolean
+): Boolean {
+  return match (exchange, outcome) {
+    (Other, _) => true
+    (_, Indistinguishable) => inputFound || !leftOpen
+    (_, _) => true
   }
 
   verify "only an open exchange without an input is left out" {
-    (MutationOutcome.Indistinguishable, inputFound: false, leftOpen: true) == false
-    (MutationOutcome.Indistinguishable, inputFound: true, leftOpen: true) == true
-    (MutationOutcome.Indistinguishable, inputFound: false, leftOpen: false) == true
-    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), inputFound: false, leftOpen: true) == true
+    (Exchange.Arm, MutationOutcome.Indistinguishable, inputFound: false, leftOpen: true) == false
+    (Exchange.Check, MutationOutcome.Indistinguishable, inputFound: false, leftOpen: true) == false
+    (Exchange.Other, MutationOutcome.Indistinguishable, inputFound: false, leftOpen: true) == true
+    (Exchange.Check, MutationOutcome.Indistinguishable, inputFound: true, leftOpen: true) == true
+    (Exchange.Arm, MutationOutcome.Indistinguishable, inputFound: false, leftOpen: false) == true
+    (Exchange.Arm, MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), inputFound: false, leftOpen: true) == true
   }
 }
 

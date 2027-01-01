@@ -46,13 +46,21 @@ public sealed class CompileArgumentsTests : IDisposable
         { ["compile", "-?"], ["compile", "-?"] },
         { ["compile", "--report", "junit=a.xml", "--help"], ["compile", "--report", "junit=a.xml", "--help"] },
         { ["init", "--name", "compile"], ["init", "--name", "compile"] },
+        { ["compare"], ["compare"] },
+        { ["compare", "old", "new"], ["compare", "__default_command", "old", "new"] },
+        { ["compare", "__default_command", "old", "new"], ["compare", "__default_command", "old", "new"] },
+        { ["compare", "old", "new", "-?"], ["compare", "--help"] },
+        { ["compare", "rules", "-h"], ["compare", "rules", "-h"] },
+        { ["compare", "revisions", "--help"], ["compare", "revisions", "--help"] },
+        { ["compare", "policy", "-h"], ["compare", "policy", "-h"] },
+        { ["compare", "limits", "--help"], ["compare", "limits", "--help"] },
         { ["lsp"], ["lsp"] },
         { [], [] },
     };
 
     [Theory]
     [MemberData(nameof(Rewrites))]
-    public void Arguments_NameTheDefaultCommandForABuildOnly(string[] args, string[] expected) =>
+    public void Arguments_SelectTheDefaultCommandOrKeepTheSubcommand(string[] args, string[] expected) =>
         Assert.Equal(expected, CliApp.Arguments(args));
 
     [Fact]

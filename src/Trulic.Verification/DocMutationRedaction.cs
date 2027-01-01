@@ -49,27 +49,32 @@ internal sealed class DocMutationRedaction
 
     public DocMutationVariant Shown(DocMutationVariant variant, IReadOnlySet<DocEvidenceReference>? verified)
     {
-        // A witness, a row and a cause state the subject's inputs and result.
         var statesSecrets = _secretSubjects.Contains(variant.Subject);
+        var protectedSamples = _protectedSamples.Contains(variant.Subject);
         string? Text(string? text, bool statesInputs) =>
-            text is not null && (statesInputs && (statesSecrets || _protectedSamples.Contains(variant.Subject)) || _redaction.Fields.Renders(text)) ? DocRedaction.Placeholder : text;
+            text is not null && Policy.MutationDisclosurePolicyFunctions.HidesText(
+                statesInputs, statesSecrets, protectedSamples, _redaction.Fields.Renders(text))
+                ? DocRedaction.Placeholder : text;
         var edit = ShowsEdit(variant) ? Text(variant.Edit, statesInputs: false)! : DocRedaction.Placeholder;
-        var caught = variant.Verdict is DocMutationVerdict.DistinguishedByRowFailure or DocMutationVerdict.DistinguishedByDefect && !statesSecrets
-            && edit != DocRedaction.Placeholder && verified is not null
-            ? variant.CaughtBy?.Where(row => verified.Contains(row) && !_secretSubjects.Contains(row.Target)).ToArray()
+        var caught = verified is not null && Policy.MutationDisclosurePolicyFunctions.ShowsCatchingRows(
+            variant.Verdict == DocMutationVerdict.DistinguishedByRowFailure,
+            variant.Verdict == DocMutationVerdict.DistinguishedByDefect, statesSecrets, edit != DocRedaction.Placeholder)
+            ? variant.CaughtBy?.Where(row => Policy.MutationDisclosurePolicyFunctions.ShowsReference(
+                verified.Contains(row), _secretSubjects.Contains(row.Target))).ToArray()
             : null;
+        var shownRow = Text(variant.Row, statesInputs: true);
+        var shownRejection = Text(variant.VariantRejectionDisplay, statesInputs: true);
         return variant with
         {
             Edit = edit,
             CaughtBy = caught is { Length: > 0 } ? caught : null,
             Cause = Text(variant.Cause, statesInputs: true),
             Witness = Text(variant.Witness, statesInputs: true),
-            Row = Text(variant.Row, statesInputs: true) is { } row && row != DocRedaction.Placeholder ? ShownRow(row, variant.Subject) : Text(variant.Row, statesInputs: true),
+            Row = shownRow is null or DocRedaction.Placeholder ? shownRow : ShownRow(shownRow, variant.Subject),
             ComparedInput = variant.ComparedInput?.Select(value =>
                 value with { Display = Text(value.Display, statesInputs: true)! }).ToArray(),
-            VariantRejectionDisplay = Text(variant.VariantRejectionDisplay, statesInputs: true) is { } rejection && rejection != DocRedaction.Placeholder
-                ? ShownRejection(rejection, variant.Subject)
-                : Text(variant.VariantRejectionDisplay, statesInputs: true),
+            VariantRejectionDisplay = shownRejection is null or DocRedaction.Placeholder
+                ? shownRejection : ShownRejection(shownRejection, variant.Subject),
             Sampling = variant.Sampling is { } sampling
                 ? sampling with
                 {

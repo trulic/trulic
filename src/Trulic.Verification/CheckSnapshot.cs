@@ -13,17 +13,11 @@ using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Verification.CheckPolicy;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification;
-
-internal enum SnapshotLoadStatus
-{
-    Ok,
-    Missing,
-    Corrupt,
-}
 
 internal readonly record struct SnapshotLoadResult
 {
@@ -43,38 +37,6 @@ internal readonly record struct SnapshotLoadResult
 
     public static SnapshotLoadResult Corrupt { get; } = new(SnapshotLoadStatus.Corrupt, null);
 }
-
-internal enum SnapshotTrustKind
-{
-    Trusted,
-    Missing,
-    Corrupt,
-    PartialCoverage,
-    ToolchainChanged,
-    GlobalizationChanged,
-    ConfigChanged,
-    ExternImplChanged,
-    StructureUncertain,
-}
-
-internal enum CheckInvalidationKind
-{
-    Reused,
-    ChangedLogicHash,
-    EditedExample,
-    ChangedSettings,
-    NewToolchain,
-    MissingResult,
-    ForcedFresh,
-    Unknown,
-}
-
-internal sealed record CheckTrustPolicy(
-    Func<SnapshotTrustKind, bool> MustWiden,
-    Func<SnapshotTrustKind, string> WideningReason,
-    Func<SnapshotTrustKind, bool, CheckInvalidationKind>? ClassifyGlobalInvalidation = null,
-    Func<bool, bool, bool, bool, bool, bool, bool, bool, CheckInvalidationKind>? ClassifyEntryInvalidation = null,
-    Func<CheckInvalidationKind, string>? InvalidationReasonText = null);
 
 internal sealed record CheckExampleExplanation(
     string EntryKey,
@@ -416,34 +378,26 @@ internal static class CheckSnapshotStore
         }
     }
 
-    public static SnapshotTrustKind EvaluateTrust(
+    public static SnapshotTrust EvaluateTrust(
         SnapshotLoadResult loaded,
         bool requireComplete,
         string configFingerprint,
         string? libraryCsFingerprint,
-        IReadOnlyDictionary<string, string> implStamps,
-        bool structureUncertain)
+        IReadOnlyDictionary<string, string>? implStamps,
+        bool structureUncertain,
+        bool externChangedDuringRun)
     {
-        if (loaded.Status == SnapshotLoadStatus.Missing)
-            return SnapshotTrustKind.Missing;
-        if (loaded.Status == SnapshotLoadStatus.Corrupt || loaded.Snapshot is not { } snapshot)
-            return SnapshotTrustKind.Corrupt;
-        if (!IsOfThisToolchain(snapshot))
-            return SnapshotTrustKind.ToolchainChanged;
-        if (!string.Equals(snapshot.Globalization, CurrentGlobalization, StringComparison.Ordinal))
-            return SnapshotTrustKind.GlobalizationChanged;
-        if (!string.Equals(snapshot.ConfigFingerprint, configFingerprint, StringComparison.Ordinal))
-            return SnapshotTrustKind.ConfigChanged;
-        if (libraryCsFingerprint is null
-            || !string.Equals(snapshot.LibraryCsFingerprint, libraryCsFingerprint, StringComparison.Ordinal))
-            return SnapshotTrustKind.ExternImplChanged;
-        if (!HostSourceStamps.Matches(snapshot.ImplStamps, implStamps))
-            return SnapshotTrustKind.ExternImplChanged;
-        if (structureUncertain)
-            return SnapshotTrustKind.StructureUncertain;
-        if (requireComplete && !snapshot.Complete)
-            return SnapshotTrustKind.PartialCoverage;
-        return SnapshotTrustKind.Trusted;
+        var snapshot = loaded.Snapshot;
+        var inputs = new SnapshotInputs(
+            loaded.Status,
+            snapshot is not null && IsOfThisToolchain(snapshot),
+            snapshot?.Globalization == CurrentGlobalization,
+            snapshot?.ConfigFingerprint == configFingerprint,
+            libraryCsFingerprint is not null && snapshot?.LibraryCsFingerprint == libraryCsFingerprint,
+            snapshot?.ImplStamps is { } stamps && (implStamps is null || HostSourceStamps.Matches(stamps, implStamps)),
+            structureUncertain,
+            snapshot is { Complete: true });
+        return CheckPolicyFunctions.EvaluateTrust(inputs, requireComplete, externChangedDuringRun);
     }
 
     /// <summary>Seeds the warm check snapshot from a completed <c>trulic compile</c> run using the exact source and host

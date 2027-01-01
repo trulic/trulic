@@ -9,7 +9,7 @@ enum ProofAnswer {
 
 /// What the interpreter showed about the solver's answer. A check that did not run is silent.
 enum RunAnswer {
-  Supports = 0
+  Confirmed = 0
   Contradicts = 1
   Silent = 2
 }
@@ -22,28 +22,60 @@ enum Answer {
 }
 
 /// Only two engines together settle a candidate. A contradiction points to a fault in Trulic.
-pure Judge(proof: ProofAnswer, run: RunAnswer): Answer {
-  return match (proof, run) {
-    (_, Contradicts) => Answer.Contradicted
-    (Holds, Supports) => Answer.Confirmed
-    (Fails, Supports) => Answer.Disproved
-    (_, _) => Answer.Undecided
+pure Judge(proof: ProofAnswer, run: RunAnswer, hasDefect: Boolean, hasReason: Boolean): Answer {
+  return match (proof, run, hasDefect, hasReason) {
+    (_, Contradicts, _, _) => Answer.Contradicted
+    (Holds, Confirmed, _, false) => Answer.Confirmed
+    (Fails, Confirmed, false, _) => Answer.Disproved
+    (_, _, _, _) => Answer.Undecided
   }
 
   verify "both engines agree" {
-    (ProofAnswer.Holds, RunAnswer.Supports) == Answer.Confirmed
-    (ProofAnswer.Fails, RunAnswer.Supports) == Answer.Disproved
+    (ProofAnswer.Holds, RunAnswer.Confirmed, hasDefect: false, hasReason: false) == Answer.Confirmed
+    (ProofAnswer.Fails, RunAnswer.Confirmed, hasDefect: false, hasReason: true) == Answer.Disproved
+    (ProofAnswer.Fails, RunAnswer.Confirmed, hasDefect: false, hasReason: false) == Answer.Disproved
   }
-  verify "a missing answer settles nothing" {
-    (ProofAnswer.Holds, RunAnswer.Silent) == Answer.Undecided
-    (ProofAnswer.Fails, RunAnswer.Silent) == Answer.Undecided
-    (ProofAnswer.Open, RunAnswer.Supports) == Answer.Undecided
-    (ProofAnswer.Open, RunAnswer.Silent) == Answer.Undecided
+
+  verify "a defect gives no result to compare, and an incomplete run cannot confirm a proof" {
+    (ProofAnswer.Fails, RunAnswer.Confirmed, hasDefect: true, hasReason: true) == Answer.Undecided
+    (ProofAnswer.Holds, RunAnswer.Confirmed, hasDefect: false, hasReason: true) == Answer.Undecided
+    (ProofAnswer.Holds, RunAnswer.Silent, hasDefect: false, hasReason: false) == Answer.Undecided
+    (ProofAnswer.Fails, RunAnswer.Silent, hasDefect: false, hasReason: false) == Answer.Undecided
+    (ProofAnswer.Open, RunAnswer.Confirmed, hasDefect: false, hasReason: false) == Answer.Undecided
+    (ProofAnswer.Open, RunAnswer.Silent, hasDefect: false, hasReason: false) == Answer.Undecided
   }
+
   verify "a contradiction is never a finding about the rule" {
-    (ProofAnswer.Holds, RunAnswer.Contradicts) == Answer.Contradicted
-    (ProofAnswer.Fails, RunAnswer.Contradicts) == Answer.Contradicted
-    (ProofAnswer.Open, RunAnswer.Contradicts) == Answer.Contradicted
+    (ProofAnswer.Holds, RunAnswer.Contradicts, hasDefect: false, hasReason: false) == Answer.Contradicted
+    (ProofAnswer.Fails, RunAnswer.Contradicts, hasDefect: true, hasReason: true) == Answer.Contradicted
+    (ProofAnswer.Open, RunAnswer.Contradicts, hasDefect: false, hasReason: false) == Answer.Contradicted
+  }
+}
+
+/// Candidates already exclude the limits of built-in types.
+pure CheckResultType(answer: Answer, numeric: Boolean, builtIn: Boolean, retainInputs: Boolean): Boolean {
+  return answer == Answer.Confirmed && numeric && !builtIn && !retainInputs
+
+  verify "a confirmed numeric limit may follow from its type" {
+    (Answer.Confirmed, numeric: true, builtIn: false, retainInputs: false) == true
+    (Answer.Confirmed, numeric: false, builtIn: false, retainInputs: false) == false
+    (Answer.Confirmed, numeric: true, builtIn: true, retainInputs: false) == false
+    (Answer.Confirmed, numeric: true, builtIn: false, retainInputs: true) == false
+    (Answer.Disproved, numeric: true, builtIn: false, retainInputs: false) == false
+    (Answer.Undecided, numeric: true, builtIn: false, retainInputs: false) == false
+    (Answer.Contradicted, numeric: true, builtIn: false, retainInputs: false) == false
+  }
+}
+
+/// The solver reports one reason for a repeatable step limit and a watchdog timeout.
+pure Interrupted(resourceLoss: Boolean, solverLimit: Boolean, watchdogExpired: Boolean): Boolean {
+  return resourceLoss || solverLimit && watchdogExpired
+
+  verify "only the step limit repeats" {
+    (resourceLoss: true, solverLimit: false, watchdogExpired: false) == true
+    (resourceLoss: false, solverLimit: true, watchdogExpired: true) == true
+    (resourceLoss: false, solverLimit: true, watchdogExpired: false) == false
+    (resourceLoss: false, solverLimit: false, watchdogExpired: true) == false
   }
 }
 

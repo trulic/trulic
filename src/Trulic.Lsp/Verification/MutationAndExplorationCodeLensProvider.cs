@@ -37,17 +37,8 @@ internal static class MutationAndExplorationCodeLensProvider
                 continue;
 
             var target = moduleName + "." + name;
-            var measured = MutationStatus.Find(workspace, moduleName, name, MutationSubjectKind.Function);
-            var live = liveMutation?.GetLiveEvidence(workspace, moduleName, name, states, MutationSubjectKind.Function);
-            if (measured is { Current: true }
-                && (live?.State is Policy.LiveEvidenceState.Variants.UnavailableNoRoot
-                    or Policy.LiveEvidenceState.Variants.UnavailableFolderModuleNames
-                    or Policy.LiveEvidenceState.Variants.UnavailableClosureErrors
-                    or Policy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed
-                    || liveMutation?.IsBuildResultSuperseded(workspace, moduleName, name) == true))
-            {
-                measured = measured with { Current = false };
-            }
+            var (measured, live) = MutationStatus.ForDisplay(
+                workspace, moduleName, name, MutationSubjectKind.Function, states, liveMutation);
 
             if (MutationLensTitle(measured, live) is { } mutationTitle)
             {

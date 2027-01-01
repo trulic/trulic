@@ -728,9 +728,8 @@ public static class ProofConjectureDispatcher
     private static string RefusalOf(string tail) =>
         tail.EndsWith(')') ? tail[..^1] : tail;
 
-    internal static Diagnostic? DiagnosticFor(VerificationResult r, string blockName)
-    {
-        var choice = VerificationStatePolicy.ClaimKindOf(r).DiagnosticFor(
+    internal static DiagnosticChoice ChoiceFor(VerificationResult r) =>
+        VerificationStatePolicy.ClaimKindOf(r).DiagnosticFor(
             r.State.ToPolicy(),
             r.Reason == VerificationFailureReason.ExternTaint,
             r.Reason == VerificationFailureReason.TimeoutInDischarge,
@@ -738,6 +737,10 @@ public static class ProofConjectureDispatcher
             ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence),
             r.SampledCases is not null,
             CrossCheckFindingOf(r));
+
+    internal static Diagnostic? DiagnosticFor(VerificationResult r, string blockName)
+    {
+        var choice = ChoiceFor(r);
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 

@@ -1,4 +1,4 @@
-module Trulic.Cli.CheckPolicy
+module Trulic.Verification.CheckPolicy
 
 rationale {
   Pure decision rules for `trulic check`: option validation, snapshot trust
@@ -70,7 +70,7 @@ pure ValidateCheckOptions(
 }
 
 /// Trust state of the warm check snapshot on disk.
-union SnapshotTrust {
+enum SnapshotTrust {
   Trusted
   Missing
   Corrupt
@@ -80,6 +80,131 @@ union SnapshotTrust {
   ConfigChanged
   ExternImplChanged
   StructureUncertain
+}
+
+enum SnapshotLoadStatus {
+  Corrupt
+  Missing
+  Ok
+}
+
+shape SnapshotInputs {
+  Status: SnapshotLoadStatus
+  SameToolchain: Boolean
+  SameGlobalization: Boolean
+  SameConfig: Boolean
+  SameLibrary: Boolean
+  SameImplementations: Boolean
+  UncertainStructure: Boolean
+  Complete: Boolean
+}
+
+const Current: SnapshotInputs = SnapshotInputs {
+  Status: SnapshotLoadStatus.Ok
+  SameToolchain: true
+  SameGlobalization: true
+  SameConfig: true
+  SameLibrary: true
+  SameImplementations: true
+  UncertainStructure: false
+  Complete: true
+}
+
+/// Check coverage last. A partial snapshot can supply individual results only when every other input agrees.
+pure EvaluateTrust(
+  inputs: SnapshotInputs,
+  requireComplete: Boolean,
+  externChangedDuringRun: Boolean
+): SnapshotTrust {
+  if (externChangedDuringRun) {
+    return SnapshotTrust.ExternImplChanged
+  }
+  if (inputs.Status == SnapshotLoadStatus.Missing) {
+    return SnapshotTrust.Missing
+  }
+  if (inputs.Status != SnapshotLoadStatus.Ok) {
+    return SnapshotTrust.Corrupt
+  }
+  if (!inputs.SameToolchain) {
+    return SnapshotTrust.ToolchainChanged
+  }
+  if (!inputs.SameGlobalization) {
+    return SnapshotTrust.GlobalizationChanged
+  }
+  if (!inputs.SameConfig) {
+    return SnapshotTrust.ConfigChanged
+  }
+  if (!inputs.SameLibrary || !inputs.SameImplementations) {
+    return SnapshotTrust.ExternImplChanged
+  }
+  if (inputs.UncertainStructure) {
+    return SnapshotTrust.StructureUncertain
+  }
+  if (requireComplete && !inputs.Complete) {
+    return SnapshotTrust.PartialCoverage
+  }
+  return SnapshotTrust.Trusted
+
+  verify "the first reason to widen" {
+    (Current, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.Trusted
+    (Current with {
+      Status: SnapshotLoadStatus.Missing
+    }, requireComplete: true, externChangedDuringRun: true) == SnapshotTrust.ExternImplChanged
+    (Current with {
+      Status: SnapshotLoadStatus.Missing
+      SameToolchain: false
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.Missing
+    (Current with {
+      Status: SnapshotLoadStatus.Corrupt
+      SameToolchain: false
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.Corrupt
+    (Current with {
+      SameToolchain: false
+      SameGlobalization: false
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.ToolchainChanged
+    (Current with {
+      SameGlobalization: false
+      SameConfig: false
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.GlobalizationChanged
+    (Current with {
+      SameConfig: false
+      SameLibrary: false
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.ConfigChanged
+    (Current with {
+      SameLibrary: false
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.ExternImplChanged
+    (Current with {
+      SameImplementations: false
+      UncertainStructure: true
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.ExternImplChanged
+    (Current with {
+      UncertainStructure: true
+      Complete: false
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.StructureUncertain
+    (Current with {
+      Complete: false
+    }, requireComplete: true, externChangedDuringRun: false) == SnapshotTrust.PartialCoverage
+    (Current with {
+      Complete: false
+    }, requireComplete: false, externChangedDuringRun: false) == SnapshotTrust.Trusted
+  }
+}
+
+/// Can the check read individual entries even if it must widen the selection?
+pure Compatible(trust: SnapshotTrust): Boolean {
+  return trust == SnapshotTrust.Trusted || trust == SnapshotTrust.PartialCoverage
+
+  verify "only coverage may differ" {
+    (SnapshotTrust.Trusted) == true
+    (SnapshotTrust.PartialCoverage) == true
+    (SnapshotTrust.Missing) == false
+    (SnapshotTrust.Corrupt) == false
+    (SnapshotTrust.ToolchainChanged) == false
+    (SnapshotTrust.GlobalizationChanged) == false
+    (SnapshotTrust.ConfigChanged) == false
+    (SnapshotTrust.ExternImplChanged) == false
+    (SnapshotTrust.StructureUncertain) == false
+  }
 }
 
 /// Whether uncertainty in the warm snapshot requires widening an affected run to all own examples.
@@ -160,7 +285,7 @@ pure CheckExitCode(
 }
 
 /// Reason a verification example was reused or recomputed in a CLI check session.
-union CheckInvalidationKind {
+enum CheckInvalidationKind {
   Reused
   ChangedLogicHash
   EditedExample
@@ -268,5 +393,153 @@ pure ClassifyEntryInvalidation(
     (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: true, priorDetailMissing: false) == CheckInvalidationKind.EditedExample
     (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: true) == CheckInvalidationKind.MissingResult
     (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.Unknown
+  }
+}
+
+/// Detail after a reason that applies to the whole run.
+pure GlobalDetail(trust: SnapshotTrust, forceFresh: Boolean): String {
+  if (forceFresh) {
+    return "--fresh"
+  }
+  return match trust {
+    ConfigChanged => "project configuration"
+    GlobalizationChanged => "runtime globalization"
+    ExternImplChanged => "host extern implementation"
+    Missing => "no prior result"
+    Corrupt => "prior snapshot could not be read"
+    StructureUncertain => "module or declaration structure is uncertain"
+    _ => ""
+  }
+
+  verify "what changed" {
+    (SnapshotTrust.Missing, true) == "--fresh"
+    (SnapshotTrust.Missing, false) == "no prior result"
+    (SnapshotTrust.Corrupt, false) == "prior snapshot could not be read"
+    (SnapshotTrust.ConfigChanged, false) == "project configuration"
+    (SnapshotTrust.GlobalizationChanged, false) == "runtime globalization"
+    (SnapshotTrust.ExternImplChanged, false) == "host extern implementation"
+    (SnapshotTrust.StructureUncertain, false) == "module or declaration structure is uncertain"
+    (SnapshotTrust.ToolchainChanged, false) == ""
+    (SnapshotTrust.Trusted, false) == ""
+    (SnapshotTrust.PartialCoverage, false) == ""
+  }
+}
+
+shape EntryInputs {
+  PriorEntry: Boolean
+  PriorTarget: Boolean
+  Partial: Boolean
+  RowChanged: Boolean
+  OwnRowChanged: Boolean
+  EarlierStepEdited: Boolean
+  BlockRenamed: Boolean
+  ExampleOwner: String
+  SameTags: Boolean
+  Verified: Boolean
+  DependsOnExtern: Boolean
+  FlowRow: Boolean
+}
+
+const Unchanged: EntryInputs = EntryInputs {
+  PriorEntry: true
+  PriorTarget: true
+  Partial: false
+  RowChanged: false
+  OwnRowChanged: false
+  EarlierStepEdited: false
+  BlockRenamed: false
+  ExampleOwner: ""
+  SameTags: true
+  Verified: true
+  DependsOnExtern: false
+  FlowRow: false
+}
+
+/// Explain the most specific change that the prior entry can establish.
+pure EntryDetail(kind: CheckInvalidationKind, inputs: EntryInputs): String {
+  if (kind == CheckInvalidationKind.EditedExample) {
+    if (inputs.EarlierStepEdited) {
+      return "earlier step"
+    }
+    if (!inputs.OwnRowChanged && !inputs.BlockRenamed && inputs.ExampleOwner != "") {
+      return "referenced example " + inputs.ExampleOwner
+    }
+  }
+  if (kind == CheckInvalidationKind.MissingResult) {
+    return inputs.PriorEntry ? "prior failure detail not cached" : "no prior result"
+  }
+  if (kind == CheckInvalidationKind.Unknown) {
+    if (inputs.Partial && !inputs.RowChanged) {
+      return "prior snapshot lacked full inputs"
+    }
+    if (!inputs.PriorTarget) {
+      return "prior Logic Hash unavailable"
+    }
+    if (!inputs.RowChanged && !inputs.SameTags && !inputs.Verified) {
+      return "result protection rechecked"
+    }
+    if (inputs.RowChanged && inputs.DependsOnExtern) {
+      return "extern-dependent source changed"
+    }
+    if (inputs.RowChanged && inputs.FlowRow) {
+      return "flow handlers changed"
+    }
+  }
+  return ""
+
+  verify "the example or its inputs" {
+    (CheckInvalidationKind.EditedExample, Unchanged with {
+      EarlierStepEdited: true
+      OwnRowChanged: true
+    }) == "earlier step"
+    (CheckInvalidationKind.EditedExample, Unchanged with {
+      ExampleOwner: "Order"
+    }) == "referenced example Order"
+    (CheckInvalidationKind.EditedExample, Unchanged with {
+      ExampleOwner: "Order"
+      OwnRowChanged: true
+    }) == ""
+    (CheckInvalidationKind.EditedExample, Unchanged with {
+      ExampleOwner: "Order"
+      BlockRenamed: true
+    }) == ""
+    (CheckInvalidationKind.EditedExample, Unchanged) == ""
+    (CheckInvalidationKind.MissingResult, Unchanged) == "prior failure detail not cached"
+    (CheckInvalidationKind.MissingResult, Unchanged with { PriorEntry: false }) == "no prior result"
+    (CheckInvalidationKind.ChangedLogicHash, Unchanged with { PriorTarget: false }) == ""
+  }
+
+  verify "limits on what the check can tell" {
+    (CheckInvalidationKind.Unknown, Unchanged) == ""
+    (CheckInvalidationKind.Unknown, Unchanged with {
+      Partial: true
+      PriorTarget: false
+    }) == "prior snapshot lacked full inputs"
+    (CheckInvalidationKind.Unknown, Unchanged with {
+      PriorTarget: false
+    }) == "prior Logic Hash unavailable"
+    (CheckInvalidationKind.Unknown, Unchanged with {
+      SameTags: false
+      Verified: false
+    }) == "result protection rechecked"
+    (CheckInvalidationKind.Unknown, Unchanged with { SameTags: false }) == ""
+    (CheckInvalidationKind.Unknown, Unchanged with { Verified: false }) == ""
+    (CheckInvalidationKind.Unknown, Unchanged with {
+      RowChanged: true
+      Partial: true
+      SameTags: false
+      Verified: false
+    }) == ""
+    (CheckInvalidationKind.Unknown, Unchanged with { DependsOnExtern: true, FlowRow: true }) == ""
+    (CheckInvalidationKind.Unknown, Unchanged with {
+      RowChanged: true
+      DependsOnExtern: true
+      FlowRow: true
+    }) == "extern-dependent source changed"
+    (CheckInvalidationKind.Unknown, Unchanged with {
+      RowChanged: true
+      FlowRow: true
+    }) == "flow handlers changed"
+    (CheckInvalidationKind.Unknown, Unchanged with { RowChanged: true }) == ""
   }
 }

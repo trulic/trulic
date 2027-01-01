@@ -87,8 +87,8 @@ pure Weaker(before: Standing, after: Standing): Boolean {
 }
 
 /// What the command reports for a claim of both builds.
-pure FindingOf(domain: Domain, before: Standing, after: Standing): Finding {
-  let weaker = Weaker(before: before, after: after)
+pure FindingOf(domain: Domain, before: Standing, after: Standing, assumes: Boolean): Finding {
+  let weaker = assumes || Weaker(before: before, after: after)
   return match (before, domain, weaker) {
     (Open, _, _) => Finding.Kept
     (_, Unknown, _) => Finding.Unmatched
@@ -98,14 +98,16 @@ pure FindingOf(domain: Domain, before: Standing, after: Standing): Finding {
   }
 
   verify "scope before strength" {
-    (Domain.Narrower, before: Standing.Open, after: Standing.Open) == Finding.Kept
-    (Domain.Unknown, before: Standing.Open, after: Standing.Checked) == Finding.Kept
-    (Domain.Unknown, before: Standing.Proven, after: Standing.Proven) == Finding.Unmatched
-    (Domain.Unknown, before: Standing.Proven, after: Standing.Open) == Finding.Unmatched
-    (Domain.Narrower, before: Standing.Proven, after: Standing.Proven) == Finding.Lost
-    (Domain.Same, before: Standing.Proven, after: Standing.Sampled(200)) == Finding.Lost
-    (Domain.Same, before: Standing.Proven, after: Standing.Proven) == Finding.Kept
-    (Domain.Wider, before: Standing.Proven, after: Standing.Proven) == Finding.Kept
+    (Domain.Same, before: Standing.Proven, after: Standing.Proven, assumes: true) == Finding.Lost
+    (Domain.Unknown, before: Standing.Proven, after: Standing.Proven, assumes: true) == Finding.Unmatched
+    (Domain.Narrower, before: Standing.Open, after: Standing.Open, assumes: false) == Finding.Kept
+    (Domain.Unknown, before: Standing.Open, after: Standing.Checked, assumes: false) == Finding.Kept
+    (Domain.Unknown, before: Standing.Proven, after: Standing.Proven, assumes: false) == Finding.Unmatched
+    (Domain.Unknown, before: Standing.Proven, after: Standing.Open, assumes: false) == Finding.Unmatched
+    (Domain.Narrower, before: Standing.Proven, after: Standing.Proven, assumes: false) == Finding.Lost
+    (Domain.Same, before: Standing.Proven, after: Standing.Sampled(200), assumes: false) == Finding.Lost
+    (Domain.Same, before: Standing.Proven, after: Standing.Proven, assumes: false) == Finding.Kept
+    (Domain.Wider, before: Standing.Proven, after: Standing.Proven, assumes: false) == Finding.Kept
   }
 }
 
@@ -173,5 +175,92 @@ pure Fails(lost: Integer, unmatched: Integer): Boolean {
     (lost: 0, unmatched: 0) == false
     (lost: 1, unmatched: 0) == true
     (lost: 0, unmatched: 1) == true
+  }
+}
+
+enum CompareRoute {
+  Unchanged
+  Documents
+  Help
+}
+
+/// A file name selects document comparison. Help for that form belongs to the branch.
+pure Route(command: String, argument: String, requestsHelp: Boolean): CompareRoute {
+  return match (command, argument, requestsHelp) {
+    ("compare", "rules", _) => CompareRoute.Unchanged
+    ("compare", "revisions", _) => CompareRoute.Unchanged
+    ("compare", "policy", _) => CompareRoute.Unchanged
+    ("compare", "limits", _) => CompareRoute.Unchanged
+    ("compare", _, true) => CompareRoute.Help
+    ("compare", _, false) => CompareRoute.Documents
+    (_, _, _) => CompareRoute.Unchanged
+  }
+
+  verify "documents and subcommands" {
+    (command: "compare", argument: "old.json", requestsHelp: false) == CompareRoute.Documents
+    (command: "compare", argument: "old.json", requestsHelp: true) == CompareRoute.Help
+    (command: "compare", argument: "rules", requestsHelp: true) == CompareRoute.Unchanged
+    (command: "compare", argument: "revisions", requestsHelp: true) == CompareRoute.Unchanged
+    (command: "compare", argument: "revisions", requestsHelp: false) == CompareRoute.Unchanged
+    (command: "compare", argument: "policy", requestsHelp: true) == CompareRoute.Unchanged
+    (command: "compare", argument: "limits", requestsHelp: true) == CompareRoute.Unchanged
+    (command: "compare", argument: "limits", requestsHelp: false) == CompareRoute.Unchanged
+    (command: "compile", argument: "old.json", requestsHelp: false) == CompareRoute.Unchanged
+    (command: "init", argument: "old.json", requestsHelp: true) == CompareRoute.Unchanged
+  }
+}
+
+/// Among matches for one claim, prefer a proof or a checked example, then the largest sample.
+pure Strength(standing: Standing): Integer {
+  return match standing {
+    Proven => 2147483647
+    Checked => 2147483647
+    Sampled(cases) => cases
+    Open => -1
+  }
+
+  verify "each kind of evidence" {
+    (Standing.Proven) == 2147483647
+    (Standing.Checked) == 2147483647
+    (Standing.Sampled(100)) == 100
+    (Standing.Open) == -1
+  }
+}
+
+/// A new assumption can weaken a proof even when the claim stays proven.
+pure NewAssumptions(
+  beforeProven: Boolean,
+  afterProven: Boolean,
+  present: Boolean,
+  same: Boolean
+): Boolean {
+  return beforeProven && afterProven && present && !same
+
+  verify "only between proofs" {
+    (beforeProven: true, afterProven: true, present: true, same: false) == true
+    (beforeProven: true, afterProven: true, present: true, same: true) == false
+    (beforeProven: true, afterProven: true, present: false, same: false) == false
+    (beforeProven: true, afterProven: false, present: true, same: false) == false
+    (beforeProven: false, afterProven: true, present: true, same: false) == false
+  }
+}
+
+/// A change to a type costs evidence only when a law depends on it.
+pure FindingOfDomain(domain: Domain, affectsLaw: Boolean): Finding {
+  return match (domain, affectsLaw) {
+    (Narrower, true) => Finding.Lost
+    (Unknown, true) => Finding.Unmatched
+    (_, _) => Finding.Changed
+  }
+
+  verify "which laws lose inputs" {
+    (Domain.Narrower, true) == Finding.Lost
+    (Domain.Unknown, true) == Finding.Unmatched
+    (Domain.Wider, true) == Finding.Changed
+    (Domain.Same, true) == Finding.Changed
+    (Domain.Narrower, false) == Finding.Changed
+    (Domain.Unknown, false) == Finding.Changed
+    (Domain.Wider, false) == Finding.Changed
+    (Domain.Same, false) == Finding.Changed
   }
 }

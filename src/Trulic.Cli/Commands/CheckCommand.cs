@@ -4,13 +4,13 @@ using System.Globalization;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli.Build;
-using Trulic.Cli.CheckPolicy;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
+using Trulic.Verification.CheckPolicy;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Cli.Commands;
@@ -158,7 +158,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
             CollectExplanations: settings.Explain || settings.Verbose);
 
         var result = FocusedCheck.RunProjectOnDisk(
-            system, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw);
+            system, request, cancellationToken, sw);
 
         return RenderProjectResult(result, system.Directory, system.Config, settings);
     }
@@ -237,7 +237,7 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
                 CollectExplanations: settings.Explain || settings.Verbose);
 
             var result = FocusedCheck.RunProjectOnDisk(
-                member, request, cancellationToken, CliPolicyAdapter.TrustPolicy, sw);
+                member, request, cancellationToken, sw);
 
             // Keep source errors (including warnings promoted to error by config) and target-resolution errors;
             // evaluate empty selections across the whole workspace only when the member has no effective errors.
@@ -777,8 +777,8 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
 
         if (explainAll && result.ExampleExplanations.Count > 0)
         {
-            var recomputed = result.ExampleExplanations.Where(e => e.Kind != Trulic.Verification.CheckInvalidationKind.Reused).ToList();
-            var reused = result.ExampleExplanations.Where(e => e.Kind == Trulic.Verification.CheckInvalidationKind.Reused).ToList();
+            var recomputed = result.ExampleExplanations.Where(e => e.Kind != CheckInvalidationKind.Reused).ToList();
+            var reused = result.ExampleExplanations.Where(e => e.Kind == CheckInvalidationKind.Reused).ToList();
             if (recomputed.Count > 0)
             {
                 AnsiConsole.MarkupLine($"  [dim]Recomputed ({recomputed.Count}):[/]");

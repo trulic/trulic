@@ -17,6 +17,7 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime.Internal.Verification;
+using Trulic.Verification.CheckPolicy;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -107,7 +108,7 @@ internal sealed record FocusedCheckResult(
 
     public string? SelectionError { get; init; }
 
-    public SnapshotTrustKind SnapshotTrust { get; init; } = SnapshotTrustKind.Trusted;
+    public SnapshotTrust SnapshotTrust { get; init; } = SnapshotTrust.Trusted;
 
     public bool WasWidened { get; init; }
 
@@ -194,7 +195,6 @@ internal static class FocusedCheck
         TrulicRoot system,
         FocusedCheckRequest request,
         CancellationToken cancellationToken,
-        CheckTrustPolicy? trustPolicy = null,
         Stopwatch? sharedWatch = null)
     {
         ArgumentNullException.ThrowIfNull(system);
@@ -226,15 +226,11 @@ internal static class FocusedCheck
             system.Directory, system.Config, system.ClaimedSubdirectories);
         var configFingerprint = CheckSnapshotStore.ComputeConfigFingerprint(system.Directory, system.Config, projects);
 
-        var snapshotMatchesBasic = loaded.Status == SnapshotLoadStatus.Ok
+        var snapshotMatchesBasic = CheckSnapshotStore.EvaluateTrust(
+                loaded, requireComplete: true, configFingerprint, libraryCs, implStamps: null,
+                structureUncertain: false, externChangedDuringRun: false) == SnapshotTrust.Trusted
             && loaded.Snapshot is { } snapshot
-            && CheckSnapshotStore.IsOfThisToolchain(snapshot)
-            && snapshot.Complete
             && !snapshot.HasOwnDiagnostics
-            && string.Equals(snapshot.Globalization, CheckSnapshotStore.CurrentGlobalization, StringComparison.Ordinal)
-            && libraryCs is not null
-            && string.Equals(snapshot.LibraryCsFingerprint, libraryCs, StringComparison.Ordinal)
-            && string.Equals(snapshot.ConfigFingerprint, configFingerprint, StringComparison.Ordinal)
             && HostSourceStamps.MatchesOnDisk(snapshot.ImplStamps)
             && snapshot.CitedFiles.Values.All(files => files.All(cited => cited.Exists));
 
@@ -253,7 +249,7 @@ internal static class FocusedCheck
             // Fast Path 1: zero bytes changed in any .trulic file, project config, referenced config, or .impl.cs.
             if (changedIndices.Count == 0 && !request.ForceFresh)
             {
-                if (TryServeUnchangedFromSnapshot(cachedSnapshot, system.Config, request, trustPolicy, sw) is { } fastUnchanged)
+                if (TryServeUnchangedFromSnapshot(cachedSnapshot, system.Config, request, sw) is { } fastUnchanged)
                     return fastUnchanged;
             }
 
@@ -275,7 +271,7 @@ internal static class FocusedCheck
             {
                 if (TryRunChangedComponent(
                         allPaths, fileCanonical, fileBytes, changedIndices, currentFileHashes,
-                        cachedSnapshot, system, request, libraryCs!, sw, trustPolicy, cancellationToken) is { } componentResult)
+                        cachedSnapshot, system, request, libraryCs!, sw, cancellationToken) is { } componentResult)
                     return componentResult;
             }
         }
@@ -284,14 +280,13 @@ internal static class FocusedCheck
         var parsed = ParseFromBytes(allPaths, fileBytes, cancellationToken);
         return RunProject(
             parsed, system.Directory, system.Config, request, cancellationToken,
-            projects, system.ClaimedSubdirectories, trustPolicy, sw, currentFileHashes, libraryCs);
+            projects, system.ClaimedSubdirectories, sw, currentFileHashes, libraryCs);
     }
 
     private static FocusedCheckResult? TryServeUnchangedFromSnapshot(
         CheckSnapshot snapshot,
         TrulicProjectConfig config,
         FocusedCheckRequest request,
-        CheckTrustPolicy? trustPolicy,
         Stopwatch sw)
     {
         if (request.ErrorsOnly)
@@ -388,14 +383,14 @@ internal static class FocusedCheck
         }
 
         var exampleExplanations = request.CollectExplanations
-            ? selected.Select(e => BuildReusedExplanation(e, RequireReasonText(trustPolicy)(CheckInvalidationKind.Reused), protectedBlocks)).ToList()
+            ? selected.Select(e => BuildReusedExplanation(e, protectedBlocks)).ToList()
             : [];
 
         var hasReusedFailure = selected.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified);
         return new FocusedCheckResult(
             [], new Dictionary<string, string>(StringComparer.Ordinal), [], [], new HashSet<string>(StringComparer.Ordinal), config)
         {
-            SnapshotTrust = SnapshotTrustKind.Trusted,
+            SnapshotTrust = SnapshotTrust.Trusted,
             ScopeSummary = scopeSummary,
             SelectedRules = selectedReasons,
             ExampleExplanations = exampleExplanations,
@@ -429,7 +424,6 @@ internal static class FocusedCheck
         FocusedCheckRequest request,
         string libraryCs,
         Stopwatch sw,
-        CheckTrustPolicy? trustPolicy,
         CancellationToken cancellationToken)
     {
         // A tag in an unlinked module can change which field names a diagnostic may print.
@@ -553,7 +547,7 @@ internal static class FocusedCheck
         var artifacts = new ComponentArtifacts();
         var result = RunProjectCore(
             componentSources, system.Directory, system.Config, componentRequest,
-            projects: null, system.ClaimedSubdirectories, trustPolicy, sw, currentFileHashes, libraryCs,
+            projects: null, system.ClaimedSubdirectories, sw, currentFileHashes, libraryCs,
             priorSnapshotOverride: snapshot,
             artifacts: artifacts,
             forceExternInvalidation: false,
@@ -676,10 +670,6 @@ internal static class FocusedCheck
             });
         }
 
-        var reusedReasonText = request.CollectExplanations
-            ? RequireReasonText(trustPolicy)(CheckInvalidationKind.Reused)
-            : "";
-
         // If the edit inside the component was trivia/comment-only (0 fresh results), report all project examples as current/reused.
         if (result.FreshResults.Count == 0 && result.SelectedRules.All(r => r.Kind == SelectionReasonKind.Unchanged))
         {
@@ -691,7 +681,7 @@ internal static class FocusedCheck
                 .ThenBy(e => e.EntryName, StringComparer.Ordinal)
                 .ToList();
             var allExplanations = request.CollectExplanations
-                ? allReused.Select(e => BuildReusedExplanation(e, reusedReasonText, componentProtectedBlocks)).ToList()
+                ? allReused.Select(e => BuildReusedExplanation(e, componentProtectedBlocks)).ToList()
                 : [];
             var outsideReasons = outsideEntries
                 .GroupBy(e => e.OwnerDecl, StringComparer.Ordinal)
@@ -736,7 +726,7 @@ internal static class FocusedCheck
             .ToList();
         var combinedExplanations = request.CollectExplanations
             ? result.ExampleExplanations
-                .Concat(outsideFailing.Select(e => BuildReusedExplanation(e, reusedReasonText)))
+                .Concat(outsideFailing.Select(e => BuildReusedExplanation(e)))
                 .OrderBy(e => e.SourceFile, StringComparer.Ordinal)
                 .ThenBy(e => e.Line)
                 .ThenBy(e => e.Column)
@@ -769,13 +759,12 @@ internal static class FocusedCheck
         CancellationToken cancellationToken,
         ProjectBoundaries? projects = null,
         IReadOnlyList<string>? claimedSubdirectories = null,
-        CheckTrustPolicy? trustPolicy = null,
         Stopwatch? sharedWatch = null,
         Dictionary<string, string>? precomputedFileHashes = null,
         string? precomputedLibraryCs = null) =>
         RunProjectCore(
             sources, projectDirectory, config, request,
-            projects, claimedSubdirectories, trustPolicy, sharedWatch,
+            projects, claimedSubdirectories, sharedWatch,
             precomputedFileHashes, precomputedLibraryCs,
             priorSnapshotOverride: null, artifacts: null, forceExternInvalidation: false, cancellationToken);
 
@@ -786,7 +775,6 @@ internal static class FocusedCheck
         FocusedCheckRequest request,
         ProjectBoundaries? projects,
         IReadOnlyList<string>? claimedSubdirectories,
-        CheckTrustPolicy? trustPolicy,
         Stopwatch? sharedWatch,
         Dictionary<string, string>? precomputedFileHashes,
         string? precomputedLibraryCs,
@@ -935,14 +923,12 @@ internal static class FocusedCheck
         var hasNamedTargets = request.Targets.Count > 0 || request.AdditionalCallerRoots is { Count: > 0 };
         var isAffectedMode = !hasNamedTargets && !request.SelectAll;
         var requireComplete = isAffectedMode && request.ExampleFilter is null && request.LineFilter is null;
-        var trust = forceExternInvalidation
-            ? SnapshotTrustKind.ExternImplChanged
-            : CheckSnapshotStore.EvaluateTrust(
-                loaded, requireComplete, configFingerprint, libraryCs, implStamps, structureUncertain);
+        var trust = CheckSnapshotStore.EvaluateTrust(
+            loaded, requireComplete, configFingerprint, libraryCs, implStamps, structureUncertain, forceExternInvalidation);
 
         var redaction = DocDiagnosticRedaction.ForBoundModules(boundModules);
         var printedTagKey = priorSnapshotOverride?.PrintedTagKey ?? redaction.PrintedTagKey;
-        var priorEntries = trust is SnapshotTrustKind.Trusted or SnapshotTrustKind.PartialCoverage ? snapshot?.Entries : null;
+        var priorEntries = CheckPolicyFunctions.Compatible(trust) ? snapshot?.Entries : null;
         var samePrintedTags = snapshot?.PrintedTagKey == printedTagKey;
         var protectedBlocks = CheckSnapshotStore.FindProtectedBlocks(allExamples, redaction,
             priorEntries: !request.ForceFresh && samePrintedTags ? priorEntries : null);
@@ -987,14 +973,14 @@ internal static class FocusedCheck
             if (allExamples.Count == 0)
                 return SelectionErrorResult(SelectionErrorKind.NoExamplesInProject, "No examples found in this project.");
 
-            var mustWiden = (trustPolicy?.MustWiden ?? DefaultMustWiden)(trust);
+            var mustWiden = CheckPolicyFunctions.MustWiden(trust);
             var canDiff = !mustWiden && snapshot is not null && !request.ForceFresh;
             if (!canDiff)
             {
                 wasWidened = !request.ForceFresh;
                 widenedReason = request.ForceFresh
                     ? null
-                    : (trustPolicy?.WideningReason ?? DefaultWideningReason)(trust);
+                    : CheckPolicyFunctions.WideningReason(trust);
                 selectedExamples.AddRange(allExamples);
                 foreach (var rule in allOwnRules)
                     ruleReasons[rule] = ([rule], wasWidened ? SelectionReasonKind.Widened : SelectionReasonKind.All);
@@ -1055,11 +1041,9 @@ internal static class FocusedCheck
         var unselectedExamples = allExamples.Where(e => !selectedKeys.Contains(e.EntryKey)).ToList();
         var unselectedRules = allOwnRules.Where(r => !selectedRuleSet.Contains(r)).ToList();
 
-        // EvaluateTrust checks completeness last, so Trusted or PartialCoverage guarantees all other invariants match.
         var canReuse = !request.ForceFresh
             && !wasWidened
-            && snapshot is not null
-            && trust is SnapshotTrustKind.Trusted or SnapshotTrustKind.PartialCoverage;
+            && priorEntries is not null;
 
         if (priorEntries is not null && request.LineFilter is not null && (request.ForceFresh || !samePrintedTags))
             protectedBlocks.UnionWith(CheckSnapshotStore.FindProtectedBlocks(unselectedExamples, redaction, priorEntries: priorEntries));
@@ -1118,7 +1102,7 @@ internal static class FocusedCheck
             {
                 return RunProjectCore(
                     sources, projectDirectory, config, request,
-                    projects, claimedSubdirectories, trustPolicy, sw,
+                    projects, claimedSubdirectories, sw,
                     precomputedFileHashes, precomputedLibraryCs,
                     priorSnapshotOverride: null, artifacts: null, forceExternInvalidation: true, cancellationToken);
             }
@@ -1261,8 +1245,7 @@ internal static class FocusedCheck
                 request.ForceFresh,
                 samePrintedTags,
                 changes,
-                protectedBlocks,
-                trustPolicy)
+                protectedBlocks)
             : [];
 
         return new FocusedCheckResult(moduleDiagnostics, moduleFiles, parsedModules, modulePaths, referenceModules, config)
@@ -1622,29 +1605,8 @@ internal static class FocusedCheck
         return map;
     }
 
-    private static bool DefaultMustWiden(SnapshotTrustKind trust) => trust != SnapshotTrustKind.Trusted;
-
-    internal static string DefaultWideningReason(SnapshotTrustKind trust) => trust switch
-    {
-        SnapshotTrustKind.Trusted => "",
-        SnapshotTrustKind.Missing => "no prior check snapshot (cold run)",
-        SnapshotTrustKind.Corrupt => "prior check snapshot could not be read",
-        SnapshotTrustKind.PartialCoverage => "prior snapshot only covered a partial selection",
-        SnapshotTrustKind.ToolchainChanged => "toolchain version changed since last snapshot",
-        SnapshotTrustKind.GlobalizationChanged => "runtime globalization changed since last snapshot",
-        SnapshotTrustKind.ConfigChanged => "project configuration changed since last snapshot",
-        SnapshotTrustKind.ExternImplChanged => "host extern implementation changed since last snapshot",
-        SnapshotTrustKind.StructureUncertain => "module or declaration structure is uncertain",
-        _ => throw new ArgumentOutOfRangeException(nameof(trust), trust, null),
-    };
-
-    private static Func<CheckInvalidationKind, string> RequireReasonText(CheckTrustPolicy? trustPolicy) =>
-        trustPolicy?.InvalidationReasonText
-        ?? throw new InvalidOperationException("CollectExplanations requires a CheckTrustPolicy with InvalidationReasonText.");
-
     private static CheckExampleExplanation BuildReusedExplanation(
         CachedCheckEntry entry,
-        string reusedReasonText,
         HashSet<(string TargetFunction, string BlockName)>? protectedBlocks = null)
     {
         var isProtected = entry.IsProtected
@@ -1661,7 +1623,7 @@ internal static class FocusedCheck
             entry.Column,
             entry.State,
             CheckInvalidationKind.Reused,
-            reusedReasonText,
+            CheckPolicyFunctions.InvalidationReasonText(CheckInvalidationKind.Reused),
             [],
             isProtected);
     }
@@ -1671,24 +1633,16 @@ internal static class FocusedCheck
         Dictionary<string, VerificationResult> freshByKey,
         List<CachedCheckEntry> reusedEntries,
         CheckSnapshot? snapshot,
-        SnapshotTrustKind trust,
+        SnapshotTrust trust,
         bool canReuse,
         bool forceFresh,
         bool samePrintedTags,
         EntryChanges changes,
-        HashSet<(string TargetFunction, string BlockName)> protectedBlocks,
-        CheckTrustPolicy? trustPolicy)
+        HashSet<(string TargetFunction, string BlockName)> protectedBlocks)
     {
-        var classifyGlobal = trustPolicy?.ClassifyGlobalInvalidation
-            ?? throw new InvalidOperationException("CollectExplanations requires a CheckTrustPolicy with ClassifyGlobalInvalidation.");
-        var classifyEntry = trustPolicy?.ClassifyEntryInvalidation
-            ?? throw new InvalidOperationException("CollectExplanations requires a CheckTrustPolicy with ClassifyEntryInvalidation.");
-        var reasonText = RequireReasonText(trustPolicy);
-
         var explanations = new List<CheckExampleExplanation>(freshDescriptors.Count + reusedEntries.Count);
-        var reusedText = reasonText(CheckInvalidationKind.Reused);
         foreach (var entry in reusedEntries)
-            explanations.Add(BuildReusedExplanation(entry, reusedText, protectedBlocks));
+            explanations.Add(BuildReusedExplanation(entry, protectedBlocks));
 
         if (freshDescriptors.Count > 0)
         {
@@ -1705,26 +1659,12 @@ internal static class FocusedCheck
 
                 CheckInvalidationKind kind;
                 IReadOnlyList<string> depPath = [];
-                string? detailSuffix = null;
+                string detailSuffix;
 
-                if (forceFresh)
+                if (forceFresh || !canReuse && (trust != SnapshotTrust.PartialCoverage || snapshot is null))
                 {
-                    kind = classifyGlobal(trust, true);
-                    detailSuffix = "--fresh";
-                }
-                else if (!canReuse && (trust != SnapshotTrustKind.PartialCoverage || snapshot is null))
-                {
-                    kind = classifyGlobal(trust, false);
-                    detailSuffix = trust switch
-                    {
-                        SnapshotTrustKind.ConfigChanged => "project configuration",
-                        SnapshotTrustKind.GlobalizationChanged => "runtime globalization",
-                        SnapshotTrustKind.ExternImplChanged => "host extern implementation",
-                        SnapshotTrustKind.Missing => "no prior result",
-                        SnapshotTrustKind.Corrupt => "prior snapshot could not be read",
-                        SnapshotTrustKind.StructureUncertain => "module or declaration structure is uncertain",
-                        _ => null,
-                    };
+                    kind = CheckPolicyFunctions.ClassifyGlobalInvalidation(trust, forceFresh);
+                    detailSuffix = CheckPolicyFunctions.GlobalDetail(trust, forceFresh);
                 }
                 else
                 {
@@ -1747,7 +1687,7 @@ internal static class FocusedCheck
                         && (cached!.HasLandingDiagnostic
                             || ((item.IsValueJudgement || needsPublicDetail) && cached.State != VerificationState.Verified));
 
-                    kind = classifyEntry(
+                    kind = CheckPolicyFunctions.ClassifyEntryInvalidation(
                         hasPriorEntry,
                         hasPriorTarget,
                         change.TargetChanged,
@@ -1757,37 +1697,17 @@ internal static class FocusedCheck
                         blockRenamed,
                         priorDetailMissing);
 
-                    if (kind == CheckInvalidationKind.EditedExample)
-                    {
-                        if (earlierStepEdited)
-                            detailSuffix = "earlier step";
-                        else if (!rowOwnChanged && !blockRenamed && change.ExampleOwner is { } owner)
-                            detailSuffix = $"referenced example {owner}";
-                    }
-                    else if (kind == CheckInvalidationKind.MissingResult)
-                    {
-                        detailSuffix = hasPriorEntry ? "prior failure detail not cached" : "no prior result";
-                    }
-                    else if (kind == CheckInvalidationKind.Unknown)
-                    {
-                        if (isPartial && !rowHashChanged)
-                            detailSuffix = "prior snapshot lacked full inputs";
-                        else if (!hasPriorTarget)
-                            detailSuffix = "prior Logic Hash unavailable";
-                        else if (!rowHashChanged && !samePrintedTags && cached?.State != VerificationState.Verified)
-                            detailSuffix = "result protection rechecked";
-                        else if (rowHashChanged && item.DependsOnExtern)
-                            detailSuffix = "extern-dependent source changed";
-                        else if (rowHashChanged && item.IsFlowRow)
-                            detailSuffix = "flow handlers changed";
-                    }
+                    detailSuffix = CheckPolicyFunctions.EntryDetail(kind, new EntryInputs(
+                        hasPriorEntry, hasPriorTarget, isPartial, rowHashChanged, rowOwnChanged,
+                        earlierStepEdited, blockRenamed, change.ExampleOwner ?? "", samePrintedTags,
+                        cached?.State == VerificationState.Verified, item.DependsOnExtern, item.IsFlowRow));
                 }
 
-                var baseText = reasonText(kind);
+                var baseText = CheckPolicyFunctions.InvalidationReasonText(kind);
                 string formattedReason;
                 if (kind == CheckInvalidationKind.ChangedLogicHash && depPath.Count > 1)
                     formattedReason = $"{baseText} (via {string.Join(" -> ", depPath)})";
-                else if (detailSuffix is not null)
+                else if (detailSuffix.Length > 0)
                     formattedReason = $"{baseText} ({detailSuffix})";
                 else
                     formattedReason = baseText;
@@ -2028,7 +1948,7 @@ internal static class FocusedCheck
     private static void SaveUpdatedSnapshot(
         string projectDirectory,
         SnapshotLoadResult loaded,
-        SnapshotTrustKind priorTrust,
+        SnapshotTrust priorTrust,
         string printedTagKey,
         bool isFullOrAffectedSweep,
         bool hasOwnDiagnostics,
@@ -2050,7 +1970,7 @@ internal static class FocusedCheck
         var prior = loaded.Snapshot;
         var priorCompatible = loaded.Status == SnapshotLoadStatus.Ok
             && prior is not null
-            && priorTrust is SnapshotTrustKind.Trusted or SnapshotTrustKind.PartialCoverage;
+            && CheckPolicyFunctions.Compatible(priorTrust);
 
         Dictionary<string, string> BuildFileToModule()
         {

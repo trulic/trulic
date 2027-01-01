@@ -60,11 +60,7 @@ pure SortFamily(typeName: String): SmtSort {
     "Decimal" => SmtSort.RealSort
     "Rational" => SmtSort.RealSort
     "List" => SmtSort.SeqSort
-    "Instant" => SmtSort.IntSort
-    "Duration" => SmtSort.IntSort
-    "Date" => SmtSort.IntSort
-    "Time" => SmtSort.IntSort
-    _ => SmtSort.Uninterpreted
+    _ => IsTimeline(typeName) ? SmtSort.IntSort : SmtSort.Uninterpreted
   }
 
   verify "Sort classification" {
@@ -428,5 +424,47 @@ pure SizeHasHostWidth(receiver: String, member: String): Boolean {
     (receiver: "Wallet", member: "Length") == false
     (receiver: "Rational", member: "Length") == false
     (receiver: "String", member: "Value") == false
+  }
+}
+
+/// Only these counts support arithmetic on a timeline. A duration has no calendar bounds.
+enum Timeline {
+  EpochTicks
+  EpochDays
+  MidnightTicks
+  DurationTicks
+  Other
+}
+
+pure TimelineOf(typeName: String): Timeline {
+  return match typeName {
+    "Instant" => Timeline.EpochTicks
+    "Date" => Timeline.EpochDays
+    "Time" => Timeline.MidnightTicks
+    "Duration" => Timeline.DurationTicks
+    _ => Timeline.Other
+  }
+
+  verify "the unit and origin" {
+    ("Instant") == Timeline.EpochTicks
+    ("Date") == Timeline.EpochDays
+    ("Time") == Timeline.MidnightTicks
+    ("Duration") == Timeline.DurationTicks
+    ("Integer") == Timeline.Other
+    ("LocalDateTime") == Timeline.Other
+    ("CalendarDuration") == Timeline.Other
+  }
+}
+
+pure IsTimeline(typeName: String): Boolean {
+  return TimelineOf(typeName) != Timeline.Other
+
+  verify "time arithmetic" {
+    ("Instant") == true
+    ("Date") == true
+    ("Time") == true
+    ("Duration") == true
+    ("LocalDateTime") == false
+    ("Integer") == false
   }
 }

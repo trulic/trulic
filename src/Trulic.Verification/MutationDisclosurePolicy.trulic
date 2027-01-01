@@ -128,3 +128,50 @@ pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): 
     (EditText.Guard, EditPosition.Value, true) == true
   }
 }
+
+/// Witnesses and suggested rows can repeat the subject's inputs. A field can also appear in the edit itself.
+pure HidesText(
+  statesInputs: Boolean,
+  secret: Boolean,
+  protectedSamples: Boolean,
+  rendersField: Boolean
+): Boolean {
+  return statesInputs && (secret || protectedSamples) || rendersField
+
+  verify "inputs and field values" {
+    (statesInputs: true, secret: true, protectedSamples: false, rendersField: false) == true
+    (statesInputs: true, secret: false, protectedSamples: true, rendersField: false) == true
+    (statesInputs: true, secret: false, protectedSamples: false, rendersField: false) == false
+    (statesInputs: false, secret: true, protectedSamples: true, rendersField: false) == false
+    (statesInputs: false, secret: false, protectedSamples: false, rendersField: true) == true
+  }
+}
+
+/// Cite the rows that caught a visible edit only when the subject allows evidence.
+pure ShowsCatchingRows(
+  byRow: Boolean,
+  byDefect: Boolean,
+  secret: Boolean,
+  visibleEdit: Boolean
+): Boolean {
+  return (byRow || byDefect) && !secret && visibleEdit
+
+  verify "only a row or a defect identifies a catching row" {
+    (byRow: true, byDefect: false, secret: false, visibleEdit: true) == true
+    (byRow: false, byDefect: true, secret: false, visibleEdit: true) == true
+    (byRow: false, byDefect: false, secret: false, visibleEdit: true) == false
+    (byRow: true, byDefect: false, secret: true, visibleEdit: true) == false
+    (byRow: false, byDefect: true, secret: false, visibleEdit: false) == false
+  }
+}
+
+pure ShowsReference(verified: Boolean, secret: Boolean): Boolean {
+  return verified && !secret
+
+  verify "a public row that passed" {
+    (verified: true, secret: false) == true
+    (verified: false, secret: false) == false
+    (verified: true, secret: true) == false
+    (verified: false, secret: true) == false
+  }
+}
