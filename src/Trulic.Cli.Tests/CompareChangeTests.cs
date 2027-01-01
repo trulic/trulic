@@ -82,6 +82,15 @@ public sealed class CompareChangeTests : IDisposable
     }
 
     [Theory]
+    [InlineData("policy")]
+    [InlineData("limits")]
+    public void UnexpectedArgumentsPointToTheActiveCommand(string command)
+    {
+        var result = Report(2, command, "Shop.Discount", "--extra");
+        Assert.Equal($"Invalid arguments. See trulic compare {command} --help.", (string?)result["error"]);
+    }
+
+    [Theory]
     [InlineData("intended", 0, 0, 1)]
     [InlineData("missing", 1, 1, 0)]
     [InlineData("standard", 1, 2, 3)]
@@ -128,6 +137,8 @@ public sealed class CompareChangeTests : IDisposable
         Write("old", fee);
         Write("new", broken ? fee.Replace("12", "15") : fee.Replace("> 20 ? 12 : 5", "<= 20 ? 5 : 12"));
         var result = Report(broken ? 1 : 0, "limits", Parcel);
+        Assert.Equal("Discovered limits on successful returns. These describe the current code. They are not requirements. This check excludes author claims.",
+            (string?)result["scope"]);
         var limits = result["limits"]!.AsArray();
         Assert.Equal(2, limits.Count);
         Assert.Equal(["at most 12", "at least 5"], limits.Select(l => (string?)l!["condition"]));
@@ -369,7 +380,7 @@ public sealed class CompareChangeTests : IDisposable
             Price.Fee — Violated
             Baseline {report["baseline"]!["source"]}
             Candidate {report["candidate"]!["source"]}
-            Discovered limits on successful returns. These describe the current code. They are not requirements.
+            Discovered limits on successful returns. These describe the current code. They are not requirements. This check excludes author claims.
             at most Max (12.50) — violation
               Baseline proven and checked on 200 inputs.
               {input}
@@ -382,6 +393,111 @@ public sealed class CompareChangeTests : IDisposable
         var folder = Directory.CreateDirectory(Path.Combine(old, "docs", "generated")).FullName;
         File.WriteAllText(Path.Combine(folder, "docs.json"), "invalid");
         Assert.True(JsonNode.DeepEquals(report, Report(1, "limits", "Price.Fee")));
+    }
+
+    [Fact]
+    public void TheOldCeilingStillAppliesWhenTheResultTypeChanges()
+    {
+        const string rule = """
+            module Price
+            type Fee: Integer
+                check value >= 0 && value <= 12 rejects Bad
+                verify "valid" {
+                    (0) == 0
+                    (-1) rejects Fee.Bad
+                    (12) == 12
+                    (13) rejects Fee.Bad
+                }
+            pure Charge(kg: Integer): Fee {
+                return kg > 20 ? 12 : 5
+                verify "fees" {
+                    (20) == 5
+                    (21) == 12
+                }
+            }
+            """;
+        Write("old", rule);
+        Write("new", rule.Replace("12", "15").Replace("13", "16"));
+        var result = Report(1, "limits", "Price.Charge");
+        var limits = result["limits"]!.AsArray();
+        Assert.Equal(["at most 12", "at least 5"], limits.Select(l => (string?)l!["condition"]));
+        Assert.Equal(["violation", "holds"], limits.Select(l => (string?)l!["finding"]));
+        Assert.Equal([true, false], limits.Select(l => (bool)l!["impliedByResultType"]!));
+        var witness = limits[0]!["replay"]!;
+        Assert.Equal("12", (string?)witness["baseline"]!["value"]);
+        Assert.Equal("15", (string?)witness["candidate"]!["value"]);
+    }
+
+    [Fact]
+    public void ANewlyAcceptedCaseCannotHideAViolationOnACommonInput()
+    {
+        Write("old", """
+            module Price
+            error Refusal { Closed }
+            pure Fee(open: Boolean): Integer rejects Refusal
+                check open rejects Refusal.Closed
+            {
+                return 12
+                verify "fees" {
+                    (true) == 12
+                    (false) rejects Refusal.Closed
+                }
+            }
+            """);
+        Write("new", """
+            module Price
+            pure Fee(open: Boolean): Integer {
+                return 15
+                verify "fee" { (true) == 15 }
+            }
+            """);
+        var result = Report(1, "limits", "Price.Fee");
+        Assert.Equal("The revisions admit different inputs or return on different inputs.", (string?)Assert.Single(result["gaps"]!.AsArray()));
+        var limits = result["limits"]!.AsArray();
+        Assert.Equal(["violation", "unresolved"], limits.Select(l => (string?)l!["finding"]));
+        var witness = limits[0]!["replay"]!;
+        Assert.Equal("open = true", (string?)witness["input"]);
+        Assert.Equal("12", (string?)witness["baseline"]!["value"]);
+        Assert.Equal("15", (string?)witness["candidate"]!["value"]);
+    }
+
+    [Fact]
+    public void AHardLinkCannotMakeTheCandidateItsOwnPolicy()
+    {
+        const string rule = """
+            module Price
+            pure Fee(open: Boolean): Integer {
+                return open ? 15 : 0
+                verify "fee" {
+                    (true) == 15
+                    (false) == 0
+                }
+            }
+            """;
+        var path = Write("old", rule.Replace("15", "10"));
+        var candidate = Write("new", rule + """
+
+            pure Required(open: Boolean): Boolean {
+                return open
+                verify "open" { (true) == true }
+            }
+            pure Expected(open: Boolean): Integer {
+                return Fee(open)
+                verify "rate" { (true) == 15 }
+            }
+            """);
+        var project = Directory.CreateDirectory(Path.Combine(_root, "request")).FullName;
+        File.Copy(Path.Combine(path, "trulic.json"), Path.Combine(project, "trulic.json"));
+        var source = Path.Combine(candidate, "Rule.trulic");
+        var alias = Path.Combine(project, "Request.trulic");
+        var command = OperatingSystem.IsWindows()
+            ? new System.Diagnostics.ProcessStartInfo("fsutil") { ArgumentList = { "hardlink", "create", alias, source } }
+            : new System.Diagnostics.ProcessStartInfo("ln") { ArgumentList = { source, alias } };
+        using var link = System.Diagnostics.Process.Start(command)!;
+        link.WaitForExit();
+        Assert.Equal(0, link.ExitCode);
+        var report = Report(2, "policy", "Price.Fee", "--policy", "request");
+        Assert.Equal("Use a separate policy project that shares no source files with either revision.", (string?)report["error"]);
     }
 
     [Fact]

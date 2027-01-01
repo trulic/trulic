@@ -15,7 +15,7 @@ _Project: `src/Trulic.Verification`_
 - a lower limit · `AlreadyStated` · verified
 - a strict lower limit · `AlreadyStated` · verified
 
-**Evidence in this build** · source `e2d290759c12`
+**Evidence in this build** · source `3812ced1e10c`
 
 - **Build:** passed
 - **Examples:** 34 passed ([Judge](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/4a75646765) 9, [Saves](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/5361766573) 5, [AlreadyStated](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/416c7265616479537461746564) 20)
@@ -232,11 +232,11 @@ What the interpreter showed about the solver's answer. A check that did not run 
 
 ## Verification work
 
-- `Trulic.Verification.DiscoveryPolicy.AlreadyStated` arguments · routine check · reached the input budget. Distinct inputs 41 of 41, checked 41, excluded 0, lost 0. Evaluator calls 41. Evaluator only. Sources Example 20, Boundary 17, Draw 4. Independent draws 4. Generator 5, seed 42.
+- `Trulic.Verification.DiscoveryPolicy.AlreadyStated` arguments · routine check · reached the input budget. Distinct inputs 39 of 39, checked 39, excluded 0, lost 0. Evaluator calls 39. Evaluator only. Sources Example 20, Boundary 16, Draw 3. Independent draws 3. Generator 5, seed 42.
 - `Trulic.Verification.DiscoveryPolicy.Judge` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.DiscoveryPolicy.Saves` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 58. Evaluator calls 58, emitted calls 0, reused observations 0.
+- Inputs from the budget 56. Evaluator calls 56, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

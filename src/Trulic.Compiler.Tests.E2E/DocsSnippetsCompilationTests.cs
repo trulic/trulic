@@ -214,6 +214,8 @@ public class DocsSnippetsCompilationTests
         "docs/guide/modeling.md#Guide.Discounts",
         "docs/guide/tooling/README.md#Fees",
         "docs/guide/tooling/README.md#Postage",
+        "docs/guide/tooling/README.md#Request",
+        "docs/guide/tooling/README.md#Shop",
         "docs/guide/modeling.md#Guide.SafeDivide",
         "docs/guide/integration/README.md#Guide.Trials",
         "docs/guide/modeling.md#Risk.Policy",
@@ -591,6 +593,8 @@ public class DocsSnippetsCompilationTests
         ("docs/guide/modeling.md#Guide.Discounts", 2),
         ("docs/guide/tooling/README.md#Fees", 4),
         ("docs/guide/tooling/README.md#Postage", 2),
+        ("docs/guide/tooling/README.md#Request", 6),
+        ("docs/guide/tooling/README.md#Shop", 4),
         ("docs/guide/modeling.md#Guide.SafeDivide", 4),
         ("docs/guide/integration/README.md#Guide.Trials", 6),
         ("docs/guide/modeling.md#Risk.Policy", 2),
@@ -768,8 +772,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(67, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(68, claims.Count);
+        Assert.Equal(68, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(69, claims.Count);
     }
 
     [Fact]

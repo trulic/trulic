@@ -8,7 +8,7 @@ using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Discovery;
 
-internal sealed record LimitCheck(string Condition, int BaselineChecks, int CandidateChecks,
+internal sealed record LimitCheck(string Condition, bool ImpliedByResultType, int BaselineChecks, int CandidateChecks,
     string Finding, RevisionCase? Replay, string? Reason);
 
 internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gaps)
@@ -26,7 +26,8 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
             candidate.Function.ReturnType.BaseTypeName(candidate.Module.Analysis))
             throw new InvalidDataException("Incompatible numeric result types.");
 
-        var discovery = PropertyDiscovery.Run(baseline.Project, new(true, baseline.Name) { Limit = budget }, token);
+        var discovery = PropertyDiscovery.Run(baseline.Project,
+            new(true, baseline.Name) { Limit = budget, IncludeTypeLimits = true }, token);
         var report = new LimitAssessment([], []);
         if (discovery.Left > 0) report.Gaps.Add($"The baseline search left {discovery.Left} questions after {budget} checks.");
         foreach (var open in discovery.Properties.Where(p => p.Answer is Answer.Undecided or Answer.Contradicted))
@@ -38,7 +39,8 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
             return report;
         }
 
-        var scope = ScopeGap(baseline, candidate, token);
+        var observations = new List<Observation>();
+        var scope = ScopeGap(baseline, candidate, observations, token);
         if (scope is not null) report.Gaps.Add(scope);
         var results = PropertyDiscovery.Recheck(candidate, [.. prior.Select(p => p.Candidate.ForRevision(candidate))], token);
         foreach (var (old, current) in prior.Zip(results))
@@ -48,9 +50,16 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
             var replay = new RevisionReplay([], [], []);
             var witness = current.Answer == Answer.Disproved && current.Counterexample is { } args
                 ? replay.RunPair(baseline, candidate, candidate.Order(args), [new("candidate", "counterexample")], token) : null;
+            // The solver can choose a newly accepted input even when a common input breaks the same limit.
             var violation = witness is not null && Violates(old.Candidate, witness);
+            if (!violation && current.Answer == Answer.Disproved &&
+                observations.FirstOrDefault(pair => Violates(old.Candidate, pair)) is { } common)
+            {
+                witness = common;
+                violation = true;
+            }
             var held = current.Answer == Answer.Confirmed && scope is null;
-            report.Limits.Add(new(condition, old.Cases, current.Cases, violation ? "violation" : held ? "holds" : "unresolved",
+            report.Limits.Add(new(condition, old.OfType, old.Cases, current.Cases, violation ? "violation" : held ? "holds" : "unresolved",
                 witness?.Replay, violation || held ? null : current.Answer == Answer.Confirmed ? scope :
                 replay.Skipped.FirstOrDefault()?.Reason ?? Reason(current)));
         }
@@ -75,7 +84,7 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
         return Holds(pair.Before.Value) && !Holds(pair.After.Value);
     }
 
-    private static string? ScopeGap(RevisionRule baseline, RevisionRule candidate, CancellationToken token)
+    private static string? ScopeGap(RevisionRule baseline, RevisionRule candidate, List<Observation> observations, CancellationToken token)
     {
         var before = LogicHasher.ComputeTargetHashes(baseline.Project.Modules, baseline.Project.Analysis!.Analyses);
         var after = LogicHasher.ComputeTargetHashes(candidate.Project.Modules, candidate.Project.Analysis!.Analyses);
@@ -90,7 +99,7 @@ internal sealed record LimitAssessment(List<LimitCheck> Limits, List<string> Gap
         // A numeric claim covers only calls that return. A tighter rejection check can make the old bound vacuous.
         if (Same(baseline.Name) || baseline.Function.EffectiveRejects is null && candidate.Function.EffectiveRejects is null
             && baseline.Function.Parameters.All(p => SameType(p.Type.Type!))) return null;
-        var scope = RevisionReplay.Compare(baseline, candidate, token, conditions: []);
+        var scope = RevisionReplay.Compare(baseline, candidate, token, conditions: [], observe: observations.Add);
         if (scope.Cases.Any(c => c.Baseline.Kind != c.Candidate.Kind) ||
             scope.Skipped.Any(c => c.Input is not null && c.Reason == RevisionReplay.Incompatible))
             return "The revisions admit different inputs or return on different inputs.";

@@ -3,7 +3,7 @@ status: accepted
 date: 2027-01-01
 ---
 
-# ADR-0136. Check a change against an independent condition
+# ADR-0137. Check a change against an independent condition
 
 A reviewer can ask for a discount of 15% and get 10% in both revisions ([#2125](https://github.com/trulic/trulic/issues/2125)).
 An edit can also raise a fee above a limit that nobody required ([#1824](https://github.com/trulic/trulic/issues/1824)).
@@ -21,6 +21,7 @@ An approval or an example alone cannot say what must happen for other inputs.
 
 For a discovered limit, keep the original number even if its name now means something else.
 A fresh search of the candidate alone could miss the old question after a refactor.
+The guide can omit a proven bound that the result type implies. A comparison must keep it because the type can change too.
 A rule that refuses more calls can also keep a ceiling on fewer results.
 Require evidence for the scope as well as the bound.
 

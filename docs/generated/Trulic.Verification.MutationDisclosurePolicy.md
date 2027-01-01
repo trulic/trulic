@@ -21,7 +21,7 @@ _Project: `src/Trulic.Verification`_
 - Text per operator · `TextOf` · verified
 - Shown unless it can state a protected result · `ShowsEdit` · verified
 
-**Evidence in this build** · source `e2d290759c12`
+**Evidence in this build** · source `3812ced1e10c`
 
 - **Build:** passed
 - **Examples:** 33 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)
@@ -191,10 +191,10 @@ Where the edited source stands in its declaration.
 
 ## Verification work
 
-- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 41 of 41, checked 41, excluded 0, lost 0. Evaluator calls 41. Evaluator only. Sources Example 27, Boundary 11, Draw 4. Independent draws 4. Generator 5, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · reached the input budget. Population 52 before admission. Distinct inputs 38 of 38, checked 38, excluded 0, lost 0. Evaluator calls 38. Evaluator only. Sources Example 27, Boundary 9, Draw 3. Independent draws 3. Generator 5, seed 42.
 - `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 1.
-- Inputs from the budget 59. Evaluator calls 59, emitted calls 0, reused observations 0.
+- Inputs from the budget 56. Evaluator calls 56, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

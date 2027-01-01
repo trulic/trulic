@@ -49,6 +49,9 @@ internal sealed record DiscoverySearch(bool Wide = false, string? Rule = null, D
 
     internal int Limit { get; init; } = DefaultLimit;
 
+    /// <summary>A later revision can change the result type along with the rule.</summary>
+    internal bool IncludeTypeLimits { get; init; }
+
     /// <summary>The solver steps for each request, or 0 for the steps that a claim gets.</summary>
     internal uint Steps { get; init; }
 
@@ -106,9 +109,10 @@ internal static class PropertyDiscovery
         var answers = Answers(run, chosen, search, taint, token, out var fresh);
 
         // A stronger limit on the same side already gives a weaker one, such as 0 for -1.
-        var limits = answers.Where(p => p is { Answer: Answer.Confirmed, OfType: false, Candidate.Number: not null })
+        var visible = answers.Where(p => search.IncludeTypeLimits || !p.OfType);
+        var limits = visible.Where(p => p is { Answer: Answer.Confirmed, Candidate.Number: not null })
             .ToLookup(p => p.Candidate.Target + p.Candidate.Operator, StringComparer.Ordinal);
-        var kept = answers.Where(p => !p.OfType && !(p.Answer == Answer.Confirmed && p.Candidate.Number is { } number
+        var kept = visible.Where(p => !(p.Answer == Answer.Confirmed && p.Candidate.Number is { } number
             && limits[p.Candidate.Target + p.Candidate.Operator].Any(other => p.Candidate.Side == Side.AtMost
                 ? other.Candidate.Number < number : other.Candidate.Number > number))).ToList();
         return new(kept, chosen.Count, total - chosen.Count, hidden) { Checked = fresh, Implied = answers.Count - kept.Count };

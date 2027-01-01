@@ -26,7 +26,7 @@ app.Configure(config =>
     if (args is ["compare", "policy" or "limits", ..])
         config.SetExceptionHandler((exception, _) => ChangeReport.Error(args.Contains("--json", StringComparer.Ordinal),
             exception is CommandParseException or CommandRuntimeException
-                ? $"Invalid arguments. See trulic compare {args[1]} --help." : "The comparison could not finish."));
+                ? ChangeReport.InvalidArguments(args[1]) : "The comparison could not finish."));
     if (args is ["compare", "revisions", ..])
         config.SetExceptionHandler((exception, _) => CompareRevisionsCommand.Error(
             args.Contains("--json", StringComparer.Ordinal), exception is CommandParseException or CommandRuntimeException

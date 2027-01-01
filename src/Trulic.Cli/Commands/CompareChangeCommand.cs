@@ -53,6 +53,8 @@ internal static class ChangeReport
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
+    internal static string InvalidArguments(string command) => $"Invalid arguments. See trulic compare {command} --help.";
+
     internal static int Error(bool json, string reason)
     {
         Write(json ? JsonSerializer.Serialize(new { version = 1, verdict = Verdict.Unresolved, error = reason }, Json)
@@ -67,7 +69,7 @@ internal static class ChangeReport
         try
         {
             if (context.Remaining.Parsed.Count != 0 || context.Remaining.Raw.Count != 0)
-                return Error(settings.Json, "Invalid arguments. See trulic compare --help.");
+                return Error(settings.Json, InvalidArguments(settings is ComparePolicyCommand.Settings ? "policy" : "limits"));
             if (settings is ComparePolicyCommand.Settings policy && string.IsNullOrWhiteSpace(policy.Policy))
                 return Error(settings.Json, "Specify --policy with the directory of the independent policy project.");
             var before = ComparisonProject.Read("baseline", settings.Baseline, token);
@@ -106,18 +108,20 @@ internal static class ChangeReport
             }
 
             var limits = LimitAssessment.Check(left, right, DiscoverCommand.Limit, token);
+            const string scope = "Discovered limits on successful returns. " + DiscoveryOutput.Notice + " This check excludes author claims.";
             if (settings.Json)
                 Write(JsonSerializer.Serialize(new
                 {
-                    version, target, baseline, candidate, limits.Verdict, limits.Limits, limits.Gaps,
+                    version, target, baseline, candidate, scope, limits.Verdict, limits.Limits, limits.Gaps,
                 }, Json));
             else
             {
                 Header(limits.Verdict);
-                Write("Discovered limits on successful returns. " + DiscoveryOutput.Notice);
+                Write(scope);
                 foreach (var limit in limits.Limits)
                 {
                     Write($"{limit.Condition} — {limit.Finding}");
+                    if (limit.ImpliedByResultType) Write("  The baseline result type also implies this limit.");
                     Write("  Baseline proven and checked on " + DiscoveryOutput.Count(limit.BaselineChecks, "input") + ".");
                     if (limit.CandidateChecks > 0)
                         Write("  Candidate proven and checked on " + DiscoveryOutput.Count(limit.CandidateChecks, "input") + ".");

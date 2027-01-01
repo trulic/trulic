@@ -38,9 +38,12 @@ internal sealed record ComparisonProject(TrulicRoot Root, SourceMap Map, List<Ve
 
     internal void RequireIndependentOf(ComparisonProject baseline, ComparisonProject candidate)
     {
-        var paths = baseline.Runs.Concat(candidate.Runs).SelectMany(r => r.ModulePaths)
-            .Select(ProjectFolders.Canonical).ToHashSet(ProjectFolders.Comparer);
-        if (Runs.SelectMany(r => r.ModulePaths).Any(path => paths.Contains(ProjectFolders.Canonical(path))))
-            throw new InvalidDataException("Use a separate policy project that shares no source files with either revision.");
+        var revisions = baseline.Runs.Concat(candidate.Runs).SelectMany(r => r.Sources.Values)
+            .ToLookup(source => source.Text, StringComparer.Ordinal);
+        foreach (var source in Runs.SelectMany(r => r.Sources.Values))
+        foreach (var other in revisions[source.Text])
+            if (ProjectFolders.SamePath(source.Path!, other.Path!) ||
+                SourceFileIdentity.Read(source.Path!) == SourceFileIdentity.Read(other.Path!))
+                throw new InvalidDataException("Use a separate policy project that shares no source files with either revision.");
     }
 }
