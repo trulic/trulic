@@ -481,19 +481,15 @@ public static class IntrinsicCallAnalyzer
         {
             var scope = hir.ScopeAt(node);
             if (node is not BoundCall call
-                || KeyedRow(call, scope, hir) is not (_, var baseType, var kind, var expected)
+                || KeyedRow(call, scope, hir) is not (_, var baseType, _, var expected)
                 || expected.Count != call.Arguments.Length)
             {
                 continue;
             }
-            var element = kind is "List" or "Set" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
-            var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
-                ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
-                : ((BoundType?)null, (BoundType?)null);
             for (var i = 0; i < expected.Count; i++)
             {
                 if (IntrinsicCallSignatures.ArgumentSlot(
-                        expected[i], element, mapKey, mapValue, analysis, call.Location) is not { } slot)
+                        expected[i], baseType, analysis, call.Location) is not { } slot)
                     continue;
                 var arg = HirBinder.Unwrap(call.Arguments[i]);
                 if (!arg.Synthesized
@@ -560,10 +556,6 @@ public static class IntrinsicCallAnalyzer
             && analysis.Facts.HasSiblingRefusalBelow(HirBinder.Unwrap(receiverObj).Syntax, analysis))
             return;
 
-        var element = kind is "List" or "Set" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
-        var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
-            ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
-            : ((BoundType?)null, (BoundType?)null);
         // A container converts to its slot as at a declared slot, but not to the type that a list at an inferred slot has by itself.
         var own = analysis.Facts.JudgedReceiverOf(call.Syntax);
         for (var i = 0; i < expected.Count; i++)
@@ -573,10 +565,11 @@ public static class IntrinsicCallAnalyzer
             if ((own is null || call.ReceiverType is not { } built || ModuleAnalysis.SameType(own, built))
                 && analysis.IsFoldStepItem(argExpr.Syntax)) continue;
             var slot = IntrinsicCallSignatures.ArgumentSlot(
-                expected[i], element, mapKey, mapValue, analysis, call.Location);
+                expected[i], baseType, analysis, call.Location);
             if (analysis.Facts.HasSiblingRefusalBelow(argExpr.Syntax, analysis)) continue;
-            // The result slot already checks the item in List.add, which can widen with the list.
-            if (slot is not null && (kind, memberName) != ("List", "add")
+            // A declared list slot checks the added item itself and can widen it with the list.
+            var checkedAtResult = kind == "List" && memberName == "add" && analysis.Facts.SlotAt(call.Syntax) is not null;
+            if (!checkedAtResult && slot is not null
                 && analysis.ResolveBaseType(slot)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
                 IntegerRangeAnalyzer.CheckSlotLiterals(argExpr, slot, analysis, diagnostics);
             var argument = MemberCallAnalyzer.ReadType(argExpr, scope, analysis);

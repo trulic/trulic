@@ -46,7 +46,7 @@ internal sealed record RevisionReplay(List<RevisionCase> Cases, List<SkippedCase
         void Add(RevisionRule rule, object?[] values, ReplayOrigin origin)
         {
             var ordered = rule.Order(values);
-            var key = string.Join("/", ordered.Select(DecisionEvidence.ReplayIdentity));
+            var key = string.Join("/", ordered.Select(DecisionEvidence.ReplayInputIdentity));
             if (!inputs.TryGetValue(key, out var input)) inputs.Add(key, input = new(ordered, []));
             if (!input.Origins.Contains(origin)) input.Origins.Add(origin);
         }
@@ -307,7 +307,7 @@ internal sealed class RevisionRule
             var index = i < _offset ? -1 : _order[i - _offset];
             var type = Slot(i);
             if (SampleValues.FromEvaluator(ordered[i], payload: PayloadInOrder) is not { } raw || Land(raw, type) is not { } landed ||
-                DecisionEvidence.ReplayIdentity(landed) != DecisionEvidence.ReplayIdentity(ordered[i])) return null;
+                DecisionEvidence.ReplayInputIdentity(landed) != DecisionEvidence.ReplayInputIdentity(ordered[i])) return null;
             local[index + _offset] = landed;
         }
         return local;

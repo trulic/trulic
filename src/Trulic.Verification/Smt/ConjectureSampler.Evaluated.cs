@@ -199,7 +199,28 @@ public sealed partial class ConjectureSampler
 
         private string ShownCompletion() => _completed is not { } values ? "the input is outside its type"
             : string.Join(", ", _scope.Block.Binders.Select((binder, i) =>
-                $"{binder.SourceName} = {Show(SampleValues.FromEvaluator(values[i]))}"));
+                $"{binder.SourceName} = {ShowInput(values[i], binder.Type!)}"));
+
+        private string ShowInput(object? value, BoundType type)
+        {
+            var analysis = Module.Analysis;
+            var basis = analysis.ResolveBaseType(type)?.Base ?? type;
+            return value switch
+            {
+                EvaluatedAlias alias => ShowInput(alias.Value, basis),
+                TrulicSet<object> set when set.Length == 0 => basis.Name.Format() + " { }",
+                EvaluatedRecord record => record.HostTypeName + " { " +
+                    string.Join(", ", record.FieldNames.Select((name, i) => name + ": " +
+                        (analysis.MemberTypeOf(basis, name) is { } field
+                            ? ShowInput(record.Values[i], field)
+                            : Show(SampleValues.FromEvaluator(record.Values[i]))))) + " }",
+                TrulicList<object?> list when basis.TypeArguments is [var item] =>
+                    "[" + string.Join(", ", list.Select(entry => ShowInput(entry, item))) + "]",
+                Trulic.Runtime.Option<object?> { IsSome: true } option when basis.TypeArguments is [var item] =>
+                    $"Some({ShowInput(option.Value, item)})",
+                _ => Show(SampleValues.FromEvaluator(value)),
+            };
+        }
 
         // The first completion takes the plainest value of each open part, and the later ones draw.
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",

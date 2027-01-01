@@ -267,6 +267,15 @@ internal static class IntrinsicCallSignatures
             : null;
 
     public static BoundType? ArgumentSlot(
+        IntrinsicArgument argument, BoundType receiver, ModuleAnalysis analysis, SourceLocation location)
+    {
+        var element = receiver is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Set" }, TypeArguments: [var item] }
+            ? item : null;
+        var map = BuiltInArguments(receiver, "Map", 2);
+        return ArgumentSlot(argument, element, map?[0], map?[1], analysis, location);
+    }
+
+    public static BoundType? ArgumentSlot(
         IntrinsicArgument argument,
         BoundType? element,
         BoundType? mapKey,

@@ -908,6 +908,10 @@ internal sealed partial class CoreInterpreter
                 return value is Option<object?>;
             case BoundTypeIdentity.BuiltIn { Name: "Map" }:
                 return value is TrulicMap<object, object?>;
+            case BoundTypeIdentity.BuiltIn { Name: "Set" }:
+                return value is TrulicSet<object>;
+            case BoundTypeIdentity.BuiltIn { Name: MapEntry.TypeName }:
+                return value is KeyValuePair<object, object?>;
             case BoundTypeIdentity.Declared when TraitConformance.TraitOf(type, analysis) is not null:
                 return value is EvaluatedRecord held && TraitConformance.Declares(DeclaredTypeOf(held, type.Location), type, analysis);
             case BoundTypeIdentity.Declared declared:

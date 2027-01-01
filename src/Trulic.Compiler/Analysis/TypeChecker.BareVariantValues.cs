@@ -768,22 +768,18 @@ public sealed partial class TypeChecker
         Dictionary<string, string> scopeNames,
         BoundModule hir)
     {
-        if (KeyedIntrinsicCall(call, scope, scopeNames, hir) is not (var memberName, var baseType, var kind, var expected)
+        if (KeyedIntrinsicCall(call, scope, scopeNames, hir) is not (var memberName, var baseType, _, var expected)
             || expected.Count != call.Arguments.Length)
         {
             return;
         }
         var analysis = hir.Analysis;
-        var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
-        var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
-            ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
-            : ((BoundType?)null, (BoundType?)null);
         for (var i = 0; i < expected.Count; i++)
         {
             var argument = call.Arguments[i];
             if (!MayHoldBareVariant(argument))
                 continue;
-            if (IntrinsicCallSignatures.ArgumentSlot(expected[i], element, mapKey, mapValue, analysis, call.Location)
+            if (IntrinsicCallSignatures.ArgumentSlot(expected[i], baseType, analysis, call.Location)
                 is not { } slot)
                 continue;
             var origin = slot.Identity is BoundTypeIdentity.Declared declared

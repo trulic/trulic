@@ -805,6 +805,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
     [Theory]
     [InlineData("x: Line", "Line { Name: \"a\", Tags: [], Rush: false }", "x.Name.Length > 0 || x.Rush", VerificationState.Failed, "x = Line { Name: \"\", Tags: [], Rush: false }")]
     [InlineData("x: String", "\"\"", "x.Length <= 100", VerificationState.Failed, "x = String { Length: 101 }")]
+    [InlineData("x: Access", "Access { Grants: Set<Integer> { 1 } }", "x.Grants.Length >= 1", VerificationState.Failed, "x = Access { Grants: Set<Integer> { } }")]
+    [InlineData("x: Set<Integer>", "Set<Integer> { 1 }", "x.Length >= 1", VerificationState.Failed, "x = Set<Integer> { }")]
     [InlineData("x: List<Integer>", "[]", "x.Length < 2", VerificationState.Failed, "x = [0, 0]")]
     [InlineData("x: List<Large>", "[]", "x.Length < 2", VerificationState.Failed, "x = [101, 101]")]
     [InlineData("x: String, y: String", "x: \"\", y: \"\"", "x == y", VerificationState.Failed, "x = \"B\", y = \"A\"")]
@@ -828,6 +830,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               check value > 100 rejects TextError.Refused
             type Day: Date
               check value >= "2024-02-28" && value <= "2024-03-01" rejects TextError.Refused
+            shape Access { Grants: Set<Integer> }
             shape Line {
               Name: String
               Tags: List<String>

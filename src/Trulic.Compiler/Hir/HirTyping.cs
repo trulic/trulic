@@ -6367,16 +6367,13 @@ internal sealed partial class HirTyping
                 return [_analysis.BuiltInType(counted, call.Location)];
             if (receiver is null
                 || _analysis.ResolveBaseType(receiver)?.Base is not
-                    { Identity: BoundTypeIdentity.BuiltIn kind, TypeArguments: var arguments }
+                    { Identity: BoundTypeIdentity.BuiltIn kind } baseType
                 || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member) is not { Count: > 0 } slots)
                 return null;
             // Of the types that a scalar's member takes, only a `Duration` types a literal. The analyzer judges the others.
             if (kind.Name is not ("List" or "Map" or "Set") && slots.All(slot => slot.Type != "Duration")) return null;
-            var element = kind.Name is "List" or "Set" && arguments.Count == 1 ? arguments[0] : null;
-            var key = kind.Name == "Map" && arguments.Count == 2 ? arguments[0] : null;
-            var value = kind.Name == "Map" && arguments.Count == 2 ? arguments[1] : null;
             return slots
-                .Select(slot => IntrinsicCallSignatures.ArgumentSlot(slot, element, key, value, _analysis, call.Location))
+                .Select(slot => IntrinsicCallSignatures.ArgumentSlot(slot, baseType, _analysis, call.Location))
                 .ToList();
         }
 

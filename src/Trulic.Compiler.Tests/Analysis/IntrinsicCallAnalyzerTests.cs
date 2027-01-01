@@ -24,6 +24,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("xs.add(9223372036854775808)")]
     [InlineData("xs.remove(9223372036854775808)")]
     [InlineData("xs.contains(9223372036854775808)")]
+    [InlineData("[1].add(9223372036854775808).Length")]
     [InlineData("xs.Values.indexOf(9223372036854775808)")]
     [InlineData("xs.Values.contains(9223372036854775808)")]
     [InlineData("List.Range(9223372036854775808, 1)")]
@@ -41,6 +42,27 @@ public sealed class IntrinsicCallAnalyzerTests
             """));
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
         Assert.Equal("integer literal `9223372036854775808` is outside the runtime range [-9223372036854775808, 9223372036854775807] of the `Integer` slot required here", diagnostic.Message);
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("remove")]
+    [InlineData("contains")]
+    public void SetMethodsCheckTheOwnerOfABareCase(string method)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module App
+            union Status { Open, Closed(Why: String) }
+            union Other { Gone }
+            pure Pick(xs: Set<Status>): Integer {
+              let _result = xs.{{method}}(Gone)
+              return xs.Length
+
+              verify "empty" { (Set<Status> { }) == 0 }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, diagnostic.Code);
+        Assert.Equal((5, 21 + method.Length), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     [Theory]
