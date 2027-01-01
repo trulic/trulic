@@ -228,7 +228,7 @@ internal static class InspectionCommand
                 Console.WriteLine($"  Case {item.Number} — {Phrase(item.Result)}");
                 foreach (var (index, step) in item.Steps.Index())
                 {
-                    Console.WriteLine($"    {index + 1}. {step.Rule ?? "Unknown command"} — {Phrase(step.Result)}");
+                    Console.WriteLine($"    {index + 1}. {step.Rule ?? "Unresolved command"} — {Phrase(step.Result)}");
                     if (step.Difference is not null) Console.WriteLine($"      First difference — {step.Difference}");
                     if (step.Compared is { } parts) Console.WriteLine($"      Compared — {string.Join(", ", parts)}");
                     if (step.Ignored is { Length: > 0 } ignored) Console.WriteLine($"      Ignored — {string.Join(", ", ignored)}");

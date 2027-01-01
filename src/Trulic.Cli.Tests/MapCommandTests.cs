@@ -554,6 +554,23 @@ public sealed class MapCommandTests : IDisposable
 
             """, lines[lines.IndexOf("Host test ", StringComparison.Ordinal)..lines.IndexOf("union Shop.Prices", StringComparison.Ordinal)]);
         Assert.Equal(before, File.ReadAllText(page));
+        var index = In("docs/generated/docs.json");
+        var artifact = File.ReadAllText(index);
+        var broken = JsonNode.Parse(artifact)!;
+        var pages = broken["files"]!.AsArray();
+        pages.Add(pages.Single(p => (string?)p!["name"] == "Shop.Prices.md")!.DeepClone());
+        File.WriteAllText(index, broken.ToJsonString());
+        var retained = Reports(Show("Go"))[0]!;
+        Assert.Equal("current", (string?)retained["status"]);
+        Assert.Null(retained["cases"]![0]!["steps"]![0]!["guide"]);
+        File.WriteAllText(index, artifact);
+        var mixed = JsonNode.Parse(record)!;
+        mixed["cases"]![0]!["steps"]![2]!["command"] = null;
+        File.WriteAllText(In("checkout.json"), mixed.ToJsonString());
+        var failed = Reports(Show("Go"))[0]!["cases"]![0]!;
+        Assert.Equal("differs", (string?)failed["result"]);
+        Assert.Equal("""{"result":"notRun","match":"unresolved"}""", failed["steps"]![2]!.ToJsonString());
+        File.WriteAllText(In("checkout.json"), record);
         File.AppendAllText(page, "edited");
         Assert.Null(Reports(Show("Go"))[0]!["cases"]![0]!["steps"]![0]!["guide"]);
         File.WriteAllText(In("checkout.json"), record.Replace(app, new string('0', 64), StringComparison.Ordinal));
@@ -573,19 +590,25 @@ public sealed class MapCommandTests : IDisposable
         Domain();
         var domain = Digest.Of(File.ReadAllBytes(In("Domain.dll")));
         var record = $$$"""
-            {"version":1,"test":"Checkout.Custom","application":["{{{domain}}}"],"domain":"{{{domain}}}",
+            {"version":1,"test":"Checkout`1.Custom","application":["{{{domain}}}"],"domain":"{{{domain}}}",
              "cases":[{"result":"agrees","steps":[{"command":null,"result":"agrees","compared":["answers"],"ignored":[],"difference":null}]}]}
             """;
         File.WriteAllText(In("custom.json"), record);
+        var failed = record.Replace("agrees", "differs", StringComparison.Ordinal)
+            .Replace("answers", "events", StringComparison.Ordinal)
+            .Replace("\"difference\":null", "\"difference\":\"events[1].Amount\"", StringComparison.Ordinal);
+        File.WriteAllText(In("custom-failure.json"), failed);
         File.WriteAllText(In("wrong.json"), record.Replace("answers", "private@example.com", StringComparison.Ordinal));
         File.WriteAllText(In("invalid.json"), record.Replace("agrees", "differs", StringComparison.Ordinal));
         File.WriteAllText(In("new.json"), record.Replace("version\":1", "version\":2", StringComparison.Ordinal));
         var result = Map("--app", "Domain.dll", "--host-report", "custom.json", "--host-report", "wrong.json",
-            "--host-report", "invalid.json", "--host-report", "new.json", "--host-report", "missing.json");
+            "--host-report", "invalid.json", "--host-report", "new.json", "--host-report", "missing.json",
+            "--host-report", "custom-failure.json");
         var reports = result["host"]!["observations"]!["reports"]!;
-        Assert.Equal(["unresolved", "unavailable", "unavailable", "unavailable", "absent"],
+        Assert.Equal(["unresolved", "unavailable", "unavailable", "unavailable", "absent", "unresolved"],
             reports.AsArray().Select(r => (string?)r!["status"]));
-        Assert.Equal("""[{"number":1,"result":"unresolved","steps":[{"result":"unresolved"}]}]""", reports[0]!["cases"]!.ToJsonString());
+        Assert.Equal("""[{"number":1,"result":"agrees","steps":[{"result":"agrees","compared":["answers"],"ignored":[],"match":"unresolved"}]}]""", reports[0]!["cases"]!.ToJsonString());
+        Assert.Equal("""[{"number":1,"result":"differs","steps":[{"result":"differs","compared":["events"],"ignored":[],"difference":"events[1].Amount","match":"unresolved"}]}]""", reports[5]!["cases"]!.ToJsonString());
         Assert.DoesNotContain("private", reports.ToJsonString());
         var error = CliCommandHarness.RunIn<ShowCommand>(_root, "show", "Old", "--host-report", "custom.json", "--json");
         Assert.Equal(1, error.ExitCode);

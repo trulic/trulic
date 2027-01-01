@@ -29,11 +29,16 @@ public sealed class HostReport
         ArgumentNullException.ThrowIfNull(application);
         if (application.Length == 0 || application.Contains(null))
             throw new ArgumentException("Select the application assemblies under test.", nameof(application));
+        var fixture = test.DeclaringType;
+        if (fixture?.IsGenericType == true) fixture = fixture.GetGenericTypeDefinition();
+        var name = $"{fixture?.FullName}.{test.Name}";
+        if (!HostTestRecord.IsTestName(name))
+            throw new ArgumentException("Select a named test method on a test class.", nameof(test));
         var files = application.Append(_domain).Distinct().OrderBy(a => a.FullName, StringComparer.Ordinal).ToArray();
         if (files.Select(a => a.FullName).Distinct().Count() != files.Length)
             throw new ArgumentException("Select each assembly identity only once.", nameof(application));
         var hashes = files.Select(Digest).ToArray();
-        var report = new HostTestRecord(1, $"{test.DeclaringType?.FullName}.{test.Name}", hashes,
+        var report = new HostTestRecord(1, name, hashes,
             hashes[Array.IndexOf(files, _domain)], _cases);
         return JsonSerializer.Serialize(report, HostTestRecord.Json);
     }

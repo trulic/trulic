@@ -403976,7 +403976,7 @@
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
-            "focus": "Changed",
+            "focus": "Routine",
             "stop": "Exhausted",
             "population": 8,
             "budget": 8,
@@ -495425,7 +495425,7 @@
     },
     {
       "name": "Trulic.Cli.InspectionPolicy.md",
-      "sha256": "ce79fb7287fde436a7ab21570fac08fc1ff00bbe45b2d7835841c43621480ce6"
+      "sha256": "cf4b94fe467c49fef54f4111385db691c32ad08b29a6885f465925b85816f074"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
@@ -495553,7 +495553,7 @@
     },
     {
       "name": "index.html",
-      "sha256": "ad4d1eac384df95a32676c16d6e44b5821bce29be1d9851011755fa1e7c3928c"
+      "sha256": "07cf08a578b8fb687586b0d212267394a703ce2670adc88ae50660682de6ff33"
     }
   ]
 }

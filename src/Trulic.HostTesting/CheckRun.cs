@@ -76,10 +76,9 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                 var answer = await HostAsync(nameof(host.RunStepAsync), () => host.RunStepAsync(step));
                 var observed = await ObserveAsync();
                 var differences = Compare(expected.Rejection, answer);
-                if (differences.Count > 0) _difference = Answers;
+                if (differences.Count > 0) _difference ??= Answers;
                 differences.AddRange(Compare(state, observed.State));
                 differences.AddRange(CompareEvents(events, observed.Events));
-                if (differences.Count > 0) _difference ??= Events;
                 if (answer.Kind == AnswerKind.NotExposed && observed is { Events: null, ExposesState: false })
                     throw new GapException("The host exposes no field, event or answer, so the check compared nothing.");
 
@@ -190,10 +189,15 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
         Saw(Details, answer.Rejection is not null);
         var error = Values.ErrorOf(rejection, _hidesState);
         if (answer.Rejection is { } given)
-            return [.. Values.Compare(error, Values.ErrorOf(given, _hidesState)).Select(difference => LineIn("rejection", difference))];
-        return answer.Name is { } text && text != Values.CaseOf(error)
-            ? [$"rejection: the rule has {Values.CaseOf(error)}, the host has {text}"]
-            : [];
+        {
+            var differences = Values.Compare(error, Values.ErrorOf(given, _hidesState));
+            if (differences.Count > 0) _difference = PartOf(differences[0], "rejection");
+            return [.. differences.Select(difference => LineIn("rejection", difference))];
+        }
+        (answer.Name is null ? _ignored : _compared).Add("rejection name");
+        if (answer.Name is not { } text || text == Values.CaseOf(error)) return [];
+        _difference = "rejection name";
+        return [$"rejection: the rule has {Values.CaseOf(error)}, the host has {text}"];
     }
 
     private List<string> Compare(object? state, HostState<TState> observed)
@@ -210,9 +214,8 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                     foreach (var part in parts)
                         Saw(part, compared: true);
                     var differences = Values.Compare(value, given, string.Join('.', path));
-                    // A subscript can contain an actual map key. Only the field path can leave the test.
                     if (differences.Count > 0)
-                        _difference ??= redacted || differences[0].Path.Length == 0 ? label : differences[0].Path.Split('[')[0];
+                        _difference ??= redacted || differences[0].Path.Length == 0 ? label : PartOf(differences[0]);
                     lines.AddRange(redacted && differences.Count > 0
                         ? [Line(label, new Difference("", null, null))]
                         : differences.Select(difference => Line(difference.Path.Length == 0 ? label : difference.Path, difference)));
@@ -245,10 +248,23 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
             equal++;
         if (equal == rule.Count && equal == observed.Count)
             return [];
+        var part = $"events[{equal + 1}]";
         if (equal < rule.Count && equal < observed.Count && Values.CaseOf(rule[equal]) == Values.CaseOf(observed[equal]))
-            return [.. Values.Compare(rule[equal], observed[equal]).Select(difference => LineIn($"event {equal + 1}", difference))];
+        {
+            var differences = Values.Compare(rule[equal], observed[equal]);
+            _difference ??= PartOf(differences[0], part);
+            return [.. differences.Select(difference => LineIn($"event {equal + 1}", difference))];
+        }
+        _difference ??= part;
         var after = equal == 0 ? "" : $" after event {equal}";
         return [$"events: the rule has {EventsText(rule.Skip(equal))}{after}, the host has {EventsText(observed.Skip(equal))}"];
+    }
+
+    private static string PartOf(Difference difference, string? prefix = null)
+    {
+        // A subscript can contain an actual map key. Only the field path can leave the test.
+        var path = difference.Path.Split('[')[0];
+        return prefix is null ? path : path.Length == 0 ? prefix : $"{prefix}.{path}";
     }
 
     private static string EventsText(IEnumerable<object> events) =>

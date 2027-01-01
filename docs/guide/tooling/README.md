@@ -431,6 +431,9 @@ The report status describes the match. Read the separate case and step results f
 | `staleRule` | Check the domain library against the current source, settings, implementations and toolchain. |
 | `unresolved` | Use a generated command. A custom step or a command without production metadata has no confirmed target. |
 
+A step with `match: "unresolved"` keeps its test result but has no rule or guide link.
+A missing or invalid guide page removes the link. The comparison stays visible.
+
 Neither command runs a test or changes the guide. The exit code reports command errors.
 The test runner reports failures. A host test cannot prove a rule or establish production use.
 

@@ -125,6 +125,47 @@ public class HostCheckTests
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(json)!["cases"]![2], JsonNode.Parse(success)!["cases"]![0]));
     }
 
+    private sealed class Fixture<T>
+    {
+        public void Retry() { }
+    }
+
+    [Fact]
+    public async Task The_export_names_the_part_without_a_payload_or_generic_type_arguments()
+    {
+        var test = typeof(Fixture<Order>).GetMethod(nameof(Fixture<Order>.Retry))!;
+        async Task<JsonNode> Step(OrderHost host, HostCase<Order, Command> input)
+        {
+            var failure = await Assert.ThrowsAsync<HostCheckException>(() => RunAsync(host, input));
+            var json = JsonNode.Parse(failure.Report.ToJson(test, GetType().Assembly))!;
+            Assert.Equal("Trulic.HostTesting.Tests.HostCheckTests+Fixture`1.Retry", (string?)json["test"]);
+            return json["cases"]![0]!["steps"]![0]!;
+        }
+        var rejection = await Step(new OrderHost
+        {
+            Answer = (_, _) => HostAnswer.Rejected(OrderError.InvalidPayment(Price, Price)),
+        }, Underpayment);
+        Assert.Equal("rejection.Received", (string?)rejection["difference"]);
+        var name = await Step(new OrderHost { Answer = (_, _) => HostAnswer.Rejected("private") }, Underpayment);
+        Assert.Equal("rejection name", (string?)name["difference"]);
+        Assert.Equal("rejection name", (string?)name["compared"]![1]);
+        var payload = await Step(new OrderHost
+        {
+            Publish = (_, _) => [new OrderEvent.Variants.OrderPaid(Draft.Id, TooLittle)],
+        }, Payment);
+        Assert.Equal("events[1].Amount", (string?)payload["difference"]);
+        var phone = await Step(new OrderHost
+        {
+            Expose = order => new HostState<Order>().NotExposed(o => o.Id).NotExposed(o => o.Total)
+                .NotExposed(o => o.Customer.Id).NotExposed(o => o.Customer.Name)
+                .Field(o => o.Customer.Phone, order.Status is OrderStatus.Variants.Draft ? order.Customer.Phone : "private")
+                .NotExposed(o => o.Lines).NotExposed(o => o.Labels).NotExposed(o => o.Note).NotExposed(o => o.Status),
+        }, Payment);
+        Assert.Equal("Customer.Phone", (string?)phone["difference"]);
+        Assert.DoesNotContain("private", phone.ToJsonString());
+        Assert.DoesNotContain(Draft.Customer.Phone, phone.ToJsonString());
+    }
+
     [Fact]
     public async Task An_Extra_Event_And_An_Illegal_Shipment_Are_Separate_Differences()
     {

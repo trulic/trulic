@@ -17,6 +17,10 @@ internal sealed record RecordedCase(Verdict Result, RecordedStep[] Steps);
 
 internal sealed record HostTestRecord(int Version, string Test, string[] Application, string Domain, RecordedCase[] Cases)
 {
+    internal static bool IsTestName(string name) => name.Contains('.', StringComparison.Ordinal) &&
+        (char.IsLetter(name[0]) || name[0] == '_') &&
+        name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '+' or '`');
+
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Strict)
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

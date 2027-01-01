@@ -7,7 +7,7 @@ using Trulic.HostTesting;
 namespace Trulic.Cli.Inspection;
 
 internal sealed record ComparedStep(string? Rule, string Result, string[]? Compared = null, string[]? Ignored = null,
-    string? Difference = null, string? Guide = null);
+    string? Difference = null, string? Guide = null, string? Match = null);
 internal sealed record TestCase(int Number, string Result, ComparedStep[] Steps);
 internal sealed record TestObservation(string Status, string? Test = null, string? ApplicationRevision = null,
     string? DomainRevision = null, TestCase[]? Cases = null);
@@ -58,7 +58,7 @@ internal sealed record HostObservations(TestObservation[] Reports)
             {
                 if (selected is not null && match == HostMatch.Current &&
                     !item.Steps.Any(s => s.Command is { } command && Includes(selected, TargetOf(command)))) continue;
-                cases.Add(new(index + 1, item.Steps.Any(s => s.Command is null) ? "unresolved" : DocJson.NameOf(item.Result),
+                cases.Add(new(index + 1, DocJson.NameOf(item.Result),
                     [.. item.Steps.Select(Project)]));
             }
             return cases.Count == 0 ? result with { Status = "absent" } : result with { Cases = [.. cases] };
@@ -66,10 +66,13 @@ internal sealed record HostObservations(TestObservation[] Reports)
 
         ComparedStep Project(RecordedStep step)
         {
-            if (step.Command is null) return new(null, "unresolved");
-            var target = TargetOf(step.Command);
             var result = DocJson.NameOf(step.Result);
-            if (step.Result is Verdict.NotRun or Verdict.NoVerdict) return new(target.Selector, result);
+            var compared = step.Result is Verdict.Agrees or Verdict.Differs;
+            if (step.Command is null)
+                return new(null, result, compared ? step.Compared : null, compared ? step.Ignored : null,
+                    step.Difference, Match: "unresolved");
+            var target = TargetOf(step.Command);
+            if (!compared) return new(target.Selector, result);
             if (!links.TryGetValue(target, out var link))
             {
                 var item = declarations[target];
@@ -94,10 +97,18 @@ internal sealed record HostObservations(TestObservation[] Reports)
             (char.IsLetter(name[0]) || name[0] == '_') &&
             name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '+');
         const string caseOnly = " (case only)";
-        static bool Part(string? part) => part == "rejection details" ||
+        static bool Part(string? part) => part is "rejection details" or "rejection name" ||
             Name(part?.EndsWith(caseOnly, StringComparison.Ordinal) == true ? part[..^caseOnly.Length] : part);
 
-        if (report.Version != 1 || !Name(report.Test) || report.Application.Length == 0 ||
+        static bool Difference(string part)
+        {
+            if (!part.StartsWith("events[", StringComparison.Ordinal)) return Part(part);
+            var end = part.IndexOf(']');
+            return end > 7 && part[7..end].All(char.IsAsciiDigit) &&
+                (end + 1 == part.Length || part[end + 1] == '.' && Name(part[(end + 2)..]));
+        }
+
+        if (report.Version != 1 || !HostTestRecord.IsTestName(report.Test) || report.Application.Length == 0 ||
             !report.Application.All(DigestOfFile) || !report.Application.Contains(report.Domain) || report.Cases.Length == 0)
             return false;
         foreach (var item in report.Cases)
@@ -111,7 +122,7 @@ internal sealed record HostObservations(TestObservation[] Reports)
                     !step.Compared.All(Part) || !step.Ignored.All(Part) ||
                     step.Compared.Intersect(step.Ignored).Any() ||
                     (step.Result == Verdict.Differs) != (step.Difference is not null) ||
-                    step.Difference is not null && !Part(step.Difference) ||
+                    step.Difference is not null && !Difference(step.Difference) ||
                     (step.Result is Verdict.Agrees or Verdict.Differs) != (step.Compared.Length > 0)) return false;
                 if (stopped) continue;
                 result = step.Result;

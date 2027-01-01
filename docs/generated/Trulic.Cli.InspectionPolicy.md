@@ -145,7 +145,7 @@ A path is possible in the selected assemblies. Only an observation can say which
 ## Verification work
 
 - `Trulic.Cli.InspectionPolicy.ReachOf` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 5, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Cli.InspectionPolicy.MatchOf` arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 6, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Cli.InspectionPolicy.MatchOf` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 0.
 - Inputs from the budget 16. Evaluator calls 16, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
