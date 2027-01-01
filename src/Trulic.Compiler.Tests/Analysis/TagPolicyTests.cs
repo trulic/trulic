@@ -261,6 +261,8 @@ public class TagPolicyTests
     [InlineData("match [ps.Length, 0].groupBy(x => x).Values.get(0) { Some(g) => g.Length, None => 0 }")]
     [InlineData("match [ps.Length, 0].groupBy(x => x).Entries.get(0) { Some(e) => e.Value.Length, None => 0 }")]
     [InlineData("[1, 2].take(ps.Length).count(_ => true)")]
+    [InlineData("[0, 1].set([0].take(ps.Length).Length, 0).count(x => x == 0)")]
+    [InlineData("[Map<Integer, Integer> { ps.Length: 0, 0: 1 }.Values, [1]].Distinct.Length")]
     [InlineData("[[1, 2].take(ps.Length), [1]].Distinct.Length")]
     public void StructuralFoldKeepsTheChildCountThroughKeysAndNestedLists(string count)
     {
@@ -277,10 +279,29 @@ public class TagPolicyTests
             pure Fixed(t: Tree, bag: Bag): Integer {
               return fold t { Tree { Parts: ps } =>
                 Show(Map<Integer, Integer> { 0: ps.Length, 1: 1 }.Length) +
-                Show((bag with { Named[0]: ps.Length }).Named.Length)
+                Show((bag with { Named[0]: ps.Length }).Named.Length) +
+                Show([0, 1].set([0].take(ps.Length).Length, 0).Length)
               }
             }
             """, (8, "Show.x"));
+    }
+
+    [Theory]
+    [InlineData("[0, 1].set([0].take(ps.Length).Length, 0).any(x => x == 1)")]
+    [InlineData("[0, 1].set([0].take(ps.Length).Length, 0).all(x => x == 0)")]
+    [InlineData("[0, 1].groupBy(x => x * ps.Length).get(0) == Some([0])")]
+    public void StructuralFoldKeepsTheChildCountWhenComparingTheElements(string comparison)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { @Contact Parts: List<Tree> }
+            private pure Show(x: @Analytics Boolean): Integer { return x ? 1 : 0 }
+            pure Count(t: Tree): Integer {
+              return fold t { Tree { Parts: ps } => Show({{comparison}}) }
+            }
+            """, (7, "Show.x"));
     }
 
     [Fact]

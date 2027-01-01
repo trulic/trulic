@@ -271,7 +271,9 @@ public static partial class TaintAnalyzer
             if (name is "Keys" or "Values" && CallbackElement(source, caller, context, scope) == Entry)
             {
                 var memberPath = name == "Keys" ? "Key" : "Value";
-                return Project(source, Entry + "|" + memberPath, caller, context, scope);
+                var list = Project(source, Entry + "|" + memberPath, caller, context, scope);
+                list.UnionWith(Project(source, Cardinality, caller, context, scope));
+                return list;
             }
             return InferExpressionTags(source, caller, context, scope);
         }
@@ -390,9 +392,11 @@ public static partial class TaintAnalyzer
                         if (name == Element || tail == "Value" || tail?.StartsWith("Value|", StringComparison.Ordinal) == true)
                         {
                             var group = name == Element ? tail : AfterStep(tail);
-                            if (group == Cardinality)
-                                return Project(operation, Cardinality, caller, context, scope);
-                            return Project(access.Object, group ?? Element, caller, context, scope);
+                            if (group is null or Cardinality)
+                                selected.UnionWith(Project(operation, Cardinality, caller, context, scope));
+                            if (group != Cardinality)
+                                selected.UnionWith(Project(access.Object, group ?? Element, caller, context, scope));
+                            return selected;
                         }
                         tail = AfterStep(tail);
                     }
@@ -409,6 +413,8 @@ public static partial class TaintAnalyzer
                     && operation.Arguments.Length > 0)
                 {
                     selected.UnionWith(Project(access.Object, selection, caller, context, scope));
+                    if (access.Member == "set" && operation.Arguments.Length == 2 && !IsMap(access.Object.Type, context))
+                        selected.UnionWith(InferExpressionTags(operation.Arguments[0], caller, context, scope));
                     if (name == Entry && operation.Arguments.Length == 2)
                         AddEntry(operation.Arguments[0], operation.Arguments[1]);
                     else selected.UnionWith(AssignedTags(operation.Arguments[^1]));
