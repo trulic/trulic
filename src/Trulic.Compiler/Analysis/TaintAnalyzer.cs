@@ -1009,7 +1009,7 @@ public static partial class TaintAnalyzer
             var prefix = FoldNode + (results.Fold.Shape is null ? MatchArmSubsumption.VariantName(pattern) : "") + "|";
             select = field => [.. results.Inherited, .. project(prefix + field)];
         }
-        BindArmPattern(pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope, select);
+        BindArmPattern(pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope, select, foldRoot: subject.Results is not null);
     }
 
     private static BoundType? ResolveSubjectType(
@@ -1050,8 +1050,18 @@ public static partial class TaintAnalyzer
         BoundType? subjectType,
         TaintContext ctx,
         LocalScope scope,
-        Func<string, HashSet<string>>? select = null)
+        Func<string, HashSet<string>>? select = null,
+        bool foldRoot = false)
     {
+        if (!foldRoot && select is { } project && subjectType is not null
+            && pattern is BoundVariantPattern or BoundRecordPattern
+            && MatchArmSubsumption.VariantName(pattern) is { } variantName
+            && ctx.VariantDomainOf(subjectType)?.PayloadOf(variantName) is not null)
+        {
+            // Different cases can give the same field name to sets with different equality fields.
+            select = path => project(path.EndsWith("|" + Cardinality, StringComparison.Ordinal)
+                ? PayloadCase + variantName + "/" + path : path);
+        }
         switch (pattern)
         {
             case BoundAsPattern binding:

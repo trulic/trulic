@@ -996,6 +996,54 @@ public class TagPolicyTests
             """, (12, "Show.n"), (15, "Show.n"), (18, "Show.n"));
     }
 
+    [Theory]
+    [InlineData("Sent(Users: Set<User>)", "Sent(xs)", "Sent(Set<User> { user })")]
+    [InlineData("Sent(Users: Set<User>, Code: Integer)", "Sent { Users: xs, Code: _ }", "Sent { Users: Set<User> { user }, Code: 0 }")]
+    public void ASetFromAUnionKeepsItsOwnEqualityFieldsAcrossACall(string declaration, string arm, string known)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { @Contact Email: String }
+            union Batch { {{declaration}}, Other(Users: Set<Integer>) }
+            shape Tree { Data: Batch, Parts: List<Tree> }
+            private pure Echo(xs: Set<User>): Set<User> { return xs }
+            private pure Show(n: @Analytics Integer): Integer { return n }
+            pure Count(t: Tree): Integer {
+                return fold t { Tree { Data: b, Parts: ps } =>
+                    (match b { {{arm}} => Show(Echo(xs).Length), Other(ys) => Show(ys.Length) }) + ps.sum(n => n)
+                }
+            }
+            pure Known(user: User): Integer {
+                let b: Batch = {{known}}
+                return match b { {{arm}} => Show(Echo(xs).Length), Other(_) => 0 }
+            }
+            """, (11, "Show.n"));
+    }
+
+    [Fact]
+    public void ASetCountReadsOnlyTheMatchingCaseAndItsLastUpdate()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { @Contact Email: String }
+            union Batch { Sent(Users: Set<User>), Other(Users: Set<Integer>) }
+            private pure Show(n: @Analytics Integer): Integer { return n }
+            pure Known(users: Set<User>): Integer {
+                let b: Batch = Sent(users)
+                return match b { Sent(_) => 0, Other(xs) => Show(xs.Length) }
+            }
+            pure Changed(users: Set<User>): Integer {
+                let b = Sent(Set<User> {})
+                let c: Batch = match b { Sent s => s with { Users: users }, Other(_) => b }
+                return match c { Sent(xs) => Show(xs.Length), Other(_) => 0 }
+            }
+            """, (14, "Show.n"));
+    }
+
     [Fact]
     public void AnExternSetHasNoKnownSize()
     {

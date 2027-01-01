@@ -173,6 +173,7 @@ public static partial class TaintAnalyzer
     }
 
     private const string FoldNode = "<node>";
+    private const string PayloadCase = "<case>";
     private const string Cardinality = "<count>";
     private const string MappedCount = "<mapped-count>";
     private const string SetMembership = "<membership>";
@@ -253,12 +254,18 @@ public static partial class TaintAnalyzer
         var name = step < 0 ? path : path.Substring(0, step);
         var tail = step < 0 ? null : path.Substring(step + 1);
         if (name.StartsWith(EqualityField, StringComparison.Ordinal)) name = name.Substring(EqualityField.Length);
+        string? payloadCase = null;
         var separator = name.IndexOf('/');
         if (separator >= 0)
         {
             var trait = name.Substring(0, separator);
             name = name.Substring(separator + 1);
-            if (declared is { } concrete && context.ContextForModule(concrete.Module.Name) is { } home
+            if (trait.StartsWith(PayloadCase, StringComparison.Ordinal))
+            {
+                payloadCase = trait.Substring(PayloadCase.Length);
+                if (owner?.Identity is BoundTypeIdentity.Case actual && actual.CaseName != payloadCase) return [];
+            }
+            else if (declared is { } concrete && context.ContextForModule(concrete.Module.Name) is { } home
                 && home.Record(concrete.Name) is { } implementation)
             {
                 var mapped = home.SourceOf(implementation, trait, name);
@@ -496,7 +503,7 @@ public static partial class TaintAnalyzer
         if (source is BoundRecord record)
         {
             foreach (var part in record.Fields)
-                ReadField(part.Path[0], part.Value, foldCase is null ? "" : record.Written.CaseName);
+                ReadField(part.Path[0], part.Value, foldCase is null && payloadCase is null ? "" : record.Written.CaseName);
             return selected;
         }
         if (source is BoundCall { Target: BoundVariantSymbol variant } construct
@@ -521,7 +528,7 @@ public static partial class TaintAnalyzer
                 return selected;
             }
             var replaced = false;
-            var writeTarget = path.Replace(EqualityField, "");
+            var writeTarget = (payloadCase is null ? path : path.Substring(separator + 1)).Replace(EqualityField, "");
             foreach (var part in update.Updates)
                 foreach (var write in Destinations.Writes(owner, part, context))
                 {
@@ -592,6 +599,7 @@ public static partial class TaintAnalyzer
 
         void ReadField(string field, BoundExpr value, string caseName)
         {
+            if (payloadCase is not null && caseName != payloadCase) return;
             if (name == SetMembership)
             {
                 selected.UnionWith(InferExpressionTags(value, caller, context, scope));
@@ -741,7 +749,9 @@ public static partial class TaintAnalyzer
             }
             var slash = step.IndexOf('/');
             var name = step.Substring(slash + 1);
-            if (slash >= 0 && context.Analysis.ResolvedDeclarationOf(owner) is { } declaration
+            if (slash >= 0 && step.StartsWith(PayloadCase, StringComparison.Ordinal))
+                owner = context.CaseType(context.Analysis.UnionOfCase(owner) ?? owner, step.Substring(PayloadCase.Length, slash - PayloadCase.Length)) ?? owner;
+            else if (slash >= 0 && context.Analysis.ResolvedDeclarationOf(owner) is { } declaration
                 && context.ContextForModule(declaration.Module.Name) is { } home && home.Record(declaration.Name) is { } record)
             {
                 var mapped = home.SourceOf(record, step.Substring(0, slash), name);
