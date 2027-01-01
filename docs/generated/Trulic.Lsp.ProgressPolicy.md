@@ -16,7 +16,7 @@ _Project: `src/Trulic.Lsp`_
 - show changes once · `Refresh` · verified
 - a batch starts or ends · `Notify` · verified
 
-**Evidence in this build** · source `71198ecc769f`
+**Evidence in this build** · source `8c2276bf320b`
 
 - **Build:** passed
 - **Examples:** 13 passed ([MutationProgressIsLive](Trulic.Lsp.ProgressPolicy.md#/declarations/function/4d75746174696f6e50726f677265737349734c697665) 4, [Refresh](Trulic.Lsp.ProgressPolicy.md#/declarations/function/52656672657368) 5, [Notify](Trulic.Lsp.ProgressPolicy.md#/declarations/function/4e6f74696679) 4)

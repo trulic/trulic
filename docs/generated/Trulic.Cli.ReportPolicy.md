@@ -18,7 +18,7 @@ _Project: `src/Trulic.Cli`_
 - a protected case never gives a path · `ReplayOf` · verified
 - a check without examples needs only source errors · `DiagnosticRepeat` · verified
 
-**Evidence in this build** · source `71198ecc769f`
+**Evidence in this build** · source `8c2276bf320b`
 
 - **Build:** passed
 - **Examples:** 48 passed ([Problem](Trulic.Cli.ReportPolicy.md#/declarations/function/50726f626c656d) 5, [Route](Trulic.Cli.ReportPolicy.md#/declarations/function/526f757465) 13, [Example](Trulic.Cli.ReportPolicy.md#/declarations/function/4578616d706c65) 4, [Severity](Trulic.Cli.ReportPolicy.md#/declarations/function/5365766572697479) 5, [Repeat](Trulic.Cli.ReportPolicy.md#/declarations/function/526570656174) 6, [Verdict](Trulic.Cli.ReportPolicy.md#/declarations/function/56657264696374) 7, [ReplayOf](Trulic.Cli.ReportPolicy.md#/declarations/function/5265706c61794f66) 4, [DiagnosticRepeat](Trulic.Cli.ReportPolicy.md#/declarations/function/446961676e6f73746963526570656174) 4)

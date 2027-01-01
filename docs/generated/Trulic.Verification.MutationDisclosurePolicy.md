@@ -24,7 +24,7 @@ _Project: `src/Trulic.Verification`_
 - only a row or a defect identifies a catching row · `ShowsCatchingRows` · verified
 - a public row that passed · `ShowsReference` · verified
 
-**Evidence in this build** · source `71198ecc769f`
+**Evidence in this build** · source `8c2276bf320b`
 
 - **Build:** passed
 - **Examples:** 47 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6, [HidesText](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/486964657354657874) 5, [ShowsCatchingRows](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f77734361746368696e67526f7773) 5, [ShowsReference](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f77735265666572656e6365) 4)
