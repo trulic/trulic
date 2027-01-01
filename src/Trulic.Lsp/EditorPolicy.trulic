@@ -76,6 +76,39 @@ private pure TryValue(context: CompletionContext): Boolean {
   }
 }
 
+private enum Candidate {
+  Local
+  Declaration
+  Keyword
+}
+
+private enum SuggestionRank {
+  Expected = 0
+  Label = 1
+  Local = 2
+  Other = 3
+  Keyword = 4
+}
+
+/// Values that fit the expected type precede the remaining argument labels.
+private pure Rank(candidate: Candidate, fits: Boolean): SuggestionRank {
+  return match (candidate, fits) {
+    (_, true) => SuggestionRank.Expected
+    (Local, false) => SuggestionRank.Local
+    (Declaration, false) => SuggestionRank.Other
+    (Keyword, false) => SuggestionRank.Keyword
+  }
+
+  verify "values in an argument position" {
+    (Candidate.Local, true) == SuggestionRank.Expected
+    (Candidate.Declaration, true) == SuggestionRank.Expected
+    (Candidate.Keyword, true) == SuggestionRank.Expected
+    (Candidate.Local, false) == SuggestionRank.Local
+    (Candidate.Declaration, false) == SuggestionRank.Other
+    (Candidate.Keyword, false) == SuggestionRank.Keyword
+  }
+}
+
 private enum WatchedFile {
   Config
   Host

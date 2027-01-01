@@ -33,10 +33,7 @@ private pure Refresh(shown: Option<String>, message: Option<String>): ProgressAc
   if (shown == message) {
     return ProgressAction.NoOp
   }
-  if (message == None) {
-    return ProgressAction.End
-  }
-  return shown == None ? ProgressAction.Begin : ProgressAction.Report
+  return Notify(active: shown != None, visible: message != None)
 
   verify "show changes once" {
     (shown: None, message: None) == ProgressAction.NoOp
@@ -44,5 +41,22 @@ private pure Refresh(shown: Option<String>, message: Option<String>): ProgressAc
     (shown: Some("1/2"), message: Some("1/2")) == ProgressAction.NoOp
     (shown: Some("1/2"), message: Some("2/2")) == ProgressAction.Report
     (shown: Some("2/2"), message: None) == ProgressAction.End
+  }
+}
+
+/// Live checks report each change of batch, even when the count stays the same.
+private pure Notify(active: Boolean, visible: Boolean): ProgressAction {
+  return match (active, visible) {
+    (false, false) => ProgressAction.NoOp
+    (false, true) => ProgressAction.Begin
+    (true, true) => ProgressAction.Report
+    (true, false) => ProgressAction.End
+  }
+
+  verify "a batch starts or ends" {
+    (active: false, visible: false) == ProgressAction.NoOp
+    (active: false, visible: true) == ProgressAction.Begin
+    (active: true, visible: true) == ProgressAction.Report
+    (active: true, visible: false) == ProgressAction.End
   }
 }

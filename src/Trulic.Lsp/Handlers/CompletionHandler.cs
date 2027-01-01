@@ -20,17 +20,17 @@ public static class CompletionRank
 {
     /// <summary>A value of the type the position expects, a rejection the subject declares, or a field of its
     /// result.</summary>
-    public const int Expected = 0;
+    public const int Expected = (int)SuggestionRank.Expected;
 
     /// <summary>A label of a parameter that no argument fills yet.</summary>
-    public const int Label = 1;
+    public const int Label = (int)SuggestionRank.Label;
 
     /// <summary>A local or parameter of another type.</summary>
-    public const int Local = 2;
+    public const int Local = (int)SuggestionRank.Local;
 
-    public const int Other = 3;
+    public const int Other = (int)SuggestionRank.Other;
 
-    public const int Keyword = 4;
+    public const int Keyword = (int)SuggestionRank.Keyword;
 }
 
 public enum CompletionItemKind
@@ -229,7 +229,7 @@ public static class CompletionProvider
                 if (name != EditorDraft.Blank)
                     items.Add(new CompletionItem(name, CompletionItemKind.Variable, type.Name.Format())
                     {
-                        Rank = Fits(type) ? CompletionRank.Expected : CompletionRank.Local,
+                        Rank = (int)EditorPolicyFunctions.Rank(Candidate.Local, Fits(type)),
                     });
 
         if (expected is not null && analysis.VariantDomainOf(expected, analysis.VariantInjectionScope()) is { } domain)
@@ -246,7 +246,7 @@ public static class CompletionProvider
                 entry.Syntax is ConstDeclarationSyntax ? CompletionItemKind.Constant : CompletionItemKind.Function,
                 entry.ModuleName)
             {
-                Rank = Fits(ResultOf(snapshot, entry)) ? CompletionRank.Expected : CompletionRank.Other,
+                Rank = (int)EditorPolicyFunctions.Rank(Candidate.Declaration, Fits(ResultOf(snapshot, entry))),
             });
 
         var boolean = expected is not null
@@ -254,7 +254,7 @@ public static class CompletionProvider
         foreach (var keyword in ValueKeywords)
             items.Add(new CompletionItem(keyword, CompletionItemKind.Keyword)
             {
-                Rank = boolean && keyword is "true" or "false" ? CompletionRank.Expected : CompletionRank.Keyword,
+                Rank = (int)EditorPolicyFunctions.Rank(Candidate.Keyword, boolean && keyword is "true" or "false"),
             });
         if (blankSyntax.FirstAncestor(SyntaxKind.VerifyBlock) is not null
             || blankSyntax.FirstAncestor(SyntaxKind.VerifyForallBlock) is not null)

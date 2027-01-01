@@ -7,16 +7,18 @@ _Project: `src/Trulic.Lsp`_
 ## Scenarios
 
 - an edit invalidates only the affected work · `NeedsCheck` · verified
+- an implementation path changes · `RefreshRow` · verified
+- refresh diagnostics once · `RunInstant` · verified
 - cancelled siblings · `Salvage` · verified
 - a stopped run keeps its answers · `OnStop` · verified
 
-**Evidence in this build** · source `9d0c53cd7780`
+**Evidence in this build** · source `de2b5908e2fc`
 
 - **Build:** passed
-- **Examples:** 19 passed ([NeedsCheck](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4e65656473436865636b) 7, [Salvage](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/53616c76616765) 4, [OnStop](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4f6e53746f70) 8)
+- **Examples:** 27 passed ([NeedsCheck](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4e65656473436865636b) 7, [RefreshRow](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/52656672657368526f77) 4, [RunInstant](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/52756e496e7374616e74) 4, [Salvage](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/53616c76616765) 4, [OnStop](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4f6e53746f70) 8)
 - **Claims about all inputs:** none
 - **Outcomes:** 5 of 5 with passing evidence (5 by examples: [OnStop](Trulic.Lsp.SchedulerPolicy.md#/declarations/function/4f6e53746f70) 5)
-- **Would we notice a change?** [21 changes](Trulic.Lsp.SchedulerPolicy.md#/evidence) · 18 detected · 3 equivalent
+- **Would we notice a change?** [30 changes](Trulic.Lsp.SchedulerPolicy.md#/evidence) · 25 detected · 5 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Private
@@ -77,6 +79,55 @@ A change can move a failure's location without changing its logic.
 - `!sameEntry -> sameEntry` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 1](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/1), `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/3), `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 5](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/5), `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 6](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/6)
 - `&& -> ||` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 1](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/1), `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 5](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/5), `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 6](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/6)
 - `&& -> ||` (occurrence 2) caught by `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 1](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/1), `Trulic.Lsp.SchedulerPolicy.NeedsCheck` ["an edit invalidates only the affected work", row 5](Trulic.Lsp.SchedulerPolicy.md#/functions/NeedsCheck/verify/1/row/5)
+
+<a id="/declarations/function/52656672657368526f77"></a>
+
+### `private pure RefreshRow`(pathsChanged: `Boolean`, row: `Boolean`, instant: `Boolean`): `Boolean`
+
+After an implementation path changes, also run the unchanged instant rows.
+
+**Rule:** `pathsChanged && row && instant`
+
+**Verified behaviors:**
+
+- **an implementation path changes** _[verified]_ — listed examples checked
+  - `(pathsChanged: true, row: true, instant: true)` == true _[verified]_ — returned a value
+  - <a id="/functions/RefreshRow/verify/1/row/2"></a>`(pathsChanged: false, row: true, instant: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/RefreshRow/verify/1/row/3"></a>`(pathsChanged: true, row: false, instant: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/RefreshRow/verify/1/row/4"></a>`(pathsChanged: true, row: true, instant: false)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 4 changes · 2 caught by examples · 2 proved equivalent
+
+- `&& -> ||` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RefreshRow` ["an implementation path changes", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RefreshRow/verify/1/row/2), `Trulic.Lsp.SchedulerPolicy.RefreshRow` ["an implementation path changes", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RefreshRow/verify/1/row/3), `Trulic.Lsp.SchedulerPolicy.RefreshRow` ["an implementation path changes", row 4](Trulic.Lsp.SchedulerPolicy.md#/functions/RefreshRow/verify/1/row/4)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Lsp.SchedulerPolicy.RefreshRow` ["an implementation path changes", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RefreshRow/verify/1/row/2), `Trulic.Lsp.SchedulerPolicy.RefreshRow` ["an implementation path changes", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RefreshRow/verify/1/row/3)
+
+<a id="/declarations/function/52756e496e7374616e74"></a>
+
+### `private pure RunInstant`(hasRows: `Boolean`, pathsChanged: `Boolean`, hasAsync: `Boolean`): `Boolean`
+
+An empty run refreshes host diagnostics when no other work will run.
+
+**Rule:** `hasRows || pathsChanged && !hasAsync`
+
+**Verified behaviors:**
+
+- **refresh diagnostics once** _[verified]_ — listed examples checked
+  - <a id="/functions/RunInstant/verify/1/row/1"></a>`(hasRows: true, pathsChanged: false, hasAsync: true)` == true _[verified]_ — returned a value
+  - <a id="/functions/RunInstant/verify/1/row/2"></a>`(hasRows: false, pathsChanged: true, hasAsync: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/RunInstant/verify/1/row/3"></a>`(hasRows: false, pathsChanged: true, hasAsync: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/RunInstant/verify/1/row/4"></a>`(hasRows: false, pathsChanged: false, hasAsync: false)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 5 changes · 5 caught by examples
+
+- `(hasRows: Boolean, pathsChanged: Boolean) -> (pathsChanged: Boolean, hasRows: Boolean)` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 1](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/1), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/3)
+- `(pathsChanged: Boolean, hasAsync: Boolean) -> (hasAsync: Boolean, pathsChanged: Boolean)` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/2)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 1](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/1), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/2)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/3), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 4](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/4)
+- `!hasAsync -> hasAsync` (occurrence 1) caught by `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 2](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/2), `Trulic.Lsp.SchedulerPolicy.RunInstant` ["refresh diagnostics once", row 3](Trulic.Lsp.SchedulerPolicy.md#/functions/RunInstant/verify/1/row/3)
 
 <a id="/declarations/function/53616c76616765"></a>
 
@@ -145,10 +196,12 @@ before the next attempt. An unanswered row runs on the next edit.
 ## Verification work
 
 - `Trulic.Lsp.SchedulerPolicy.NeedsCheck` arguments · routine check · checked the full admitted domain. Population 64 before admission. Distinct inputs 64 of 64, checked 64, excluded 0, lost 0. Evaluator calls 64. Evaluator only. Sources Example 7, Enumeration 64, Draw 6. Independent draws 6. Generator 5, seed 42.
+- `Trulic.Lsp.SchedulerPolicy.RefreshRow` arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 5, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Lsp.SchedulerPolicy.RunInstant` arguments · changed rule · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.SchedulerPolicy.Salvage` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.SchedulerPolicy.OnStop` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 3, failures 0, unresolved 0.
-- Inputs from the budget 76. Evaluator calls 76, emitted calls 0, reused observations 0.
+- Exploration · questions 5, failures 0, unresolved 0.
+- Inputs from the budget 92. Evaluator calls 92, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -157,9 +210,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 5 outcomes · 5 by rows · CC 7
+**Evidence:** 5 outcomes · 5 by rows · CC 9
 
-**Mutation:** 21 changes · 18 caught by examples · 3 proved equivalent
+**Mutation:** 30 changes · 25 caught by examples · 5 proved equivalent
 
 ## Trust
 

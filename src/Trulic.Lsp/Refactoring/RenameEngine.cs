@@ -12,7 +12,7 @@ public sealed record RenameRange(int Line, int Column, int Length, string Placeh
 
 public sealed record FileRename(string OldUri, string NewUri);
 
-public sealed record PrepareRenameOutcome(RenameRange? Range, RenameRefusal? Refusal);
+public readonly record struct PrepareRenameOutcome(RenameRange? Range, RenameRefusal? Refusal);
 
 public sealed record RenameOutcome(
     IReadOnlyList<RenameEdit>? Edits,

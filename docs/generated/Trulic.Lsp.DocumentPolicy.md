@@ -11,7 +11,7 @@ _Project: `src/Trulic.Lsp`_
 - delete while open · `Document` · verified
 - only an editor can save or close · `Document` · verified
 
-**Evidence in this build** · source `9d0c53cd7780`
+**Evidence in this build** · source `de2b5908e2fc`
 
 - **Build:** passed
 - **Examples:** 25 passed ([IsOpen](Trulic.Lsp.DocumentPolicy.md#/declarations/function/49734f70656e) 4, [Document](Trulic.Lsp.DocumentPolicy.md#/declarations/union/446f63756d656e74) 21)
@@ -209,7 +209,7 @@ Trulic took every command and fact from every start until no new state appeared.
 
 ## Verification work
 
-- `Trulic.Lsp.DocumentPolicy.Document` arguments · multi-step history · checked the full admitted domain. Reason · every history, 4 states, 20 steps, 0 missed outcomes not reached. Distinct inputs 10 of 41, checked 10, excluded 0, lost 0. Evaluator calls 60. Evaluator only. Sources Boundary 10. Independent draws 0. Generator 5, seed 42.
+- `Trulic.Lsp.DocumentPolicy.Document` arguments · multi-step history · checked the full admitted domain. Reason · every history, 4 states, 20 steps, 0 missed outcomes not reached. Distinct inputs 10 of 35, checked 10, excluded 0, lost 0. Evaluator calls 60. Evaluator only. Sources Boundary 10. Independent draws 0. Generator 5, seed 42.
 - `Trulic.Lsp.DocumentPolicy.IsOpen` arguments · multi-step history · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 0.
 - Inputs from the budget 14. Evaluator calls 64, emitted calls 0, reused observations 0.

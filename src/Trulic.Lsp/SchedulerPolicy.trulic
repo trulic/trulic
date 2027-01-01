@@ -22,6 +22,30 @@ private pure NeedsCheck(
   }
 }
 
+/// After an implementation path changes, also run the unchanged instant rows.
+private pure RefreshRow(pathsChanged: Boolean, row: Boolean, instant: Boolean): Boolean {
+  return pathsChanged && row && instant
+
+  verify "an implementation path changes" {
+    (pathsChanged: true, row: true, instant: true) == true
+    (pathsChanged: false, row: true, instant: true) == false
+    (pathsChanged: true, row: false, instant: true) == false
+    (pathsChanged: true, row: true, instant: false) == false
+  }
+}
+
+/// An empty run refreshes host diagnostics when no other work will run.
+private pure RunInstant(hasRows: Boolean, pathsChanged: Boolean, hasAsync: Boolean): Boolean {
+  return hasRows || pathsChanged && !hasAsync
+
+  verify "refresh diagnostics once" {
+    (hasRows: true, pathsChanged: false, hasAsync: true) == true
+    (hasRows: false, pathsChanged: true, hasAsync: false) == true
+    (hasRows: false, pathsChanged: true, hasAsync: true) == false
+    (hasRows: false, pathsChanged: false, hasAsync: false) == false
+  }
+}
+
 /// Restart cancelled work only if the edit has no replacement for it.
 private pure Salvage(affected: Boolean, scheduled: Boolean): Boolean {
   return !affected && !scheduled

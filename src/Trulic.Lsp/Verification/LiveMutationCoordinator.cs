@@ -1,3 +1,4 @@
+using Trulic.Lsp.ProgressPolicy;
 using Measurement = Trulic.Lsp.MutationFeedbackPolicy.Measurement;
 using Lifecycle = Trulic.Lsp.MutationFeedbackPolicy.MeasurementTransitions;
 using Feedback = Trulic.Lsp.MutationFeedbackPolicy.MutationFeedbackPolicyFunctions;
@@ -381,16 +382,15 @@ internal sealed class LiveMutationCoordinator : IDisposable
             return new LiveMutationSnapshot(Policy.LiveEvidenceState.InputsChanged);
         }
 
-        if (kind != MutationSubjectKind.Unknown && stored.Shared is { } shared
-            && stored.State is Policy.LiveEvidenceState.Variants.Current or Policy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed)
-            return (kind == MutationSubjectKind.Function ? shared.Function : shared.Type) is { } counts
-                ? new LiveMutationSnapshot(Policy.LiveEvidenceState.Current, counts,
-                    kind == MutationSubjectKind.Function ? stored.Exploration : null)
-                : new LiveMutationSnapshot(Policy.LiveEvidenceState.UnavailableOwnRowsFailed);
+        var shared = kind == MutationSubjectKind.Unknown ? null : stored.Shared;
+        var counts = shared is null ? stored.Counts
+            : kind == MutationSubjectKind.Function ? shared.Function : shared.Type;
+        var state = Feedback.DisplayState(stored.State, shared is not null, counts is not null);
+        if (state is not Policy.LiveEvidenceState.Variants.Current)
+            return new LiveMutationSnapshot(state);
 
-        var state = Feedback.DisplayState(stored.State, stored.Counts is not null);
-        return new LiveMutationSnapshot(state, stored.Counts,
-            state is Policy.LiveEvidenceState.Variants.Current ? stored.Exploration : null);
+        return new LiveMutationSnapshot(state, counts,
+            shared is null || kind == MutationSubjectKind.Function ? stored.Exploration : null);
     }
 
     private void ReconcileIfPending(TrulicWorkspace? workspace)
@@ -1192,20 +1192,19 @@ internal sealed class LiveMutationCoordinator : IDisposable
     {
         if (_progressSink is null)
             return;
-        if (_disposed != 0 || _inFlight.Count == 0)
+        var action = ProgressPolicyFunctions.Notify(_progressActive, _disposed == 0 && _inFlight.Count > 0);
+        if (action == ProgressAction.NoOp) return;
+        if (action == ProgressAction.End)
         {
-            if (_progressActive)
-            {
-                _progressActive = false;
-                _progressSink.End();
-            }
+            _progressActive = false;
+            _progressSink.End();
             return;
         }
         var targetCount = _inFlight.Sum(b => b.Targets.Count);
         var message = targetCount == 1
             ? "checking 1 declaration (rows only)"
             : $"checking {targetCount} declarations (rows only)";
-        if (!_progressActive)
+        if (action == ProgressAction.Begin)
         {
             _progressActive = true;
             _progressSink.Begin(message);
@@ -1247,11 +1246,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             drained = _activeTasks.Count == 0
                 ? Task.CompletedTask
                 : Task.WhenAll(_activeTasks.ToArray());
-            if (_progressActive)
-            {
-                _progressActive = false;
-                _progressSink?.End();
-            }
+            UpdateProgressLocked();
         }
 
         SafeCancel(_disposeCts);

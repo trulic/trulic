@@ -16,7 +16,7 @@ _Project: `src/Trulic.Lsp`_
 - all four lanes · `SchedulingLane` · verified
 - every freshness axis matters · `IsFreshPublish` · verified
 - admission and live work · `SupersedesBuild` · verified
-- missing counts · `DisplayState` · verified
+- counts for the selected declaration · `DisplayState` · verified
 - every measurement state · `Evidence` · verified
 - late results · `OnResult` · verified
 - only an admitted check can publish · `Measurement` · verified
@@ -24,13 +24,13 @@ _Project: `src/Trulic.Lsp`_
 - failed prerequisites take precedence over counts · `Measurement` · verified
 - admission blockers · `Measurement` · verified
 
-**Evidence in this build** · source `9d0c53cd7780`
+**Evidence in this build** · source `de2b5908e2fc`
 
 - **Build:** passed
-- **Examples:** 92 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5, [SupersedesBuild](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/537570657273656465734275696c64) 10, [DisplayState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/446973706c61795374617465) 4, [Evidence](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/45766964656e6365) 11, [OnResult](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/4f6e526573756c74) 5, [Measurement](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4d6561737572656d656e74) 34)
+- **Examples:** 97 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5, [SupersedesBuild](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/537570657273656465734275696c64) 10, [DisplayState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/446973706c61795374617465) 9, [Evidence](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/45766964656e6365) 11, [OnResult](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/4f6e526573756c74) 5, [Measurement](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4d6561737572656d656e74) 34)
 - **Claims about all inputs:** none
-- **Outcomes:** 76 of 76 with passing evidence (76 by examples: [ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 16, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 6, [SupersedesBuild](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/537570657273656465734275696c64) 5, [DisplayState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/446973706c61795374617465) 2, [Evidence](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/45766964656e6365) 11, [OnResult](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/4f6e526573756c74) 6, [Measurement](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4d6561737572656d656e74) 30)
-- **Would we notice a change?** [91 changes](Trulic.Lsp.MutationFeedbackPolicy.md#/evidence) · 88 detected · 3 equivalent
+- **Outcomes:** 78 of 78 with passing evidence (78 by examples: [ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 16, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 6, [SupersedesBuild](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/537570657273656465734275696c64) 5, [DisplayState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/446973706c61795374617465) 4, [Evidence](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/45766964656e6365) 11, [OnResult](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/4f6e526573756c74) 6, [Measurement](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4d6561737572656d656e74) 30)
+- **Would we notice a change?** [94 changes](Trulic.Lsp.MutationFeedbackPolicy.md#/evidence) · 91 detected · 3 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -238,30 +238,41 @@ Live admission failures invalidate even a build whose hashes still match.
 
 <a id="/declarations/function/446973706c61795374617465"></a>
 
-### `pure DisplayState`(state: [LiveEvidenceState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4c69766545766964656e63655374617465), hasCounts: `Boolean`): [LiveEvidenceState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4c69766545766964656e63655374617465)
+### `pure DisplayState`(state: [LiveEvidenceState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4c69766545766964656e63655374617465), shared: `Boolean`, hasCounts: `Boolean`): [LiveEvidenceState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/4c69766545766964656e63655374617465)
 
-A current live result needs the counts that the hover shows.
+A function and a type can share a name. Each needs its own counts,
+even if the other declaration failed its rows.
 
 **Rule:** decision table
 
-| `state` | `hasCounts` | result | shown by |
-|---|---|---|---|
-| `Current` | `false` | `LiveEvidenceState.UnavailableCheckFailed` | ["missing counts", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/1) |
-| `_` | `_` | `state` | ["missing counts", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/2), ["missing counts", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/3), ["missing counts", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/4) |
+| `state` | `shared` | `hasCounts` | result | shown by |
+|---|---|---|---|---|
+| `Current` | `true` | `false` | `LiveEvidenceState.UnavailableOwnRowsFailed` | ["counts for the selected declaration", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/1) |
+| `UnavailableOwnRowsFailed` | `true` | `true` | `LiveEvidenceState.Current` | ["counts for the selected declaration", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/2) |
+| `Current` | `false` | `false` | `LiveEvidenceState.UnavailableCheckFailed` | ["counts for the selected declaration", row 5](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/5) |
+| `_` | `_` | `_` | `state` | ["counts for the selected declaration", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/3), ["counts for the selected declaration", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/4), ["counts for the selected declaration", row 6](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/6), ["counts for the selected declaration", row 7](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/7), ["counts for the selected declaration", row 8](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/8), ["counts for the selected declaration", row 9](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/9) |
 
 **Verified behaviors:**
 
-- **missing counts** _[verified]_ — listed examples checked
-  - <a id="/functions/DisplayState/verify/1/row/1"></a>`(LiveEvidenceState.Current, false)` == LiveEvidenceState.UnavailableCheckFailed _[verified]_ — returned a value
-  - <a id="/functions/DisplayState/verify/1/row/2"></a>`(LiveEvidenceState.Current, true)` == LiveEvidenceState.Current _[verified]_ — returned a value
-  - <a id="/functions/DisplayState/verify/1/row/3"></a>`(LiveEvidenceState.Pending, false)` == LiveEvidenceState.Pending _[verified]_ — returned a value
-  - <a id="/functions/DisplayState/verify/1/row/4"></a>`(LiveEvidenceState.Checking, true)` == LiveEvidenceState.Checking _[verified]_ — returned a value
+- **counts for the selected declaration** _[verified]_ — listed examples checked
+  - <a id="/functions/DisplayState/verify/1/row/1"></a>`(state: LiveEvidenceState.Current, shared: true, hasCounts: false)` == LiveEvidenceState.UnavailableOwnRowsFailed _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/2"></a>`(state: LiveEvidenceState.UnavailableOwnRowsFailed, shared: true, hasCounts: true)` == LiveEvidenceState.Current _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/3"></a>`(state: LiveEvidenceState.UnavailableOwnRowsFailed, shared: false, hasCounts: true)` == LiveEvidenceState.UnavailableOwnRowsFailed _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/4"></a>`(state: LiveEvidenceState.UnavailableOwnRowsFailed, shared: true, hasCounts: false)` == LiveEvidenceState.UnavailableOwnRowsFailed _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/5"></a>`(state: LiveEvidenceState.Current, shared: false, hasCounts: false)` == LiveEvidenceState.UnavailableCheckFailed _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/6"></a>`(state: LiveEvidenceState.Current, shared: false, hasCounts: true)` == LiveEvidenceState.Current _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/7"></a>`(state: LiveEvidenceState.Current, shared: true, hasCounts: true)` == LiveEvidenceState.Current _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/8"></a>`(state: LiveEvidenceState.Pending, shared: false, hasCounts: false)` == LiveEvidenceState.Pending _[verified]_ — returned a value
+  - <a id="/functions/DisplayState/verify/1/row/9"></a>`(state: LiveEvidenceState.Checking, shared: true, hasCounts: true)` == LiveEvidenceState.Checking _[verified]_ — returned a value
 
-**Evidence:** 2 outcomes · 2 by rows · CC 2
+**Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 1 change · 1 caught by examples
+**Mutation:** 4 changes · 4 caught by examples
 
-- `LiveEvidenceState.UnavailableCheckFailed -> LiveEvidenceState.Unmeasured` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` ["missing counts", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/1)
+- `(shared: Boolean, hasCounts: Boolean) -> (hasCounts: Boolean, shared: Boolean)` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` ["counts for the selected declaration", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/1), `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` ["counts for the selected declaration", row 6](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/6)
+- `LiveEvidenceState.UnavailableOwnRowsFailed -> LiveEvidenceState.UnavailableCheckFailed` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` ["counts for the selected declaration", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/1)
+- `LiveEvidenceState.Current -> LiveEvidenceState.UnavailableNoRoot` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` ["counts for the selected declaration", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/2)
+- `LiveEvidenceState.UnavailableCheckFailed -> LiveEvidenceState.Unmeasured` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` ["counts for the selected declaration", row 5](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/DisplayState/verify/1/row/5)
 
 ## Unions
 
@@ -681,16 +692,16 @@ Schedule that check again, but leave a newer snapshot alone.
 
 ## Verification work
 
-- `Trulic.Lsp.MutationFeedbackPolicy.Measurement` arguments · multi-step history · checked the full admitted domain. Reason · every history, 11 states, 297 steps, 0 missed outcomes not reached. Distinct inputs 17 of 43, checked 17, excluded 0, lost 0. Evaluator calls 490. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed 42.
+- `Trulic.Lsp.MutationFeedbackPolicy.Measurement` arguments · multi-step history · checked the full admitted domain. Reason · every history, 11 states, 297 steps, 0 missed outcomes not reached. Distinct inputs 17 of 36, checked 17, excluded 0, lost 0. Evaluator calls 490. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 5, seed 42.
 - `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` arguments · routine check · checked the full admitted domain. Population 80 before admission. Distinct inputs 80 of 80, checked 80, excluded 0, lost 0. Evaluator calls 80. Evaluator only. Sources Example 19, Enumeration 79, Draw 8. Independent draws 8. Generator 5, seed 42.
 - `Trulic.Lsp.MutationFeedbackPolicy.SchedulingLane` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 13, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild` arguments · routine check · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` arguments · routine check · checked the full admitted domain. Population 20 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 4, Enumeration 19, Draw 2. Independent draws 2. Generator 5, seed 42.
+- `Trulic.Lsp.MutationFeedbackPolicy.DisplayState` arguments · changed rule · checked the full admitted domain. Population 40 before admission. Distinct inputs 40 of 40, checked 40, excluded 0, lost 0. Evaluator calls 40. Evaluator only. Sources Example 9, Enumeration 40, Draw 4. Independent draws 4. Generator 5, seed 42.
 - `Trulic.Lsp.MutationFeedbackPolicy.Evidence` arguments · multi-step history · checked the full admitted domain. Population 11 before admission. Distinct inputs 11 of 11, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 11, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.MutationFeedbackPolicy.OnResult` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 8, failures 0, unresolved 0.
-- Inputs from the budget 166. Evaluator calls 639, emitted calls 0, reused observations 0.
+- Inputs from the budget 186. Evaluator calls 659, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -699,9 +710,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 76 outcomes · 76 by rows · CC 62
+**Evidence:** 78 outcomes · 78 by rows · CC 64
 
-**Mutation:** 91 changes · 88 caught by examples · 3 proved equivalent
+**Mutation:** 94 changes · 91 caught by examples · 3 proved equivalent
 
 ## Trust
 

@@ -163,18 +163,30 @@ pure SupersedesBuild(state: LiveEvidenceState): Boolean {
   }
 }
 
-/// A current live result needs the counts that the hover shows.
-pure DisplayState(state: LiveEvidenceState, hasCounts: Boolean): LiveEvidenceState {
-  return match (state, hasCounts) {
-    (Current, false) => LiveEvidenceState.UnavailableCheckFailed
-    (_, _) => state
+/// A function and a type can share a name. Each needs its own counts,
+/// even if the other declaration failed its rows.
+pure DisplayState(
+  state: LiveEvidenceState,
+  shared: Boolean,
+  hasCounts: Boolean
+): LiveEvidenceState {
+  return match (state, shared, hasCounts) {
+    (Current, true, false) => LiveEvidenceState.UnavailableOwnRowsFailed
+    (UnavailableOwnRowsFailed, true, true) => LiveEvidenceState.Current
+    (Current, false, false) => LiveEvidenceState.UnavailableCheckFailed
+    (_, _, _) => state
   }
 
-  verify "missing counts" {
-    (LiveEvidenceState.Current, false) == LiveEvidenceState.UnavailableCheckFailed
-    (LiveEvidenceState.Current, true) == LiveEvidenceState.Current
-    (LiveEvidenceState.Pending, false) == LiveEvidenceState.Pending
-    (LiveEvidenceState.Checking, true) == LiveEvidenceState.Checking
+  verify "counts for the selected declaration" {
+    (state: LiveEvidenceState.Current, shared: true, hasCounts: false) == LiveEvidenceState.UnavailableOwnRowsFailed
+    (state: LiveEvidenceState.UnavailableOwnRowsFailed, shared: true, hasCounts: true) == LiveEvidenceState.Current
+    (state: LiveEvidenceState.UnavailableOwnRowsFailed, shared: false, hasCounts: true) == LiveEvidenceState.UnavailableOwnRowsFailed
+    (state: LiveEvidenceState.UnavailableOwnRowsFailed, shared: true, hasCounts: false) == LiveEvidenceState.UnavailableOwnRowsFailed
+    (state: LiveEvidenceState.Current, shared: false, hasCounts: false) == LiveEvidenceState.UnavailableCheckFailed
+    (state: LiveEvidenceState.Current, shared: false, hasCounts: true) == LiveEvidenceState.Current
+    (state: LiveEvidenceState.Current, shared: true, hasCounts: true) == LiveEvidenceState.Current
+    (state: LiveEvidenceState.Pending, shared: false, hasCounts: false) == LiveEvidenceState.Pending
+    (state: LiveEvidenceState.Checking, shared: true, hasCounts: true) == LiveEvidenceState.Checking
   }
 }
 

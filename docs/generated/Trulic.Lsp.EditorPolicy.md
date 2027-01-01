@@ -8,15 +8,16 @@ _Project: `src/Trulic.Lsp`_
 
 - punctuation and the enclosing declaration · `Context` · verified
 - where a typed blank may supply values · `TryValue` · verified
+- values in an argument position · `Rank` · verified
 - watcher notifications · `Route` · verified
 
-**Evidence in this build** · source `9d0c53cd7780`
+**Evidence in this build** · source `de2b5908e2fc`
 
 - **Build:** passed
-- **Examples:** 28 passed ([Context](Trulic.Lsp.EditorPolicy.md#/declarations/function/436f6e74657874) 10, [TryValue](Trulic.Lsp.EditorPolicy.md#/declarations/function/54727956616c7565) 6, [Route](Trulic.Lsp.EditorPolicy.md#/declarations/function/526f757465) 12)
+- **Examples:** 34 passed ([Context](Trulic.Lsp.EditorPolicy.md#/declarations/function/436f6e74657874) 10, [TryValue](Trulic.Lsp.EditorPolicy.md#/declarations/function/54727956616c7565) 6, [Rank](Trulic.Lsp.EditorPolicy.md#/declarations/function/52616e6b) 6, [Route](Trulic.Lsp.EditorPolicy.md#/declarations/function/526f757465) 12)
 - **Claims about all inputs:** none
-- **Outcomes:** 27 of 27 with passing evidence (27 by examples: [Context](Trulic.Lsp.EditorPolicy.md#/declarations/function/436f6e74657874) 10, [TryValue](Trulic.Lsp.EditorPolicy.md#/declarations/function/54727956616c7565) 6, [Route](Trulic.Lsp.EditorPolicy.md#/declarations/function/526f757465) 11)
-- **Would we notice a change?** [39 changes](Trulic.Lsp.EditorPolicy.md#/evidence) · 39 detected
+- **Outcomes:** 31 of 31 with passing evidence (31 by examples: [Context](Trulic.Lsp.EditorPolicy.md#/declarations/function/436f6e74657874) 10, [TryValue](Trulic.Lsp.EditorPolicy.md#/declarations/function/54727956616c7565) 6, [Rank](Trulic.Lsp.EditorPolicy.md#/declarations/function/52616e6b) 4, [Route](Trulic.Lsp.EditorPolicy.md#/declarations/function/526f757465) 11)
+- **Would we notice a change?** [43 changes](Trulic.Lsp.EditorPolicy.md#/evidence) · 43 detected
 - **Assumptions and limits:** none listed in the trust report
 
 ## Private
@@ -60,6 +61,28 @@ Only this module uses these declarations: another module cannot import them, and
 | `MemberAccess` | 3 | `MemberAccess` |
 | `EnumBody` | 4 | `EnumBody` |
 | `TransitionsBody` | 5 | `TransitionsBody` |
+
+<a id="/declarations/enum/43616e646964617465"></a>
+
+### `private enum Candidate`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Local` | 0 | `Local` |
+| `Declaration` | 1 | `Declaration` |
+| `Keyword` | 2 | `Keyword` |
+
+<a id="/declarations/enum/53756767657374696f6e52616e6b"></a>
+
+### `private enum SuggestionRank`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Expected` | 0 | `Expected` |
+| `Label` | 1 | `Label` |
+| `Local` | 2 | `Local` |
+| `Other` | 3 | `Other` |
+| `Keyword` | 4 | `Keyword` |
 
 <a id="/declarations/enum/5761746368656446696c65"></a>
 
@@ -196,6 +219,40 @@ in that block starts an arrow. A dot always asks for members.
 - `true -> false` (occurrence 2) caught by `Trulic.Lsp.EditorPolicy.TryValue` ["where a typed blank may supply values", row 5](Trulic.Lsp.EditorPolicy.md#/functions/TryValue/verify/1/row/5)
 - `true -> false` (occurrence 3) caught by `Trulic.Lsp.EditorPolicy.TryValue` ["where a typed blank may supply values", row 6](Trulic.Lsp.EditorPolicy.md#/functions/TryValue/verify/1/row/6)
 
+<a id="/declarations/function/52616e6b"></a>
+
+### `private pure Rank`(candidate: [Candidate](Trulic.Lsp.EditorPolicy.md#/declarations/enum/43616e646964617465), fits: `Boolean`): [SuggestionRank](Trulic.Lsp.EditorPolicy.md#/declarations/enum/53756767657374696f6e52616e6b)
+
+Values that fit the expected type precede the remaining argument labels.
+
+**Rule:** decision table
+
+| `candidate` | `fits` | result | shown by |
+|---|---|---|---|
+| `_` | `true` | `SuggestionRank.Expected` | ["values in an argument position", row 1](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/1), ["values in an argument position", row 2](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/2), ["values in an argument position", row 3](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/3) |
+| `Local` | `false` | `SuggestionRank.Local` | ["values in an argument position", row 4](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/4) |
+| `Declaration` | `false` | `SuggestionRank.Other` | ["values in an argument position", row 5](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/5) |
+| `Keyword` | `false` | `SuggestionRank.Keyword` | ["values in an argument position", row 6](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **values in an argument position** _[verified]_ — listed examples checked
+  - <a id="/functions/Rank/verify/1/row/1"></a>`(Candidate.Local, true)` == SuggestionRank.Expected _[verified]_ — returned a value
+  - <a id="/functions/Rank/verify/1/row/2"></a>`(Candidate.Declaration, true)` == SuggestionRank.Expected _[verified]_ — returned a value
+  - <a id="/functions/Rank/verify/1/row/3"></a>`(Candidate.Keyword, true)` == SuggestionRank.Expected _[verified]_ — returned a value
+  - <a id="/functions/Rank/verify/1/row/4"></a>`(Candidate.Local, false)` == SuggestionRank.Local _[verified]_ — returned a value
+  - <a id="/functions/Rank/verify/1/row/5"></a>`(Candidate.Declaration, false)` == SuggestionRank.Other _[verified]_ — returned a value
+  - <a id="/functions/Rank/verify/1/row/6"></a>`(Candidate.Keyword, false)` == SuggestionRank.Keyword _[verified]_ — returned a value
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** 4 changes · 4 caught by examples
+
+- `SuggestionRank.Expected -> SuggestionRank.Label` (occurrence 1) caught by `Trulic.Lsp.EditorPolicy.Rank` ["values in an argument position", row 1](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/1), `Trulic.Lsp.EditorPolicy.Rank` ["values in an argument position", row 2](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/2), `Trulic.Lsp.EditorPolicy.Rank` ["values in an argument position", row 3](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/3)
+- `SuggestionRank.Local -> SuggestionRank.Other` (occurrence 1) caught by `Trulic.Lsp.EditorPolicy.Rank` ["values in an argument position", row 4](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/4)
+- `SuggestionRank.Other -> SuggestionRank.Keyword` (occurrence 1) caught by `Trulic.Lsp.EditorPolicy.Rank` ["values in an argument position", row 5](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/5)
+- `SuggestionRank.Keyword -> SuggestionRank.Expected` (occurrence 1) caught by `Trulic.Lsp.EditorPolicy.Rank` ["values in an argument position", row 6](Trulic.Lsp.EditorPolicy.md#/functions/Rank/verify/1/row/6)
+
 <a id="/declarations/function/526f757465"></a>
 
 ### `private pure Route`(file: [WatchedFile](Trulic.Lsp.EditorPolicy.md#/declarations/enum/5761746368656446696c65), change: [Change](Trulic.Lsp.EditorPolicy.md#/declarations/enum/4368616e6765), projects: `Boolean`): [FileAction](Trulic.Lsp.EditorPolicy.md#/declarations/enum/46696c65416374696f6e)
@@ -260,9 +317,10 @@ Drop the disk copy of a deleted file before the projects open again.
 
 - `Trulic.Lsp.EditorPolicy.Context` arguments · routine check · checked the full admitted domain. Population 30 before admission. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 10, Enumeration 28, Draw 3. Independent draws 3. Generator 5, seed 42.
 - `Trulic.Lsp.EditorPolicy.TryValue` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Lsp.EditorPolicy.Rank` arguments · changed rule · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Lsp.EditorPolicy.Route` arguments · routine check · checked the full admitted domain. Population 56 before admission. Distinct inputs 56 of 56, checked 56, excluded 0, lost 0. Evaluator calls 56. Evaluator only. Sources Example 12, Enumeration 56, Draw 5. Independent draws 5. Generator 5, seed 42.
-- Exploration · questions 3, failures 0, unresolved 0.
-- Inputs from the budget 92. Evaluator calls 92, emitted calls 0, reused observations 0.
+- Exploration · questions 4, failures 0, unresolved 0.
+- Inputs from the budget 98. Evaluator calls 98, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -271,9 +329,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 27 outcomes · 27 by rows · CC 27
+**Evidence:** 31 outcomes · 31 by rows · CC 31
 
-**Mutation:** 39 changes · 39 caught by examples
+**Mutation:** 43 changes · 43 caught by examples
 
 ## Trust
 

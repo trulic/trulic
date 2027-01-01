@@ -188,6 +188,7 @@ public sealed class VerificationScheduler : IDisposable
             // The dead-outcome entries include decision locations. A helper can move without a change to its Logic Hash.
             var refreshFailures = _failedTargets.Count != 0 && (affected.Count != 0 || !previousEntries.SequenceEqual(entries));
             var dirty = new List<EntryDescriptor>();
+            List<EntryDescriptor>? refresh = null;
             var currentByKey = new Dictionary<string, EntryDescriptor>(entries.Count, StringComparer.Ordinal);
             foreach (var entry in entries)
             {
@@ -199,6 +200,9 @@ public sealed class VerificationScheduler : IDisposable
                     refreshFailures, entry.Kind == EntryKind.Verify, _failedTargets.Contains(entry.TargetFunction),
                     _stoppedRows.Contains(key)))
                     dirty.Add(entry);
+                else if (SchedulerPolicyFunctions.RefreshRow(
+                    implPathsChanged, entry.Kind == EntryKind.Verify, entry.Tier == VcTier.Instant))
+                    (refresh ??= []).Add(entry);
             }
 
             var cancelled = CancelIntersectingCycles(affected);
@@ -217,10 +221,10 @@ public sealed class VerificationScheduler : IDisposable
             }
 
             var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
-            if (implPathsChanged)
+            if (refresh is not null)
             {
                 var instantKeys = instant.Select(EntryKeyOf).ToHashSet(StringComparer.Ordinal);
-                foreach (var entry in entries.Where(e => e.Kind == EntryKind.Verify && e.Tier == VcTier.Instant))
+                foreach (var entry in refresh)
                     if (instantKeys.Add(EntryKeyOf(entry)))
                         instant.Add(entry);
             }
@@ -236,7 +240,7 @@ public sealed class VerificationScheduler : IDisposable
 
             batch = new PublishBatch();
             DriverRun? instantRun = null;
-            if (instant.Count > 0 || (implPathsChanged && async.Count == 0))
+            if (SchedulerPolicyFunctions.RunInstant(instant.Count > 0, implPathsChanged, async.Count > 0))
                 instantRun = ExecuteInstantLocked(instant, batch, cancellationToken);
             if (instantRun is { StoppedBy: null })
                 CollectStoppedForRescheduleLocked(entries, async, batch);

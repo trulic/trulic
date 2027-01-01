@@ -9,7 +9,7 @@ _Project: `src/Trulic.Lsp`_
 - the first obstacle · `CheckRenameable` · verified
 - names by role · `CheckName` · verified
 
-**Evidence in this build** · source `9d0c53cd7780`
+**Evidence in this build** · source `de2b5908e2fc`
 
 - **Build:** passed
 - **Examples:** 23 passed ([CheckRenameable](Trulic.Lsp.RenamePolicy.md#/declarations/function/436865636b52656e616d6561626c65) 10, [CheckName](Trulic.Lsp.RenamePolicy.md#/declarations/function/436865636b4e616d65) 13)
@@ -212,10 +212,10 @@ Only a decision with one target and no qualified references can take a number.
 
 ## Verification work
 
-- `Trulic.Lsp.RenamePolicy.CheckRenameable` arguments · routine check · reached the input budget. Population 384 before admission. Distinct inputs 149 of 149, checked 149, excluded 0, lost 0. Evaluator calls 149. Evaluator only. Sources Example 10, Boundary 10, Draw 135. Independent draws 14. Generator 5, seed 42.
-- `Trulic.Lsp.RenamePolicy.CheckName` arguments · routine check · reached the input budget. Distinct inputs 149 of 149, checked 149, excluded 0, lost 0. Evaluator calls 149. Evaluator only. Sources Example 13, Boundary 17, Draw 121. Independent draws 14. Generator 5, seed 42.
+- `Trulic.Lsp.RenamePolicy.CheckRenameable` arguments · routine check · reached the input budget. Population 384 before admission. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0. Evaluator calls 111. Evaluator only. Sources Example 10, Boundary 10, Draw 95. Independent draws 11. Generator 5, seed 42.
+- `Trulic.Lsp.RenamePolicy.CheckName` arguments · routine check · reached the input budget. Distinct inputs 111 of 111, checked 111, excluded 0, lost 0. Evaluator calls 111. Evaluator only. Sources Example 13, Boundary 17, Draw 82. Independent draws 11. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 2.
-- Inputs from the budget 298. Evaluator calls 298, emitted calls 0, reused observations 0.
+- Inputs from the budget 222. Evaluator calls 222, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

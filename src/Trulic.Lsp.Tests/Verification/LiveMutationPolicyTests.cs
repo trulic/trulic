@@ -83,7 +83,7 @@ public sealed class LiveMutationPolicyTests
     }
 
     [Fact]
-    public void DecideAdmission_FullMappingAndExactCounts()
+    public void Admit_FullMappingAndExactCounts()
     {
         var counts = new Dictionary<Type, int>();
         var total = 0;
