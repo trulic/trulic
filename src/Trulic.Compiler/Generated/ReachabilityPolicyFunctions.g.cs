@@ -64,7 +64,7 @@ internal static class ReachabilityPolicyFunctions
             return ReachAnswer.Occurs;
         }
         #line 63 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
-        return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<ReachSearch>(search, ReachSearch.Complete)) ? ReachAnswer.CannotOccur : ReachAnswer.NotReached);
+        return ((search == ReachSearch.Complete) ? ReachAnswer.CannotOccur : ReachAnswer.NotReached);
         #line default
     }
 

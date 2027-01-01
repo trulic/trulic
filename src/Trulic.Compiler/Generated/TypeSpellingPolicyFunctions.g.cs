@@ -39,71 +39,41 @@ internal static class TypeSpellingPolicyFunctions
         #line default
         #line 18 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject0 = name;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "Int64")
+            case "Int64":
                 return "write `Integer`; bound it with a `check` clause";
-        }
-        {
-            if (@__trulic_match_subject0 is "Int32")
+            case "Int32":
                 return "write `Integer`; bound it with a `check` clause";
-        }
-        {
-            if (@__trulic_match_subject0 is "Byte")
+            case "Byte":
                 return "write `Integer`; bound it with a `check` clause";
-        }
-        {
-            if (@__trulic_match_subject0 is "int")
+            case "int":
                 return "write `Integer`; bound it with a `check` clause";
-        }
-        {
-            if (@__trulic_match_subject0 is "long")
+            case "long":
                 return "write `Integer`; bound it with a `check` clause";
-        }
-        {
-            if (@__trulic_match_subject0 is "short")
+            case "short":
                 return "write `Integer`; bound it with a `check` clause";
-        }
-        {
-            if (@__trulic_match_subject0 is "uint")
+            case "uint":
                 return "write `Integer`; bound it with a `check` clause";
-        }
-        {
-            if (@__trulic_match_subject0 is "ulong")
+            case "ulong":
                 return "write `Integer`; bound it with a `check` clause";
-        }
-        {
-            if (@__trulic_match_subject0 is "DateTime")
+            case "DateTime":
                 return "it names no zone; write `LocalDateTime`, or `Instant` for a point in time";
-        }
-        {
-            if (@__trulic_match_subject0 is "Guid")
+            case "Guid":
                 return "write `Uuid`";
-        }
-        {
-            if (@__trulic_match_subject0 is "string")
+            case "string":
                 return "write `String`";
-        }
-        {
-            if (@__trulic_match_subject0 is "bool")
+            case "bool":
                 return "write `Boolean`";
-        }
-        {
-            if (@__trulic_match_subject0 is "decimal")
+            case "decimal":
                 return "write `Decimal`";
-        }
-        {
-            if (@__trulic_match_subject0 is "double")
+            case "double":
                 return "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)";
-        }
-        {
-            if (@__trulic_match_subject0 is "float")
+            case "float":
                 return "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -120,71 +90,41 @@ internal static class TypeSpellingPolicyFunctions
         #line default
         #line 66 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject1 = name;
+        switch (@__trulic_match_subject1)
         {
-            if (@__trulic_match_subject1 is "Boolean")
+            case "Boolean":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Bytes")
+            case "Bytes":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "CalendarDuration")
+            case "CalendarDuration":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Date")
+            case "Date":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "DayOfWeek")
+            case "DayOfWeek":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Decimal")
+            case "Decimal":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Duration")
+            case "Duration":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Instant")
+            case "Instant":
                 return "an";
-        }
-        {
-            if (@__trulic_match_subject1 is "Integer")
+            case "Integer":
                 return "an";
-        }
-        {
-            if (@__trulic_match_subject1 is "LocalDateTime")
+            case "LocalDateTime":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Rational")
+            case "Rational":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "String")
+            case "String":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Time")
+            case "Time":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Uuid")
+            case "Uuid":
                 return "a";
-        }
-        {
-            if (@__trulic_match_subject1 is "Zone")
+            case "Zone":
                 return "a";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -201,19 +141,15 @@ internal static class TypeSpellingPolicyFunctions
         #line default
         #line 106 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject2 = name;
+        switch (@__trulic_match_subject2)
         {
-            if (@__trulic_match_subject2 is "Integer")
+            case "Integer":
                 return "toIntegerExact()";
-        }
-        {
-            if (@__trulic_match_subject2 is "Decimal")
+            case "Decimal":
                 return "toDecimalExact()";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -233,35 +169,23 @@ internal static class TypeSpellingPolicyFunctions
         #line default
         #line 121 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject3 = kind;
+        switch (@__trulic_match_subject3)
         {
-            if (@__trulic_match_subject3 is "String")
+            case "String":
                 return "String";
-        }
-        {
-            if (@__trulic_match_subject3 is "Integer")
+            case "Integer":
                 return "Integer";
-        }
-        {
-            if (@__trulic_match_subject3 is "Decimal")
+            case "Decimal":
                 return "Rational";
-        }
-        {
-            if (@__trulic_match_subject3 is "Boolean")
+            case "Boolean":
                 return "Boolean";
-        }
-        {
-            if (@__trulic_match_subject3 is "None")
+            case "None":
                 return "";
-        }
-        {
-            if (@__trulic_match_subject3 is "HexByte")
+            case "HexByte":
                 return "Integer";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 

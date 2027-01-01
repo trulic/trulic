@@ -53,67 +53,39 @@ internal static class MatchPatternPolicyFunctions
         #line default
         #line 71 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         string @__trulic_match_subject0 = name;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "Boolean")
+            case "Boolean":
                 return ScalarClass.Bool;
-        }
-        {
-            if (@__trulic_match_subject0 is "Integer")
+            case "Integer":
                 return ScalarClass.Integral;
-        }
-        {
-            if (@__trulic_match_subject0 is "Decimal")
+            case "Decimal":
                 return ScalarClass.Fractional;
-        }
-        {
-            if (@__trulic_match_subject0 is "Rational")
+            case "Rational":
                 return ScalarClass.Fractional;
-        }
-        {
-            if (@__trulic_match_subject0 is "String")
+            case "String":
                 return ScalarClass.Text;
-        }
-        {
-            if (@__trulic_match_subject0 is "Date")
+            case "Date":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (@__trulic_match_subject0 is "Time")
+            case "Time":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (@__trulic_match_subject0 is "Instant")
+            case "Instant":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (@__trulic_match_subject0 is "LocalDateTime")
+            case "LocalDateTime":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (@__trulic_match_subject0 is "Uuid")
+            case "Uuid":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (@__trulic_match_subject0 is "Bytes")
+            case "Bytes":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (@__trulic_match_subject0 is "Duration")
+            case "Duration":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (@__trulic_match_subject0 is "CalendarDuration")
+            case "CalendarDuration":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (@__trulic_match_subject0 is "Zone")
+            case "Zone":
                 return ScalarClass.Opaque;
-        }
-        {
-            if (true)
+            default:
                 return ScalarClass.Unclassified;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -136,31 +108,21 @@ internal static class MatchPatternPolicyFunctions
         #line default
         #line 122 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         string @__trulic_match_subject1 = kind;
+        switch (@__trulic_match_subject1)
         {
-            if (@__trulic_match_subject1 is "Boolean")
+            case "Boolean":
                 return ScalarClass.Bool;
-        }
-        {
-            if (@__trulic_match_subject1 is "Integer")
+            case "Integer":
                 return ScalarClass.Integral;
-        }
-        {
-            if (@__trulic_match_subject1 is "HexByte")
+            case "HexByte":
                 return ScalarClass.Integral;
-        }
-        {
-            if (@__trulic_match_subject1 is "Decimal")
+            case "Decimal":
                 return ScalarClass.Fractional;
-        }
-        {
-            if (@__trulic_match_subject1 is "String")
+            case "String":
                 return ScalarClass.Text;
-        }
-        {
-            if (true)
+            default:
                 return ScalarClass.Unclassified;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -366,7 +328,7 @@ internal static class MatchPatternPolicyFunctions
     {
         #line default
         #line 296 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        return ((distance > 0) && ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(distance, 1)) || (((global::Trulic.Runtime.Rational)(distance)) <= ((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(length)) / ((global::Trulic.Runtime.Rational)(3))))))));
+        return ((distance > 0) && ((distance == 1) || (((global::Trulic.Runtime.Rational)(distance)) <= ((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(length)) / ((global::Trulic.Runtime.Rational)(3))))))));
         #line default
     }
 

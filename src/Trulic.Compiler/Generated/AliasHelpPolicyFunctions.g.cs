@@ -125,67 +125,40 @@ internal static class AliasHelpPolicyFunctions
         #line default
         #line 109 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice @__trulic_match_subject0 = advice;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperands)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperands:
                 return "unwrap every alias layer on both operands before comparing the underlying values";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperandsAndElements)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperandsAndElements:
                 return "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContained)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContained:
                 return "unwrap the contained alias chains to their raw bases before comparing the containers";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainedAndElements)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainedAndElements:
                 return "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.NoEquality)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.NoEquality:
                 return global::Trulic.Runtime.Internal.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("these values cannot be compared: their raw values are ", reason, ", which have no equality"), "");
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapBase)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapBase:
                 return "unwrap every alias layer before comparing the underlying values";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainedBase)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainedBase:
                 return "unwrap the contained alias values through every alias layer before comparing the containers";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainerAlias)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainerAlias:
                 return "unwrap every layer of the container alias before comparing the containers";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapBuilderSource)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapBuilderSource:
                 return "unwrap every alias layer on the source value before building the operand";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseOrValidate)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseOrValidate:
                 return "use a value of the expected alias, or validate the source value for that alias";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseOrRevalidate)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseOrRevalidate:
                 return "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseExpected)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseExpected:
                 return global::Trulic.Runtime.Internal.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("use a value of the expected alias; ", reason), "");
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidate)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidate:
                 return "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidateElements)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidateElements:
                 return "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias";
-        }
-        {
-            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassExpected)
+            case global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassExpected:
                 return global::Trulic.Runtime.Internal.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("pass a value of the parameter's alias; ", reason), "");
+            default: throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 

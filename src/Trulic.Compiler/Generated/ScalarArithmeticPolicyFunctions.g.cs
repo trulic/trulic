@@ -38,23 +38,17 @@ internal static class ScalarArithmeticPolicyFunctions
         #line default
         #line 40 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject0 = name;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "Integer")
+            case "Integer":
                 return NumericWidth.Whole;
-        }
-        {
-            if (@__trulic_match_subject0 is "Decimal")
+            case "Decimal":
                 return NumericWidth.Real;
-        }
-        {
-            if (@__trulic_match_subject0 is "Rational")
+            case "Rational":
                 return NumericWidth.Real;
-        }
-        {
-            if (true)
+            default:
                 return NumericWidth.NotNumeric;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -103,27 +97,19 @@ internal static class ScalarArithmeticPolicyFunctions
         #line default
         #line 73 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject2 = op;
+        switch (@__trulic_match_subject2)
         {
-            if (@__trulic_match_subject2 is "<")
+            case "<":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject2 is "<=")
+            case "<=":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject2 is ">")
+            case ">":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject2 is ">=")
+            case ">=":
                 return true;
-        }
-        {
-            if (true)
+            default:
                 return false;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -147,27 +133,19 @@ internal static class ScalarArithmeticPolicyFunctions
         #line default
         #line 95 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject3 = op;
+        switch (@__trulic_match_subject3)
         {
-            if (@__trulic_match_subject3 is "/")
+            case "/":
                 return ArithmeticResult.Denotes("Rational");
-        }
-        {
-            if (@__trulic_match_subject3 is "+")
+            case "+":
                 return SumResult__Body(left, right);
-        }
-        {
-            if (@__trulic_match_subject3 is "-")
+            case "-":
                 return SumResult__Body(left, right);
-        }
-        {
-            if (@__trulic_match_subject3 is "*")
+            case "*":
                 return SumResult__Body(left, right);
-        }
-        {
-            if (true)
+            default:
                 return OrderingResult__Body(op);
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -238,7 +216,7 @@ internal static class ScalarArithmeticPolicyFunctions
     {
         #line default
         #line 147 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-        if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(op, "+")))
+        if ((op == "+"))
         {
             #line 148 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return ArithmeticResult.Denotes("String");
@@ -267,31 +245,21 @@ internal static class ScalarArithmeticPolicyFunctions
         #line default
         #line 166 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject4 = name;
+        switch (@__trulic_match_subject4)
         {
-            if (@__trulic_match_subject4 is "Instant")
+            case "Instant":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject4 is "Duration")
+            case "Duration":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject4 is "Date")
+            case "Date":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject4 is "Time")
+            case "Time":
                 return true;
-        }
-        {
-            if (@__trulic_match_subject4 is "LocalDateTime")
+            case "LocalDateTime":
                 return true;
-        }
-        {
-            if (true)
+            default:
                 return false;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -380,7 +348,7 @@ internal static class ScalarArithmeticPolicyFunctions
         if (IsOrderingOperator__Body(op))
         {
             #line 234 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(left, right)))
+            if ((left == right))
             {
                 #line 235 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
                 if (OrdersOnTimeline__Body(left))
@@ -440,23 +408,17 @@ internal static class ScalarArithmeticPolicyFunctions
         #line default
         #line 267 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject9 = op;
+        switch (@__trulic_match_subject9)
         {
-            if (@__trulic_match_subject9 is "+")
+            case "+":
                 return "AddInteger";
-        }
-        {
-            if (@__trulic_match_subject9 is "-")
+            case "-":
                 return "SubtractInteger";
-        }
-        {
-            if (@__trulic_match_subject9 is "*")
+            case "*":
                 return "MultiplyInteger";
-        }
-        {
-            if (true)
+            default:
                 return "";
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -476,35 +438,23 @@ internal static class ScalarArithmeticPolicyFunctions
         #line default
         #line 284 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject10 = op;
+        switch (@__trulic_match_subject10)
         {
-            if (@__trulic_match_subject10 is "!=")
-                return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(boundSign, 0));
-        }
-        {
-            if (@__trulic_match_subject10 is "==")
-                return (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(boundSign, 0));
-        }
-        {
-            if (@__trulic_match_subject10 is ">")
+            case "!=":
+                return (boundSign == 0);
+            case "==":
+                return (boundSign != 0);
+            case ">":
                 return (boundSign >= 0);
-        }
-        {
-            if (@__trulic_match_subject10 is ">=")
+            case ">=":
                 return (boundSign > 0);
-        }
-        {
-            if (@__trulic_match_subject10 is "<")
+            case "<":
                 return (boundSign <= 0);
-        }
-        {
-            if (@__trulic_match_subject10 is "<=")
+            case "<=":
                 return (boundSign < 0);
-        }
-        {
-            if (true)
+            default:
                 return false;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -524,27 +474,19 @@ internal static class ScalarArithmeticPolicyFunctions
         #line default
         #line 319 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject11 = op;
+        switch (@__trulic_match_subject11)
         {
-            if (@__trulic_match_subject11 is "<")
+            case "<":
                 return ">";
-        }
-        {
-            if (@__trulic_match_subject11 is ">")
+            case ">":
                 return "<";
-        }
-        {
-            if (@__trulic_match_subject11 is "<=")
+            case "<=":
                 return ">=";
-        }
-        {
-            if (@__trulic_match_subject11 is ">=")
+            case ">=":
                 return "<=";
-        }
-        {
-            if (true)
+            default:
                 return op;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 

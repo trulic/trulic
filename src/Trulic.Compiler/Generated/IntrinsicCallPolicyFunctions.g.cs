@@ -30,75 +30,43 @@ internal static class IntrinsicCallPolicyFunctions
         #line default
         #line 59 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject0 = name;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "startsWith")
+            case "startsWith":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith")));
-        }
-        {
-            if (@__trulic_match_subject0 is "endsWith")
+            case "endsWith":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith")));
-        }
-        {
-            if (@__trulic_match_subject0 is "equalsIgnoringCase")
+            case "equalsIgnoringCase":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality));
-        }
-        {
-            if (@__trulic_match_subject0 is "slice")
+            case "slice":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
-        }
-        {
-            if (@__trulic_match_subject0 is "Trim")
+            case "Trim":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
-        }
-        {
-            if (@__trulic_match_subject0 is "replace")
+            case "replace":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
-        }
-        {
-            if (@__trulic_match_subject0 is "join")
+            case "join":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver));
-        }
-        {
-            if (@__trulic_match_subject0 is "LastOrNone")
+            case "LastOrNone":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("FirstOrNone")));
-        }
-        {
-            if (@__trulic_match_subject0 is "FirstOrNone")
+            case "FirstOrNone":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("LastOrNone")));
-        }
-        {
-            if (@__trulic_match_subject0 is "Distinct")
+            case "Distinct":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver));
-        }
-        {
-            if (@__trulic_match_subject0 is "Flatten")
+            case "Flatten":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult));
-        }
-        {
-            if (@__trulic_match_subject0 is "remove")
+            case "remove":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
-        }
-        {
-            if (@__trulic_match_subject0 is "toDecimalExact")
+            case "toDecimalExact":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
-        }
-        {
-            if (@__trulic_match_subject0 is "toIntegerExact")
+            case "toIntegerExact":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
-        }
-        {
-            if (@__trulic_match_subject0 is "mod")
+            case "mod":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem")));
-        }
-        {
-            if (@__trulic_match_subject0 is "rem")
+            case "rem":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("mod")));
-        }
-        {
-            if (true)
+            default:
                 return SignatureLookup.Unknown;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -115,91 +83,51 @@ internal static class IntrinsicCallPolicyFunctions
         #line default
         #line 375 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject1 = name;
+        switch (@__trulic_match_subject1)
         {
-            if (@__trulic_match_subject1 is "add")
+            case "add":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "set")
+            case "set":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "filter")
+            case "filter":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "sort")
+            case "sort":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "take")
+            case "take":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "drop")
+            case "drop":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "Reverse")
+            case "Reverse":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true));
-        }
-        {
-            if (@__trulic_match_subject1 is "Distinct")
+            case "Distinct":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true));
-        }
-        {
-            if (@__trulic_match_subject1 is "map")
+            case "map":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "split")
+            case "split":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "Keys")
+            case "Keys":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true));
-        }
-        {
-            if (@__trulic_match_subject1 is "Values")
+            case "Values":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true));
-        }
-        {
-            if (@__trulic_match_subject1 is "fold")
+            case "fold":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold(0, 1), Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "reduce")
+            case "reduce":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "any")
+            case "any":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "all")
+            case "all":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "sum")
+            case "sum":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "count")
+            case "count":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "min")
+            case "min":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "max")
+            case "max":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false));
-        }
-        {
-            if (true)
+            default:
                 return CollectionOperationLookup.Unknown;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 
@@ -218,7 +146,7 @@ internal static class IntrinsicCallPolicyFunctions
     {
         #line default
         #line 666 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-        return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(arity, 2)));
+        return ((name == "sort") && (arity == 2));
         #line default
     }
 

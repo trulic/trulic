@@ -28,7 +28,14 @@ public static class MatchBooleanExhaustiveFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
             __line = 9;
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (n switch { true => (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!), false => (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!) }));
+            bool @__trulic_match_subject0 = n;
+            switch (@__trulic_match_subject0)
+            {
+                case true:
+                    return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!));
+                case false:
+                    return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!));
+            }
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -51,16 +58,14 @@ public static class MatchBooleanExhaustiveFunctions
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(1, "p", p);
             __line = 25;
-            bool @__trulic_match_subject0 = n;
+            bool @__trulic_match_subject1 = n;
+            switch (@__trulic_match_subject1)
             {
-                if (@__trulic_match_subject0 is true)
+                case true:
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is false)
+                case false:
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!));
             }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -81,12 +86,13 @@ public static class MatchBooleanExhaustiveFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
             __line = 41;
-            bool @__trulic_match_subject1 = n;
+            bool @__trulic_match_subject2 = n;
+            switch (@__trulic_match_subject2)
             {
-                if (@__trulic_match_subject1 is true)
+                case true:
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!));
+                default: throw new global::System.InvalidOperationException("Non-exhaustive match");
             }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -95,8 +101,7 @@ public static class MatchBooleanExhaustiveFunctions
     }
 
     /// <summary>
-    /// The statement form emits ordered tests and a terminal throw even though the
-    /// arms exhaust the Trulic subject. Host exhaustiveness does not remove either.
+    /// Both Boolean cases leave the function.
     /// </summary>
     public static long Route(bool n)
     {
@@ -106,28 +111,23 @@ public static class MatchBooleanExhaustiveFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
-            __line = 54;
-            bool @__trulic_match_subject2 = n;
-            bool @__trulic_match_matched3 = false;
+            __line = 53;
+            bool @__trulic_match_subject3 = n;
+            switch (@__trulic_match_subject3)
             {
-                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is true))
+                case true:
                 {
-                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 0);
-                    __line = 55;
+                    __line = 54;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, 1);
                 }
-            }
-            {
-                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is false))
+                case false:
                 {
-                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 1);
-                    __line = 56;
+                    __line = 55;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, 2);
                 }
             }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

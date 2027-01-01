@@ -37,27 +37,19 @@ internal static class ConfigSeverityPolicyFunctions
         #line default
         #line 45 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         string @__trulic_match_subject0 = token;
+        switch (@__trulic_match_subject0)
         {
-            if (@__trulic_match_subject0 is "error")
+            case "error":
                 return SeverityParse.Recognized(ConfigSeverity.Error);
-        }
-        {
-            if (@__trulic_match_subject0 is "warning")
+            case "warning":
                 return SeverityParse.Recognized(ConfigSeverity.Warning);
-        }
-        {
-            if (@__trulic_match_subject0 is "info")
+            case "info":
                 return SeverityParse.Recognized(ConfigSeverity.Info);
-        }
-        {
-            if (@__trulic_match_subject0 is "none")
+            case "none":
                 return SeverityParse.Recognized(ConfigSeverity.Suppressed);
-        }
-        {
-            if (true)
+            default:
                 return SeverityParse.Unrecognized;
         }
-        throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
     }
 

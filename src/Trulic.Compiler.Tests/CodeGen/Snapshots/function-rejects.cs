@@ -264,7 +264,7 @@ public static class FunctionsFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "numerator", numerator);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(1, "denominator", denominator);
-            if (!(global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(denominator, 0)))))
+            if (!(global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, (denominator != 0))))
             {
                 return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<global::Trulic.Runtime.Rational, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.Rational, DivisionError>(DivisionError.DivideByZero(numerator)));
             }

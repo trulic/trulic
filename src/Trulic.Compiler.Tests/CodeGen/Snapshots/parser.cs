@@ -21,7 +21,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCheckCall("check:Snapshot.Parsers.Code", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 12, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.Internal.TrulicString.Length(value), 3))));
+            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 12, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, (global::Trulic.Runtime.Internal.TrulicString.Length(value) == 3)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, 12, __thrown))
         { throw; }
