@@ -218,7 +218,7 @@ internal sealed partial class ExpressionEmitSession
     internal bool HasTreeChildren(Hir.BoundDecl declaration)
     {
         if (EmittingModuleName is not { } module || OpenInstance(module, declaration) is not { } open) return false;
-        bool Child(Hir.BoundField field) => field.Type.Type is { } type && Hir.StructuralFold.RouteOf(type, open) is not null;
+        bool Child(Hir.BoundField field) => field.Type.Type is { } type && Hir.StructuralFold.RouteOf(type, open, openDeclaration: true) is not null;
         return declaration switch
         {
             Hir.BoundShapeDecl record => record.Fields.Any(Child),
@@ -251,16 +251,33 @@ internal sealed partial class ExpressionEmitSession
 
         void Member(StringBuilder output, BoundType type, string value, string prefix)
         {
-            if (tree && Hir.StructuralFold.RouteOf(type, open) is { } child)
+            if (tree && Hir.StructuralFold.RouteOf(type, open, openDeclaration: true) is { } child)
             {
+                var held = child == Hir.StructuralFold.Route.Direct ? type : type.TypeArguments[0];
+                var differs = !ModuleAnalysis.SameType(held, open);
+                var cast = differs ? $"({self})(object)" : "";
+                // A fixed or swapped type argument can make the child the same closed type as the parent.
+                if (differs) output.AppendLine($"{prefix}if (typeof({self}) == typeof({Spell(held)}))\n{prefix}{{");
+                var pad = differs ? prefix + "    " : prefix;
                 output.AppendLine(child switch
                 {
-                    Hir.StructuralFold.Route.Direct => $"{prefix}yield return {value};",
-                    Hir.StructuralFold.Route.Option => $"{prefix}if ({value}.IsSome) yield return {value}.Value;",
-                    _ => $"{prefix}foreach (var __child in {value}) yield return __child;",
+                    Hir.StructuralFold.Route.Direct => $"{pad}yield return {cast}{value};",
+                    Hir.StructuralFold.Route.Option => $"{pad}if ({value}.IsSome) yield return {cast}{value}.Value;",
+                    _ => $"{pad}foreach (var __child in {value}) yield return {cast}__child;",
                 });
+                if (!differs) return;
+                output.AppendLine($"{prefix}}}");
+                var other = new StringBuilder();
+                Ordinary(other, type, value, prefix + "    ");
+                if (other.Length > 0) output.AppendLine($"{prefix}else\n{prefix}{{").Append(other).AppendLine($"{prefix}}}");
+                return;
             }
-            else if (host)
+            Ordinary(output, type, value, prefix);
+        }
+
+        void Ordinary(StringBuilder output, BoundType type, string value, string prefix)
+        {
+            if (host)
             {
                 var writer = new IndentedCodeWriter(level: 1, unit: prefix);
                 WriteHostCheck(writer, type, value, "parameter");

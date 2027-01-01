@@ -32,7 +32,8 @@ internal sealed partial class CoreLowerer
             var (test, bindings) = match.Handled is { } form && handling is not null
                 ? HandledArm(arm.Pattern, value, form, handling)
                 : Test(arm.Pattern, value);
-            if (match.Fold is { } fold && MatchArmSubsumption.VariantName(arm.Pattern) is { } name
+            if (match.Fold is { } fold
+                && (fold.Shape ?? MatchArmSubsumption.VariantName(arm.Pattern)) is { } name
                 && fold.Children.TryGetValue(name, out var children))
                 bindings = FoldBindings(fold, value, name, children, bindings);
             var guard = arm.Guard is null ? null : LowerExpr(arm.Guard);
@@ -64,7 +65,7 @@ internal sealed partial class CoreLowerer
             else
             {
                 // Even an omitted field or a wildcard must evaluate its children.
-                CoreExpr read = _analysis.DeclarationOf(fold.Input)?.IsRecord == true
+                CoreExpr read = fold.Shape is not null
                     ? new CoreMember(value.Origin, child.Type, value, child.Field)
                     : new CorePayload(value.Origin, child.Type, value, fold.Input, name, child.Index, child.Field);
                 var local = Declare("_", StructuralFold.Project(child.Type, fold.Input, fold.Result, _analysis), CoreLocalKind.Temporary, null);

@@ -141,7 +141,7 @@ internal sealed class CurrentRule
             DocRule.Conditional c => [$"if {Text(c.Condition)} then {Text(c.Then)} else {Text(c.Else)}"],
             DocRule.Table t => [string.Join(", ", t.Columns.Select(Text)),
                 .. t.Rows.Select(r => $"{string.Join(", ", r.Cells.Select(Text))} => {Text(r.Result)}")],
-            DocRule.Cases c => [Text(c.Subject), .. c.Arms.Select(a => Text(a.Pattern) +
+            DocRule.Cases c => [c.IsFold ? "fold " + Text(c.Subject) : Text(c.Subject), .. c.Arms.Select(a => Text(a.Pattern) +
                 (a.Guard is null ? "" : $" when {Text(a.Guard)}") + $" => {Text(a.Result)}")],
             _ => [],
         };

@@ -9,6 +9,39 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class TagPolicyTests
 {
     [Fact]
+    public void StructuralFoldChildResultsCarryOnlyTheTagsThatReachThem()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(@Contact Email: String), More(Child: Tree) }
+            shape Folder { @Contact Owner: String, Parts: List<Folder> }
+            private pure Log(label: @Analytics String): String { return label }
+            private pure Metric(n: @Analytics Integer): Integer { return n }
+            pure Track(t: Tree): String {
+              return fold t { Leaf(e) => e, More(s) => Log(s) }
+            }
+            pure Count(t: Folder): Integer {
+              return fold t { Folder { Parts: ps } => 1 + Metric(ps.sum(p => p)) }
+            }
+            shape Pair { Left: String, Right: String }
+            pure Shift(t: Tree): Pair {
+              return fold t {
+                Leaf(e) => Pair { Left: e, Right: "" }
+                More(p) => Pair { Left: Log(p.Right), Right: p.Left }
+              }
+            }
+            pure Separate(t: Tree): Pair {
+              return fold t {
+                Leaf(e) => Pair { Left: e, Right: "" }
+                More(p) => Pair { Left: p.Left, Right: Log(p.Right) }
+              }
+            }
+            """, (9, "Log.label"), (18, "Log.label"));
+    }
+
+    [Fact]
     public void ProtectionFollowsTheDeclaration()
     {
         var modules = new[] { "Secret", "Contact", "Contact", "Other" }.Select((name, i) =>

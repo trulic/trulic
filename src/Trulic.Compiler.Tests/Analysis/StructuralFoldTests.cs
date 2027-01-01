@@ -6,6 +6,43 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public sealed class StructuralFoldTests
 {
+    [Fact]
+    public void AChildCannotRejectThroughTheDeclaredResultType()
+    {
+        Assert.Equal(["TRULIC2237"], Errors("""
+            module Test.Trees
+            union Tree { Leaf(Size: Integer), Wrap(Child: Tree) }
+            type Amount: Integer
+              check value > 0 rejects Negative
+              verify "valid" {
+                (1) == 1
+                (0) rejects Negative
+              }
+            pure Count(node: Tree): Amount rejects Amount.Negative {
+              return fold node { Leaf(n) => n, Wrap(_) => 1 }
+              verify "nodes" {
+                (Leaf(1)) == 1
+                (Wrap(Leaf(0))) rejects Amount.Negative
+              }
+            }
+            """));
+    }
+
+    [Fact]
+    public void AnOrdinaryReturnOfFoldEndsAtTheNextMatchArm()
+    {
+        Assert.Empty(Errors("""
+            module Test.Trees
+            union Tree { Leaf(Size: Integer), Wrap(Child: Tree) }
+            pure Size(node: Tree, fold: Integer): Integer {
+              match node {
+                Leaf(_) => return fold
+                Wrap(_) => return 3
+              }
+            }
+            """));
+    }
+
     [Theory]
     [InlineData("shape Tree { Parts: List<List<Tree>> }")]
     [InlineData("shape Tree { Parts: Option<List<Tree>> }")]

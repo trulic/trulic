@@ -6,7 +6,7 @@ using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Hir;
 
-internal sealed record StructuralFold(BoundType Input, BoundType Result, IReadOnlyDictionary<string, StructuralFold.Child[]> Children)
+internal sealed record StructuralFold(BoundType Input, BoundType Result, string? Shape, IReadOnlyDictionary<string, StructuralFold.Child[]> Children)
 {
     internal enum Route { Direct, List, Option }
     internal sealed record Child(string Field, int Index, BoundType Type, Route Route);
@@ -21,11 +21,12 @@ internal sealed record StructuralFold(BoundType Input, BoundType Result, IReadOn
         return null;
     }
 
-    internal static Route? RouteOf(BoundType field, BoundType input)
+    internal static Route? RouteOf(BoundType field, BoundType input, bool openDeclaration = false)
     {
-        if (ModuleAnalysis.SameType(field, input)) return Route.Direct;
+        bool Same(BoundType type) => openDeclaration ? type.Identity == input.Identity : ModuleAnalysis.SameType(type, input);
+        if (Same(field)) return Route.Direct;
         if (field is not { Identity: BoundTypeIdentity.BuiltIn builtin, TypeArguments: [var held] }
-            || !ModuleAnalysis.SameType(held, input)) return null;
+            || !Same(held)) return null;
         return builtin.Name switch { "List" => Route.List, "Option" => Route.Option, _ => null };
     }
 
@@ -76,10 +77,13 @@ internal sealed record StructuralFold(BoundType Input, BoundType Result, IReadOn
             return null;
         }
 
+        var shape = owner.IsRecord ? owner.Name : null;
         var missing = new HashSet<string>(children.Keys, StringComparer.Ordinal);
         foreach (var arm in match.Arms)
         {
-            var name = MatchArmSubsumption.VariantName(arm.Pattern);
+            var name = shape is not null && arm.Pattern is RecordPatternSyntax { Type: not null }
+                ? shape
+                : MatchArmSubsumption.VariantName(arm.Pattern);
             if (name is null || !missing.Remove(name) || arm.Pattern is BoundCasePatternSyntax
                 || !MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern) || arm.Guard is not null)
                 report(arm, $"Write one unguarded fold arm per case of `{owner.Name}`. Use a name or `_` for each field.");
@@ -88,7 +92,7 @@ internal sealed record StructuralFold(BoundType Input, BoundType Result, IReadOn
         }
         if (missing.Count > 0)
             report(match, $"The fold over `{owner.Name}` needs an arm for {string.Join(", ", missing)}.");
-        return new StructuralFold(input, result, children);
+        return new StructuralFold(input, result, shape, children);
     }
 
     private static List<CheckCarriers.UnionCaseWalk> Fields(BoundType type, BoundTypeDeclaration owner, ModuleAnalysis analysis)

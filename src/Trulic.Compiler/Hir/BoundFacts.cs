@@ -368,12 +368,12 @@ internal sealed class BoundFacts
 
     private readonly Dictionary<SyntaxNode, RejectionHandling> _handlings = new(ByReference.Instance);
 
-    /// <summary>Records the rejection handling a <c>match</c> over a rejecting call takes: the form a rewrite marked
-    /// on it, or the form its callee's contract gives an unmarked one.</summary>
     private readonly NodeTable<StructuralFold> _folds = new();
     internal void RecordFold(MatchExpressionSyntax match, StructuralFold fold) => _folds[match.Node] = fold;
     internal StructuralFold? FoldOf(MatchExpressionSyntax match) => _folds.TryGetValue(match.Node, out var fold) ? fold : null;
 
+    /// <summary>Records the rejection handling a <c>match</c> over a rejecting call takes: the form a rewrite marked
+    /// on it, or the form its callee's contract gives an unmarked one.</summary>
     internal void RecordHandling(MatchExpressionSyntax match, RejectionHandling handling) => _handlings[match.Node] = handling;
 
     internal RejectionHandling? HandlingOf(MatchExpressionSyntax match) =>

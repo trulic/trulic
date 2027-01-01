@@ -510,7 +510,7 @@ public class DocsSnippetsCompilationTests
         ("docs/guide/language/mutation.md#Shop.Parcels", 3),
         ("docs/guide/language/options.md#Shop.Profiles", 6),
         ("docs/guide/language/rejections.md#Shop.Reservations", 10),
-        ("docs/guide/language/reuse.md#Shop.Postage", 6),
+        ("docs/guide/language/reuse.md#Shop.Postage", 8),
         ("docs/guide/language/rounding.md#Shop.Cash", 6),
         ("docs/guide/language/stdlib.md#Shop.Labels", 5),
         ("docs/guide/language/tags.md#Shop.Review", 2),

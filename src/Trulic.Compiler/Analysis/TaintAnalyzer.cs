@@ -822,13 +822,16 @@ public static partial class TaintAnalyzer
         }
     }
 
+    private sealed record ChildResults(StructuralFold Fold, HashSet<string> Tags, Func<string, HashSet<string>> Read);
+
     private readonly record struct MatchSubject(
         HashSet<string> Tags,
         HashSet<string> DirectTags,
         BoundType? Type,
         RejectionHandling? Handled = null,
         Dictionary<string, HashSet<string>>? RejectionTags = null,
-        Func<string, HashSet<string>>? Select = null);
+        Func<string, HashSet<string>>? Select = null,
+        ChildResults? Results = null);
 
     private static MatchSubject InferMatchSubject(
         BoundMatch match,
@@ -837,12 +840,28 @@ public static partial class TaintAnalyzer
         LocalScope locals)
     {
         var handling = match.Handled;
-        return new(InferExpressionTags(match.Subject, func, ctx, locals),
+        var subject = new MatchSubject(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
             ResolveSubjectType(match.Subject, func, ctx, locals),
             handling,
             handling is null ? null : InferRejectionTags(match.Subject, func, ctx, locals),
             ctx.Policy is null ? null : field => Project(match.Subject, field, func, ctx, locals));
+        if (match.Fold is not { } fold) return subject;
+
+        var whole = new HashSet<string>();
+        return SolveFold(ctx, fold.Result, whole, subject.Tags, _ => [],
+            read => subject with { Results = new ChildResults(fold, whole, read) },
+            (iteration, path) =>
+            {
+                var tags = new HashSet<string>();
+                foreach (var arm in match.Arms)
+                {
+                    if (HirBinder.Unwrap(arm.Body) is not BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } result })
+                        continue;
+                    tags.UnionWith(ReturnedTags(result, path, func, ctx, ArmScope(iteration, arm, ctx, locals)));
+                }
+                return tags;
+            });
     }
 
     private static Dictionary<string, HashSet<string>> InferRejectionTags(
@@ -900,6 +919,24 @@ public static partial class TaintAnalyzer
             return scope;
         }
         BindTopPattern(arm.Pattern, subject, ctx, scope);
+        if (subject.Results is { } results)
+        {
+            foreach (var binder in arm.Pattern.Descendants().OfType<BoundBinderPattern>())
+            {
+                if (binder.Slot is not { } slot || StructuralFold.RouteOf(slot, results.Fold.Input) is not { } route)
+                    continue;
+                HashSet<string> Select(string path)
+                {
+                    if (route == StructuralFold.Route.Direct) return results.Read(path);
+                    if (path == Element) return new(results.Tags);
+                    return path.StartsWith(Element + "|", StringComparison.Ordinal)
+                        ? results.Read(path.Substring(Element.Length + 1)) : new(results.Tags);
+                }
+
+                scope.Bind(binder.Name, new(results.Tags), new(results.Tags), binder.Type,
+                    select: ctx.Policy is null ? null : Select);
+            }
+        }
         return scope;
     }
 
@@ -1128,21 +1165,30 @@ public static partial class TaintAnalyzer
         var seed = operation.SeedArgumentIndex;
         var initial = seed >= 0 && seed < call.Arguments.Length ? call.Arguments[seed] : null;
         var whole = initial is null ? new HashSet<string>(elements) : InferExpressionTags(initial, func, ctx, locals);
+        return SolveFold(ctx, lambda.Parameters.FirstOrDefault().Type, whole, elements,
+            path => initial is null ? select?.Invoke(path) ?? new(elements) : Project(initial, path, func, ctx, locals),
+            read => LambdaScope(lambda, elements, locals, ctx, whole, select, read),
+            (iteration, path) => LambdaResult(lambda, func, ctx, iteration, path));
+    }
+
+    private static TScope SolveFold<TScope>(TaintContext ctx, BoundType? resultType,
+        HashSet<string> whole, HashSet<string> inputs, Func<string, HashSet<string>> seed,
+        Func<Func<string, HashSet<string>>, TScope> bind, Func<TScope, string?, HashSet<string>> result)
+    {
         var fields = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var solving = false;
         string? projection = null;
 
-        // A callback can move data between accumulator fields over several iterations. Follow only
-        // the paths it reads, starting each path at the seed (or the first element for reduce).
+        // A fold can move data between fields over several steps. Solve only the paths it reads.
         HashSet<string> Read(string path)
         {
             if (fields.TryGetValue(path, out var known)) return new(known);
             // Only a dependency deeper than the field being solved can extend the path indefinitely.
             if (projection is not null && path.Count(c => c == '|') > projection.Count(c => c == '|')
-                && lambda.Parameters.Length > 0 && RepeatsStep(lambda.Parameters[0].Type, path, ctx))
-                return [.. whole.Concat(elements).Select(Uncertain)];
+                && RepeatsStep(resultType, path, ctx))
+                return [.. whole.Concat(inputs).Select(Uncertain)];
 
-            var tags = initial is null ? select?.Invoke(path) ?? new(elements) : Project(initial, path, func, ctx, locals);
+            var tags = seed(path);
             fields.Add(path, tags);
             if (!solving) Solve();
             return new(tags);
@@ -1155,12 +1201,12 @@ public static partial class TaintAnalyzer
             do
             {
                 var count = fields.Count;
-                var iteration = LambdaScope(lambda, elements, locals, ctx, whole, select, Read);
-                changed = Include(whole, LambdaResult(lambda, func, ctx, iteration));
+                var iteration = bind(Read);
+                changed = Include(whole, result(iteration, null));
                 foreach (var field in fields.ToArray())
                 {
                     projection = field.Key;
-                    changed |= Include(field.Value, LambdaResult(lambda, func, ctx, iteration, field.Key));
+                    changed |= Include(field.Value, result(iteration, field.Key));
                 }
                 projection = null;
                 changed |= count != fields.Count;
@@ -1176,7 +1222,7 @@ public static partial class TaintAnalyzer
         }
 
         Solve();
-        return LambdaScope(lambda, elements, locals, ctx, whole, select, Read);
+        return bind(Read);
     }
 
     private static HashSet<string> LambdaResult(BoundLambda lambda, BoundFunctionDecl? func, TaintContext ctx, LocalScope scope,

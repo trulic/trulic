@@ -2410,7 +2410,7 @@ internal sealed class DocumentSymbolWalker
                 if (position.Positional < 0 && position.Field is null && bound is BoundAsPattern { Binder: var named }
                     && named.Name == position.Name)
                     continue;
-                locals[position.Name] = fieldType ?? locals.GetValueOrDefault(position.Name);
+                locals[position.Name] = locals.GetValueOrDefault(position.Name) ?? fieldType;
             }
         }
 

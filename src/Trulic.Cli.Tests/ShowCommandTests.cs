@@ -32,6 +32,26 @@ public sealed class ShowCommandTests : IDisposable
     }
 
     [Fact]
+    public void ShowDistinguishesAStructuralFoldFromAMatch()
+    {
+        File.WriteAllText(In("Depth.trulic"), """
+            module Depth
+            union Tree { Leaf, More(Child: Tree) }
+            pure Bottom(node: Tree): Tree {
+              return fold node { Leaf => Leaf, More(t) => t }
+              verify "all" { (More(More(Leaf))) == Leaf }
+            }
+            pure Peel(node: Tree): Tree {
+              return match node { Leaf => Leaf, More(t) => t }
+              verify "one" { (More(More(Leaf))) == More(Leaf) }
+            }
+            """);
+        string[] Body(string rule) => Show(rule)["contract"]!["body"]!.AsArray().Select(s => s!.GetValue<string>()).ToArray();
+        Assert.Equal(["fold node", "Leaf => Leaf", "More(t) => t"], Body("Bottom"));
+        Assert.Equal(["node", "Leaf => Leaf", "More(t) => t"], Body("Peel"));
+    }
+
+    [Fact]
     public void The_current_contract_keeps_review_inputs_apart_from_observations()
     {
         File.WriteAllText(In("terms.txt"), "Exact payment");

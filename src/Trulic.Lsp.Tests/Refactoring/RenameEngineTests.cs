@@ -246,6 +246,29 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void RenameReachesAFieldOfAStructuralFoldResult()
+    {
+        const string uri = "file:///depth.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, """
+            module Test
+            union Tree { Leaf, More(Child: Tree) }
+            shape Depth { Height: Integer }
+            pure Deep(node: Tree): Depth {
+              return fold node {
+                Leaf => Depth { Height: 1 }
+                More(sub) => Depth { Height: sub.Height + 1 }
+              }
+              verify "each" { (More(Leaf)) == Depth { Height: 2 } }
+            }
+            """);
+        var outcome = RenameEngine.Rename(workspace, uri, 3, 16, "Amount");
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Equal([3, 6, 7, 7, 9], outcome.Edits.Select(edit => edit.Line).Order());
+    }
+
+    [Fact]
     public void Rename_Field_RewritesMemberAccess()
     {
         var workspace = CreateWorkspace();

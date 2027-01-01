@@ -5,16 +5,19 @@ namespace Trulic.Compiler.Tests.E2E;
 
 public class StructuralFoldTests
 {
-    [Fact]
-    public void ThePublicEntryAndTheFoldCanWalkADeepTree()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThePublicEntryAndTheFoldCanWalkADeepTree(bool fixedArgument)
     {
-        var assembly = TimeTextJsonBoundaryGridTests.Compile("""
+        var treeType = fixedArgument ? "Tree<Integer>" : "Tree";
+        var assembly = TimeTextJsonBoundaryGridTests.Compile($$"""
             module Test.Deep
-            union Tree {
-              Leaf(Size: Integer)
-              More(Child: Tree)
+            union {{(fixedArgument ? "Tree<T>" : "Tree")}} {
+              Leaf(Size: {{(fixedArgument ? "T" : "Integer")}})
+              More(Child: {{treeType}})
             }
-            pure Count(tree: Tree): Integer {
+            pure Count(tree: {{treeType}}): Integer {
               return fold tree {
                 Leaf(n) => n
                 More(total) => total + 1
@@ -22,8 +25,14 @@ public class StructuralFoldTests
               verify "a leaf" { (Leaf(1)) == 1 }
             }
             """);
-        var leaf = assembly.GetType("Test.Deep.Tree+Variants+Leaf", true)!.GetConstructors().Single();
-        var more = assembly.GetType("Test.Deep.Tree+Variants+More", true)!.GetConstructors().Single();
+        System.Reflection.ConstructorInfo Case(string name)
+        {
+            var owner = fixedArgument ? "Tree`1" : "Tree";
+            var type = assembly.GetType($"Test.Deep.{owner}+Variants+{name}", true)!;
+            return (fixedArgument ? type.MakeGenericType(typeof(long)) : type).GetConstructors().Single();
+        }
+        var leaf = Case("Leaf");
+        var more = Case("More");
         var count = assembly.GetType("Test.Deep.DeepFunctions", true)!.GetMethod("Count")!;
         var tree = leaf.Invoke([1L]);
         for (var i = 0; i < 30_000; i++) tree = more.Invoke([tree]);
@@ -59,6 +68,28 @@ public class StructuralFoldTests
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
         Assert.Equal([VerifyOutcome.Pass, VerifyOutcome.Pass, VerifyOutcome.Pass],
             VerifyPredicateEmitGridTests.RunVerifyRows(source).Select(row => row.Outcome));
+    }
+
+    [Theory]
+    [InlineData("verify")]
+    [InlineData("with")]
+    [InlineData("rounded")]
+    public void AClosedShapePatternFoldsAParameterWithAContextualName(string parameter)
+    {
+        var source = $$"""
+            module Test.Sizes
+            shape Tree<T> { Size: T, Parts: List<Tree<T>> }
+            pure Size({{parameter}}: Tree<Integer>): Integer {
+              return fold {{parameter}} {
+                Tree<Integer> { Size: n, Parts: counts } => n + counts.sum(m => m)
+              }
+              verify "two levels" {
+                (Tree<Integer> { Size: 1, Parts: [Tree<Integer> { Size: 2, Parts: [] }] }) == 3
+              }
+            }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(VerifyOutcome.Pass, Assert.Single(VerifyPredicateEmitGridTests.RunVerifyRows(source)).Outcome);
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-# Reuse: how can two types share a rule?
+# Reuse: how can two types share a rule? How do I count every package in a tree?
 
 Use a trait when a rule needs the same field on different records. Use a
 type parameter when a record must keep the original type of a value.

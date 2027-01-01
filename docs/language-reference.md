@@ -7029,10 +7029,12 @@ shows a complete rule for a recursive shape.
   container gives **TRULIC2237**.
 - Give each case one explicit arm. Use the field names from the declaration
   for a case with multiple fields. Bind each selected field to a name or
-  `_`. Omit fields you do not need in a named pattern.
+  `_`. A shape pattern can omit fields. Name every field of a union case
+  with multiple fields. Use `_` for the ones you do not need.
 - Give each arm a value expression. Put conditions in that expression.
   A guard, a nested pattern, a catch-all arm, a block or a rejection
-  cannot serve as a fold arm. The function can reject before the fold.
+  cannot serve as a fold arm. A conversion in an arm cannot pass a
+  rejection to the caller. The function can reject before the fold.
 - Trulic evaluates the input once. At each node it visits the children
   in field declaration order and list order, then evaluates the arm.
   It visits even an omitted child or one bound to `_`. A shared child
