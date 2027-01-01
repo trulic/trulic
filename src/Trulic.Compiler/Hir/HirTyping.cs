@@ -2289,7 +2289,8 @@ internal sealed partial class HirTyping
         private readonly Dictionary<(LambdaExpressionSyntax Lambda, int Index), BoundType?> _lambdaHints = new();
         private readonly Dictionary<SyntaxView, BoundType> _foldAccumulators = new();
 
-        private readonly Dictionary<SyntaxView, (BoundType Element, bool Optional)> _mappedLists = new();
+        private readonly record struct SelectorSlot(BoundType Result, CollectionResultKind Kind, BoundType? Grouped = null);
+        private readonly Dictionary<SyntaxView, SelectorSlot> _selectorSlots = new();
 
         private readonly Dictionary<SyntaxView, BoundType> _genericRowInstances = new();
 
@@ -3998,9 +3999,9 @@ internal sealed partial class HirTyping
                     : transition.Owner;
             if (node is CallExpressionSyntax fold && _foldAccumulators.TryGetValue(fold, out var accumulator))
                 return accumulator;
-            if (node is CallExpressionSyntax map && _mappedLists.TryGetValue(map, out var mapped))
+            if (node is CallExpressionSyntax map && _selectorSlots.TryGetValue(map, out var mapped))
             {
-                var element = mapped.Element;
+                var element = mapped.Result;
                 if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is { Body: { } mapperBody } mapper
                     && LambdaBodyType(mapper, mapperBody) is { } produced
                     && !_analysis.ValueFitsSlot(produced, element)
@@ -4011,8 +4012,10 @@ internal sealed partial class HirTyping
                     RecordMappedResults(mapperBody);
                     element = produced;
                 }
+                if (mapped.Grouped is { } grouped)
+                    return _analysis.BuiltInType("Map", [element, grouped], map.Location);
                 var list = _analysis.BuiltInType("List", [element], map.Location);
-                return mapped.Optional ? _analysis.BuiltInType("Option", [list], map.Location) : list;
+                return mapped.Kind == CollectionResultKind.Zipped ? _analysis.BuiltInType("Option", [list], map.Location) : list;
             }
             if (SubjectApplications.AppliedFunction(node, rowOwner) is { ReturnType: { } subjectReturn }
                 && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
@@ -5550,7 +5553,7 @@ internal sealed partial class HirTyping
                 && Argument(expected, "List", 0, 1) is { } produced)
             {
                 _lambdaResults[mapper] = produced;
-                _mappedLists[call] = (produced, false);
+                _selectorSlots[call] = new(produced, CollectionResultKind.LambdaList);
             }
             if (intrinsic is { Name: var walked, Receiver: { } walkedReceiver }
                 && call.Arguments[i] is LambdaExpressionSyntax walker && !_lambdaHints.ContainsKey((walker, 0))
@@ -5559,6 +5562,14 @@ internal sealed partial class HirTyping
                 && callbackAt == i
                 && IntrinsicCallSignatures.ResolveCollectionReceiver(walkContract, walkedReceiver, _analysis)?.Element is { } walkedElement)
                 _lambdaHints[(walker, 0)] = walkedElement;
+            if (intrinsic is { Name: "groupBy", Receiver: { } items } && i == 0
+                && call.Arguments[i] is LambdaExpressionSyntax selector
+                && Argument(expected, "Map", 0, 2) is { } key
+                && _analysis.ResolveBaseType(items)?.Base is { } grouped)
+            {
+                _lambdaResults[selector] = key;
+                _selectorSlots[call] = new(key, CollectionResultKind.Groups, grouped);
+            }
             if (intrinsic is { Name: "zip", Receiver: { } left } && i == 1
                 && call.Arguments is [var right, LambdaExpressionSyntax pair])
             {
@@ -5569,7 +5580,7 @@ internal sealed partial class HirTyping
                 if (Argument(Argument(expected, "Option", 0, 1), "List", 0, 1) is { } result)
                 {
                     _lambdaResults[pair] = result;
-                    _mappedLists[call] = (result, true);
+                    _selectorSlots[call] = new(result, CollectionResultKind.Zipped);
                 }
             }
             // `reduce`'s accumulator and elements share the receiver's element type.

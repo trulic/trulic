@@ -485,6 +485,9 @@ internal sealed partial class CoreLowerer
             && arguments[0].Type is { } receiverType && _analysis.ResolveBaseType(receiverType) is { } resolved)
         {
             arguments = arguments.SetItem(0, IntrinsicReceiver(arguments[0], resolved, name, call.Arguments.Length));
+            if (name == "zip" && arguments is [_, { Type: { } other } right, _]
+                && _analysis.ResolveBaseType(other) is { AliasHops: > 0 } list)
+                arguments = arguments.SetItem(1, ToBase(right, list));
             owner = resolved.Base;
         }
         return new CoreIntrinsicCall(CoreOrigin.Of(call), call.Type, name, owner, arguments, form)

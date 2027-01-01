@@ -353,6 +353,25 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
     /// <summary>Each module is one that an author can write: it compiles, and the editor and the CLI give its rows
     /// the same evidence.</summary>
     [Theory]
+    [InlineData(2, """
+        type Words: List<String>
+
+        pure Label(xs: List<Integer>, names: Words): Option<List<String>> {
+          return xs.zip(names, (n, name) => n.Text + ":" + name)
+          verify "one" { ([1], Words(["tea"])) == Some(["1:tea"]) }
+        }
+
+        pure Join(xs: List<String>, names: Words): List<String> {
+          return xs.concat(names)
+          verify "both" { (["a"], Words(["b"])) == ["a", "b"] }
+        }
+        """)]
+    [InlineData(1, """
+        pure ByRate(xs: List<Integer>): Map<Decimal, List<Integer>> {
+          return xs.groupBy(x => 1.5)
+          verify "one rate" { ([2, 1]) == Map<Decimal, List<Integer>> { 1.5: [2, 1] } }
+        }
+        """)]
     [InlineData(44, """
         shape Entry {
           Amount: Integer
