@@ -29,6 +29,7 @@ Start with [what a passing build establishes](language/verification.md). Check [
 | Set a limit on paths through a rule | [Cyclomatic complexity](complexity.md) |
 | Find the example behind a result | [Evidence](language/evidence.md) and [proof assumptions](tooling/README.md#check-the-assumptions-of-a-proof) |
 | Check callers, compare builds or upgrade | [Tooling](tooling/README.md) |
+| Review a change to a rule | [Check a policy change](tooling/README.md#check-a-policy-change) and [recheck a discovered limit](tooling/README.md#recheck-a-discovered-limit) |
 
 ## Integrate Trulic
 

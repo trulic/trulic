@@ -25,7 +25,7 @@ public static class CliApp
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        if (args is ["compare", not ("rules" or "revisions" or SpectreDefaultCommand), ..])
+        if (args is ["compare", not ("rules" or "revisions" or "policy" or "limits" or SpectreDefaultCommand), ..])
             return args.Any(HelpOptions.Contains) ? ["compare", "--help"] : ["compare", SpectreDefaultCommand, .. args.Skip(1)];
 
         var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
@@ -132,6 +132,12 @@ public static class CliApp
                     + "Exit 1 for a confirmed difference, 2 for incomplete replay, 0 for agreement on tested inputs. "
                     + "Evidence and approvals do not affect the exit code.")
                 .WithExample("compare", "revisions", "./baseline", "./candidate", "Commerce.Orders.Order.Pay");
+            AddUnder<ComparePolicyCommand>(compare, ["compare"], "policy")
+                .WithDescription("Check a policy across two revisions. Exit 0 for exhaustive success, 1 for a replayed violation, 2 for incomplete evidence.")
+                .WithExample("compare", "policy", "./baseline", "./candidate", "Shop.Discount", "--policy", "./policy");
+            AddUnder<CompareLimitsCommand>(compare, ["compare"], "limits")
+                .WithDescription("Recheck discovered limits from the baseline. Exit 0 if all hold, 1 for a replayed violation, 2 for incomplete or absent evidence.")
+                .WithExample("compare", "limits", "./baseline", "./candidate", "Examples.MutationStrengthened.ParcelFee");
             AddUnder<CompareRulesCommand>(compare, ["compare"], "rules")
                 .WithDescription("Find an input where two pure functions in one project give different answers. "
                     + "Match parameter names and types in any order. Use the same return type. "

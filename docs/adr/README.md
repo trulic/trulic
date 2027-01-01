@@ -106,6 +106,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0128. Compare two rules on the same named inputs](0128-compare-two-rules.md)
 - [0131. Separate revision replay from evidence and approval](0131-replay-across-revisions.md)
 - [0133. Show a limit that Trulic finds apart from what the author requires](0133-discovered-limits.md)
+- [0136. Check a change against an independent condition](0136-check-a-change-against-an-independent-condition.md)
 
 ## The .NET boundary and test tools
 

@@ -19,19 +19,26 @@ internal sealed record ReplayOrigin(string Revision, string Source, string? Bloc
     string? Expectation = null, string[]? Approvals = null);
 
 internal sealed record ReplayAnswer(string Kind, string Value);
+internal sealed record RuleAnswer(ReplayAnswer Answer, string Identity, object? Value);
+internal sealed record Observation(RevisionCase Replay, object?[] Inputs, RuleAnswer Before, RuleAnswer After);
+internal sealed record SearchCoverage(string Source, long? Population, int Tried, int Excluded, bool Exhaustive, int Budget, int Seed);
 internal sealed record RevisionCase(string Input, IReadOnlyList<ReplayOrigin> Origins, ReplayAnswer Baseline, ReplayAnswer Candidate, bool Changed);
 internal sealed record SkippedCase(string? Input, IReadOnlyList<ReplayOrigin> Origins, string Reason);
 internal sealed record RevisionReplay(List<RevisionCase> Cases, List<SkippedCase> Skipped, List<string> Limits)
 {
+    internal const string Incompatible = "The complete input does not fit both revisions.";
     internal const int BoundaryBudget = 128;
     public int Completed => Cases.Count;
     public int Changed => Cases.Count(c => c.Changed);
     public bool Complete => Completed > 0 && Skipped.Count == 0;
     internal RuleComparison Status => ExplorationPolicyFunctions.CompareRules(Changed > 0, Complete, Completed > 0);
 
+    internal List<SearchCoverage> Coverage { get; } = [];
+
     private sealed record Input(object?[] Values, List<ReplayOrigin> Origins);
 
-    internal static RevisionReplay Compare(RevisionRule baseline, RevisionRule candidate, CancellationToken token)
+    internal static RevisionReplay Compare(RevisionRule baseline, RevisionRule candidate, CancellationToken token,
+        IReadOnlyList<RevisionRule>? conditions = null, Action<Observation>? observe = null)
     {
         baseline.CheckSignature(candidate);
         var report = new RevisionReplay([], [], ["Evaluator budget: 20,000 steps per call."]);
@@ -43,41 +50,51 @@ internal sealed record RevisionReplay(List<RevisionCase> Cases, List<SkippedCase
             if (!inputs.TryGetValue(key, out var input)) inputs.Add(key, input = new(ordered, []));
             if (!input.Origins.Contains(origin)) input.Origins.Add(origin);
         }
-        RevisionRule[] sides = [baseline, candidate];
+        RevisionRule[] sides = [baseline, candidate, .. conditions ?? []];
         foreach (var side in sides)
             side.CollectExamples((values, origin) => Add(side, values, origin), report, token);
 
         var examples = inputs.Values.Select(i => i.Values).ToArray();
         foreach (var side in sides)
-            side.Search(examples, (values, origin) => Add(side, values, origin), report, token);
+            side.Search(examples, (values, origin) => Add(side, values, origin), report, conditions is not null, token);
 
         foreach (var (values, origins) in inputs.Values)
         {
-            token.ThrowIfCancellationRequested();
-            string? input = null;
-            try
-            {
-                input = baseline.Display(values);
-                if (baseline.Hidden(input) || candidate.Hidden(input)) throw new InvalidDataException(RevisionRule.Withheld);
-                var a = baseline.Admit(values, token);
-                var b = candidate.Admit(values, token);
-                if (a is null || b is null || !baseline.SameFields(candidate, values))
-                {
-                    report.Skipped.Add(new(input, origins, "The complete input does not fit both revisions."));
-                    continue;
-                }
-                var left = baseline.Run(a, token);
-                var right = candidate.Run(b, token);
-                if (baseline.Hidden(input, left.Answer) || candidate.Hidden(input, right.Answer))
-                    throw new InvalidDataException(RevisionRule.Withheld);
-                report.Cases.Add(new(input, origins, left.Answer, right.Answer, left.Identity != right.Identity));
-            }
-            catch (Exception ex) when (RevisionRule.Unavailable(ex))
-            {
-                report.Skipped.Add(new(input, origins, "The evaluator could not replay this input on both revisions."));
-            }
+            if (report.RunPair(baseline, candidate, values, origins, token) is { } pair)
+                observe?.Invoke(pair);
         }
         return report;
+    }
+
+    internal Observation? RunPair(RevisionRule baseline, RevisionRule candidate, object?[] values,
+        IReadOnlyList<ReplayOrigin> origins, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        string? input = null;
+        try
+        {
+            input = baseline.Display(values);
+            if (baseline.Hidden(input) || candidate.Hidden(input)) throw new InvalidDataException(RevisionRule.Withheld);
+            var a = baseline.Admit(values, token);
+            var b = candidate.Admit(values, token);
+            if (a is null || b is null || !baseline.SameFields(candidate, values))
+            {
+                Skipped.Add(new(input, origins, Incompatible));
+                return null;
+            }
+            var left = baseline.Run(a, token);
+            var right = candidate.Run(b, token);
+            if (baseline.Hidden(input, left.Answer) || candidate.Hidden(input, right.Answer))
+                throw new InvalidDataException(RevisionRule.Withheld);
+            var item = new RevisionCase(input, origins, left.Answer, right.Answer, left.Identity != right.Identity);
+            Cases.Add(item);
+            return new(item, values, left, right);
+        }
+        catch (Exception ex) when (RevisionRule.Unavailable(ex))
+        {
+            Skipped.Add(new(input, origins, "The evaluator could not replay this input on both revisions."));
+            return null;
+        }
     }
 }
 
@@ -146,7 +163,12 @@ internal sealed class RevisionRule
     internal static bool Unavailable(Exception ex) =>
         ex is not (OperationCanceledException or OutOfMemoryException or InvalidDataException);
 
-    internal void CheckSignature(RevisionRule other)
+    internal VerifyRun Project => _run;
+    internal BoundModule Module => _module;
+    internal BoundFunctionDecl Function => _function ?? throw new InvalidDataException("Choose a pure function.");
+    internal string Name => _module.Name + "." + Function.Name;
+
+    internal void CheckSignature(RevisionRule other, bool predicate = false)
     {
         // An older example or evidence title can disclose a value that the other project now protects.
         if (_disclosure.Protection != other._disclosure.Protection)
@@ -158,6 +180,12 @@ internal sealed class RevisionRule
                 var b = other._parameters[pair.Second];
                 return a.Name != b.Name || !ModuleAnalysis.SameType(a.Type.Type!, b.Type.Type!);
             })) throw new InvalidDataException("Incompatible inputs. Match parameter names and declared types.");
+        if (predicate)
+        {
+            if (other.Function.ReturnType.Type?.Identity is not BoundTypeIdentity.BuiltIn { Name: "Boolean" })
+                throw new InvalidDataException($"{other.Name} must return Boolean.");
+            return;
+        }
         if (_function is not null && other._function is not null &&
             !ModuleAnalysis.SameType(_module.SuccessTypeOf(_function)!, other._module.SuccessTypeOf(other._function)!))
             throw new InvalidDataException("Incompatible return types.");
@@ -280,7 +308,7 @@ internal sealed class RevisionRule
         return local;
     }
 
-    internal (ReplayAnswer Answer, string Identity) Run(object?[] args, CancellationToken token)
+    internal RuleAnswer Run(object?[] args, CancellationToken token)
     {
         _evaluator.BeginRun(token);
         var value = _machine is null ? _evaluator.Call(_module.Name, _owner.Name, args, token)
@@ -291,7 +319,7 @@ internal sealed class RevisionRule
             if (result.IsError) kind = "rejects";
             value = result.IsOk ? result.Value : result.Error;
         }
-        return (new(kind, ShowValue(value)), kind + DecisionEvidence.ReplayIdentity(value));
+        return new(new(kind, ShowValue(value)), kind + DecisionEvidence.ReplayIdentity(value), value);
     }
 
     internal void CollectExamples(Action<object?[], ReplayOrigin> add, RevisionReplay report, CancellationToken token)
@@ -328,25 +356,29 @@ internal sealed class RevisionRule
         }
     }
 
-    internal void Search(object?[][] examples, Action<object?[], ReplayOrigin> add, RevisionReplay report, CancellationToken token)
+    internal void Search(object?[][] examples, Action<object?[], ReplayOrigin> add, RevisionReplay report, bool allTrials, CancellationToken token)
     {
-        if (_function is not null) FunctionInputs(add, report, token);
+        if (_function is not null) FunctionInputs(add, report, allTrials, token);
         else TransitionInputs(_machine!.Block.Entries[_index], examples, add, report, token);
     }
 
-    private void FunctionInputs(Action<object?[], ReplayOrigin> add, RevisionReplay report, CancellationToken token)
+    private void FunctionInputs(Action<object?[], ReplayOrigin> add, RevisionReplay report, bool allTrials, CancellationToken token)
     {
         var config = _run.Config?.Verify?.Explore ?? new Compiler.Config.ExplorationConfig();
         var budget = Math.Min(config.Budget, RevisionReplay.BoundaryBudget);
         var search = Explore(_function!, _module, new SearchOptions(budget, (ulong)config.Seed), token);
         if (search.Withheld) throw new InvalidDataException(Withheld);
+        if (allTrials)
+            report.Coverage.Add(new(_side, search.Population, search.Trials.Count, search.Excluded,
+                search.Stop == SearchStop.Exhausted, budget, config.Seed));
         report.Limits.Add($"{_side}: up to {budget} search trials, seed {config.Seed}. Replay uses boundaries and enumerated inputs.");
         if (search.Stop is not (SearchStop.Budget or SearchStop.Exhausted))
             report.Skipped.Add(new(null, [new(_side, "search")], "Input search did not complete."));
         foreach (var trial in search.Trials)
         {
-            if (trial.Excluded || (trial.Input.Source & (InputSource.Boundary | InputSource.Enumeration)) == 0) continue;
-            var origin = new ReplayOrigin(_side, trial.Input.Source.HasFlag(InputSource.Boundary) ? "boundary" : "enumeration");
+            if (trial.Excluded || !allTrials && (trial.Input.Source & (InputSource.Boundary | InputSource.Enumeration)) == 0) continue;
+            var origin = new ReplayOrigin(_side, trial.Input.Source.HasFlag(InputSource.Boundary) ? "boundary" :
+                trial.Input.Source.HasFlag(InputSource.Enumeration) ? "enumeration" : "sample");
             try
             {
                 _evaluator.BeginRun(token);

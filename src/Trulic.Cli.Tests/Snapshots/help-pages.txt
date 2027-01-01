@@ -76,8 +76,49 @@ OPTIONS:
 COMMANDS:
     revisions <BASELINE> <CANDIDATE> <RULE>    Replay one pure function or transition in two project directories. Exit 1 for a confirmed difference, 2 for incomplete replay, 0 for agreement on tested
                                                inputs. Evidence and approvals do not affect the exit code
+    policy <BASELINE> <CANDIDATE> <RULE>       Check a policy across two revisions. Exit 0 for exhaustive success, 1 for a replayed violation, 2 for incomplete evidence
+    limits <BASELINE> <CANDIDATE> <RULE>       Recheck discovered limits from the baseline. Exit 0 if all hold, 1 for a replayed violation, 2 for incomplete or absent evidence
     rules <LEFT> <RIGHT>                       Find an input where two pure functions in one project give different answers. Match parameter names and types in any order. Use the same return type.
                                                Exit 0 for sample agreement, 1 for a replayed difference, 2 for an invalid or incomplete comparison
+
+=== trulic compare limits --help (exit 0) ===
+DESCRIPTION:
+Recheck discovered limits from the baseline. Exit 0 if all hold, 1 for a replayed violation, 2 for incomplete or absent evidence
+
+USAGE:
+    trulic compare limits <BASELINE> <CANDIDATE> <RULE> [OPTIONS]
+
+EXAMPLES:
+    trulic compare limits ./baseline ./candidate Examples.MutationStrengthened.ParcelFee
+
+ARGUMENTS:
+    <BASELINE>     The accepted project directory
+    <CANDIDATE>    The proposed project directory
+    <RULE>         The same qualified pure function in both projects
+
+OPTIONS:
+    -h, --help    Prints help information
+        --json    Print versioned JSON
+
+=== trulic compare policy --help (exit 0) ===
+DESCRIPTION:
+Check a policy across two revisions. Exit 0 for exhaustive success, 1 for a replayed violation, 2 for incomplete evidence
+
+USAGE:
+    trulic compare policy <BASELINE> <CANDIDATE> <RULE> [OPTIONS]
+
+EXAMPLES:
+    trulic compare policy ./baseline ./candidate Shop.Discount --policy ./policy
+
+ARGUMENTS:
+    <BASELINE>     The accepted project directory
+    <CANDIDATE>    The proposed project directory
+    <RULE>         The same qualified pure function in both projects
+
+OPTIONS:
+    -h, --help                Prints help information
+        --json                Print versioned JSON
+        --policy <PROJECT>    An independent Trulic project with Required, Expected and optional Permitted functions
 
 === trulic compare revisions --help (exit 0) ===
 DESCRIPTION:

@@ -15,6 +15,8 @@ namespace Trulic.Verification.Discovery;
 /// values that a tag protects. An answer that a build saves has none.</summary>
 internal sealed record DiscoveredProperty(DiscoveryCandidate Candidate, Answer Answer, int Cases, string? Detail)
 {
+    internal object?[]? Counterexample { get; init; }
+
     /// <summary>The result type alone gives the confirmed limit, so it says nothing about the rule.</summary>
     internal bool OfType { get; init; }
 
@@ -112,6 +114,15 @@ internal static class PropertyDiscovery
         return new(kept, chosen.Count, total - chosen.Count, hidden) { Checked = fresh, Implied = answers.Count - kept.Count };
     }
 
+    internal static DiscoveredProperty[] Recheck(RevisionRule rule, List<DiscoveryCandidate> limits, CancellationToken token)
+    {
+        var run = rule.Project;
+        var seed = LogicHasher.ComputeTargetHashes(run.Modules, run.Analysis!.Analyses)[rule.Name];
+        using var scope = SolverBounds.UseExecutionCancellation(token);
+        return Check(limits, SampleProgram.OfRun(run) ?? SampleProgram.For(rule.Module), seed,
+            ExternTaintAnalyzer.Analyze(run.Modules), token, retainInputs: true);
+    }
+
     private static IReadOnlyList<DiscoveredProperty> Answers(VerifyRun run, List<DiscoveryCandidate> chosen, DiscoverySearch search,
         Lazy<ExternTaintAnalyzer> taint, CancellationToken token, out int fresh)
     {
@@ -122,7 +133,7 @@ internal static class PropertyDiscovery
             cache?.Commit();
             return [];
         }
-        using var steps = SolverBounds.UseRlimitCeiling(search.Steps);
+        using var steps = search.Steps == 0 ? null : SolverBounds.UseRlimitCeiling(search.Steps);
         var hashes = LogicHasher.ComputeTargetHashes(run.Modules, run.Analysis!.Analyses);
         var answers = new DiscoveredProperty?[chosen.Count];
         var work = new List<Question>();
@@ -195,7 +206,7 @@ internal static class PropertyDiscovery
     /// <summary>Asks about the limits of one rule. They share its lowered program, and limits that all have a proof share
     /// one set of runs.</summary>
     private static DiscoveredProperty[] Check(
-        List<DiscoveryCandidate> limits, SampleProgram project, ulong seed, ExternTaintAnalyzer taint, CancellationToken token)
+        List<DiscoveryCandidate> limits, SampleProgram project, ulong seed, ExternTaintAnalyzer taint, CancellationToken token, bool retainInputs = false)
     {
         var (module, function) = (limits[0].Module, limits[0].Function);
         var watch = Stopwatch.StartNew();
@@ -214,7 +225,7 @@ internal static class PropertyDiscovery
         for (var n = 0; n < limits.Count; n++)
             if (answers[n] is null)
                 Try(n, () => answers[n] = Conclude(limits[n], claims[n], proofs[n],
-                    proofs[n].Outcome == ProofDischargeEngine.Outcome.Verified ? shared : null, project, seed, taint, watch));
+                    proofs[n].Outcome == ProofDischargeEngine.Outcome.Verified ? shared : null, project, seed, taint, watch, retainInputs));
         return answers!;
 
         void Try(int n, Action ask)
@@ -248,18 +259,20 @@ internal static class PropertyDiscovery
     }
 
     private static DiscoveredProperty Conclude(DiscoveryCandidate candidate, BoundForall claim, ProofDischargeEngine.Result proof,
-        CrossCheck? shared, SampleProgram project, ulong seed, ExternTaintAnalyzer taint, Stopwatch watch)
+        CrossCheck? shared, SampleProgram project, ulong seed, ExternTaintAnalyzer taint, Stopwatch watch, bool retainInputs)
     {
         var (module, function) = (candidate.Module, candidate.Function);
+        object?[]? counterexample = null;
         var (check, detail, reason, defect) = (shared ?? proof.CrossCheck, proof.Detail, proof.Reason, proof.Defect);
         if (proof.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
             if (shared is null) (check, reason, _, _) = ClaimCrossCheck.CheckProof(claim, function, module, seed);
             detail = check!.Detail;
         }
-        else if (proof.Outcome == ProofDischargeEngine.Outcome.Failed && check is null)
+        else if (proof.Outcome == ProofDischargeEngine.Outcome.Failed && (check is null || retainInputs && defect is null))
         {
             var replay = ClaimCrossCheck.ReplayCounterexample(claim, function, module, proof.Witness);
+            if (retainInputs) counterexample = replay.Arguments;
             (check, reason, defect) = (replay.Check, replay.Reason, replay.Defect);
             detail = check.Kind == CrossCheckKind.Confirmed ? replay.Told(detail) : check.Detail;
         }
@@ -283,10 +296,11 @@ internal static class PropertyDiscovery
         var confirmed = answer == Answer.Confirmed;
         var property = new DiscoveredProperty(candidate, answer, confirmed ? check?.Cases ?? 0 : 0, confirmed ? null : detail)
         {
+            Counterexample = counterexample,
             Interrupted = Interrupted(reason),
         };
         // The candidates already leave out the ends of a built-in type.
-        if (!confirmed || candidate.Number is null || function.ReturnType.Type?.Identity is BoundTypeIdentity.BuiltIn)
+        if (retainInputs || !confirmed || candidate.Number is null || function.ReturnType.Type?.Identity is BoundTypeIdentity.BuiltIn)
             return property;
 
         var typeClaim = candidate.TypeClaim();

@@ -29,12 +29,20 @@ public sealed partial class ConjectureSampler
         SubjectOutcome? Original = null,
         SubjectOutcome? Candidate = null,
         DefectKind? Defect = null,
-        bool InFilter = false);
+        bool InFilter = false)
+    {
+        internal object?[]? Arguments { get; init; }
+    }
 
     internal static ReplayResult CompleteInput(
         BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, bool falsify, int? assertion = null)
     {
-        try { return EvaluatedForall.Of(block, fn, hir).CompleteInput(witness, assertion, falsify); }
+        try
+        {
+            var judge = EvaluatedForall.Of(block, fn, hir);
+            var replay = judge.CompleteInput(witness, assertion, falsify);
+            return replay.Kind == ReplayKind.Falsified ? replay with { Arguments = judge.Arguments } : replay;
+        }
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)
         {
@@ -69,7 +77,8 @@ public sealed partial class ConjectureSampler
             var verdict = judge.Judge(env, assertion);
             if (verdict.Kind == CaseKind.Escaped && verdict.Escape is OperationCanceledException)
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(verdict.Escape);
-            return ReplayOf(verdict, FormatAssignment(env));
+            var replay = ReplayOf(verdict, FormatAssignment(env));
+            return replay.Kind == ReplayKind.Falsified ? replay with { Arguments = judge.Arguments } : replay;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)

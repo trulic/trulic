@@ -33,7 +33,31 @@ internal sealed record DiscoveryCandidate(
 {
     internal string Target => Module.Name + "." + Function.Name;
 
+    internal string Description => (Side == Side.AtMost ? "at most " : "at least ")
+        + (Constant is { } name ? $"{name} ({Shown})" : Shown);
+
     internal string Operator => Side == Side.AtMost ? "<=" : ">=";
+
+    internal DiscoveryCandidate ForRevision(RevisionRule rule)
+    {
+        var function = rule.Function;
+        var at = function.Location;
+        BoundExpr value;
+        if (Number is { } number)
+        {
+            // A reference to the old constant would resolve to the candidate's new value.
+            var kind = function.ReturnType.BaseTypeName(rule.Module.Analysis)!;
+            var type = BoundType.Made(kind, new BoundTypeIdentity.BuiltIn(kind), [], at);
+            value = new BoundLiteral(Synthesis.NoSyntax, type, kind == "Integer" ? LiteralKind.Integer : LiteralKind.Decimal,
+                number.ToString()) { Synthesized = true, SynthesizedAt = at };
+        }
+        else
+        {
+            var parameter = function.Parameters.Single(p => p.Name == Shown);
+            value = Binder(parameter.Name, parameter.Type, at);
+        }
+        return this with { Module = rule.Module, Function = function, Value = value };
+    }
 
     /// <summary>The candidate as a claim about every input of the rule. The interpreter tells the claims of a rule apart
     /// by their location, so claims that run together need a different <paramref name="place"/>.</summary>

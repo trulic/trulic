@@ -10920,6 +10920,49 @@ If an input holds a value that a redacting tag protects, the command prints `[re
 
 [ADR-0133](adr/0133-discovered-limits.md) explains why a discovered limit is no requirement.
 
+### 6.10.9 Check a change
+
+Both commands read two source directories and the same qualified pure function.
+The [input and disclosure rules for replay](#6107-compare-two-revisions) apply.
+Each command uses the current toolchain. Neither needs saved build reports, Git history or prior approval.
+Reviewers must establish that the same names still have the same business meaning.
+
+**[Check a policy](guide/tooling/README.md#check-a-policy-change).**
+`trulic compare policy BASELINE CANDIDATE RULE --policy PROJECT [--json]` reads a separate Trulic project.
+It must share no source files with either revision. Give each function below a unique name in that project.
+Use the same named inputs and declared types as the rule. All three functions must be pure.
+
+| First applicable condition | What the candidate must do |
+|---|---|
+| `Required` returns true | Return the value of `Expected`, whose result type matches the rule. The baseline may already give that value. |
+| `Required` returns false and the optional `Permitted` returns true | Return any value if the baseline returns a value. Reproduce any baseline rejection in full. |
+| Otherwise | Reproduce the full baseline result or rejection. |
+
+The predicates return Boolean. A policy call that rejects or cannot run leaves that input unresolved.
+The check tries examples and up to 128 exploration trials per revision and predicate, subject to each project's lower budget.
+It tries each distinct input on both revisions. Only exhaustive finite searches can establish success.
+At least one common input must reach the required case. If present, permission must apply to a common input outside that case.
+
+**[Recheck limits](guide/tooling/README.md#recheck-a-discovered-limit).**
+`trulic compare limits BASELINE CANDIDATE RULE [--json]` runs the [wider search](#6108-discover-limits) afresh on the baseline.
+It checks each confirmed bound on the candidate with the same solver settings, original number or named input, and comparison operator.
+Each proof needs a separate evaluator run. A violation needs a common input where both calls return and only the candidate breaks the bound.
+A limit covers successful returns. If input checks or the logic of a rule that can reject change, the command can need exhaustive replay to establish the same scope.
+A missing limit in the candidate's guide says nothing about the old bound.
+
+| Exit | Verdict | Evidence |
+|---|---|---|
+| 0 | `satisfied` | All policy obligations hold, or at least one baseline limit exists and every limit still holds in the same scope. |
+| 1 | `violated` | A common input confirms a violation. Other gaps remain visible. |
+| 2 | `unresolved` | No confirmed violation and insufficient evidence. This includes an invalid request, incompatible inputs, a gap in scope or an exhausted budget. |
+
+JSON version 1 gives the target, both source digests, available business decision IDs, the verdict and gaps.
+A policy report identifies the independent project and functions, counts completed and changed cases, and lists search coverage and skipped inputs.
+Each case gives the condition, required value when applicable, finding and replay.
+Each limit gives the condition, counts of checks that support each proof, finding and any replay or unresolved reason.
+An invalid request gives `version`, `verdict` and `error`.
+[ADR-0136](adr/0136-check-a-change-against-an-independent-condition.md) explains why a broken limit and a policy violation answer separate questions.
+
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
 When a `verify` row fails, the question is *why*. Trulic answers it without a debugger.

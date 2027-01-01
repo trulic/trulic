@@ -318,6 +318,10 @@ trulic compare rules Fees.Original Fees.Revised
 # Replay one rule in two project directories
 trulic compare revisions ./baseline ./candidate Commerce.Orders.Order.Pay
 
+# Check an independent policy and recheck earlier limits
+trulic compare policy ./baseline ./candidate Shop.Discount --policy ./request
+trulic compare limits ./baseline ./candidate Examples.MutationStrengthened.ParcelFee
+
 # Find limits on numeric results that no claim states
 trulic discover
 

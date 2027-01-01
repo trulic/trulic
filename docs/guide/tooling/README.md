@@ -15,6 +15,10 @@
 - [Trace calls from a .NET application](#trace-calls-from-a-net-application)
 - [Review a host test](#review-a-host-test)
 - [Compare two rules](#compare-two-rules)
+- [Compare two revisions](#compare-two-revisions)
+- [Check a policy change](#check-a-policy-change)
+- [Find limits that no claim states](#find-limits-that-no-claim-states)
+- [Recheck a discovered limit](#recheck-a-discovered-limit)
 - [Compare the evidence of two builds](#compare-the-evidence-of-two-builds)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 
@@ -498,6 +502,74 @@ A lost example can leave every replay in agreement. Use the [evidence command](#
 Add `--json` to get the same observations for a tool.
 Check the [replay limits and exit codes](../../language-reference.md#6107-compare-two-revisions) before you use the result in CI.
 
+## Check a policy change
+
+Raise the discount from 10% to 15% for active premium members.
+Suspended members keep their rate. Expired memberships must still give the same rejection, including the number of days.
+
+Create three directories called `baseline`, `candidate` and `request`. Put `{}` in a `trulic.json` in each.
+Save this rule as `baseline/Shop.trulic`.
+
+```trulic emit
+module Shop
+error Refusal { Expired(Days: Integer) }
+pure Discount(premium: Boolean, suspended: Boolean, expired: Boolean): Integer rejects Refusal
+    check !expired rejects Refusal.Expired(30)
+{
+    return premium && !suspended ? 10 : 0
+    verify "rates" {
+        (premium: true, suspended: false, expired: false) == 10
+        (premium: true, suspended: true, expired: false) == 0
+        (premium: false, suspended: false, expired: false) == 0
+        (premium: true, suspended: false, expired: true) rejects Refusal.Expired(30)
+    }
+}
+```
+
+Copy the file to `candidate/Shop.trulic`. Change 10 to 15 in the rule and its example.
+Save the reviewer's policy as `request/Request.trulic`. The inputs match by name, so their order can differ.
+
+```trulic emit
+module Request
+pure Required(expired: Boolean, premium: Boolean, suspended: Boolean): Boolean {
+    return premium && !expired && !suspended
+    verify "who qualifies" {
+        (premium: true, suspended: false, expired: false) == true
+        (premium: true, suspended: true, expired: false) == false
+        (premium: true, suspended: false, expired: true) == false
+        (premium: false, suspended: false, expired: false) == false
+    }
+}
+pure Expected(suspended: Boolean, premium: Boolean, expired: Boolean): Integer {
+    return Required(expired, premium, suspended) ? 15 : 0
+    verify "the requested rate" {
+        (premium: true, suspended: false, expired: false) == 15
+        (premium: true, suspended: true, expired: false) == 0
+    }
+}
+```
+
+Run `trulic compile` in each project. From the parent directory, run the check.
+
+```sh
+trulic compare policy ./baseline ./candidate Shop.Discount --policy ./request
+```
+
+The check covers all eight inputs. One result changes. The command exits with 0.
+Put 10 back in the candidate. Both projects agree, but the policy check exits with 1 and shows this case.
+
+```text
+Required, expected 15 — violation
+  expired = false, premium = true, suspended = false
+  Baseline returns 10
+  Candidate returns 10
+```
+
+A new 5% discount for standard members also fails.
+To allow any successful result for a group, add a Boolean function called `Permitted` to the request.
+Use it only if **every** successful result is acceptable. A change from a returned `Denied` to a returned `Approved` would qualify.
+A rejection must still match in full. [Check the precedence and evidence limits](../../language-reference.md#6109-check-a-change).
+
 ## Find limits that no claim states
 
 This rule charges 490 cents below 5,000 cents. Did anyone decide that postage never costs more?
@@ -529,6 +601,19 @@ The build then lists only the lower limit, and an edit that charges 590 fails.
 Run `trulic discover Postage.Fee` to also compare the fee with its inputs and with zero.
 The command changes nothing and shows an input for each limit that does not hold.
 See [Discover limits](../../language-reference.md#6108-discover-limits) for the rules it covers and how to turn the search off.
+
+## Recheck a discovered limit
+
+Put the original `Postage` module above in a baseline project. Copy it to a candidate project.
+Change 490 to 590 in both the rule and the example. Leave out the optional claim.
+
+```sh
+trulic compare limits ./baseline ./candidate Postage.Fee
+```
+
+The command checks the old ceiling of 490. It shows the same subtotal in both projects, with fees of 490 and 590.
+It exits with 1. Decide whether the higher fee was intentional.
+Add `--json` to either [change check](../../language-reference.md#6109-check-a-change) for a tool.
 
 ## Compare the evidence of two builds
 

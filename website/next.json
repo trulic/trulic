@@ -19,6 +19,12 @@
       "description": "Replay a payment of 20.01 on a draft for 20.00. See why one revision rejects it and the other marks the order paid."
     },
     {
+      "topic": "tooling",
+      "section": "check-a-policy-change",
+      "title": "Check who gets a new discount",
+      "description": "Require 15% for eligible premium members. Catch an extra 5% for standard members even when both revisions pass their own examples."
+    },
+    {
       "topic": "exploration",
       "section": "can-this-state-occur",
       "title": "Find a state that no history can enter",
@@ -34,7 +40,7 @@
       "topic": "tooling",
       "section": "find-limits-that-no-claim-states",
       "title": "See a limit that nobody wrote down",
-      "description": "Every shipping fee is at most 490 cents. Trulic proves it for the current rule and asks no one to keep it. You decide whether it is a requirement."
+      "description": "Trulic proves that every shipping fee is at most 490 cents. Recheck that limit after an edit and see both fees if it breaks. You decide whether to require it."
     }
   ]
 }

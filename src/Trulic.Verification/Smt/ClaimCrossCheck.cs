@@ -18,6 +18,8 @@ internal static class ClaimCrossCheck
     internal sealed record CounterexampleReplay(
         CrossCheck Check, VerificationFailureReason? Reason, ConfirmedDefect? Defect, string? Input = null)
     {
+        internal object?[]? Arguments { get; init; }
+
         private const string Lead = "counter-example: ";
 
         /// <summary>The claim's <paramref name="detail"/> with the input that failed when run.</summary>
@@ -44,7 +46,7 @@ internal static class ClaimCrossCheck
             completed.Reason ?? VerificationFailureReason.SolverIncomplete, null);
 
         CounterexampleReplay Of(ConjectureSampler.ReplayResult replay, bool complete) =>
-            new(OfCounterexample(replay, complete, unreadCheck), replay.Reason, DefectAt(block, replay.Defect, replay.InFilter));
+            new(OfCounterexample(replay, complete, unreadCheck), replay.Reason, DefectAt(block, replay.Defect, replay.InFilter)) { Arguments = replay.Arguments };
     }
 
     internal static CrossCheck OfCounterexample(

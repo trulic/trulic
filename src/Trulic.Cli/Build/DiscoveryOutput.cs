@@ -45,12 +45,7 @@ internal static class DiscoveryOutput
     internal static string Stopped(DiscoveryRun found) => found.Left == 0 ? ""
         : $" The search stopped at the project limit of {found.Candidates} candidates and left {found.Left}.";
 
-    internal static string Limit(DiscoveredProperty property)
-    {
-        var candidate = property.Candidate;
-        return (candidate.Side == Side.AtMost ? "at most " : "at least ")
-            + (candidate.Constant is { } name ? $"{name} ({candidate.Shown})" : candidate.Shown);
-    }
+    internal static string Limit(DiscoveredProperty property) => property.Candidate.Description;
 
     internal static string Checked(DiscoveredProperty property) => $"proven and checked on {Count(property.Cases, "input")}";
 
