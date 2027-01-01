@@ -369,7 +369,7 @@ Trulic found these limits in the current code. The author does not require them.
 - Every result is at most 3.
 - Every result is at least 0.
 
-_Proven for every input that the rule accepts, and checked by running 1 input. This does not show that any input reaches 3 or 0._
+_Proven for every input that the rule accepts, and checked by running 200 inputs. This does not show that any input reaches 3 or 0._
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 

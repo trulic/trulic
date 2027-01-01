@@ -175,4 +175,4 @@ The build checked these rules least. Start with the first.
 
 - Inputs from the budget 9000. Evaluator calls 10207, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-- Claim samples 13 · evaluator calls 2425, reused observations 0.
+- Claim samples 16 · evaluator calls 3025, reused observations 0.

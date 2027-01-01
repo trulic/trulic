@@ -432,9 +432,9 @@ pure F(c: Color): Color
     }
 
     [Theory]
-    [InlineData("type Tree: Option<List<Tree>>", "Option<Tree>")]
-    [InlineData("shape Tag { Name: String }", "Option<Option<Option<List<Tag>>>>")]
-    public void TheDepthLimitCannotHideAnUnsupportedPayload(string declaration, string type)
+    [InlineData("type Tree: Option<List<Tree>>", "Option<Tree>", "deeper than 3")]
+    [InlineData("shape Tag { Name: String }", "Option<Option<Option<List<Tag>>>>", "raw `String`")]
+    public void TheDepthLimitCannotHideAnUnsupportedPayload(string declaration, string type, string reason)
     {
         var result = Sample($$"""
             module Test.Depth
@@ -447,7 +447,43 @@ pure F(c: Color): Color
             """);
         Assert.Equal((ConjectureSampler.Outcome.Refused, ConjectureSampler.Decline.BindingDomain, 0),
             (result.Outcome, result.Declined, result.CasesRun));
-        Assert.Contains("deeper than 3", result.Detail, StringComparison.Ordinal);
+        Assert.Contains(reason, result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AListAtTheDepthLimitStillLetsTheClaimCheckOtherFields()
+    {
+        var result = Sample("""
+            module Shop.Orders
+            shape Tag { Code: Integer }
+            shape Product { Tags: List<Tag> }
+            shape Line { Product: Product }
+            shape Order { Lines: List<Line>, Paid: Boolean }
+            pure Settled(order: Order): Boolean {
+              return order.Paid
+              verify "unpaid" { (Order { Lines: [], Paid: false }) == false }
+              verify "always unpaid" forall (order) { (order) == false }
+            }
+            """);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
+        Assert.Contains("Paid: true", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACheckedOptionPayloadRetriesRejectedDraws()
+    {
+        var result = Sample("""
+            module Test.Scores
+            type Required: Option<Integer>
+              check value != None rejects Missing
+            union Mark { Blank, Score(Points: Required) }
+            pure Keep(mark: Mark): Mark {
+              return mark
+              verify "blank" { (Blank) == Blank }
+              verify "same" forall (mark) { (mark) == mark }
+            }
+            """);
+        Assert.Equal((ConjectureSampler.Outcome.Verified, 50), (result.Outcome, result.CasesRun));
     }
 
     [Fact]
@@ -493,6 +529,24 @@ pure F(c: Color): Color
         var hole = Sample(rule.Replace("(row) >= 0", "(row) == 0", StringComparison.Ordinal));
         Assert.Equal(ConjectureSampler.Outcome.Failed, hole.Outcome);
         Assert.Contains("Some(Measured(", hole.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Pending", "counter-example at case 2: v = Cast { For: false, Final: false }")]
+    [InlineData("Cast { For: true, Final: false }", "counter-example at case 0: v = Cast { For: true, Final: false }")]
+    public void ACounterexampleNamesEachPayloadField(string example, string expected)
+    {
+        var result = Sample($$"""
+            module Test.Votes
+            union Vote { Pending, Cast(For: Boolean, Final: Boolean) }
+            pure Keep(v: Vote): Vote {
+              return v
+              verify "vote" { ({{example}}) == {{example}} }
+              verify "all pending" forall (v) { (v) == Pending }
+            }
+            """);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
+        Assert.Equal(expected, result.Detail);
     }
 
     [Fact]

@@ -41,6 +41,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
     [Theory]
     [InlineData("Option<Integer>", "None", "Some(1)")]
     [InlineData("Mark", "Blank", "Score(1)")]
+    [InlineData("Option<DayOfWeek>", "None", "Some(DayOfWeek.Monday)")]
+    [InlineData("Locale", "Locale.Invariant", "Locale.Turkic")]
     public void SampledChoiceChecksCasesBeyondTheExample(string type, string empty, string populated)
     {
         WriteSource("choice.trulic", $$"""

@@ -512,7 +512,7 @@ How a build dealt with one mutation of a rule.
 
 ## Verification work
 
-- `Trulic.Cli.ComparePolicy.Weaker` at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
+- `Trulic.Cli.ComparePolicy.Weaker` at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
 - `Trulic.Cli.ComparePolicy.DomainOf` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 5, Boundary 14, Draw 14. Independent draws 3. Generator 5, seed 42.
 - `Trulic.Cli.ComparePolicy.Weaker` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 10, Trace 3, Boundary 19, Draw 6. Independent draws 3. Generator 5, seed 42.
 - `Trulic.Cli.ComparePolicy.FindingOf` arguments · routine check · reached the input budget. Distinct inputs 30 of 30, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 10, Boundary 17, Draw 3. Independent draws 3. Generator 5, seed 42.
@@ -527,6 +527,7 @@ How a build dealt with one mutation of a rule.
 - Exploration · questions 11, failures 0, unresolved 6.
 - Inputs from the budget 228. Evaluator calls 240, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+- Claim samples 1 · evaluator calls 200, reused observations 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
