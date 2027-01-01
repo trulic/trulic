@@ -2,6 +2,32 @@ module Trulic.Cli.ReportPolicy
 
 import Trulic.Verification.VerificationPolicy { BuildProblemKind, ClaimKind, CountsAsFailure, VerificationState }
 
+private enum ProblemReason {
+  Other
+  OperationalResourceFailure
+  EncoderError
+  TimeoutInDischarge
+  ToolchainDisagreement
+}
+
+private pure Problem(reason: ProblemReason): BuildProblemKind {
+  return match reason {
+    Other => BuildProblemKind.Failure
+    OperationalResourceFailure => BuildProblemKind.Error
+    EncoderError => BuildProblemKind.Error
+    TimeoutInDischarge => BuildProblemKind.Error
+    ToolchainDisagreement => BuildProblemKind.Error
+  }
+
+  verify "a tool error differs from a failed rule" {
+    (ProblemReason.Other) == BuildProblemKind.Failure
+    (ProblemReason.OperationalResourceFailure) == BuildProblemKind.Error
+    (ProblemReason.EncoderError) == BuildProblemKind.Error
+    (ProblemReason.TimeoutInDischarge) == BuildProblemKind.Error
+    (ProblemReason.ToolchainDisagreement) == BuildProblemKind.Error
+  }
+}
+
 private enum RowRoute {
   DiagnosticOnly
   Excluded
@@ -17,7 +43,7 @@ private pure Route(
   kind: ClaimKind,
   diagnosed: Boolean,
   rejected: Boolean,
-  infrastructure: Boolean
+  reason: ProblemReason
 ): RowRoute {
   if (diagnosed) {
     if (state == VerificationState.Verified || state == VerificationState.Refused && kind == ClaimKind.Forall) {
@@ -29,7 +55,7 @@ private pure Route(
     if (!rejected) {
       return RowRoute.Excluded
     }
-    if (infrastructure) {
+    if (Problem(reason) == BuildProblemKind.Error) {
       return RowRoute.Error
     }
   }
@@ -42,54 +68,22 @@ private pure Route(
   return RowRoute.Row
 
   verify "a diagnostic already reports the failure" {
-    (VerificationState.Failed, ClaimKind.Verify, diagnosed: true, rejected: true, infrastructure: false) == RowRoute.DiagnosticOnly
-    (VerificationState.Unverified, ClaimKind.Forall, diagnosed: true, rejected: false, infrastructure: true) == RowRoute.DiagnosticOnly
-    (VerificationState.Refused, ClaimKind.ModuleVc, diagnosed: true, rejected: true, infrastructure: false) == RowRoute.DiagnosticOnly
-    (VerificationState.Refused, ClaimKind.Forall, diagnosed: true, rejected: true, infrastructure: false) == RowRoute.Row
-    (VerificationState.Verified, ClaimKind.Forall, diagnosed: true, rejected: true, infrastructure: false) == RowRoute.Row
+    (VerificationState.Failed, ClaimKind.Verify, diagnosed: true, rejected: true, reason: ProblemReason.Other) == RowRoute.DiagnosticOnly
+    (VerificationState.Unverified, ClaimKind.Forall, diagnosed: true, rejected: false, reason: ProblemReason.TimeoutInDischarge) == RowRoute.DiagnosticOnly
+    (VerificationState.Refused, ClaimKind.ModuleVc, diagnosed: true, rejected: true, reason: ProblemReason.Other) == RowRoute.DiagnosticOnly
+    (VerificationState.Refused, ClaimKind.Forall, diagnosed: true, rejected: true, reason: ProblemReason.Other) == RowRoute.Row
+    (VerificationState.Verified, ClaimKind.Forall, diagnosed: true, rejected: true, reason: ProblemReason.Other) == RowRoute.Row
   }
 
   verify "examples keep their result and other claims can have a separate problem" {
-    (VerificationState.Failed, ClaimKind.Verify, diagnosed: false, rejected: false, infrastructure: true) == RowRoute.Row
-    (VerificationState.Failed, ClaimKind.Forall, diagnosed: false, rejected: false, infrastructure: true) == RowRoute.Excluded
-    (VerificationState.Unverified, ClaimKind.ModuleVc, diagnosed: false, rejected: true, infrastructure: true) == RowRoute.Error
-    (VerificationState.Unverified, ClaimKind.Forall, diagnosed: false, rejected: true, infrastructure: false) == RowRoute.Row
-    (VerificationState.Refused, ClaimKind.Forall, diagnosed: false, rejected: true, infrastructure: false) == RowRoute.RejectRefused
-    (VerificationState.Refused, ClaimKind.Forall, diagnosed: false, rejected: false, infrastructure: true) == RowRoute.Row
-    (VerificationState.Verified, ClaimKind.Forall, diagnosed: false, rejected: true, infrastructure: false) == RowRoute.RejectSampled
-    (VerificationState.Verified, ClaimKind.Forall, diagnosed: false, rejected: false, infrastructure: false) == RowRoute.Row
-  }
-}
-
-private pure Infrastructure(
-  resource: Boolean,
-  encoder: Boolean,
-  timeout: Boolean,
-  disagreement: Boolean
-): Boolean {
-  return resource || encoder || timeout || disagreement
-
-  verify "each tool failure counts" {
-    (resource: false, encoder: false, timeout: false, disagreement: false) == false
-    (resource: true, encoder: false, timeout: false, disagreement: false) == true
-    (resource: false, encoder: true, timeout: false, disagreement: false) == true
-    (resource: false, encoder: false, timeout: true, disagreement: false) == true
-    (resource: false, encoder: false, timeout: false, disagreement: true) == true
-  }
-}
-
-private pure Problem(
-  toolchain: Boolean,
-  encoder: Boolean,
-  infrastructure: Boolean
-): BuildProblemKind {
-  return toolchain || encoder || infrastructure ? BuildProblemKind.Error : BuildProblemKind.Failure
-
-  verify "a tool error differs from a failed rule" {
-    (toolchain: false, encoder: false, infrastructure: false) == BuildProblemKind.Failure
-    (toolchain: true, encoder: false, infrastructure: false) == BuildProblemKind.Error
-    (toolchain: false, encoder: true, infrastructure: false) == BuildProblemKind.Error
-    (toolchain: false, encoder: false, infrastructure: true) == BuildProblemKind.Error
+    (VerificationState.Failed, ClaimKind.Verify, diagnosed: false, rejected: false, reason: ProblemReason.OperationalResourceFailure) == RowRoute.Row
+    (VerificationState.Failed, ClaimKind.Forall, diagnosed: false, rejected: false, reason: ProblemReason.EncoderError) == RowRoute.Excluded
+    (VerificationState.Unverified, ClaimKind.ModuleVc, diagnosed: false, rejected: true, reason: ProblemReason.ToolchainDisagreement) == RowRoute.Error
+    (VerificationState.Unverified, ClaimKind.Forall, diagnosed: false, rejected: true, reason: ProblemReason.Other) == RowRoute.Row
+    (VerificationState.Refused, ClaimKind.Forall, diagnosed: false, rejected: true, reason: ProblemReason.Other) == RowRoute.RejectRefused
+    (VerificationState.Refused, ClaimKind.Forall, diagnosed: false, rejected: false, reason: ProblemReason.TimeoutInDischarge) == RowRoute.Row
+    (VerificationState.Verified, ClaimKind.Forall, diagnosed: false, rejected: true, reason: ProblemReason.Other) == RowRoute.RejectSampled
+    (VerificationState.Verified, ClaimKind.Forall, diagnosed: false, rejected: false, reason: ProblemReason.Other) == RowRoute.Row
   }
 }
 

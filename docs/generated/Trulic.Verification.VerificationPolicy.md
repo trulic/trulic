@@ -4,6 +4,8 @@
 
 _Project: `src/Trulic.Verification.Execution`_
 
+**Used by (imports):** [Trulic.Cli.BuildPolicy](Trulic.Cli.BuildPolicy.md), [Trulic.Cli.OutputPolicy](Trulic.Cli.OutputPolicy.md), [Trulic.Cli.ReportPolicy](Trulic.Cli.ReportPolicy.md)
+
 ## Rationale
 
 > Single source of truth for how the four-state verification outcome model
@@ -44,7 +46,7 @@ _Project: `src/Trulic.Verification.Execution`_
 - the build and the editor agree · `LandingDiagnostic` · verified
 - limits of a result count · `ResultCount` · verified
 
-**Evidence in this build** · source `ce2af32e5d02`
+**Evidence in this build** · source `71198ecc769f`
 
 - **Build:** passed
 - **Examples:** 167 passed ([RefusalOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5265667573616c4f7574636f6d65) 3, [DefectLabel](Trulic.Verification.VerificationPolicy.md#/declarations/function/4465666563744c6162656c) 4, [TrxOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5472784f7574636f6d65) 4, [JUnitOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4a556e69744f7574636f6d65) 4, [TestNodeOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/546573744e6f64654f7574636f6d65) 4, [CountsAsFailure](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e747341734661696c757265) 4, [CountsAsSkipped](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e74734173536b6970706564) 4, [DocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/446f634261646765) 4, [ForallDocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f72616c6c446f634261646765) 8, [SeverityRank](Trulic.Verification.VerificationPolicy.md#/declarations/function/536576657269747952616e6b) 4, [WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66) 4, [FoldWithUnanswered](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f6c6457697468556e616e737765726564) 8, [ProofOutcomeState](Trulic.Verification.VerificationPolicy.md#/declarations/function/50726f6f664f7574636f6d655374617465) 5, [SampledForallState](Trulic.Verification.VerificationPolicy.md#/declarations/function/53616d706c6564466f72616c6c5374617465) 6, [StateAfterResourceLoss](Trulic.Verification.VerificationPolicy.md#/declarations/function/537461746541667465725265736f757263654c6f7373) 8, [IsCacheable](Trulic.Verification.VerificationPolicy.md#/declarations/function/4973436163686561626c65) 4, [DiagnosticFor](Trulic.Verification.VerificationPolicy.md#/declarations/function/446961676e6f73746963466f72) 25, [RejectionVerdict](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e56657264696374) 10, [RejectionState](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e5374617465) 6, [FailingCount](Trulic.Verification.VerificationPolicy.md#/declarations/function/4661696c696e67436f756e74) 9, [VerifyExitCode](Trulic.Verification.VerificationPolicy.md#/declarations/function/56657269667945786974436f6465) 8, [BuildOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4275696c644f7574636f6d65) 4, [RouteEvidence](Trulic.Verification.VerificationPolicy.md#/declarations/function/526f75746545766964656e6365) 16, [LandingDiagnostic](Trulic.Verification.VerificationPolicy.md#/declarations/function/4c616e64696e67446961676e6f73746963) 6, [ResultCount](Trulic.Verification.VerificationPolicy.md#/declarations/alias/526573756c74436f756e74) 5)
@@ -213,6 +215,10 @@ outcomes (TRX failed counter, JUnit failures attribute).
 | `Failed` | `true` | ["Failure counting per state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsFailure/verify/1/row/2) |
 | `Unverified` | `true` | ["Failure counting per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsFailure/verify/1/row/3) |
 | `_` | `false` | ["Failure counting per state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsFailure/verify/1/row/1), ["Failure counting per state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsFailure/verify/1/row/4) |
+
+**Used by:** [Trulic.Cli.ReportPolicy](Trulic.Cli.ReportPolicy.md)
+
+**Called by Trulic functions:** [Trulic.Cli.ReportPolicy.Route](Trulic.Cli.ReportPolicy.md#/declarations/function/526f757465), [Trulic.Cli.ReportPolicy.Severity](Trulic.Cli.ReportPolicy.md#/declarations/function/5365766572697479)
 
 **Verified behaviors:**
 
@@ -1003,6 +1009,8 @@ The CLI counts results with non-negative 32-bit integers.
 
 ### `VerificationState`
 
+**Used by:** [Trulic.Cli.BuildPolicy](Trulic.Cli.BuildPolicy.md), [Trulic.Cli.OutputPolicy](Trulic.Cli.OutputPolicy.md), [Trulic.Cli.ReportPolicy](Trulic.Cli.ReportPolicy.md)
+
 The four-state outcome model locked by ADR-0002.
 
 - **`Verified`**
@@ -1025,6 +1033,8 @@ tier that reports a defect names it from this set.
 <a id="/declarations/union/436c61696d4b696e64"></a>
 
 ### `ClaimKind`
+
+**Used by:** [Trulic.Cli.ReportPolicy](Trulic.Cli.ReportPolicy.md)
 
 The claim kinds that produce verification result rows. A Forall claim is
 a `verify … forall` block: Z3 proves it, or samples it when Z3 refuses.
@@ -1140,6 +1150,8 @@ The badge a claim's outcome renders as in the docs (#407, #922, #1392).
 <a id="/declarations/union/4275696c6450726f626c656d4b696e64"></a>
 
 ### `BuildProblemKind`
+
+**Used by:** [Trulic.Cli.ReportPolicy](Trulic.Cli.ReportPolicy.md)
 
 A separate result in a CI report supplies no example evidence (ADR-0002).
 

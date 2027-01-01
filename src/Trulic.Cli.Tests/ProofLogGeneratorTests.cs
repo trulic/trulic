@@ -1,3 +1,4 @@
+using Trulic.Cli.CliPolicy;
 using Trulic.Cli.ProofChecking;
 using Xunit;
 
@@ -25,7 +26,7 @@ public sealed class ProofLogGeneratorTests : IDisposable
             CancellationToken.None,
             CancellationToken.None);
 
-        Assert.Equal(ProofLogGenerationStatus.GeneratedAndChecked, result.Status);
+        Assert.Equal(ProofArtifactStatus.GeneratedAndChecked, result.Status);
         Assert.Equal(proofPath, result.ProofLogPath);
         Assert.True(new FileInfo(proofPath).Length > 0);
     }
@@ -42,7 +43,7 @@ public sealed class ProofLogGeneratorTests : IDisposable
             CancellationToken.None,
             CancellationToken.None);
 
-        Assert.Equal(ProofLogGenerationStatus.Generated, result.Status);
+        Assert.Equal(ProofArtifactStatus.Generated, result.Status);
         Assert.Equal(proofPath, result.ProofLogPath);
         Assert.Equal(new FileInfo(proofPath).Length, result.ProofLogBytes);
         Assert.True(result.ProofLogBytes > 0);
@@ -62,7 +63,7 @@ public sealed class ProofLogGeneratorTests : IDisposable
             CancellationToken.None,
             CancellationToken.None);
 
-        Assert.Equal(ProofLogGenerationStatus.GenerationRejected, result.Status);
+        Assert.Equal(ProofArtifactStatus.GenerationRejected, result.Status);
         Assert.Null(result.ProofLogPath);
         Assert.False(File.Exists(proofPath));
     }
@@ -81,7 +82,7 @@ public sealed class ProofLogGeneratorTests : IDisposable
             CancellationToken.None,
             CancellationToken.None);
 
-        Assert.Equal(ProofLogGenerationStatus.ProofRejected, result.Status);
+        Assert.Equal(ProofArtifactStatus.ProofRejected, result.Status);
         Assert.Null(result.ProofLogPath);
         Assert.False(File.Exists(proofPath));
     }
@@ -99,7 +100,7 @@ public sealed class ProofLogGeneratorTests : IDisposable
             CancellationToken.None,
             CancellationToken.None);
 
-        Assert.Equal(ProofLogGenerationStatus.ArtifactPathCollision, result.Status);
+        Assert.Equal(ProofArtifactStatus.ArtifactPathCollision, result.Status);
         Assert.Null(result.ProofLogPath);
         Assert.Equal("sentinel", File.ReadAllText(proofPath));
     }
@@ -121,7 +122,7 @@ public sealed class ProofLogGeneratorTests : IDisposable
         await deadline.CancelAsync();
         var result = await generation.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(ProofLogGenerationStatus.TimedOut, result.Status);
+        Assert.Equal(ProofArtifactStatus.TimedOut, result.Status);
         Assert.True(process.WasKilled);
         Assert.False(File.Exists(proofPath));
     }

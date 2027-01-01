@@ -898,7 +898,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             var failures = await proofs.PrepareAsync(cancellationToken).ConfigureAwait(false);
             foreach (var failure in failures)
-                AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(failure.Claim)} ({failure.Status}).");
+                AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(failure.Claim)} ({failure.Status.GetType().Name}).");
             return failures.Count;
         }
         catch (Exception ex) when (IsProofOutputError(ex))

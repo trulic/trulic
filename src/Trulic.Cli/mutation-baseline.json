@@ -1723,7 +1723,7 @@
     },
     "Trulic.Cli.CliPolicy.ProofArtifactStatus": {
       "Logic": "1dc6fe83e2d32b4e",
-      "Rows": "fc54de5ffae707c4",
+      "Rows": "d513062393ad3730",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8441,8 +8441,8 @@
       ]
     },
     "Trulic.Cli.ProofChecking.AfterCheck": {
-      "Logic": "bb33719c9c35014d",
-      "Rows": "f93b5c7836d21997",
+      "Logic": "66ed74bd88d1215e",
+      "Rows": "ea1e181db2e16c8e",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -8462,7 +8462,7 @@
             "Trulic.Cli.ProofChecking.AfterCheck"
           ],
           "Op": "MatchArmResultStep",
-          "Edit": "ProofLogGenerationStatus.GeneratedAndChecked -> ProofLogGenerationStatus.ArtifactPathCollision",
+          "Edit": "ProofArtifactStatus.GeneratedAndChecked -> ProofArtifactStatus.ArtifactPathCollision",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8483,7 +8483,7 @@
             "Trulic.Cli.ProofChecking.AfterCheck"
           ],
           "Op": "MatchArmResultStep",
-          "Edit": "ProofLogGenerationStatus.TimedOut -> ProofLogGenerationStatus.Generated",
+          "Edit": "ProofArtifactStatus.TimedOut -> ProofArtifactStatus.Generated",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8504,7 +8504,7 @@
             "Trulic.Cli.ProofChecking.AfterCheck"
           ],
           "Op": "MatchArmResultStep",
-          "Edit": "ProofLogGenerationStatus.ProofRejected -> ProofLogGenerationStatus.TimedOut",
+          "Edit": "ProofArtifactStatus.ProofRejected -> ProofArtifactStatus.TimedOut",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8525,7 +8525,7 @@
             "Trulic.Cli.ProofChecking.AfterCheck"
           ],
           "Op": "MatchArmResultStep",
-          "Edit": "ProofLogGenerationStatus.ProofRejected -> ProofLogGenerationStatus.TimedOut",
+          "Edit": "ProofArtifactStatus.ProofRejected -> ProofArtifactStatus.TimedOut",
           "Occurrence": 2,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8543,8 +8543,8 @@
       ]
     },
     "Trulic.Cli.ProofChecking.CheckResult": {
-      "Logic": "00d7adcd942a63a3",
-      "Rows": "274a9e6e9c8bf0ff",
+      "Logic": "23a3893e94735dc6",
+      "Rows": "f6a28cae76b4e914",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -8624,8 +8624,8 @@
       ]
     },
     "Trulic.Cli.ProofChecking.Generation": {
-      "Logic": "88c03f4503f9e497",
-      "Rows": "df2b0638dedfc21b",
+      "Logic": "b5cae8ae20aedaa2",
+      "Rows": "35db9f6e7060633b",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -8645,7 +8645,7 @@
             "Trulic.Cli.ProofChecking.Generation"
           ],
           "Op": "TableCellFlip",
-          "Edit": "ProofLogGenerationStatus.TimedOut -> ProofLogGenerationStatus.Generated",
+          "Edit": "ProofArtifactStatus.TimedOut -> ProofArtifactStatus.Generated",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8666,7 +8666,7 @@
             "Trulic.Cli.ProofChecking.Generation"
           ],
           "Op": "TableCellFlip",
-          "Edit": "ProofLogGenerationStatus.Generated -> ProofLogGenerationStatus.GeneratedAndChecked",
+          "Edit": "ProofArtifactStatus.Generated -> ProofArtifactStatus.GeneratedAndChecked",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8687,7 +8687,7 @@
             "Trulic.Cli.ProofChecking.Generation"
           ],
           "Op": "TableCellFlip",
-          "Edit": "ProofLogGenerationStatus.GenerationRejected -> ProofLogGenerationStatus.ProofRejected",
+          "Edit": "ProofArtifactStatus.GenerationRejected -> ProofArtifactStatus.ProofRejected",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8705,8 +8705,8 @@
       ]
     },
     "Trulic.Cli.ProofChecking.Manifest": {
-      "Logic": "9b6cbe6c4abb4c15",
-      "Rows": "f9577481764f5ec2",
+      "Logic": "2d5c9e1eb3731e5e",
+      "Rows": "51e9f2a5e6c201f8",
       "Verdicts": {
         "Variants": 6,
         "ByRow": 6,
@@ -8849,25 +8849,8 @@
       ]
     },
     "Trulic.Cli.ProofChecking.ProofLogCheckStatus": {
-      "Logic": "9218fb78caf3452f",
-      "Rows": "f28469b6346bbe52",
-      "Verdicts": {
-        "Variants": 0,
-        "ByRow": 0,
-        "ByDefect": 0,
-        "ByAnalysis": 0,
-        "ByProof": 0,
-        "EquivalentZ3": 0,
-        "EquivalentExhaustive": 0,
-        "Survivors": 0,
-        "NoIndependentOracle": 0,
-        "Unassessed": 0
-      },
-      "Variants": []
-    },
-    "Trulic.Cli.ProofChecking.ProofLogGenerationStatus": {
-      "Logic": "3bdf7ee774d3608c",
-      "Rows": "d3229a6fc49a7c5b",
+      "Logic": "4d6a545a71cd8487",
+      "Rows": "51026fa6890d7211",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8883,8 +8866,8 @@
       "Variants": []
     },
     "Trulic.Cli.ProofChecking.ProofWorkerCompletionStatus": {
-      "Logic": "1802ae9b25716501",
-      "Rows": "8614ad6559106d5d",
+      "Logic": "2ad18205229e9220",
+      "Rows": "b06ed3c56180ed2c",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8900,8 +8883,8 @@
       "Variants": []
     },
     "Trulic.Cli.ProofChecking.Publication": {
-      "Logic": "b775ae724b19760c",
-      "Rows": "beada91fe41a0d5b",
+      "Logic": "b6243e757a259803",
+      "Rows": "3323473db7bcf71e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -9744,250 +9727,16 @@
         }
       ]
     },
-    "Trulic.Cli.ReportPolicy.Infrastructure": {
-      "Logic": "fafefaeb87498eff",
-      "Rows": "15e8cd10f7a800a0",
-      "Verdicts": {
-        "Variants": 6,
-        "ByRow": 3,
-        "ByDefect": 0,
-        "ByAnalysis": 0,
-        "ByProof": 0,
-        "EquivalentZ3": 3,
-        "EquivalentExhaustive": 0,
-        "Survivors": 0,
-        "NoIndependentOracle": 0,
-        "Unassessed": 0
-      },
-      "Variants": [
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Infrastructure",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Infrastructure"
-          ],
-          "Op": "ParameterTransposition",
-          "Edit": "(resource: Boolean, encoder: Boolean) -> (encoder: Boolean, resource: Boolean)",
-          "Occurrence": 1,
-          "Verdict": "EquivalentProved",
-          "Equivalence": "Proved",
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": {
-            "Seed": 1285,
-            "Requested": 1000,
-            "Attempted": 1000,
-            "Compared": 1000,
-            "Excluded": 0,
-            "Lost": 0,
-            "RequiredBoundaryCases": 9,
-            "BoundariesComplete": true,
-            "BoundaryInputs": [
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = true, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = true, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = true, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = true"
-            ],
-            "InputDigest": "934f52592ad4f489ab205f161cc86b01f4e795df78858051436ee7763bc5994b",
-            "ParameterDomains": [
-              "resource: Boolean",
-              "encoder: Boolean",
-              "timeout: Boolean",
-              "disagreement: Boolean"
-            ],
-            "Limitation": null,
-            "ProverDiagnosticCode": null,
-            "ProverCause": null
-          },
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Infrastructure",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Infrastructure"
-          ],
-          "Op": "ParameterTransposition",
-          "Edit": "(encoder: Boolean, timeout: Boolean) -> (timeout: Boolean, encoder: Boolean)",
-          "Occurrence": 1,
-          "Verdict": "EquivalentProved",
-          "Equivalence": "Proved",
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": {
-            "Seed": 1285,
-            "Requested": 1000,
-            "Attempted": 1000,
-            "Compared": 1000,
-            "Excluded": 0,
-            "Lost": 0,
-            "RequiredBoundaryCases": 9,
-            "BoundariesComplete": true,
-            "BoundaryInputs": [
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = true, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = true, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = true, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = true"
-            ],
-            "InputDigest": "934f52592ad4f489ab205f161cc86b01f4e795df78858051436ee7763bc5994b",
-            "ParameterDomains": [
-              "resource: Boolean",
-              "encoder: Boolean",
-              "timeout: Boolean",
-              "disagreement: Boolean"
-            ],
-            "Limitation": null,
-            "ProverDiagnosticCode": null,
-            "ProverCause": null
-          },
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Infrastructure",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Infrastructure"
-          ],
-          "Op": "ParameterTransposition",
-          "Edit": "(timeout: Boolean, disagreement: Boolean) -> (disagreement: Boolean, timeout: Boolean)",
-          "Occurrence": 1,
-          "Verdict": "EquivalentProved",
-          "Equivalence": "Proved",
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": {
-            "Seed": 1285,
-            "Requested": 1000,
-            "Attempted": 1000,
-            "Compared": 1000,
-            "Excluded": 0,
-            "Lost": 0,
-            "RequiredBoundaryCases": 9,
-            "BoundariesComplete": true,
-            "BoundaryInputs": [
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = true, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = true, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = true, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = false",
-              "resource = false, encoder = false, timeout = false, disagreement = true"
-            ],
-            "InputDigest": "934f52592ad4f489ab205f161cc86b01f4e795df78858051436ee7763bc5994b",
-            "ParameterDomains": [
-              "resource: Boolean",
-              "encoder: Boolean",
-              "timeout: Boolean",
-              "disagreement: Boolean"
-            ],
-            "Limitation": null,
-            "ProverDiagnosticCode": null,
-            "ProverCause": null
-          },
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Infrastructure",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Infrastructure"
-          ],
-          "Op": "BooleanConnectiveSwap",
-          "Edit": "|| -> &&",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Infrastructure",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Infrastructure"
-          ],
-          "Op": "BooleanConnectiveSwap",
-          "Edit": "|| -> &&",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Infrastructure",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Infrastructure"
-          ],
-          "Op": "BooleanConnectiveSwap",
-          "Edit": "|| -> &&",
-          "Occurrence": 3,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": true
-        }
-      ]
-    },
     "Trulic.Cli.ReportPolicy.Problem": {
-      "Logic": "a77a65312bd4a8a2",
-      "Rows": "978685618221b3b3",
+      "Logic": "8d4209a560c6d3ad",
+      "Rows": "fed58cb1178ab0d7",
       "Verdicts": {
-        "Variants": 6,
-        "ByRow": 4,
+        "Variants": 5,
+        "ByRow": 5,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
-        "EquivalentZ3": 2,
+        "EquivalentZ3": 0,
         "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
@@ -9999,166 +9748,7 @@
           "Owners": [
             "Trulic.Cli.ReportPolicy.Problem"
           ],
-          "Op": "ParameterTransposition",
-          "Edit": "(toolchain: Boolean, encoder: Boolean) -> (encoder: Boolean, toolchain: Boolean)",
-          "Occurrence": 1,
-          "Verdict": "EquivalentProved",
-          "Equivalence": "Proved",
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": {
-            "Seed": 1285,
-            "Requested": 1000,
-            "Attempted": 1000,
-            "Compared": 1000,
-            "Excluded": 0,
-            "Lost": 0,
-            "RequiredBoundaryCases": 7,
-            "BoundariesComplete": true,
-            "BoundaryInputs": [
-              "toolchain = false, encoder = false, infrastructure = false",
-              "toolchain = false, encoder = false, infrastructure = false",
-              "toolchain = true, encoder = false, infrastructure = false",
-              "toolchain = false, encoder = false, infrastructure = false",
-              "toolchain = false, encoder = true, infrastructure = false",
-              "toolchain = false, encoder = false, infrastructure = false",
-              "toolchain = false, encoder = false, infrastructure = true"
-            ],
-            "InputDigest": "af949d27ae1a0e428116bf648828d67af3c4f42a45910c33eec9e1dc4833175f",
-            "ParameterDomains": [
-              "toolchain: Boolean",
-              "encoder: Boolean",
-              "infrastructure: Boolean"
-            ],
-            "Limitation": null,
-            "ProverDiagnosticCode": null,
-            "ProverCause": null
-          },
-          "OracleRows": 4,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
-          "SiteReached": true,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Problem",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Problem"
-          ],
-          "Op": "ParameterTransposition",
-          "Edit": "(encoder: Boolean, infrastructure: Boolean) -> (infrastructure: Boolean, encoder: Boolean)",
-          "Occurrence": 1,
-          "Verdict": "EquivalentProved",
-          "Equivalence": "Proved",
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": {
-            "Seed": 1285,
-            "Requested": 1000,
-            "Attempted": 1000,
-            "Compared": 1000,
-            "Excluded": 0,
-            "Lost": 0,
-            "RequiredBoundaryCases": 7,
-            "BoundariesComplete": true,
-            "BoundaryInputs": [
-              "toolchain = false, encoder = false, infrastructure = false",
-              "toolchain = false, encoder = false, infrastructure = false",
-              "toolchain = true, encoder = false, infrastructure = false",
-              "toolchain = false, encoder = false, infrastructure = false",
-              "toolchain = false, encoder = true, infrastructure = false",
-              "toolchain = false, encoder = false, infrastructure = false",
-              "toolchain = false, encoder = false, infrastructure = true"
-            ],
-            "InputDigest": "af949d27ae1a0e428116bf648828d67af3c4f42a45910c33eec9e1dc4833175f",
-            "ParameterDomains": [
-              "toolchain: Boolean",
-              "encoder: Boolean",
-              "infrastructure: Boolean"
-            ],
-            "Limitation": null,
-            "ProverDiagnosticCode": null,
-            "ProverCause": null
-          },
-          "OracleRows": 4,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
-          "SiteReached": true,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Problem",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Problem"
-          ],
-          "Op": "BooleanConnectiveSwap",
-          "Edit": "|| -> &&",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 4,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Problem",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Problem"
-          ],
-          "Op": "BooleanConnectiveSwap",
-          "Edit": "|| -> &&",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 4,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Problem",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Problem"
-          ],
-          "Op": "VariantValueStep",
-          "Edit": "BuildProblemKind.Error -> BuildProblemKind.Excluded",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 4,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 3,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Problem",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Problem"
-          ],
-          "Op": "VariantValueStep",
+          "Op": "MatchArmResultStep",
           "Edit": "BuildProblemKind.Failure -> BuildProblemKind.Error",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
@@ -10168,13 +9758,114 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ReportPolicy.Problem",
+          "Owners": [
+            "Trulic.Cli.ReportPolicy.Problem"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "BuildProblemKind.Error -> BuildProblemKind.Excluded",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
           "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ReportPolicy.Problem",
+          "Owners": [
+            "Trulic.Cli.ReportPolicy.Problem"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "BuildProblemKind.Error -> BuildProblemKind.Excluded",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ReportPolicy.Problem",
+          "Owners": [
+            "Trulic.Cli.ReportPolicy.Problem"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "BuildProblemKind.Error -> BuildProblemKind.Excluded",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ReportPolicy.Problem",
+          "Owners": [
+            "Trulic.Cli.ReportPolicy.Problem"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "BuildProblemKind.Error -> BuildProblemKind.Excluded",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
         }
       ]
+    },
+    "Trulic.Cli.ReportPolicy.ProblemReason": {
+      "Logic": "76950fc344313700",
+      "Rows": "93a9dc0958ee4596",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
     },
     "Trulic.Cli.ReportPolicy.Repeat": {
       "Logic": "f4f6c504bae2ba40",
@@ -10730,11 +10421,11 @@
       ]
     },
     "Trulic.Cli.ReportPolicy.Route": {
-      "Logic": "fdbff4a0ccb24d20",
-      "Rows": "b4ae0d65a1f74589",
+      "Logic": "9a637a4b55ef573f",
+      "Rows": "d8e7a002be0a3940",
       "Verdicts": {
-        "Variants": 34,
-        "ByRow": 34,
+        "Variants": 35,
+        "ByRow": 35,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -10752,27 +10443,6 @@
           ],
           "Op": "ParameterTransposition",
           "Edit": "(diagnosed: Boolean, rejected: Boolean) -> (rejected: Boolean, diagnosed: Boolean)",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 13,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 13,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Cli.ReportPolicy.Route",
-          "Owners": [
-            "Trulic.Cli.ReportPolicy.Route"
-          ],
-          "Op": "ParameterTransposition",
-          "Edit": "(rejected: Boolean, infrastructure: Boolean) -> (infrastructure: Boolean, rejected: Boolean)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -11192,7 +10862,49 @@
             "Trulic.Cli.ReportPolicy.Route"
           ],
           "Op": "GuardDeletion",
-          "Edit": "if (infrastructure) { … } -> (removed)",
+          "Edit": "if (Problem(reason) == BuildProblemKind.Error) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 13,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ReportPolicy.Route",
+          "Owners": [
+            "Trulic.Cli.ReportPolicy.Route"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "== -> !=",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 13,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ReportPolicy.Route",
+          "Owners": [
+            "Trulic.Cli.ReportPolicy.Route"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "BuildProblemKind.Error -> BuildProblemKind.Excluded",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -11277,7 +10989,7 @@
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
-          "Occurrence": 4,
+          "Occurrence": 5,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -11382,7 +11094,7 @@
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
-          "Occurrence": 5,
+          "Occurrence": 6,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -11463,7 +11175,7 @@
     },
     "Trulic.Cli.ReportPolicy.RowRoute": {
       "Logic": "2294aa47ca8c2801",
-      "Rows": "281ea96005a3212a",
+      "Rows": "e5572fc4ccb18cff",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

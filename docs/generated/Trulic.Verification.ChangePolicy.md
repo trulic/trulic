@@ -11,7 +11,7 @@ _Project: `src/Trulic.Verification`_
 - a change outside the requirement · `Satisfies` · verified
 - a gap rules out success · `Conclude` · verified
 
-**Evidence in this build** · source `ce2af32e5d02`
+**Evidence in this build** · source `71198ecc769f`
 
 - **Build:** passed
 - **Examples:** 16 passed ([Applies](Trulic.Verification.ChangePolicy.md#/declarations/function/4170706c696573) 4, [Satisfies](Trulic.Verification.ChangePolicy.md#/declarations/function/536174697366696573) 8, [Conclude](Trulic.Verification.ChangePolicy.md#/declarations/function/436f6e636c756465) 4)

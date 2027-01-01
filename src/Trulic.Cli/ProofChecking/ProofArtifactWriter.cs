@@ -1,13 +1,14 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Trulic.Cli.CliPolicy;
 using Trulic.Compiler.Docs;
 using Trulic.Verification;
 using Trulic.Verification.Smt;
 
 namespace Trulic.Cli.ProofChecking;
 
-internal sealed record ProofArtifactFailure(string Claim, ProofLogGenerationStatus Status);
+internal sealed record ProofArtifactFailure(string Claim, ProofArtifactStatus Status);
 
 internal sealed record ProofCheckArtifact(
     string SchemaVersion,
@@ -106,7 +107,7 @@ internal sealed class ProofArtifactWriter : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             if (claim.Outcome is ClaimResult.Proven && claim.Query is null)
             {
-                failures.Add(new($"{claim.ModuleName}.{claim.FunctionName}/{claim.ProofName}", ProofLogGenerationStatus.GenerationRejected));
+                failures.Add(new($"{claim.ModuleName}.{claim.FunctionName}/{claim.ProofName}", ProofArtifactStatus.GenerationRejected));
                 continue;
             }
 
@@ -123,7 +124,7 @@ internal sealed class ProofArtifactWriter : IDisposable
                 using var deadline = CreateDeadline();
                 var result = await generator.GenerateAndCheckAsync(input, log, deadline.Token, cancellationToken)
                     .ConfigureAwait(false);
-                if (!CliPolicyAdapter.ProofArtifactIsChecked(result.Status))
+                if (!CliPolicyFunctions.ProofArtifactIsChecked(result.Status))
                 {
                     failures.Add(new($"{claim.ModuleName}.{claim.FunctionName}/{claim.ProofName}", result.Status));
                     continue;
@@ -147,7 +148,7 @@ internal sealed class ProofArtifactWriter : IDisposable
         var publication = ProofCheckingFunctions.Manifest(failures.Count > 0, Claims.Any(c => c.Query is not null));
         _canPublish = publication != Publication.Blocked;
         if (publication == Publication.Empty)
-            failures.Add(new("verification run", ProofLogGenerationStatus.GenerationRejected));
+            failures.Add(new("verification run", ProofArtifactStatus.GenerationRejected));
         return failures;
     }
 

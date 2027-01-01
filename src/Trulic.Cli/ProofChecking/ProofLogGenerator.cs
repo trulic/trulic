@@ -1,7 +1,9 @@
+using Trulic.Cli.CliPolicy;
+
 namespace Trulic.Cli.ProofChecking;
 
 internal sealed record ProofLogGenerationResult(
-    ProofLogGenerationStatus Status,
+    ProofArtifactStatus Status,
     string? ProofLogPath = null,
     long ProofLogBytes = 0);
 
@@ -21,7 +23,7 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
         }
         catch (IOException) when (File.Exists(fullProofLogPath))
         {
-            return new(ProofLogGenerationStatus.ArtifactPathCollision);
+            return new(ProofArtifactStatus.ArtifactPathCollision);
         }
 
         try
@@ -35,7 +37,7 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
             var bytes = completion == ProofWorkerCompletionStatus.Completed && File.Exists(fullProofLogPath)
                 ? new FileInfo(fullProofLogPath).Length : 0;
             var status = ProofCheckingFunctions.Generation(completion, bytes > 0);
-            keepArtifact = status == ProofLogGenerationStatus.Generated;
+            keepArtifact = status == ProofArtifactStatus.Generated;
             return keepArtifact ? new(status, fullProofLogPath, bytes) : new(status);
         }
         finally
@@ -56,7 +58,7 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
             proofLogPath,
             deadlineToken,
             cancellationToken).ConfigureAwait(false);
-        if (generated.Status != ProofLogGenerationStatus.Generated)
+        if (generated.Status != ProofArtifactStatus.Generated)
             return generated;
 
         var checkedSuccessfully = false;
@@ -68,7 +70,7 @@ internal sealed class ProofLogGenerator(IProofWorkerProcessFactory processFactor
                 deadlineToken,
                 cancellationToken).ConfigureAwait(false);
             var status = ProofCheckingFunctions.AfterCheck(checkedProof.Status);
-            checkedSuccessfully = status == ProofLogGenerationStatus.GeneratedAndChecked;
+            checkedSuccessfully = CliPolicyFunctions.ProofArtifactIsChecked(status);
             return checkedSuccessfully ? generated with { Status = status } : new(status);
         }
         finally

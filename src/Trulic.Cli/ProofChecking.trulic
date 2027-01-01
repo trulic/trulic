@@ -1,5 +1,7 @@
 module Trulic.Cli.ProofChecking
 
+import Trulic.Cli.CliPolicy { ProofArtifactStatus }
+
 rationale {
   A worker must confirm completion before its log can count. A failed check
   invalidates the log. A run without a query still publishes a failed manifest.
@@ -18,32 +20,20 @@ private enum ProofLogCheckStatus {
   TimedOut
 }
 
-private enum ProofLogGenerationStatus {
-  Generated
-  GeneratedAndChecked
-  ArtifactPathCollision
-  GenerationRejected
-  ProofRejected
-  TimedOut
-}
-
-private pure Generation(
-  worker: ProofWorkerCompletionStatus,
-  hasLog: Boolean
-): ProofLogGenerationStatus {
+private pure Generation(worker: ProofWorkerCompletionStatus, hasLog: Boolean): ProofArtifactStatus {
   return match (worker, hasLog) {
-    (TimedOut, _) => ProofLogGenerationStatus.TimedOut
-    (Completed, true) => ProofLogGenerationStatus.Generated
-    (_, _) => ProofLogGenerationStatus.GenerationRejected
+    (TimedOut, _) => ProofArtifactStatus.TimedOut
+    (Completed, true) => ProofArtifactStatus.Generated
+    (_, _) => ProofArtifactStatus.GenerationRejected
   }
 
   verify "a successful worker must leave a nonempty log" {
-    (ProofWorkerCompletionStatus.Completed, true) == ProofLogGenerationStatus.Generated
-    (ProofWorkerCompletionStatus.Completed, false) == ProofLogGenerationStatus.GenerationRejected
-    (ProofWorkerCompletionStatus.MissingOrInvalid, true) == ProofLogGenerationStatus.GenerationRejected
-    (ProofWorkerCompletionStatus.MissingOrInvalid, false) == ProofLogGenerationStatus.GenerationRejected
-    (ProofWorkerCompletionStatus.TimedOut, true) == ProofLogGenerationStatus.TimedOut
-    (ProofWorkerCompletionStatus.TimedOut, false) == ProofLogGenerationStatus.TimedOut
+    (ProofWorkerCompletionStatus.Completed, true) == ProofArtifactStatus.Generated
+    (ProofWorkerCompletionStatus.Completed, false) == ProofArtifactStatus.GenerationRejected
+    (ProofWorkerCompletionStatus.MissingOrInvalid, true) == ProofArtifactStatus.GenerationRejected
+    (ProofWorkerCompletionStatus.MissingOrInvalid, false) == ProofArtifactStatus.GenerationRejected
+    (ProofWorkerCompletionStatus.TimedOut, true) == ProofArtifactStatus.TimedOut
+    (ProofWorkerCompletionStatus.TimedOut, false) == ProofArtifactStatus.TimedOut
   }
 }
 
@@ -61,19 +51,19 @@ private pure CheckResult(worker: ProofWorkerCompletionStatus): ProofLogCheckStat
   }
 }
 
-private pure AfterCheck(result: ProofLogCheckStatus): ProofLogGenerationStatus {
+private pure AfterCheck(result: ProofLogCheckStatus): ProofArtifactStatus {
   return match result {
-    Checked => ProofLogGenerationStatus.GeneratedAndChecked
-    TimedOut => ProofLogGenerationStatus.TimedOut
-    InspectionRejected => ProofLogGenerationStatus.ProofRejected
-    CheckerRejected => ProofLogGenerationStatus.ProofRejected
+    Checked => ProofArtifactStatus.GeneratedAndChecked
+    TimedOut => ProofArtifactStatus.TimedOut
+    InspectionRejected => ProofArtifactStatus.ProofRejected
+    CheckerRejected => ProofArtifactStatus.ProofRejected
   }
 
   verify "both inspection and the checker can refuse a log" {
-    (ProofLogCheckStatus.Checked) == ProofLogGenerationStatus.GeneratedAndChecked
-    (ProofLogCheckStatus.TimedOut) == ProofLogGenerationStatus.TimedOut
-    (ProofLogCheckStatus.InspectionRejected) == ProofLogGenerationStatus.ProofRejected
-    (ProofLogCheckStatus.CheckerRejected) == ProofLogGenerationStatus.ProofRejected
+    (ProofLogCheckStatus.Checked) == ProofArtifactStatus.GeneratedAndChecked
+    (ProofLogCheckStatus.TimedOut) == ProofArtifactStatus.TimedOut
+    (ProofLogCheckStatus.InspectionRejected) == ProofArtifactStatus.ProofRejected
+    (ProofLogCheckStatus.CheckerRejected) == ProofArtifactStatus.ProofRejected
   }
 }
 

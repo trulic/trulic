@@ -80,7 +80,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
             } : result;
             var state = row.State.ToPolicy();
             var route = ReportPolicyFunctions.Route(state, VerificationStatePolicy.ClaimKindOf(row), claims.Contains(result),
-                BuildPolicyFunctions.RejectsClaim(failOn, state, row.SampledCases is not null), Infrastructure(row));
+                BuildPolicyFunctions.RejectsClaim(failOn, state, row.SampledCases is not null), ReasonOf(row));
             if (route == RowRoute.DiagnosticOnly) continue;
             var module = names[row.SourceFile].FirstOrDefault();
             var hide = HideResult(row, module, redaction, bound);
@@ -111,10 +111,14 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
             DocClaimStatusMap.SubjectRejected(row, bound),
             generated: row.State == VerificationState.Unverified || VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify);
 
-    private static bool Infrastructure(VerificationResult? row) =>
-        ReportPolicyFunctions.Infrastructure(row?.Reason == VerificationFailureReason.OperationalResourceFailure,
-            row?.Reason == VerificationFailureReason.EncoderError, row?.Reason == VerificationFailureReason.TimeoutInDischarge,
-            row?.Reason == VerificationFailureReason.ToolchainDisagreement);
+    private static ProblemReason ReasonOf(VerificationResult? row) => row?.Reason switch
+    {
+        VerificationFailureReason.OperationalResourceFailure => ProblemReason.OperationalResourceFailure,
+        VerificationFailureReason.EncoderError => ProblemReason.EncoderError,
+        VerificationFailureReason.TimeoutInDischarge => ProblemReason.TimeoutInDischarge,
+        VerificationFailureReason.ToolchainDisagreement => ProblemReason.ToolchainDisagreement,
+        _ => ProblemReason.Other,
+    };
 
     private void Reject(VerificationResult row, string state) =>
         Add(new($"verify.failOn {state} {row.EntryName}", row.SourceFile, row.Line, row.Column,
@@ -129,13 +133,18 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
         var message = redaction.ToDocDiagnostic(diagnostic, item.ModuleName, item.SourceFile).Message;
         if (item.Claim is { } claim)
             message = $"{redaction.Entry(claim.TargetFunction, claim.EntryName, claim.Line, claim.Column)} ({claim.State}): {message}";
-        Add(new(name, item.SourceFile ?? configFile, at.Line, at.Column, message,
-            ReportPolicyFunctions.Problem(diagnostic.Code == DiagnosticCodes.ToolchainDisagreement,
-                diagnostic.Code == DiagnosticCodes.EncoderInternalFailure, Infrastructure(item.Claim))));
+        var reason = diagnostic.Code switch
+        {
+            DiagnosticCodes.ToolchainDisagreement => ProblemReason.ToolchainDisagreement,
+            DiagnosticCodes.EncoderInternalFailure => ProblemReason.EncoderError,
+            _ => ReasonOf(item.Claim),
+        };
+        Add(new(name, item.SourceFile ?? configFile, at.Line, at.Column, message, ReportPolicyFunctions.Problem(reason)));
     }
 
     public void Exploration(string name, string file, int line, int column, string detail, bool toolchain) =>
-        Add(new(name, file, line, column, detail, ReportPolicyFunctions.Problem(toolchain, false, false)));
+        Add(new(name, file, line, column, detail,
+            ReportPolicyFunctions.Problem(toolchain ? ProblemReason.ToolchainDisagreement : ProblemReason.Other)));
 
     public void Exploration(IReadOnlyList<AttributedDiagnostic> errors, VerifyRun run, string project)
     {
