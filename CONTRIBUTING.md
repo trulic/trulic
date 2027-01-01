@@ -261,6 +261,7 @@ It then runs both [workspace builds](#regenerating-generated-docs) below to chec
 
 The script stops at the first failure.
 If the new snapshot fails to compile, restore the last working `src/Trulic.Compiler/Generated/` from Git.
+Remove any untracked `.g.cs` files that the failed run added there.
 Fix the failure and run the command again.
 Review the changes in `src/Trulic.Compiler/Generated/`, `docs/generated/` and each `mutation-baseline.json`.
 Commit them with the source.
