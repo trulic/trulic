@@ -50,6 +50,46 @@ public class TagPolicyTests
             """, (10, "Log.n"));
     }
 
+    [Theory]
+    [InlineData("Tree")]
+    [InlineData("List<Tree>")]
+    [InlineData("Option<Tree>")]
+    public void StructuralFoldProtectsLeafReadsBelowAnAnnotatedField(string slot)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), More(@Contact Child: {{slot}}) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(t: Tree): Integer {
+              return fold t { Leaf(n) => Log(n), More(_) => 1 }
+            }
+            pure Single(n: Integer): Integer {
+              return fold Leaf(n) { Leaf(s) => Log(s), More(_) => 1 }
+            }
+            """, (7, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldDistinguishesTheSameFieldInDifferentCases()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Value: Integer), Other(Value: Integer), More(Value: Tree) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(secret: @Contact Integer): Integer {
+              return fold More(Leaf(secret)) {
+                Leaf(_) => 0
+                Other(n) => Log(n)
+                More(s) => Log(s)
+              }
+            }
+            """);
+    }
+
     [Fact]
     public void StructuralFoldTracksAValueInANestedConstructor()
     {
@@ -110,7 +150,34 @@ public class TagPolicyTests
             pure Update(tree: Tree, email: @Contact String): String {
               return fold (tree with { Parts: [Tree { Label: email, Parts: [] }] }) { Tree { Label: s } => Log(s) }
             }
-            """, (7, "Log.label"), (10, "Log.label"));
+            pure Index(tree: Tree, email: @Contact String): String {
+              return fold (tree with { Parts[0].Parts[1].Label: email }) { Tree { Label: s } => Log(s) }
+            }
+            shape Box { Root: Tree }
+            pure Nested(box: Box, email: @Contact String): String {
+              return fold (box with { Root.Label: email }).Root { Tree { Label: s } => Log(s) }
+            }
+            pure Keep(email: @Contact String): String {
+              let box = Box { Root: Tree { Label: "", Parts: [Tree { Label: email, Parts: [] }] } }
+              return fold (box with { Root.Label: "new" }).Root { Tree { Label: s } => Log(s) }
+            }
+            """, (7, "Log.label"), (10, "Log.label"), (13, "Log.label"), (17, "Log.label"), (21, "Log.label"));
+    }
+
+    [Fact]
+    public void StructuralFoldDoesNotWarnAboutAnUnreadField()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates
+            shape Folder { @Contact Owner: String, Parts: List<Folder> }
+            shape Out { Depth: Integer }
+            pure Count(t: Folder): Out {
+              return fold t { Folder { Parts: ps } => Out { Depth: 1 + ps.sum(p => p.Depth) } }
+              verify "empty" { (Folder { Owner: "root", Parts: [] }) == Out { Depth: 1 } }
+            }
+            """)]);
+        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning));
     }
 
     [Fact]

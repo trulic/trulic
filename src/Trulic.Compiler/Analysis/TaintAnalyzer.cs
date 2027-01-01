@@ -436,6 +436,31 @@ public static partial class TaintAnalyzer
                 ? VariantDomainOf(variant.Owner)?.PayloadOf(variant.Name)
                 : null;
 
+        public HashSet<string> ChildFieldTags(StructuralFold fold, BoundExpr subject)
+        {
+            var root = HirBinder.UnwrapConversions(subject) switch
+            {
+                BoundCall { Target: BoundVariantSymbol variant } => variant.Name,
+                BoundRecord record => record.Written.CaseName,
+                _ => null,
+            };
+            if (root is not null && fold.Children.TryGetValue(root, out var fieldsAtRoot) && fieldsAtRoot.Length == 0)
+                return [];
+
+            var tags = new HashSet<string>();
+            foreach (var item in fold.Children)
+            {
+                if (item.Value.Length == 0) continue;
+                var owner = fold.Shape is not null ? fold.Input
+                    : Analysis.CaseTypeOf(fold.Input, item.Key, _injectionScope ??= Analysis.VariantInjectionScope());
+                if (owner is null || GetFieldTags(owner) is not { } fields) continue;
+                foreach (var child in item.Value)
+                    if (fields.TryGetValue(child.Field, out var direct))
+                        tags.UnionWith(direct);
+            }
+            return tags;
+        }
+
         public HashSet<string> Contents(BoundType? type)
         {
             var tags = new HashSet<string>();
@@ -822,7 +847,7 @@ public static partial class TaintAnalyzer
         }
     }
 
-    private sealed record ChildResults(StructuralFold Fold, HashSet<string> Tags, Func<string, HashSet<string>> Read);
+    private sealed record ChildResults(StructuralFold Fold, HashSet<string> Tags, Func<string, HashSet<string>> Read, HashSet<string> Inherited);
 
     private readonly record struct MatchSubject(
         HashSet<string> Tags,
@@ -845,13 +870,15 @@ public static partial class TaintAnalyzer
             ResolveSubjectType(match.Subject, func, ctx, locals),
             handling,
             handling is null ? null : InferRejectionTags(match.Subject, func, ctx, locals),
-            ctx.Policy is null ? null : field => Project(match.Subject,
-                match.Fold is null ? field : FoldNode + "|" + field, func, ctx, locals));
+            ctx.Policy is null && match.Fold is null ? null : field => Project(match.Subject, field, func, ctx, locals));
         if (match.Fold is not { } fold) return subject;
 
+        // Any case can occur below a protected child, even if its parent ignores the result.
+        var inherited = ctx.ChildFieldTags(fold, match.Subject);
+        subject.Tags.UnionWith(inherited);
         var whole = new HashSet<string>();
         return SolveFold(ctx, fold.Result, whole, subject.Tags, _ => [],
-            read => subject with { Results = new ChildResults(fold, whole, read) },
+            read => subject with { Results = new ChildResults(fold, whole, read, inherited) },
             (iteration, path) =>
             {
                 var tags = new HashSet<string>();
@@ -971,8 +998,14 @@ public static partial class TaintAnalyzer
 
     private static void BindTopPattern(BoundPattern pattern, MatchSubject subject, TaintContext ctx, LocalScope scope)
     {
-        if (pattern is BoundAsPattern || pattern.WrittenName is null)
-            BindArmPattern(pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope, subject.Select);
+        if (pattern is not BoundAsPattern && pattern.WrittenName is not null) return;
+        var select = subject.Select;
+        if (subject.Results is { } results && select is { } project)
+        {
+            var prefix = FoldNode + (results.Fold.Shape is null ? MatchArmSubsumption.VariantName(pattern) : "") + "|";
+            select = field => [.. results.Inherited, .. project(prefix + field)];
+        }
+        BindArmPattern(pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope, select);
     }
 
     private static BoundType? ResolveSubjectType(
@@ -2011,6 +2044,9 @@ public static partial class TaintAnalyzer
         }
 
         public bool IsEmpty => _modules.Count == 0;
+
+        public bool ProtectsDescendants(BoundModule module, StructuralFold fold, BoundExpr subject) =>
+            _modules.TryGetValue(module.Name, out var context) && context.ChildFieldTags(fold, subject).Count > 0;
 
         /// <summary>Whether a protected value flows into an expression of <paramref name="module"/> that reads no
         /// parameter, such as a row input, with the protected values of the modules it imports.</summary>

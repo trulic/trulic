@@ -9,6 +9,25 @@ namespace Trulic.Compiler.Tests.Docs;
 public sealed class DocDisclosureTests
 {
     [Fact]
+    public void StructuralFoldCanCountWithoutDisclosingItsInput()
+    {
+        var function = Build("""
+            module Probe.Trees
+            tag Secret redacts
+            union Tree { Leaf(Email: String), More(Child: Tree) }
+            pure Depth(email: @Secret String): Integer {
+              return fold More(Leaf(email)) { Leaf(_) => 1, More(s) => s + 1 }
+              verify "depth" { ("private") == 2 }
+            }
+            """).Functions.Single();
+        var example = Assert.Single(Assert.Single(function.Verifications).Assertions);
+        Assert.Equal("2", Assert.IsType<DocValue.Shown>(Assert.IsType<DocExpected.Compares>(example.Expected).Value).Text);
+        var rule = Assert.IsType<DocRule.Cases>(function.Rule);
+        Assert.IsType<DocValue.Redacted>(rule.Subject);
+        Assert.Equal(["1", "s + 1"], rule.Arms.Select(arm => Assert.IsType<DocValue.Shown>(arm.Result).Text));
+    }
+
+    [Fact]
     public void StructuralFoldHidesAResultFromAProtectedChild()
     {
         var function = Build("""
@@ -22,6 +41,8 @@ public sealed class DocDisclosureTests
             """).Functions.Single();
         var example = Assert.Single(Assert.Single(function.Verifications).Assertions);
         Assert.IsType<DocValue.Redacted>(Assert.IsType<DocExpected.Compares>(example.Expected).Value);
+        var rule = Assert.IsType<DocRule.Cases>(function.Rule);
+        Assert.Equal<DocValue>([new DocValue.Redacted(), new DocValue.Redacted()], rule.Arms.Select(arm => arm.Result));
     }
 
     [Fact]

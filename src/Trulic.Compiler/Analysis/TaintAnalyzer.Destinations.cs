@@ -259,7 +259,8 @@ public static partial class TaintAnalyzer
             selected.UnionWith(local);
             return selected;
         }
-        var projectsField = declared is not null || entryField || name is Element or Entry or FoldNode;
+        var foldCase = name.StartsWith(FoldNode, StringComparison.Ordinal) ? name.Substring(FoldNode.Length) : null;
+        var projectsField = declared is not null || entryField || name is Element or Entry || foldCase is not null;
         if (source is BoundMemberAccess member && projectsField)
         {
             if (name == Element && member.Member is "Keys" or "Values" or "Entries" && CallbackElement(member.Object, caller, context, scope) == Entry)
@@ -404,19 +405,19 @@ public static partial class TaintAnalyzer
         if (source is BoundRecord record)
         {
             foreach (var part in record.Fields)
-                ReadField(part.Path[0], part.Value);
+                ReadField(part.Path[0], part.Value, foldCase is null ? "" : record.Written.CaseName);
             return selected;
         }
         if (source is BoundCall { Target: BoundVariantSymbol variant } construct
             && context.VariantDomainOf(variant.Owner)?.PayloadOf(variant.Name) is { } fields)
         {
             for (var i = 0; i < Math.Min(fields.Count, construct.Arguments.Length); i++)
-                ReadField(fields[i].Name, construct.Arguments[i]);
+                ReadField(fields[i].Name, construct.Arguments[i], variant.Name);
             return selected;
         }
         if (source is BoundWith update)
         {
-            if (name == FoldNode && tail is not null && owner is not null && context.Analysis.DeclarationOf(owner) is { } shape)
+            if (foldCase is not null && tail is not null && owner is not null && context.Analysis.DeclarationOf(owner) is { } shape)
             {
                 foreach (var field in shape.FieldNames)
                 {
@@ -432,12 +433,14 @@ public static partial class TaintAnalyzer
             foreach (var part in update.Updates)
                 foreach (var write in Destinations.Writes(owner, part, context))
                 {
-                    if (write.Path == path || write.Path.StartsWith(path + "|", StringComparison.Ordinal))
+                    var readPath = AtWrite(owner, path, write.Path, context);
+                    if (write.Path == readPath || write.Path.StartsWith(readPath + "|", StringComparison.Ordinal))
                         selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
-                    else if (path.StartsWith(write.Path + "|", StringComparison.Ordinal))
-                        selected.UnionWith(Project(write.Value, path.Substring(write.Path.Length + 1), caller, context, scope));
+                    else if (readPath.StartsWith(write.Path + "|", StringComparison.Ordinal))
+                        selected.UnionWith(Project(write.Value, readPath.Substring(write.Path.Length + 1), caller, context, scope));
                     else continue;
-                    replaced |= part is BoundFieldInit && write.Path.Length <= path.Length;
+                    // Replacing a field at one depth leaves the same field on other nodes intact.
+                    replaced |= part is BoundFieldInit && readPath == path && write.Path.Length <= path.Length;
                 }
             if (!replaced) selected.UnionWith(Project(update.Base, selection, caller, context, scope));
             return selected;
@@ -452,9 +455,9 @@ public static partial class TaintAnalyzer
         }
         return selected;
 
-        void ReadField(string field, BoundExpr value)
+        void ReadField(string field, BoundExpr value, string caseName)
         {
-            if (name != FoldNode || tail is null || owner is null)
+            if (foldCase is null || tail is null || owner is null)
             {
                 if (field == name) selected.UnionWith(AssignedTags(value));
                 return;
@@ -465,6 +468,8 @@ public static partial class TaintAnalyzer
                 context.Analysis.AtItsUnion(owner)) is { } route)
                 selected.UnionWith(Project(value, route == StructuralFold.Route.Direct ? path : Element + "|" + path,
                     caller, context, scope));
+            else if (foldCase.Length > 0 && foldCase != caseName)
+                return;
             else if (tail == field)
                 selected.UnionWith(InferExpressionTags(value, caller, context, scope));
             else if (tail.StartsWith(field + "|", StringComparison.Ordinal))
@@ -489,6 +494,28 @@ public static partial class TaintAnalyzer
         HashSet<string> AssignedTags(BoundExpr expression) => tail is null
             ? InferExpressionTags(expression, caller, context, scope)
             : Project(expression, tail, caller, context, scope);
+    }
+
+    // A write to Parts[0].Parts[1].Name gives a concrete depth to a read of Name at every node.
+    private static string AtWrite(BoundType? owner, string path, string write, TaintContext context)
+    {
+        const string node = FoldNode + "|";
+        var at = path.IndexOf(node, StringComparison.Ordinal);
+        if (at < 0 || owner is null) return path;
+        var prefix = path.Substring(0, at);
+        if (!write.StartsWith(prefix, StringComparison.Ordinal)) return path;
+        foreach (var step in prefix.TrimEnd('|').Split('|'))
+            if (owner is not null) owner = StepType(owner, step, context);
+        while (owner is not null)
+        {
+            var end = write.IndexOf('|', prefix.Length);
+            var field = end < 0 ? write.Substring(prefix.Length) : write.Substring(prefix.Length, end - prefix.Length);
+            if (context.Analysis.MemberTypeOf(owner, field) is not { } slot || StructuralFold.RouteOf(slot, owner) is not { } route)
+                break;
+            prefix += field + "|" + (route == StructuralFold.Route.Direct ? "" : Element + "|");
+            if (!write.StartsWith(prefix, StringComparison.Ordinal)) return prefix + path.Substring(at);
+        }
+        return prefix + path.Substring(at + node.Length);
     }
 
     private static string? AfterStep(string? path)
@@ -547,7 +574,7 @@ public static partial class TaintAnalyzer
         foreach (var step in path.Split('|'))
         {
             if (owner is null) break;
-            if (step == FoldNode)
+            if (step.StartsWith(FoldNode, StringComparison.Ordinal))
             {
                 foldInput = context.Analysis.UnionOfCase(owner) ?? owner;
                 continue;
