@@ -1270,6 +1270,11 @@ internal sealed partial class HirTyping
             walker.IsItsOwnCause(node) ? [node.Node]
             : walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents).Node]
             : CausesOf(node, root.Node, parents);
+        // A bad child route can itself cause a type error in an arm.
+        if (walker.FoldErrors is { } foldErrors)
+            foreach (var error in foldErrors)
+                _typed.ReportHole(new Diagnostic(DiagnosticCodes.InvalidStructuralFold, error.Value, DiagnosticSeverity.Error, error.Key.Location),
+                    root.Node.Node, []);
         foreach (var (node, message, code, branchJoin, at) in walker.Causes())
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, at ?? node.Location), root.Node.Node,
                 Causes(node), walker.IsSlotRefusal(node), branchJoin ? node.Node : null);
@@ -6520,6 +6525,8 @@ internal sealed partial class HirTyping
             MatchArms(match, subject, env, expected);
         }
 
+        public Dictionary<SyntaxView, string>? FoldErrors { get; private set; }
+
         // Its own method, so a level of a nested subject does not hold the stack of the arms (ADR-0104).
         private void MatchArms(
             MatchExpressionSyntax match, BoundType? subject, ImmutableDictionary<string, Symbol> env, BoundType? expected)
@@ -6527,7 +6534,7 @@ internal sealed partial class HirTyping
             // A match inside a dead arm is dead as a whole; restore that state on the way out.
             var outerDead = _deadArm;
             var fold = match.IsFold ? StructuralFold.Bind(match, subject, _analysis,
-                (node, message) => Hole(node, message, DiagnosticCodes.InvalidStructuralFold)) : null;
+                (node, message) => (FoldErrors ??= [])[node] = message) : null;
             if (fold is not null) _typed.RecordFold(match, fold);
 
             void ProjectChildren(HashSet<SyntaxNode> binders)
@@ -6618,7 +6625,7 @@ internal sealed partial class HirTyping
 
         private RejectionHandling? HandlingOf(MatchExpressionSyntax match)
         {
-            if (match.Subject is not (CallExpressionSyntax or ItExpressionSyntax))
+            if (match.IsFold || match.Subject is not (CallExpressionSyntax or ItExpressionSyntax))
                 return null;
             var calleeDecl = match.Subject is CallExpressionSyntax subjectCall
                 ? (subjectCall.Target is not null ? _typed.SymbolOf(subjectCall.Target) as Symbol.Declaration : null)

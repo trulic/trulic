@@ -584,7 +584,7 @@ internal sealed class DocRedaction
             var parameters = declaration is BoundFunctionDecl function ? DocRowDisclosure.RedactingParameters(function, Tags) : [];
             var nodes = HirWalk.DescendantsAndSelf(declaration).ToList();
             var locals = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-            var handled = declaration is BoundFunctionDecl rule && nodes.Any(node => node is BoundMatch { Handled: not null })
+            var handled = declaration is BoundFunctionDecl rule && nodes.Any(node => node is BoundMatch { Handled: not null } or BoundMatch { IsFold: true })
                 ? Results.HandledReads(rule) : null;
             bool ReadsLocal(BoundNode node, BoundMemberAccess? member = null)
             {

@@ -6,10 +6,12 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public sealed class StructuralFoldTests
 {
-    [Fact]
-    public void AChildCannotRejectThroughTheDeclaredResultType()
+    [Theory]
+    [InlineData("n")]
+    [InlineData("Amount(n)")]
+    public void AChildCannotRejectThroughTheDeclaredResultType(string result)
     {
-        Assert.Equal(["TRULIC2237"], Errors("""
+        Assert.Equal(["TRULIC2237"], Errors($$"""
             module Test.Trees
             union Tree { Leaf(Size: Integer), Wrap(Child: Tree) }
             type Amount: Integer
@@ -19,13 +21,26 @@ public sealed class StructuralFoldTests
                 (0) rejects Negative
               }
             pure Count(node: Tree): Amount rejects Amount.Negative {
-              return fold node { Leaf(n) => n, Wrap(_) => 1 }
+              return fold node { Leaf(n) => {{result}}, Wrap(_) => 1 }
               verify "nodes" {
                 (Leaf(1)) == 1
                 (Wrap(Leaf(0))) rejects Amount.Negative
               }
             }
             """));
+    }
+
+    [Fact]
+    public void ASecondaryTypeErrorCannotHideAnUnsupportedChildRoute()
+    {
+        var errors = Errors("""
+            module Test.Trees
+            shape Tree { Parts: List<List<Tree>> }
+            pure Count(tree: Tree): Integer {
+              return fold tree { Tree { Parts: ns } => 1 + ns.sum(n => n) }
+            }
+            """);
+        Assert.Equal(["TRULIC2120", "TRULIC2237"], errors);
     }
 
     [Fact]
@@ -61,14 +76,14 @@ public sealed class StructuralFoldTests
     }
 
     [Theory]
-    [InlineData("Leaf => 1", "TRULIC2077")]
+    [InlineData("Leaf => 1", "TRULIC2077", "TRULIC2237")]
     [InlineData("Leaf => 1, More(n) => n, More(m) => m", "TRULIC2237")]
     [InlineData("Leaf => 1, _ => 2", "TRULIC2237", "TRULIC2237")]
-    [InlineData("Leaf => 1, More(Leaf) => 2", "TRULIC2077")]
-    [InlineData("Leaf => 1, More(n) when n > 0 => n", "TRULIC2097", "TRULIC2077")]
+    [InlineData("Leaf => 1, More(Leaf) => 2", "TRULIC2077", "TRULIC2237")]
+    [InlineData("Leaf => 1, More(n) when n > 0 => n", "TRULIC2097", "TRULIC2077", "TRULIC2237")]
     [InlineData("Leaf => 1, More(n) => n.Child", "TRULIC2123")]
     [InlineData("Leaf => 1, More(_) => Count(tree)", "TRULIC2038")]
-    [InlineData("Leaf => 1, More(_) => { return 2 }", "TRULIC2050")]
+    [InlineData("Leaf => 1, More(_) => { return 2 }", "TRULIC2050", "TRULIC2237")]
     public void EachCaseContributesOneValue(string arms, params string[] expected)
     {
         Assert.Equal(expected, Errors($$"""

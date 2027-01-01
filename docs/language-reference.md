@@ -7024,6 +7024,7 @@ The [package example](guide/language/reuse.md#model-a-package-inside-another-pac
 shows a complete rule for a recursive shape.
 
 - Use `return fold` with one recursive shape or named-case union.
+  Use the type itself as the input. An alias gives **TRULIC2237**.
   At least one case must admit a leaf. A shape has one case.
   A path through another declaration, two containers or another kind of
   container gives **TRULIC2237**.
@@ -7046,7 +7047,7 @@ shows a complete rule for a recursive shape.
 
 A claim that depends on a fold cannot receive a proof. Trulic runs
 examples and can try bounded samples (§6.10). A passing sample says
-nothing about deeper inputs. See [ADR-0139](adr/0139-structural-folds.md).
+nothing about deeper inputs. See [ADR-0141](adr/0141-structural-folds.md).
 
 ## 4.1 Function Kinds
 

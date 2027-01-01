@@ -42,6 +42,20 @@ it.each(["union", "error", "enum"])("distinguishes built-in spellings in a %s va
     ? [true, false] : [true, false, false]);
 });
 
+it.each([
+  ["tree { Leaf => 0 }", true],
+  ["(tree) { Leaf => 0 }", true],
+  ["rounded { Leaf => 0 }", true],
+  ["rounded HalfUp to 2", false],
+  ["with { Size: 1 }", false],
+  ['decision "D" { title: "title" }', false],
+  ['verify "rows" { (1) == 1 }', false],
+])("recognizes fold in return fold %s", (rest, keyword) => {
+  const all = tokens(`pure Count(tree: Tree): Integer { return fold ${rest} }`);
+  const hits = all.filter(t => /\bfold\b/.test(t.text));
+  expect(hits.map(t => paintedScope(t) === "keyword.control.trulic")).toEqual([keyword]);
+});
+
 beforeAll(async () => {
   grammar = await loadTrulicGrammar();
 });

@@ -8,6 +8,7 @@ namespace Trulic.Compiler.Docs;
 /// hide the same parts.</summary>
 internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module, BoundFunctionDecl function)
 {
+    private readonly HashSet<SyntaxNode> _hiddenChildren = [];
     private readonly HashSet<string> _names = DocRowDisclosure.RedactingParameters(function, redaction.Tags);
 
     /// <summary>Whether a tag of the return hides each result.</summary>
@@ -95,6 +96,7 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
                     Result(decision.Else, bound);
                     break;
                 case BoundMatch match:
+                    BindFoldResults(match, bound);
                     var hidden = Reads(match.Subject, bound);
                     if (hidden && !IsNamePath(match.Subject)) Hide(match.Subject);
                     foreach (var arm in match.Arms)
@@ -164,6 +166,15 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
     private static HashSet<string> With(HashSet<string> hidden, HashSet<string> more) =>
         more.Count == 0 ? hidden : new HashSet<string>(hidden.Concat(more), StringComparer.Ordinal);
 
+    public void BindFoldResults(BoundMatch match, HashSet<string> bound)
+    {
+        if (match.Fold is not { } fold || !match.Arms.Any(arm => Reads(arm.Body, With(bound, Binders(arm.Pattern)))))
+            return;
+        foreach (var arm in match.Arms)
+            foreach (var (binder, _) in fold.ChildBindings(arm.Pattern))
+                _hiddenChildren.Add(binder.Syntax);
+    }
+
     /// <summary>Whether a page hides <paramref name="pattern"/>, whose subject is protected when <paramref name="subject"/>
     /// holds. Adds to <paramref name="bound"/> the names that it gives to a protected value.</summary>
     public bool HidesPattern(BoundPattern pattern, bool subject, HashSet<string> bound)
@@ -171,6 +182,8 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
         if (pattern is BoundWildcardPattern)
             return false;
         bound.UnionWith(subject ? pattern.Binders.Select(binder => binder.Name) : Binders(pattern));
+        foreach (var binder in pattern.Binders)
+            if (_hiddenChildren.Contains(binder.Syntax)) bound.Add(binder.Name);
         return subject;
     }
 

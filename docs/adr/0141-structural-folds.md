@@ -3,7 +3,7 @@ status: accepted
 date: 2027-01-01
 ---
 
-# ADR-0139. Let the input bound a structural fold
+# ADR-0141. Let the input bound a structural fold
 
 A price rule can choose the best child offer and then apply a cap
 ([#2238](https://github.com/trulic/trulic/issues/2238)). A fixed number of

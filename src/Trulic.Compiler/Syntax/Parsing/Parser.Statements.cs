@@ -190,7 +190,7 @@ public sealed partial class Parser
     {
         if (!IsContextual("fold")) return false;
         // A local named fold can precede another arm or a verify block, or take an update or rounding mode.
-        if (Peek().Kind == TokenKind.Newline || Peek().Value is "with" or "verify" or "rounded")
+        if (Peek().Kind == TokenKind.Newline || Peek().Value is "with" or "verify" or "rounded" or "decision")
             return Speculate(() => ParseMatchExpr(fold: true));
         if (Peek().Kind is not (TokenKind.Identifier or TokenKind.TypeIdentifier or TokenKind.LParen or TokenKind.Match))
             return false;

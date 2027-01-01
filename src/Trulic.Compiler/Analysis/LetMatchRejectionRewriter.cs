@@ -80,7 +80,7 @@ public static class LetMatchRejectionRewriter
             for (var i = 0; i < statements.Count - 1; i++)
             {
                 if (statements[i] is LetStatementSyntax { TypeAnnotation: null, Value: CallExpressionSyntax }
-                    && TopMatchOf(statements[i + 1]) is { Subject: NameExpressionSyntax })
+                    && TopMatchOf(statements[i + 1]) is { IsFold: false, Subject: NameExpressionSyntax })
                     return true;
             }
         }
@@ -195,7 +195,7 @@ public static class LetMatchRejectionRewriter
                 if (TopMatchOf(next) is not { } match
                     || HirBinder.Unwrap(match.Subject) is not BoundLocalReference { Symbol: BoundLocalSymbol subjectLocal } subjectRef)
                     continue;
-                if (match.Handled is not null)
+                if (match.IsFold || match.Handled is not null)
                     continue;
                 if (subjectLocal.Declaration.Location != letStmt.Location)
                     continue;

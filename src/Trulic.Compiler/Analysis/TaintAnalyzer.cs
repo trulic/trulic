@@ -921,10 +921,8 @@ public static partial class TaintAnalyzer
         BindTopPattern(arm.Pattern, subject, ctx, scope);
         if (subject.Results is { } results)
         {
-            foreach (var binder in arm.Pattern.Descendants().OfType<BoundBinderPattern>())
+            foreach (var (binder, route) in results.Fold.ChildBindings(arm.Pattern))
             {
-                if (binder.Slot is not { } slot || StructuralFold.RouteOf(slot, results.Fold.Input) is not { } route)
-                    continue;
                 HashSet<string> Select(string path)
                 {
                     if (route == StructuralFold.Route.Direct) return results.Read(path);
@@ -2090,7 +2088,7 @@ public static partial class TaintAnalyzer
             return value => InferExpressionTags(value, null, context, locals).Overlaps(_protectedTags);
         }
 
-        /// <summary>Reads of handled rejections in arguments to other calls. The binder identifies each name
+        /// <summary>Reads of handled rejections or fold results in arguments to other calls. The binder identifies each name
         /// even when another arm uses the same spelling.</summary>
         public Func<BoundExpr, BoundMemberAccess?, bool> HandledReads(BoundFunctionDecl function)
         {
@@ -2099,7 +2097,7 @@ public static partial class TaintAnalyzer
             var scopes = new Dictionary<SyntaxNode, LocalScope>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
             foreach (var match in HirWalk.DescendantsAndSelf(function.Body).OfType<BoundMatch>())
             {
-                if (match.Handled is null)
+                if (match.Handled is null && match.Fold is null)
                     continue;
                 var locals = ParameterScope(function, context);
                 var subject = InferMatchSubject(match, function, context, locals);

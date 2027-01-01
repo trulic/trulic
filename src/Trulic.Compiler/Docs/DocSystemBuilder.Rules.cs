@@ -118,6 +118,7 @@ public static partial class DocSystemBuilder
             }
             case BoundMatch match:
             {
+                disclosure.BindFoldResults(match);
                 var hidden = disclosure.Reads(match.Subject, []);
                 return new DocRule.Cases(
                     hidden && !RuleDisclosure.IsNamePath(match.Subject) ? disclosure.Hide(match.Subject) : disclosure.Shown(match.Subject, ModuleScope.FormatExpression),
@@ -208,6 +209,7 @@ public static partial class DocSystemBuilder
         private readonly RuleDisclosure _rule = new(scope.Context.Redaction, scope.Hir, function);
 
         public void Bind(BoundLet step) => _rule.Bind(step);
+        public void BindFoldResults(BoundMatch match) => _rule.BindFoldResults(match, []);
 
         public DocValue.Redacted Hide(BoundNode node)
         {

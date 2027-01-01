@@ -30,6 +30,13 @@ internal sealed record StructuralFold(BoundType Input, BoundType Result, string?
         return builtin.Name switch { "List" => Route.List, "Option" => Route.Option, _ => null };
     }
 
+    internal IEnumerable<(BoundBinderPattern Binder, Route Route)> ChildBindings(BoundPattern pattern)
+    {
+        foreach (var binder in pattern.Descendants().OfType<BoundBinderPattern>())
+            if (binder.Slot is { } slot && RouteOf(slot, Input) is { } route)
+                yield return (binder, route);
+    }
+
     internal static BoundType Project(BoundType field, BoundType input, BoundType result, ModuleAnalysis analysis) =>
         RouteOf(field, input) switch
         {
@@ -48,6 +55,11 @@ internal sealed record StructuralFold(BoundType Input, BoundType Result, string?
             return null;
         }
         if (input is null) return null;
+        if (analysis.ResolveBaseType(input) is { AliasHops: > 0 } alias)
+        {
+            report(match, $"A fold needs the recursive type itself. Use `{alias.Base.Name.Format()}` instead of its alias `{input.Name.Format()}`.");
+            return null;
+        }
         if (analysis.DeclarationOf(input) is not { Kind: TypeDeclarationKind.Shape or TypeDeclarationKind.Union, TypeCaseCount: 0 } owner)
         {
             report(match, $"A fold needs a recursive shape or a union with named cases. The input has type `{input.Name.Format()}`.");

@@ -93,6 +93,35 @@ public class StructuralFoldTests
     }
 
     [Fact]
+    public void ARejectingInputCallRunsBeforeTheWalk()
+    {
+        const string source = """
+            module Test.Call
+            error Bad { Empty }
+            union Tree { Leaf(Size: Integer), Wrap(Child: Tree) }
+            private pure Build(n: Integer): Tree rejects Bad
+              check n > 0 rejects Bad.Empty
+            {
+              return Wrap(Leaf(n))
+              verify "build" {
+                (0) rejects Bad.Empty
+                (2) == Wrap(Leaf(2))
+              }
+            }
+            pure Count(n: Integer): Integer rejects Bad {
+              return fold Build(n) { Leaf(k) => k, Wrap(k) => k + 1 }
+              verify "propagate" {
+                (0) rejects Bad.Empty
+                (2) == 3
+              }
+            }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(Enumerable.Repeat(VerifyOutcome.Pass, 4),
+            VerifyPredicateEmitGridTests.RunVerifyRows(source).Select(row => row.Outcome));
+    }
+
+    [Fact]
     public void ChildResultsRespectFieldOrderListOrderAndAbsence()
     {
         const string source = """
