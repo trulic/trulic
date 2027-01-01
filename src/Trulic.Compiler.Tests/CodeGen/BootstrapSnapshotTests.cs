@@ -11,10 +11,8 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// checked-in stage-0 snapshot under <c>src/Trulic.Compiler/Generated/</c>,
 /// compiled as ordinary sources. This test re-emits every compiler-internal
 /// module through the same <see cref="CodeGenPipeline.EmitProject(System.Collections.Generic.IReadOnlyList{ParsedModule}, System.Collections.Generic.IReadOnlyList{string}, Compiler.Config.TrulicProjectConfig?)"/>
-/// the source generator uses and fails on any drift between the .trulic
-/// source and the committed snapshot — so the snapshot can never silently
-/// lag the source it was generated from. Regenerate with
-/// <c>UPDATE_GOLDENS=1</c>, the one regeneration path.
+/// the source generator uses. Run <c>eng/update-bootstrap.sh</c> to
+/// regenerate the snapshot and verify the policies.
 /// </summary>
 public class BootstrapSnapshotTests
 {
@@ -64,7 +62,7 @@ public class BootstrapSnapshotTests
                 Path.Combine(SnapshotDir, hintName), sourceText,
                 $"Bootstrap snapshot drift in {hintName}: the checked-in stage-0 " +
                 "code no longer matches what the compiler emits for its own " +
-                ".trulic modules (ADR-0018).");
+                ".trulic modules (ADR-0018). Run eng/update-bootstrap.sh.");
         }
 
         // A renamed or removed module must not leave its old snapshot file
@@ -84,7 +82,7 @@ public class BootstrapSnapshotTests
             Assert.True(stale.Count == 0,
                 "Stale bootstrap snapshot files (no matching emission): "
                 + string.Join(", ", stale)
-                + ". Re-run with UPDATE_GOLDENS=1 to remove them.");
+                + ". Run eng/update-bootstrap.sh to remove them.");
         }
     }
 }

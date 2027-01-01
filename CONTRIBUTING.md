@@ -245,6 +245,23 @@ open it to see each surviving mutant and the line it changed. A **survivor**
 means some test ran that line but no assertion distinguished the mutated value;
 fix it by adding the missing assertion.
 
+## Update the compiler snapshot
+
+After a change to a compiler policy or its emitted C#, run this command from the repository root.
+
+```bash
+eng/update-bootstrap.sh
+```
+
+The first build needs the checked-in [stage-0 snapshot](docs/adr/0018-bootstrap-via-checked-in-snapshot.md) of the `.trulic` modules under `src/Trulic.Compiler/`.
+If a new C# call needs a new policy, add the call after you regenerate the snapshot.
+The script replaces the snapshot and checks that the rebuilt compiler emits the same files.
+It then runs both [workspace builds](#regenerating-generated-docs) below to check the `verify` rows and run mutation analysis.
+
+The script stops at the first failure. Fix the failure and run the command again.
+Review the changes in `src/Trulic.Compiler/Generated/`, `docs/generated/` and each `mutation-baseline.json`.
+Commit them with the source.
+
 ## Regenerating Generated Docs
 
 `docs/generated/` is committed to the repo and must stay in sync with its sources. The root `trulic.json` is a workspace ([ADR-0050](docs/adr/0050-projects-references-and-workspaces.md)): its `projects` are the public `examples/`, `stdlib/` and `patterns/`, and the dogfooded projects under `src/`, each with a `trulic.json` of its own. A `src/` project's `references` match its `.csproj`'s `<ProjectReference>` items to other Trulic projects (`TRULIC4020`). Test fixtures and the samples are left out by the `exclude` globs in the root file. The `trulic` job in `dotnet-tests.yml` builds the workspace cold with `--update-baseline` and fails the PR when the committed docs or a member's `mutation-baseline.json` differ from what that build wrote. To regenerate the guide, update the baselines first. Then run the ordinary build.
