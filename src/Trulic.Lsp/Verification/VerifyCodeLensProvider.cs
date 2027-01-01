@@ -1,3 +1,4 @@
+using Trulic.Lsp.ResultPolicy;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime.Internal.Verification;
@@ -195,33 +196,34 @@ public static class VerifyCodeLensProvider
 
     private static string BuildTitle(IReadOnlyList<VerificationResult?> all)
     {
-        if (all.Any(r => r is null))
-            return "running…";
-
-        int failed = all.Count(r => r!.State == VerificationState.Failed);
-        int unverified = all.Count(r => r!.State == VerificationState.Unverified);
-        int refused = all.Count(r => r!.State == VerificationState.Refused);
-        int verified = all.Count(r => r!.State == VerificationState.Verified);
-
-        if (failed > 0)
+        int failed = 0, unverified = 0, refused = 0, verified = 0, sampled = 0;
+        var pending = false;
+        foreach (var result in all)
         {
-            var parts = new List<string> { $"{failed} failed" };
-            if (unverified > 0) parts.Add($"{unverified} unverified");
-            if (refused > 0) parts.Add($"{refused} refused");
-            return string.Join(" · ", parts);
+            switch (result?.State)
+            {
+                case VerificationState.Failed: failed++; break;
+                case VerificationState.Unverified: unverified++; break;
+                case VerificationState.Refused: refused++; break;
+                case VerificationState.Verified:
+                    verified++;
+                    if (result.SampledCases is not null) sampled++;
+                    break;
+                default: pending = true; break;
+            }
         }
-        if (unverified > 0)
+
+        var title = ResultPolicyFunctions.Summary(pending, failed > 0, unverified > 0, verified > 0, refused > 0);
+        if (title == LensTitle.Running) return "running…";
+        var parts = new List<string>();
+        if (title == LensTitle.Verified)
         {
-            var parts = new List<string> { $"{unverified} unverified" };
-            if (refused > 0) parts.Add($"{refused} refused");
-            return string.Join(" · ", parts);
+            parts.Add("verified");
+            if (sampled > 0) parts.Add($"{sampled} sampled");
         }
-        int sampled = all.Count(r => r!.State == VerificationState.Verified && r.SampledCases is not null);
-        var sampledSuffix = sampled > 0 ? $" · {sampled} sampled" : "";
-        if (refused > 0)
-            return $"verified{sampledSuffix} · {refused} refused";
-        if (verified > 0)
-            return "verified" + sampledSuffix;
-        return "running…";
+        if (failed > 0) parts.Add($"{failed} failed");
+        if (unverified > 0) parts.Add($"{unverified} unverified");
+        if (refused > 0) parts.Add($"{refused} refused");
+        return string.Join(" · ", parts);
     }
 }

@@ -1,3 +1,7 @@
+using Trulic.Lsp.ProgressPolicy;
+using Measurement = Trulic.Lsp.MutationFeedbackPolicy.Measurement;
+using Lifecycle = Trulic.Lsp.MutationFeedbackPolicy.MeasurementTransitions;
+using Feedback = Trulic.Lsp.MutationFeedbackPolicy.MutationFeedbackPolicyFunctions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -116,7 +120,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
     }
 
     internal static bool DefaultPublishGuard(LiveMutationPublishCheck check) =>
-        Policy.MutationFeedbackPolicyFunctions.IsFreshPublish(
+        Feedback.IsFreshPublish(
             check.SameSnapshot, check.SameLogicHash, check.SameRowsHash, check.SameHostStamp);
 
     internal Task DisposalCompleted => _disposalCompleted.Task;
@@ -356,10 +360,9 @@ internal sealed class LiveMutationCoordinator : IDisposable
         var hasClosureErrors = closureErrors.Contains(moduleName);
         var ownRowsFailed = states is not null && HasFailedOwnVerifyRows(workspace, moduleName, declarationName, states, kind);
 
-        var admission = Policy.MutationFeedbackPolicyFunctions.DecideAdmission(
-            hasRoot, folderModuleNames, hasClosureErrors, ownRowsFailed);
-        if (admission is not Policy.AdmissionKind.Variants.Admit)
-            return new LiveMutationSnapshot(ToUnavailableState(admission));
+        var admission = Lifecycle.Admit(Measurement.New, hasRoot, folderModuleNames, hasClosureErrors, ownRowsFailed).Value;
+        if (admission is not Measurement.Variants.Pending)
+            return new LiveMutationSnapshot(Feedback.Evidence(admission));
 
         if (stored is null)
             return new LiveMutationSnapshot(Policy.LiveEvidenceState.Unmeasured);
@@ -379,18 +382,15 @@ internal sealed class LiveMutationCoordinator : IDisposable
             return new LiveMutationSnapshot(Policy.LiveEvidenceState.InputsChanged);
         }
 
-        if (kind != MutationSubjectKind.Unknown && stored.Shared is { } shared
-            && stored.State is Policy.LiveEvidenceState.Variants.Current or Policy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed)
-            return (kind == MutationSubjectKind.Function ? shared.Function : shared.Type) is { } counts
-                ? new LiveMutationSnapshot(Policy.LiveEvidenceState.Current, counts,
-                    kind == MutationSubjectKind.Function ? stored.Exploration : null)
-                : new LiveMutationSnapshot(Policy.LiveEvidenceState.UnavailableOwnRowsFailed);
+        var shared = kind == MutationSubjectKind.Unknown ? null : stored.Shared;
+        var counts = shared is null ? stored.Counts
+            : kind == MutationSubjectKind.Function ? shared.Function : shared.Type;
+        var state = Feedback.DisplayState(stored.State, shared is not null, counts is not null);
+        if (state is not Policy.LiveEvidenceState.Variants.Current)
+            return new LiveMutationSnapshot(state);
 
-        if (stored.State is Policy.LiveEvidenceState.Variants.Current && stored.Counts is null)
-            return new LiveMutationSnapshot(Policy.LiveEvidenceState.UnavailableCheckFailed);
-
-        return new LiveMutationSnapshot(stored.State, stored.Counts,
-            stored.State is Policy.LiveEvidenceState.Variants.Current ? stored.Exploration : null);
+        return new LiveMutationSnapshot(state, counts,
+            shared is null || kind == MutationSubjectKind.Function ? stored.Exploration : null);
     }
 
     private void ReconcileIfPending(TrulicWorkspace? workspace)
@@ -744,81 +744,40 @@ internal sealed class LiveMutationCoordinator : IDisposable
                     var hasRoot = !string.IsNullOrEmpty(snapshot.RootPath);
                     var folderModuleNames = snapshot.ProjectConfig?.ModuleNames?.Mode == ModuleNamesMode.Folders;
 
-                    foreach (var target in invalidated)
+                    Measurement Admission(string target)
+                    {
+                        var moduleName = LiveMutationPlanner.ResolveModuleName(target, moduleIndexByName);
+                        var closureErrors = moduleName is null || modulesWithClosureErrors.Contains(moduleName);
+                        return Lifecycle.Admit(Measurement.New, hasRoot, folderModuleNames, closureErrors, ownRowsFailed: false).Value;
+                    }
+
+                    foreach (var target in invalidated.Union(_queuedTargets, StringComparer.Ordinal).ToList())
                     {
                         if (!currentHashes.TryGetValue(target, out var hashes))
-                            continue;
-                        var moduleName = LiveMutationPlanner.ResolveModuleName(target, moduleIndexByName);
-                        var hasClosureErrors = moduleName is null || modulesWithClosureErrors.Contains(moduleName);
-                        var admission = Policy.MutationFeedbackPolicyFunctions.DecideAdmission(
-                            hasRoot, folderModuleNames, hasClosureErrors, ownRowsFailed: false);
-
-                        var priorEvidence = _evidence.GetValueOrDefault(target);
-                        var supersededStamp = buildSupersededStamps.TryGetValue(target, out var supersededEntry)
-                            ? supersededEntry.Stamp
-                            : priorEvidence?.SupersededBuildStamp;
-                        var hasHostCode = priorEvidence?.HasHostCode ?? false;
-
-                        if (admission is Policy.AdmissionKind.Variants.Admit)
                         {
-                            _evidence[target] = new DeclarationEvidence(
-                                Policy.LiveEvidenceState.Pending,
-                                hashes.Logic,
-                                hashes.Rows,
-                                configFingerprint,
-                                new Dictionary<string, string>(StringComparer.Ordinal),
-                                Counts: null,
-                                _snapshotVersion,
-                                hasHostCode,
-                                supersededStamp,
-                                ConsecutiveFaults: 0);
+                            _queuedTargets.Remove(target);
+                            _evidence.Remove(target);
+                            continue;
+                        }
+                        var admission = Admission(target);
+                        if (admission is Measurement.Variants.Pending)
+                        {
+                            if (!invalidated.Contains(target)) continue;
                             _queuedTargets.Add(target);
                         }
                         else
                         {
                             _queuedTargets.Remove(target);
-                            _evidence[target] = new DeclarationEvidence(
-                                ToUnavailableState(admission),
-                                hashes.Logic,
-                                hashes.Rows,
-                                configFingerprint,
-                                new Dictionary<string, string>(StringComparer.Ordinal),
-                                Counts: null,
-                                _snapshotVersion,
-                                hasHostCode,
-                                supersededStamp,
-                                ConsecutiveFaults: 0);
                         }
-                    }
 
-                    foreach (var queued in _queuedTargets.ToList())
-                    {
-                        if (!currentHashes.TryGetValue(queued, out var hashes))
-                        {
-                            _queuedTargets.Remove(queued);
-                            _evidence.Remove(queued);
-                            continue;
-                        }
-                        var moduleName = LiveMutationPlanner.ResolveModuleName(queued, moduleIndexByName);
-                        var hasClosureErrors = moduleName is null || modulesWithClosureErrors.Contains(moduleName);
-                        var admission = Policy.MutationFeedbackPolicyFunctions.DecideAdmission(
-                            hasRoot, folderModuleNames, hasClosureErrors, ownRowsFailed: false);
-                        if (admission is not Policy.AdmissionKind.Variants.Admit)
-                        {
-                            _queuedTargets.Remove(queued);
-                            var prior = _evidence.GetValueOrDefault(queued);
-                            _evidence[queued] = new DeclarationEvidence(
-                                ToUnavailableState(admission),
-                                hashes.Logic,
-                                hashes.Rows,
-                                configFingerprint,
-                                new Dictionary<string, string>(StringComparer.Ordinal),
-                                Counts: null,
-                                _snapshotVersion,
-                                prior?.HasHostCode ?? false,
-                                prior?.SupersededBuildStamp,
-                                ConsecutiveFaults: 0);
-                        }
+                        var prior = _evidence.GetValueOrDefault(target);
+                        var supersededStamp = buildSupersededStamps.TryGetValue(target, out var supersededEntry)
+                            ? supersededEntry.Stamp
+                            : prior?.SupersededBuildStamp;
+                        _evidence[target] = new DeclarationEvidence(
+                            admission, hashes.Logic, hashes.Rows, configFingerprint,
+                            new Dictionary<string, string>(StringComparer.Ordinal),
+                            Counts: null, _snapshotVersion, prior?.HasHostCode ?? false, supersededStamp);
                     }
                 }
             }
@@ -836,12 +795,11 @@ internal sealed class LiveMutationCoordinator : IDisposable
         foreach (var target in batchTargets)
         {
             if (_evidence.TryGetValue(target, out var existing)
-                && existing.State is Policy.LiveEvidenceState.Variants.Pending
-                    or Policy.LiveEvidenceState.Variants.Checking)
+                && Lifecycle.Requeue(existing.Measurement) is { IsOk: true } requeued)
             {
                 _evidence[target] = existing with
                 {
-                    State = Policy.LiveEvidenceState.Pending,
+                    Measurement = requeued.Value,
                     SnapshotVersion = _snapshotVersion,
                 };
                 _queuedTargets.Add(target);
@@ -937,7 +895,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
 
         var groupedBatches = planned
             .GroupBy(t => (
-                Priority: PriorityRank(Policy.MutationFeedbackPolicyFunctions.SchedulingLane(t.InEditedFile, t.HasHostCode)),
+                Priority: PriorityRank(Feedback.SchedulingLane(t.InEditedFile, t.HasHostCode)),
                 t.ScopeKey))
             .OrderBy(g => g.Key.Priority)
             .ThenBy(g => g.Key.ScopeKey, StringComparer.Ordinal)
@@ -1021,7 +979,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
         double planMs)
     {
         var targetSet = batchTargets.Select(t => t.TargetFqn).ToHashSet(StringComparer.Ordinal);
-        var hasHostCodeByTarget = batchTargets.ToDictionary(t => t.TargetFqn, t => t.HasHostCode, StringComparer.Ordinal);
+        var started = new Dictionary<string, Measurement>(StringComparer.Ordinal);
         var runModuleNames = batchTargets[0].RunModuleNames;
         var boundImplFiles = batchTargets
             .SelectMany(t => t.BoundImplFiles)
@@ -1052,19 +1010,23 @@ internal sealed class LiveMutationCoordinator : IDisposable
             {
                 if (_disposed != 0 || !AnyTargetStillAtSnapshotLocked(targetSet, snapshotVersion))
                     return;
-                foreach (var target in targetSet)
+                foreach (var plan in batchTargets)
                 {
+                    var target = plan.TargetFqn;
                     if (_evidence.TryGetValue(target, out var current)
-                        && current.SnapshotVersion == snapshotVersion)
+                        && current.SnapshotVersion == snapshotVersion
+                        && Lifecycle.Start(current.Measurement) is { IsOk: true } start)
                     {
+                        started[target] = start.Value;
                         _evidence[target] = current with
                         {
-                            State = Policy.LiveEvidenceState.Checking,
+                            Measurement = start.Value,
                             HostStamps = initialHostStamps,
-                            HasHostCode = hasHostCodeByTarget.GetValueOrDefault(target),
+                            HasHostCode = plan.HasHostCode,
                         };
                     }
                 }
+                if (started.Count == 0) return;
             }
 
             var scope = snapshot.ScopeOf(batchTargets[0].ModuleName);
@@ -1100,7 +1062,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 if (_disposed != 0)
                     return;
 
-                foreach (var target in targetSet)
+                foreach (var (target, checking) in started)
                 {
                     var hasMeasured = output.MeasuredHashes.TryGetValue(target, out var measuredHashes);
                     var sameSnapshot = _evidence.TryGetValue(target, out var storedEntry)
@@ -1114,76 +1076,37 @@ internal sealed class LiveMutationCoordinator : IDisposable
                         && string.Equals(nowRows.Rows, measuredHashes.Rows, StringComparison.Ordinal);
 
                     var check = new LiveMutationPublishCheck(sameSnapshot, sameLogic, sameRows, hostMatches);
-                    if (!_publishGuard(check))
+                    var action = Feedback.OnResult(_publishGuard(check), sameSnapshot, hostMatches);
+                    if (action == Policy.Publication.Ignore || storedEntry is null) continue;
+                    if (action != Policy.Publication.Publish)
                     {
-                        if (sameSnapshot && storedEntry is { State: Policy.LiveEvidenceState.Variants.Checking })
+                        _evidence[target] = storedEntry with { Measurement = Lifecycle.Requeue(checking).Value };
+                        if (action == Policy.Publication.RetryHost)
                         {
-                            _evidence[target] = storedEntry with { State = Policy.LiveEvidenceState.Pending };
-                            if (!hostMatches)
-                            {
-                                _queuedTargets.Add(target);
-                                needRetryTimer = true;
-                            }
+                            _queuedTargets.Add(target);
+                            needRetryTimer = true;
                         }
                         continue;
                     }
 
-                    var hasHostCode = hasHostCodeByTarget.GetValueOrDefault(target);
-                    var supersededStamp = storedEntry?.SupersededBuildStamp;
-
-                    if (output.BaselineUnavailable)
+                    var hasCounts = output.CountsByTarget.TryGetValue(target, out var counts);
+                    var next = Lifecycle.Publish(checking, output.BaselineUnavailable,
+                        output.SkippedDeclarations.Contains(target), hasCounts).Value;
+                    if (next is Measurement.Variants.Pending or Measurement.Variants.RetryPending)
                     {
-                        anyPublished = true;
-                        _evidence[target] = new DeclarationEvidence(
-                            Policy.LiveEvidenceState.UnavailableClosureErrors,
-                            measuredHashes.Logic,
-                            measuredHashes.Rows,
-                            configFingerprint,
-                            currentHostStamps,
-                            Counts: null,
-                            snapshotVersion,
-                            hasHostCode,
-                            supersededStamp,
-                            ConsecutiveFaults: 0);
+                        _evidence[target] = storedEntry with { Measurement = next };
+                        continue;
                     }
-                    else if (output.SkippedDeclarations.Contains(target))
+                    anyPublished = true;
+                    var closureFailed = next is Measurement.Variants.ClosureErrors;
+                    _evidence[target] = storedEntry with
                     {
-                        anyPublished = true;
-                        _evidence[target] = new DeclarationEvidence(
-                            Policy.LiveEvidenceState.UnavailableOwnRowsFailed,
-                            measuredHashes.Logic,
-                            measuredHashes.Rows,
-                            configFingerprint,
-                            currentHostStamps,
-                            Counts: null,
-                            snapshotVersion,
-                            hasHostCode,
-                            supersededStamp,
-                            ConsecutiveFaults: 0,
-                            Shared: output.SharedNames?.GetValueOrDefault(target),
-                            Exploration: output.Exploration?.GetValueOrDefault(target));
-                    }
-                    else if (output.CountsByTarget.TryGetValue(target, out var measuredCounts))
-                    {
-                        anyPublished = true;
-                        _evidence[target] = new DeclarationEvidence(
-                            Policy.LiveEvidenceState.Current,
-                            measuredHashes.Logic,
-                            measuredHashes.Rows,
-                            configFingerprint,
-                            currentHostStamps,
-                            Counts: measuredCounts,
-                            snapshotVersion,
-                            hasHostCode,
-                            supersededStamp,
-                            ConsecutiveFaults: 0,
-                            Shared: output.SharedNames?.GetValueOrDefault(target),
-                            Exploration: output.Exploration?.GetValueOrDefault(target));
-                    }
-                    else if (sameSnapshot && storedEntry is { State: Policy.LiveEvidenceState.Variants.Checking })
-                    {
-                        _evidence[target] = storedEntry with { State = Policy.LiveEvidenceState.Pending };
-                    }
+                        Measurement = next,
+                        HostStamps = currentHostStamps,
+                        Counts = next is Measurement.Variants.Current ? counts : null,
+                        Shared = closureFailed ? null : output.SharedNames?.GetValueOrDefault(target),
+                        Exploration = closureFailed ? null : output.Exploration?.GetValueOrDefault(target),
+                    };
                 }
 
                 if (needRetryTimer)
@@ -1226,31 +1149,20 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 if (_disposed == 0)
                 {
                     var scheduledRetry = false;
-                    foreach (var target in targetSet)
+                    foreach (var target in started.Keys)
                     {
                         if (_evidence.TryGetValue(target, out var current)
                             && current.SnapshotVersion == snapshotVersion
-                            && current.State is Policy.LiveEvidenceState.Variants.Checking)
+                            && Lifecycle.Fault(current.Measurement) is { IsOk: true } fault)
                         {
-                            if (current.ConsecutiveFaults < 1)
+                            _evidence[target] = current with { Measurement = fault.Value, Counts = null };
+                            if (fault.Value is Measurement.Variants.RetryPending)
                             {
-                                // One bounded retry for transient executor faults.
-                                _evidence[target] = current with
-                                {
-                                    State = Policy.LiveEvidenceState.Pending,
-                                    ConsecutiveFaults = current.ConsecutiveFaults + 1,
-                                };
                                 _queuedTargets.Add(target);
                                 scheduledRetry = true;
                             }
                             else
                             {
-                                _evidence[target] = current with
-                                {
-                                    State = Policy.LiveEvidenceState.UnavailableCheckFailed,
-                                    Counts = null,
-                                    ConsecutiveFaults = current.ConsecutiveFaults + 1,
-                                };
                                 _queuedTargets.Remove(target);
                             }
                         }
@@ -1280,20 +1192,19 @@ internal sealed class LiveMutationCoordinator : IDisposable
     {
         if (_progressSink is null)
             return;
-        if (_disposed != 0 || _inFlight.Count == 0)
+        var action = ProgressPolicyFunctions.Notify(_progressActive, _disposed == 0 && _inFlight.Count > 0);
+        if (action == ProgressAction.NoOp) return;
+        if (action == ProgressAction.End)
         {
-            if (_progressActive)
-            {
-                _progressActive = false;
-                _progressSink.End();
-            }
+            _progressActive = false;
+            _progressSink.End();
             return;
         }
         var targetCount = _inFlight.Sum(b => b.Targets.Count);
         var message = targetCount == 1
             ? "checking 1 declaration (rows only)"
             : $"checking {targetCount} declarations (rows only)";
-        if (!_progressActive)
+        if (action == ProgressAction.Begin)
         {
             _progressActive = true;
             _progressSink.Begin(message);
@@ -1335,11 +1246,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             drained = _activeTasks.Count == 0
                 ? Task.CompletedTask
                 : Task.WhenAll(_activeTasks.ToArray());
-            if (_progressActive)
-            {
-                _progressActive = false;
-                _progressSink?.End();
-            }
+            UpdateProgressLocked();
         }
 
         SafeCancel(_disposeCts);
@@ -1609,15 +1516,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         _ => 4,
     };
 
-    private static Policy.LiveEvidenceState ToUnavailableState(Policy.AdmissionKind admission) => admission switch
-    {
-        Policy.AdmissionKind.Variants.UnavailableNoRoot => Policy.LiveEvidenceState.UnavailableNoRoot,
-        Policy.AdmissionKind.Variants.UnavailableFolderModuleNames => Policy.LiveEvidenceState.UnavailableFolderModuleNames,
-        Policy.AdmissionKind.Variants.UnavailableClosureErrors => Policy.LiveEvidenceState.UnavailableClosureErrors,
-        Policy.AdmissionKind.Variants.UnavailableOwnRowsFailed => Policy.LiveEvidenceState.UnavailableOwnRowsFailed,
-        _ => throw new ArgumentOutOfRangeException(nameof(admission)),
-    };
-
     /// <summary>The hashes of each declaration the editor measures: every declaration but those of a referenced
     /// project's modules, which the server reads and does not measure (ADR-0050). Each is hashed in its own
     /// project's scope, as <c>trulic compile</c> measures it.</summary>
@@ -1777,7 +1675,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
     }
 
     private sealed record DeclarationEvidence(
-        Policy.LiveEvidenceState State,
+        Measurement Measurement,
         string LogicHash,
         string RowsHash,
         string ConfigFingerprint,
@@ -1786,8 +1684,10 @@ internal sealed class LiveMutationCoordinator : IDisposable
         long SnapshotVersion,
         bool HasHostCode,
         (System.DateTime WrittenUtc, long Length)? SupersededBuildStamp,
-        int ConsecutiveFaults = 0,
-        SharedNameCounts? Shared = null, string? Exploration = null);
+        SharedNameCounts? Shared = null, string? Exploration = null)
+    {
+        public Policy.LiveEvidenceState State => Feedback.Evidence(Measurement);
+    }
 
     private sealed record InFlightBatch(
         CancellationTokenSource Cts,

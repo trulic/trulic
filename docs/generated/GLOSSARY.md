@@ -4,7 +4,6 @@ The terms that the modules of this system declare for others to use. Each defini
 
 | Term | Kind | Module | Definition | Tags | Used by |
 |----|----|------|----------|----|-------|
-| [AdmissionKind](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/union/41646d697373696f6e4b696e64) | union | [Trulic.Lsp.MutationFeedbackPolicy](Trulic.Lsp.MutationFeedbackPolicy.md) | Whether a declaration is admitted to live mutation or explicitly unavailable. | — | — |
 | [AllocationError](Examples.WeightedSettlement.md#/declarations/error/416c6c6f636174696f6e4572726f72) | error | [Examples.WeightedSettlement](Examples.WeightedSettlement.md) | _No description_ | — | — |
 | [AllocationError](Patterns.Money.md#/declarations/error/416c6c6f636174696f6e4572726f72) | error | [Patterns.Money](Patterns.Money.md) | _No description_ | — | — |
 | [AllocationRequest](Examples.WeightedSettlement.md#/declarations/shape/416c6c6f636174696f6e52657175657374) | shape | [Examples.WeightedSettlement](Examples.WeightedSettlement.md) | _No description_ | — | — |

@@ -1,3 +1,5 @@
+using Badge = Trulic.Verification.VerificationPolicy.ClaimBadge.Variants;
+using Results = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 using System.Collections.Generic;
 using Trulic.Verification;
 
@@ -37,13 +39,16 @@ public sealed record LiveDecoration(
 {
     public static LiveDecoration FromResult(VerificationResult result)
     {
-        var state = result.State switch
+        var badge = Enum.IsDefined(result.State)
+            ? Results.ForallDocBadge(result.State.ToPolicy(), result.SampledCases is not null)
+            : null;
+        var state = badge switch
         {
-            VerificationState.Verified when result.SampledCases is not null => LiveDecorationState.Sampled,
-            VerificationState.Verified => LiveDecorationState.Verified,
-            VerificationState.Failed => LiveDecorationState.Failed,
-            VerificationState.Unverified => LiveDecorationState.Unverified,
-            VerificationState.Refused => LiveDecorationState.Refused,
+            Badge.Sampled => LiveDecorationState.Sampled,
+            Badge.Proven or Badge.Verified => LiveDecorationState.Verified,
+            Badge.Failed => LiveDecorationState.Failed,
+            Badge.Unverified => LiveDecorationState.Unverified,
+            Badge.Refused => LiveDecorationState.Refused,
             _ => LiveDecorationState.Unknown,
         };
         var shortMessage = state == LiveDecorationState.Sampled && string.IsNullOrEmpty(result.Message)

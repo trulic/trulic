@@ -140,7 +140,10 @@ public class WorkspaceRootTests
 
             type Money: Decimal
             """;
-        workspace.OpenDocument("file:///provider.trulic", editorContent);
+        workspace.OpenDocument("file:///provider.trulic", editorContent, version: 3);
+        workspace.LoadDiskDocument("file:///provider.trulic", "module Other\n");
+        Assert.Equal(editorContent, workspace.GetDocumentContent("file:///provider.trulic"));
+        Assert.Equal(3, workspace.GetDocumentVersion("file:///provider.trulic"));
         workspace.CloseDocument("file:///provider.trulic");
 
         // The document survives the close as a disk document with the

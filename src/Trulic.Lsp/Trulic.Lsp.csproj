@@ -19,9 +19,6 @@
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
-    <!-- Dogfooding: the LSP rendering policy is written in Trulic
-         (LspPolicy.trulic) and compiled into this assembly by the same
-         source generator every adopter uses. -->
     <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />

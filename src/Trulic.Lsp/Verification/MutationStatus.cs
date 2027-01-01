@@ -185,7 +185,7 @@ internal static class MutationStatus
         var hasBuildCurrent = measured is { Current: true };
         var hasBuildStale = measured is { Current: false, Skipped: false };
         var liveState = Policy.MutationFeedbackPolicyFunctions.DisplayState(
-            live?.State ?? Policy.LiveEvidenceState.Unmeasured, live?.Counts is not null);
+            live?.State ?? Policy.LiveEvidenceState.Unmeasured, shared: false, hasCounts: live?.Counts is not null);
         var display = Policy.MutationFeedbackPolicyFunctions.ResolveFeedback(
             hasBuildCurrent, measuringNow, hasBuildStale, liveState);
 

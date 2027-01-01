@@ -83,7 +83,7 @@ public sealed class LiveMutationPolicyTests
     }
 
     [Fact]
-    public void DecideAdmission_FullMappingAndExactCounts()
+    public void Admit_FullMappingAndExactCounts()
     {
         var counts = new Dictionary<Type, int>();
         var total = 0;
@@ -94,15 +94,16 @@ public sealed class LiveMutationPolicyTests
         foreach (var ownRowsFailed in new[] { false, true })
         {
             total++;
-            var actual = Policy.MutationFeedbackPolicyFunctions.DecideAdmission(
-                hasRoot, folderModuleNames, hasClosureErrors, ownRowsFailed);
+            var decision = Policy.MeasurementTransitions.Admit(
+                Policy.Measurement.New, hasRoot, folderModuleNames, hasClosureErrors, ownRowsFailed);
+            var actual = Policy.MutationFeedbackPolicyFunctions.Evidence(decision.Value);
 
-            Policy.AdmissionKind expected =
-                !hasRoot ? Policy.AdmissionKind.UnavailableNoRoot :
-                folderModuleNames ? Policy.AdmissionKind.UnavailableFolderModuleNames :
-                hasClosureErrors ? Policy.AdmissionKind.UnavailableClosureErrors :
-                ownRowsFailed ? Policy.AdmissionKind.UnavailableOwnRowsFailed :
-                Policy.AdmissionKind.Admit;
+            Policy.LiveEvidenceState expected =
+                !hasRoot ? Policy.LiveEvidenceState.UnavailableNoRoot :
+                folderModuleNames ? Policy.LiveEvidenceState.UnavailableFolderModuleNames :
+                hasClosureErrors ? Policy.LiveEvidenceState.UnavailableClosureErrors :
+                ownRowsFailed ? Policy.LiveEvidenceState.UnavailableOwnRowsFailed :
+                Policy.LiveEvidenceState.Pending;
 
             Assert.Equal(expected, actual);
             counts[actual.GetType()] = counts.GetValueOrDefault(actual.GetType()) + 1;
@@ -110,11 +111,11 @@ public sealed class LiveMutationPolicyTests
 
         Assert.Equal(16, total);
         Assert.Equal(5, counts.Count);
-        Assert.Equal(8, counts[typeof(Policy.AdmissionKind.Variants.UnavailableNoRoot)]);
-        Assert.Equal(4, counts[typeof(Policy.AdmissionKind.Variants.UnavailableFolderModuleNames)]);
-        Assert.Equal(2, counts[typeof(Policy.AdmissionKind.Variants.UnavailableClosureErrors)]);
-        Assert.Equal(1, counts[typeof(Policy.AdmissionKind.Variants.UnavailableOwnRowsFailed)]);
-        Assert.Equal(1, counts[typeof(Policy.AdmissionKind.Variants.Admit)]);
+        Assert.Equal(8, counts[typeof(Policy.LiveEvidenceState.Variants.UnavailableNoRoot)]);
+        Assert.Equal(4, counts[typeof(Policy.LiveEvidenceState.Variants.UnavailableFolderModuleNames)]);
+        Assert.Equal(2, counts[typeof(Policy.LiveEvidenceState.Variants.UnavailableClosureErrors)]);
+        Assert.Equal(1, counts[typeof(Policy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed)]);
+        Assert.Equal(1, counts[typeof(Policy.LiveEvidenceState.Variants.Pending)]);
     }
 
     [Fact]

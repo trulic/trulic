@@ -1,0 +1,172 @@
+module Trulic.Lsp.EditorPolicy
+
+private enum CursorToken {
+  Start
+  Ternary
+  Dot
+  Colon
+  Expression
+  Other
+}
+
+private enum Enclosure {
+  Transitions
+  Function
+  Enum
+  Type
+  Other
+}
+
+private enum CompletionContext {
+  TopLevel
+  TypePosition
+  FunctionBody
+  MemberAccess
+  EnumBody
+  TransitionsBody
+}
+
+/// A ternary opens an expression even in a transition. A plain colon
+/// in that block starts an arrow. A dot always asks for members.
+private pure Context(previous: CursorToken, inside: Enclosure): CompletionContext {
+  return match (previous, inside) {
+    (Start, _) => CompletionContext.TopLevel
+    (Ternary, _) => CompletionContext.FunctionBody
+    (Dot, _) => CompletionContext.MemberAccess
+    (_, Transitions) => CompletionContext.TransitionsBody
+    (Colon, _) => CompletionContext.TypePosition
+    (_, Function) => CompletionContext.FunctionBody
+    (_, Enum) => CompletionContext.EnumBody
+    (_, Type) => CompletionContext.TypePosition
+    (Expression, _) => CompletionContext.FunctionBody
+    (_, _) => CompletionContext.TopLevel
+  }
+
+  verify "punctuation and the enclosing declaration" {
+    (CursorToken.Start, Enclosure.Transitions) == CompletionContext.TopLevel
+    (CursorToken.Ternary, Enclosure.Transitions) == CompletionContext.FunctionBody
+    (CursorToken.Dot, Enclosure.Transitions) == CompletionContext.MemberAccess
+    (CursorToken.Colon, Enclosure.Transitions) == CompletionContext.TransitionsBody
+    (CursorToken.Colon, Enclosure.Function) == CompletionContext.TypePosition
+    (CursorToken.Other, Enclosure.Function) == CompletionContext.FunctionBody
+    (CursorToken.Expression, Enclosure.Enum) == CompletionContext.EnumBody
+    (CursorToken.Expression, Enclosure.Type) == CompletionContext.TypePosition
+    (CursorToken.Expression, Enclosure.Other) == CompletionContext.FunctionBody
+    (CursorToken.Other, Enclosure.Other) == CompletionContext.TopLevel
+  }
+}
+
+private pure TryValue(context: CompletionContext): Boolean {
+  return match context {
+    MemberAccess => false
+    TransitionsBody => false
+    EnumBody => false
+    TopLevel => true
+    TypePosition => true
+    FunctionBody => true
+  }
+
+  verify "where a typed blank may supply values" {
+    (CompletionContext.MemberAccess) == false
+    (CompletionContext.TransitionsBody) == false
+    (CompletionContext.EnumBody) == false
+    (CompletionContext.TopLevel) == true
+    (CompletionContext.TypePosition) == true
+    (CompletionContext.FunctionBody) == true
+  }
+}
+
+private enum Candidate {
+  Local
+  Declaration
+  Keyword
+}
+
+private enum SuggestionRank {
+  Expected = 0
+  Label = 1
+  Local = 2
+  Other = 3
+  Keyword = 4
+}
+
+/// Values that fit the expected type precede the remaining argument labels.
+private pure Rank(candidate: Candidate, fits: Boolean): SuggestionRank {
+  return match (candidate, fits) {
+    (_, true) => SuggestionRank.Expected
+    (Local, false) => SuggestionRank.Local
+    (Declaration, false) => SuggestionRank.Other
+    (Keyword, false) => SuggestionRank.Keyword
+  }
+
+  verify "values in an argument position" {
+    (Candidate.Local, true) == SuggestionRank.Expected
+    (Candidate.Declaration, true) == SuggestionRank.Expected
+    (Candidate.Keyword, true) == SuggestionRank.Expected
+    (Candidate.Local, false) == SuggestionRank.Local
+    (Candidate.Declaration, false) == SuggestionRank.Other
+    (Candidate.Keyword, false) == SuggestionRank.Keyword
+  }
+}
+
+private enum WatchedFile {
+  Config
+  Host
+  MutationResults
+  MutationProgress
+  Exploration
+  Source
+  Other
+}
+
+private enum Change {
+  Created
+  Changed
+  Deleted
+  Unknown
+}
+
+private enum FileAction {
+  Config
+  Host
+  Results
+  Progress
+  Reload
+  DeleteAndReload
+  Delete
+  Load
+  Ignore
+}
+
+/// A new or deleted source can change which projects own files.
+/// Drop the disk copy of a deleted file before the projects open again.
+private pure Route(file: WatchedFile, change: Change, projects: Boolean): FileAction {
+  return match (file, change, projects) {
+    (Config, _, _) => FileAction.Config
+    (Host, _, _) => FileAction.Host
+    (MutationResults, _, _) => FileAction.Results
+    (MutationProgress, _, _) => FileAction.Progress
+    (Exploration, _, _) => FileAction.Results
+    (_, Deleted, true) => FileAction.DeleteAndReload
+    (_, Created, true) => FileAction.Reload
+    (_, Deleted, false) => FileAction.Delete
+    (Source, Created, false) => FileAction.Load
+    (Source, Changed, _) => FileAction.Load
+    (_, _, _) => FileAction.Ignore
+  }
+
+  verify "watcher notifications" {
+    (WatchedFile.Config, Change.Deleted, true) == FileAction.Config
+    (WatchedFile.Host, Change.Deleted, true) == FileAction.Host
+    (WatchedFile.MutationResults, Change.Deleted, true) == FileAction.Results
+    (WatchedFile.MutationProgress, Change.Deleted, true) == FileAction.Progress
+    (WatchedFile.Exploration, Change.Deleted, true) == FileAction.Results
+    (WatchedFile.Source, Change.Deleted, true) == FileAction.DeleteAndReload
+    (WatchedFile.Other, Change.Created, true) == FileAction.Reload
+    (WatchedFile.Source, Change.Deleted, false) == FileAction.Delete
+    (WatchedFile.Source, Change.Created, false) == FileAction.Load
+    (WatchedFile.Source, Change.Changed, true) == FileAction.Load
+    (WatchedFile.Other, Change.Changed, true) == FileAction.Ignore
+    (WatchedFile.Source, Change.Unknown, false) == FileAction.Ignore
+  }
+}

@@ -1,3 +1,5 @@
+using Trulic.Lsp.ProgressPolicy;
+using Trulic.Runtime;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Lsp.Verification;
@@ -63,25 +65,25 @@ internal sealed class MutationProgressMonitor : IDisposable
         {
             if (_disposed) return;
             var snapshot = _root() is { Length: > 0 } root ? MutationProgressStatus.Live(root, _time.GetUtcNow(), _processRunning) : null;
-            if (snapshot is null)
-            {
-                if (_shown is null) return;
-                _sink.End();
-                _shown = null;
-                _timer?.Dispose();
-                _timer = null;
-                return;
-            }
-            var message = $"{snapshot.Phase} {snapshot.Done}/{snapshot.Items}"
+            var message = snapshot is null ? null : $"{snapshot.Phase} {snapshot.Done}/{snapshot.Items}"
                 + (snapshot.Survived > 0 ? $", {snapshot.Survived} survived" : "");
-            if (_shown is null)
+            switch (ProgressPolicyFunctions.Refresh(
+                _shown is null ? default : Option.Some(_shown), message is null ? default : Option.Some(message)))
             {
-                _sink.Begin(message);
-                _timer = _time.CreateTimer(_ => Refresh(), null, Recheck, Recheck);
-            }
-            else if (!string.Equals(message, _shown, StringComparison.Ordinal))
-            {
-                _sink.Report(message);
+                case ProgressAction.NoOp:
+                    return;
+                case ProgressAction.Begin:
+                    _sink.Begin(message!);
+                    _timer = _time.CreateTimer(_ => Refresh(), null, Recheck, Recheck);
+                    break;
+                case ProgressAction.Report:
+                    _sink.Report(message!);
+                    break;
+                case ProgressAction.End:
+                    _sink.End();
+                    _timer?.Dispose();
+                    _timer = null;
+                    break;
             }
             _shown = message;
         }

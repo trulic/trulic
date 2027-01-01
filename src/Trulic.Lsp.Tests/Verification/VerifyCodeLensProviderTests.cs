@@ -139,6 +139,57 @@ public class VerifyCodeLensProviderTests
     }
 
     [Fact]
+    public void RefusedClaimAlone_DoesNotReportVerification()
+    {
+        var module = Parse("""
+            module CL.Refusal
+
+            pure F(n: Integer): Integer {
+                return n
+
+                verify "identity" forall (n) {
+                    (n) == n
+                }
+            }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult("forall_F_identity", "src.trulic", 6, 5, VerificationState.Refused));
+
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("1 refused", lens.Title);
+    }
+
+    [Fact]
+    public void MixedFailures_ReportEachProblemAndOmitSuccesses()
+    {
+        var module = Parse("""
+            module CL.Problems
+
+            pure F(n: Integer): Integer {
+                return n
+
+                verify "values" {
+                    (1) == 1
+                    (2) == 2
+                    (3) == 3
+                }
+                verify "identity" forall (n) {
+                    (n) == n
+                }
+            }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult("F_values_Case1", "src.trulic", 7, 9, VerificationState.Verified));
+        store.Update(new VerificationResult("F_values_Case2", "src.trulic", 8, 9, VerificationState.Failed));
+        store.Update(new VerificationResult("F_values_Case3", "src.trulic", 9, 9, VerificationState.Unverified));
+
+        string Title() => Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store)).Title;
+        Assert.Equal("running…", Title());
+        store.Update(new VerificationResult("forall_F_identity", "src.trulic", 11, 5, VerificationState.Refused));
+        Assert.Equal("1 failed · 1 unverified · 1 refused", Title());
+    }
+
+    [Fact]
     public void GetCodeLenses_VerifiedWithRefusedClaim_RendersMixed()
     {
         var module = Parse("""

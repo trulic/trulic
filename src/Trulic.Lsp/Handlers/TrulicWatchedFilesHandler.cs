@@ -1,3 +1,4 @@
+using Trulic.Lsp.EditorPolicy;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using MediatR;
@@ -98,6 +99,16 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         string.Equals(Path.GetFileName(path), "exploration.json", PathComparison.ForPaths)
         && string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), ".trulic", PathComparison.ForPaths);
 
+    private WatchedFile Classify(string path)
+    {
+        if (IsConfigFilePath(path)) return WatchedFile.Config;
+        if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) return WatchedFile.Host;
+        if (IsMutationResultsPath(path, _workspace.RootPath)) return WatchedFile.MutationResults;
+        if (IsMutationProgressPath(path, _workspace.RootPath)) return WatchedFile.MutationProgress;
+        if (IsExplorationPath(path)) return WatchedFile.Exploration;
+        return _workspace.IsSourcePath(path) ? WatchedFile.Source : WatchedFile.Other;
+    }
+
     public override async Task<Unit> Handle(DidChangeWatchedFilesParams request, CancellationToken cancellationToken)
     {
         var coordinator = _coordinator();
@@ -115,55 +126,37 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
 
             var canonicalUri = TrulicWorkspace.PathToUri(path);
 
-            if (IsConfigFilePath(path))
+            var kind = change.Type switch
             {
-                TrulicLanguageServer.PublishConfigDiagnostics(
-                    _server, canonicalUri, Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>());
-                configChanged = true;
-                continue;
-            }
-
-            if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                FileChangeType.Created => Change.Created,
+                FileChangeType.Changed => Change.Changed,
+                FileChangeType.Deleted => Change.Deleted,
+                _ => Change.Unknown,
+            };
+            switch (EditorPolicyFunctions.Route(Classify(path), kind, _workspace.HoldsProjects))
             {
-                changedHostFiles.Add(Path.GetFullPath(path));
-                continue;
-            }
-
-            if (IsMutationResultsPath(path, _workspace.RootPath))
-            {
-                resultsChanged = true;
-                continue;
-            }
-
-            if (IsMutationProgressPath(path, _workspace.RootPath))
-            {
-                _progressMonitor()?.Refresh();
-                continue;
-            }
-
-            if (IsExplorationPath(path))
-            {
-                resultsChanged = true;
-                continue;
-            }
-
-            // A new or deleted module can change which projects hold sources and what their trulic.json reports
-            // (TRULIC4019, TRULIC4014, TRULIC4015), so the projects open again.
-            if (_workspace.HoldsProjects && change.Type is FileChangeType.Created or FileChangeType.Deleted)
-            {
-                // An open buffer of a deleted file stays until it closes, without its disk text.
-                if (change.Type == FileChangeType.Deleted)
+                case FileAction.Config:
+                    TrulicLanguageServer.PublishConfigDiagnostics(
+                        _server, canonicalUri, Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>());
+                    goto case FileAction.Reload;
+                case FileAction.DeleteAndReload:
                     _workspace.DeleteDocument(canonicalUri);
-                configChanged = true;
-                continue;
-            }
-
-            switch (change.Type)
-            {
-                case FileChangeType.Created:
-                case FileChangeType.Changed:
-                    if (!_workspace.IsSourcePath(path))
-                        continue;
+                    goto case FileAction.Reload;
+                case FileAction.Reload:
+                    configChanged = true;
+                    continue;
+                case FileAction.Host:
+                    changedHostFiles.Add(Path.GetFullPath(path));
+                    continue;
+                case FileAction.Results:
+                    resultsChanged = true;
+                    continue;
+                case FileAction.Progress:
+                    _progressMonitor()?.Refresh();
+                    continue;
+                case FileAction.Ignore:
+                    continue;
+                case FileAction.Load:
                     try
                     {
                         if (File.Exists(path))
@@ -179,7 +172,7 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                     }
                     break;
 
-                case FileChangeType.Deleted:
+                case FileAction.Delete:
                     _workspace.DeleteDocument(canonicalUri);
                     trulicChangedCount++;
                     lastChangedTrulicUri = canonicalUri;

@@ -20,3 +20,43 @@ pure MutationProgressIsLive(processRunning: Boolean, secondsSinceUpdate: Integer
     (processRunning: false, secondsSinceUpdate: 0) == false
   }
 }
+
+private enum ProgressAction {
+  NoOp
+  Begin
+  Report
+  End
+}
+
+/// A repeated snapshot keeps the current progress notification.
+private pure Refresh(shown: Option<String>, message: Option<String>): ProgressAction {
+  if (shown == message) {
+    return ProgressAction.NoOp
+  }
+  return Notify(active: shown != None, visible: message != None)
+
+  verify "show changes once" {
+    (shown: None, message: None) == ProgressAction.NoOp
+    (shown: None, message: Some("1/2")) == ProgressAction.Begin
+    (shown: Some("1/2"), message: Some("1/2")) == ProgressAction.NoOp
+    (shown: Some("1/2"), message: Some("2/2")) == ProgressAction.Report
+    (shown: Some("2/2"), message: None) == ProgressAction.End
+  }
+}
+
+/// Live checks report each change of batch, even when the count stays the same.
+private pure Notify(active: Boolean, visible: Boolean): ProgressAction {
+  return match (active, visible) {
+    (false, false) => ProgressAction.NoOp
+    (false, true) => ProgressAction.Begin
+    (true, true) => ProgressAction.Report
+    (true, false) => ProgressAction.End
+  }
+
+  verify "a batch starts or ends" {
+    (active: false, visible: false) == ProgressAction.NoOp
+    (active: false, visible: true) == ProgressAction.Begin
+    (active: true, visible: true) == ProgressAction.Report
+    (active: true, visible: false) == ProgressAction.End
+  }
+}
