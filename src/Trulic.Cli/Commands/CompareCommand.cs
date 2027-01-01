@@ -25,7 +25,7 @@ public sealed class CompareCommand : Command<CompareCommand.Settings>
         if (Read(settings.Old) is not { } before || Read(settings.New) is not { } after) return 1;
         var comparison = DocsComparison.Of(before, after);
         ComparisonOutput.Write(AnsiConsole.Console, before, after, comparison);
-        return ComparePolicyFunctions.Fails(comparison.Count(ComparisonGroup.Lost), comparison.Count(ComparisonGroup.Unmatched)) ? 1 : 0;
+        return ComparePolicyFunctions.Fails(comparison.Count(Finding.Lost), comparison.Count(Finding.Unmatched)) ? 1 : 0;
     }
 
     private static DocsEvidence? Read(string file)

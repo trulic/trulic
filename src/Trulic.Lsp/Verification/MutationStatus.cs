@@ -42,6 +42,19 @@ internal static class MutationStatus
         !string.IsNullOrEmpty(rootPath) && FileStamp.Of(Path.Combine(rootPath, MutationResults.RelativePath)) is { } stamp
             ? (stamp.WrittenUtc, stamp.Length) : null;
 
+    internal static (Measured? Build, LiveMutationSnapshot? Live) ForDisplay(
+        TrulicWorkspace workspace, string moduleName, string name, MutationSubjectKind kind,
+        VerificationStateStore? states, LiveMutationCoordinator? coordinator)
+    {
+        var build = Find(workspace, moduleName, name, kind);
+        var live = coordinator?.GetLiveEvidence(workspace, moduleName, name, states, kind);
+        if (build is { Current: true }
+            && (Policy.MutationFeedbackPolicyFunctions.SupersedesBuild(live?.State ?? Policy.LiveEvidenceState.Unmeasured)
+                || coordinator?.IsBuildResultSuperseded(workspace, moduleName, name) == true))
+            build = build with { Current = false };
+        return (build, live);
+    }
+
     public static Measured? Find(TrulicWorkspace workspace, string moduleName, string declarationName,
         MutationSubjectKind kind = MutationSubjectKind.Unknown)
     {
@@ -171,9 +184,8 @@ internal static class MutationStatus
     {
         var hasBuildCurrent = measured is { Current: true };
         var hasBuildStale = measured is { Current: false, Skipped: false };
-        var liveState = live?.State ?? Policy.LiveEvidenceState.Unmeasured;
-        if (liveState is Policy.LiveEvidenceState.Variants.Current && live?.Counts is null)
-            liveState = Policy.LiveEvidenceState.UnavailableCheckFailed;
+        var liveState = Policy.MutationFeedbackPolicyFunctions.DisplayState(
+            live?.State ?? Policy.LiveEvidenceState.Unmeasured, live?.Counts is not null);
         var display = Policy.MutationFeedbackPolicyFunctions.ResolveFeedback(
             hasBuildCurrent, measuringNow, hasBuildStale, liveState);
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Trulic.Cli.ComparePolicy;
 using Trulic.Cli.Inspection;
 using Trulic.Compiler.Docs;
 using Trulic.Verification;
@@ -39,7 +40,7 @@ internal sealed record RevisionComparison(int Version, string Target, RevisionIn
         {
             var comparison = DocsComparison.Of(first, second);
             evidence = [.. comparison.Entries.Select(e =>
-                new EvidenceChange(e.Group == ComparisonGroup.Changed ? "changed claim" : DocJson.NameOf(e.Group), e.Title, e.Details))];
+                new EvidenceChange(e.Group == Finding.Changed ? "changed claim" : DocJson.NameOf(e.Group), e.Title, e.Details))];
         }
         return new(1, before.Item.Target.Name, before.RecordsFor(after), after.RecordsFor(before), replay, [.. changes], [.. wording], evidence);
     }

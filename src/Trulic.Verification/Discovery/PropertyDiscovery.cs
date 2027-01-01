@@ -284,16 +284,16 @@ internal static class PropertyDiscovery
             proof.Outcome switch
             {
                 ProofDischargeEngine.Outcome.Verified => ProofAnswer.Holds,
-                // A rule that overflows gives no result there, so the input says nothing about the limit.
-                ProofDischargeEngine.Outcome.Failed when defect is null => ProofAnswer.Fails,
+                ProofDischargeEngine.Outcome.Failed => ProofAnswer.Fails,
                 _ => ProofAnswer.Open,
             },
             check?.Kind switch
             {
-                CrossCheckKind.Confirmed when proof.Outcome == ProofDischargeEngine.Outcome.Failed || reason is null => RunAnswer.Supports,
+                CrossCheckKind.Confirmed => RunAnswer.Confirmed,
                 CrossCheckKind.Disputed => RunAnswer.Contradicts,
                 _ => RunAnswer.Silent,
-            });
+            },
+            hasDefect: defect is not null, hasReason: reason is not null);
         if (answer == Answer.Undecided && reason == VerificationFailureReason.TimeoutInDischarge) detail = "the solver reached its limit";
         // The text of a claim names a row of the source, and a candidate has none.
         if (answer == Answer.Disproved && detail?.IndexOf("counter-example", StringComparison.Ordinal) is > 0 and var at) detail = detail[at..];
@@ -303,8 +303,8 @@ internal static class PropertyDiscovery
             Counterexample = counterexample,
             Interrupted = Interrupted(reason),
         };
-        // The candidates already leave out the ends of a built-in type.
-        if (retainInputs || !confirmed || candidate.Number is null || function.ReturnType.Type?.Identity is BoundTypeIdentity.BuiltIn)
+        if (!DiscoveryPolicyFunctions.CheckResultType(answer, candidate.Number is not null,
+            function.ReturnType.Type?.Identity is BoundTypeIdentity.BuiltIn, retainInputs))
             return property;
 
         var typeClaim = candidate.TypeClaim();
@@ -312,9 +312,10 @@ internal static class PropertyDiscovery
         var ofType = ProofDischargeEngine.Discharge(typeClaim, function, module, taint);
         return property with { OfType = ofType.Outcome == ProofDischargeEngine.Outcome.Verified, Interrupted = Interrupted(ofType.Reason) };
 
-        // The solver gives one reason for its step limit and its clock. The step limit repeats, and the clock runs for longer.
-        bool Interrupted(VerificationFailureReason? reason) => reason == VerificationFailureReason.OperationalResourceFailure
-            || reason == VerificationFailureReason.TimeoutInDischarge && watch.Elapsed >= SolverBounds.WatchdogTimeout;
+        bool Interrupted(VerificationFailureReason? reason) => DiscoveryPolicyFunctions.Interrupted(
+            reason == VerificationFailureReason.OperationalResourceFailure,
+            reason == VerificationFailureReason.TimeoutInDischarge,
+            watch.Elapsed >= SolverBounds.WatchdogTimeout);
     }
 
     /// <summary>The interpreter finds a claim through the function that declares it, so it runs over <paramref name="project"/> with

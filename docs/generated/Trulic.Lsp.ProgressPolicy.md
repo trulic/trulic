@@ -14,7 +14,7 @@ _Project: `src/Trulic.Lsp`_
 
 - process and age · `MutationProgressIsLive` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
 - **Examples:** 4 passed ([MutationProgressIsLive](Trulic.Lsp.ProgressPolicy.md#/declarations/function/4d75746174696f6e50726f677265737349734c697665) 4)
@@ -64,9 +64,9 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 ## Verification work
 
-- `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` arguments · routine check · reached the input budget. Distinct inputs 864 of 864, checked 864, excluded 0, lost 0. Evaluator calls 864. Evaluator only. Sources Example 4, Boundary 14, Draw 864. Independent draws 86. Generator 5, seed 42.
+- `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` arguments · routine check · reached the input budget. Distinct inputs 834 of 834, checked 834, excluded 0, lost 0. Evaluator calls 834. Evaluator only. Sources Example 4, Boundary 14, Draw 834. Independent draws 83. Generator 5, seed 42.
 - Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 864. Evaluator calls 864, emitted calls 0, reused observations 0.
+- Inputs from the budget 834. Evaluator calls 834, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

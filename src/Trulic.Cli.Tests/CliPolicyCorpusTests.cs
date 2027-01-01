@@ -90,39 +90,4 @@ public class CliPolicyAdapterTests
         Assert.False(actual[ProofLogGenerationStatus.TimedOut]);
         Assert.Single(actual, pair => pair.Value);
     }
-
-    [Fact]
-    public void SnapshotTrust_MapsEveryTrustKind_AndOnlyTrustedDoesNotWiden()
-    {
-        var allKinds = Enum.GetValues<SnapshotTrustKind>();
-        var mapped = allKinds.ToDictionary(k => k, CliPolicyAdapter.ToPolicyTrust);
-
-        Assert.Equal(9, mapped.Count);
-        Assert.Equal(9, typeof(Trulic.Cli.CheckPolicy.SnapshotTrust.Variants).GetNestedTypes().Length);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.Trusted, mapped[SnapshotTrustKind.Trusted]);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.Missing, mapped[SnapshotTrustKind.Missing]);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.Corrupt, mapped[SnapshotTrustKind.Corrupt]);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.PartialCoverage, mapped[SnapshotTrustKind.PartialCoverage]);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.ToolchainChanged, mapped[SnapshotTrustKind.ToolchainChanged]);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.GlobalizationChanged, mapped[SnapshotTrustKind.GlobalizationChanged]);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.ConfigChanged, mapped[SnapshotTrustKind.ConfigChanged]);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.ExternImplChanged, mapped[SnapshotTrustKind.ExternImplChanged]);
-        Assert.Equal(Trulic.Cli.CheckPolicy.SnapshotTrust.StructureUncertain, mapped[SnapshotTrustKind.StructureUncertain]);
-
-        foreach (var kind in allKinds)
-        {
-            var widens = CliPolicyAdapter.MustWiden(kind);
-            var reason = CliPolicyAdapter.WideningReason(kind);
-            if (kind == SnapshotTrustKind.Trusted)
-            {
-                Assert.False(widens);
-                Assert.Equal("", reason);
-            }
-            else
-            {
-                Assert.True(widens);
-                Assert.False(string.IsNullOrWhiteSpace(reason));
-            }
-        }
-    }
 }

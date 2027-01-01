@@ -834,6 +834,45 @@
         }
       ]
     },
+    "Trulic.Lsp.MutationFeedbackPolicy.DisplayState": {
+      "Logic": "dc4b5a051b55aba4",
+      "Rows": "bdd93aabf153966f",
+      "Verdicts": {
+        "Variants": 1,
+        "ByRow": 1,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Lsp.MutationFeedbackPolicy.DisplayState",
+          "Owners": [
+            "Trulic.Lsp.MutationFeedbackPolicy.DisplayState"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "LiveEvidenceState.UnavailableCheckFailed -> LiveEvidenceState.Unmeasured",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
     "Trulic.Lsp.MutationFeedbackPolicy.FeedbackDisplay": {
       "Logic": "0b2951fcb2c8d387",
       "Rows": "88172f3773107fb8",
@@ -1087,7 +1126,7 @@
     },
     "Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState": {
       "Logic": "8b4ee5c7500ec379",
-      "Rows": "88172f3773107fb8",
+      "Rows": "57dc957c81e1f6e0",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1696,6 +1735,129 @@
           "OracleRows": 4,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild": {
+      "Logic": "9c42704bc87f032a",
+      "Rows": "c0994500cc46c1ed",
+      "Verdicts": {
+        "Variants": 5,
+        "ByRow": 5,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild",
+          "Owners": [
+            "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild",
+          "Owners": [
+            "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild",
+          "Owners": [
+            "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild",
+          "Owners": [
+            "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild",
+          "Owners": [
+            "Trulic.Lsp.MutationFeedbackPolicy.SupersedesBuild"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
           "SiteReached": true,
           "InDenominator": true
         }

@@ -17,7 +17,7 @@ _Project: `src/Trulic.Cli`_
 - tenths, the 30-second limit and the quiet start · `HeartbeatDue` · verified
 - every severity · `AnnotationCommandOf` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
 - **Examples:** 13 passed ([ProgressStyleOf](Trulic.Cli.OutputPolicy.md#/declarations/function/50726f67726573735374796c654f66) 4, [HeartbeatDue](Trulic.Cli.OutputPolicy.md#/declarations/function/486561727462656174447565) 6, [AnnotationCommandOf](Trulic.Cli.OutputPolicy.md#/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66) 3)
@@ -159,11 +159,11 @@ The severity of a diagnostic the build prints.
 
 ## Verification work
 
-- `Trulic.Cli.OutputPolicy.HeartbeatDue` arguments · routine check · reached the input budget. Distinct inputs 69 of 69, checked 69, excluded 0, lost 0. Evaluator calls 69. Evaluator only. Sources Example 6, Boundary 58, Draw 6. Independent draws 6. Generator 5, seed 42.
+- `Trulic.Cli.OutputPolicy.HeartbeatDue` arguments · routine check · reached the input budget. Distinct inputs 106 of 106, checked 106, excluded 0, lost 0. Evaluator calls 106. Evaluator only. Sources Example 6, Boundary 73, Draw 28. Independent draws 10. Generator 5, seed 42.
 - `Trulic.Cli.OutputPolicy.ProgressStyleOf` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Cli.OutputPolicy.AnnotationCommandOf` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 76. Evaluator calls 76, emitted calls 0, reused observations 0.
+- Inputs from the budget 113. Evaluator calls 113, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

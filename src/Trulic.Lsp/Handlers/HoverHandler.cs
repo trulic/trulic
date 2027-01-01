@@ -64,17 +64,8 @@ public static class HoverProvider
         if (result.Symbol.MeasuredName is { } name)
         {
             var kind = MutationStatus.SubjectKindOf(result.Symbol.Syntax);
-            var measured = MutationStatus.Find(workspace, result.Symbol.ModuleName, name, kind);
-            var live = liveMutation?.GetLiveEvidence(workspace, result.Symbol.ModuleName, name, states, kind);
-            if (measured is { Current: true }
-                && (live?.State is Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState.Variants.UnavailableNoRoot
-                    or Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState.Variants.UnavailableFolderModuleNames
-                    or Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState.Variants.UnavailableClosureErrors
-                    or Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed
-                    || liveMutation?.IsBuildResultSuperseded(workspace, result.Symbol.ModuleName, name) == true))
-            {
-                measured = measured with { Current = false };
-            }
+            var (measured, live) = MutationStatus.ForDisplay(
+                workspace, result.Symbol.ModuleName, name, kind, states, liveMutation);
 
             if (kind == Trulic.Compiler.Analysis.Mutation.MutationSubjectKind.Function && sourceUri is not null)
             {

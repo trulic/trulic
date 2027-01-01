@@ -7,63 +7,125 @@ _Project: `src/Trulic.Verification`_
 ## Scenarios
 
 - both engines agree · `Judge` · verified
-- a missing answer settles nothing · `Judge` · verified
+- a defect gives no result to compare, and an incomplete run cannot confirm a proof · `Judge` · verified
 - a contradiction is never a finding about the rule · `Judge` · verified
+- a confirmed numeric limit may follow from its type · `CheckResultType` · verified
+- only the step limit repeats · `Interrupted` · verified
 - a repeatable answer · `Saves` · verified
 - an upper limit · `AlreadyStated` · verified
 - a strict upper limit · `AlreadyStated` · verified
 - a lower limit · `AlreadyStated` · verified
 - a strict lower limit · `AlreadyStated` · verified
 
-**Evidence in this build** · source `3812ced1e10c`
+**Evidence in this build** · source `1fbf63ef6660`
 
 - **Build:** passed
-- **Examples:** 34 passed ([Judge](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/4a75646765) 9, [Saves](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/5361766573) 5, [AlreadyStated](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/416c7265616479537461746564) 20)
+- **Examples:** 48 passed ([Judge](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/4a75646765) 12, [CheckResultType](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/436865636b526573756c7454797065) 7, [Interrupted](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/496e746572727570746564) 4, [Saves](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/5361766573) 5, [AlreadyStated](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/416c7265616479537461746564) 20)
 - **Claims about all inputs:** none
 - **Outcomes:** 11 of 11 with passing evidence (11 by examples: [Judge](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/4a75646765) 4, [AlreadyStated](Trulic.Verification.DiscoveryPolicy.md#/declarations/function/416c7265616479537461746564) 7)
-- **Would we notice a change?** [24 changes](Trulic.Verification.DiscoveryPolicy.md#/evidence) · 24 detected
+- **Would we notice a change?** [38 changes](Trulic.Verification.DiscoveryPolicy.md#/evidence) · 36 detected · 2 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
 <a id="/declarations/function/4a75646765"></a>
 
-### `pure Judge`(proof: [ProofAnswer](Trulic.Verification.DiscoveryPolicy.md#/declarations/enum/50726f6f66416e73776572), run: [RunAnswer](Trulic.Verification.DiscoveryPolicy.md#/declarations/enum/52756e416e73776572)): [Answer](Trulic.Verification.DiscoveryPolicy.md#/declarations/enum/416e73776572)
+### `pure Judge`(proof: [ProofAnswer](Trulic.Verification.DiscoveryPolicy.md#/declarations/enum/50726f6f66416e73776572), run: [RunAnswer](Trulic.Verification.DiscoveryPolicy.md#/declarations/enum/52756e416e73776572), hasDefect: `Boolean`, hasReason: `Boolean`): [Answer](Trulic.Verification.DiscoveryPolicy.md#/declarations/enum/416e73776572)
 
 Only two engines together settle a candidate. A contradiction points to a fault in Trulic.
 
 **Rule:** decision table
 
-| `proof` | `run` | result | shown by |
-|---|---|---|---|
-| `_` | `Contradicts` | `Answer.Contradicted` | ["a contradiction is never a finding about the rule", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/1), ["a contradiction is never a finding about the rule", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/2), ["a contradiction is never a finding about the rule", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/3) |
-| `Holds` | `Supports` | `Answer.Confirmed` | ["both engines agree", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/1) |
-| `Fails` | `Supports` | `Answer.Disproved` | ["both engines agree", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/2) |
-| `_` | `_` | `Answer.Undecided` | ["a missing answer settles nothing", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/1), ["a missing answer settles nothing", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/2), ["a missing answer settles nothing", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/3), ["a missing answer settles nothing", row 4](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/4) |
+| `proof` | `run` | `hasDefect` | `hasReason` | result | shown by |
+|---|---|---|---|---|---|
+| `_` | `Contradicts` | `_` | `_` | `Answer.Contradicted` | ["a contradiction is never a finding about the rule", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/1), ["a contradiction is never a finding about the rule", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/2), ["a contradiction is never a finding about the rule", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/3) |
+| `Holds` | `Confirmed` | `_` | `false` | `Answer.Confirmed` | ["both engines agree", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/1) |
+| `Fails` | `Confirmed` | `false` | `_` | `Answer.Disproved` | ["both engines agree", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/2), ["both engines agree", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/3) |
+| `_` | `_` | `_` | `_` | `Answer.Undecided` | ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/1), ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/2), ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/3), ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 4](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/4), ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 5](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/5), ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 6](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/6) |
 
 **Verified behaviors:**
 
 - **both engines agree** _[verified]_ — listed examples checked
-  - <a id="/functions/Judge/verify/1/row/1"></a>`(ProofAnswer.Holds, RunAnswer.Supports)` == Answer.Confirmed _[verified]_ — returned a value
-  - <a id="/functions/Judge/verify/1/row/2"></a>`(ProofAnswer.Fails, RunAnswer.Supports)` == Answer.Disproved _[verified]_ — returned a value
-- **a missing answer settles nothing** _[verified]_ — listed examples checked
-  - <a id="/functions/Judge/verify/2/row/1"></a>`(ProofAnswer.Holds, RunAnswer.Silent)` == Answer.Undecided _[verified]_ — returned a value
-  - <a id="/functions/Judge/verify/2/row/2"></a>`(ProofAnswer.Fails, RunAnswer.Silent)` == Answer.Undecided _[verified]_ — returned a value
-  - <a id="/functions/Judge/verify/2/row/3"></a>`(ProofAnswer.Open, RunAnswer.Supports)` == Answer.Undecided _[verified]_ — returned a value
-  - <a id="/functions/Judge/verify/2/row/4"></a>`(ProofAnswer.Open, RunAnswer.Silent)` == Answer.Undecided _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/1/row/1"></a>`(ProofAnswer.Holds, RunAnswer.Confirmed, hasDefect: false, hasReason: false)` == Answer.Confirmed _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/1/row/2"></a>`(ProofAnswer.Fails, RunAnswer.Confirmed, hasDefect: false, hasReason: true)` == Answer.Disproved _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/1/row/3"></a>`(ProofAnswer.Fails, RunAnswer.Confirmed, hasDefect: false, hasReason: false)` == Answer.Disproved _[verified]_ — returned a value
+- **a defect gives no result to compare, and an incomplete run cannot confirm a proof** _[verified]_ — listed examples checked
+  - <a id="/functions/Judge/verify/2/row/1"></a>`(ProofAnswer.Fails, RunAnswer.Confirmed, hasDefect: true, hasReason: true)` == Answer.Undecided _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/2/row/2"></a>`(ProofAnswer.Holds, RunAnswer.Confirmed, hasDefect: false, hasReason: true)` == Answer.Undecided _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/2/row/3"></a>`(ProofAnswer.Holds, RunAnswer.Silent, hasDefect: false, hasReason: false)` == Answer.Undecided _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/2/row/4"></a>`(ProofAnswer.Fails, RunAnswer.Silent, hasDefect: false, hasReason: false)` == Answer.Undecided _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/2/row/5"></a>`(ProofAnswer.Open, RunAnswer.Confirmed, hasDefect: false, hasReason: false)` == Answer.Undecided _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/2/row/6"></a>`(ProofAnswer.Open, RunAnswer.Silent, hasDefect: false, hasReason: false)` == Answer.Undecided _[verified]_ — returned a value
 - **a contradiction is never a finding about the rule** _[verified]_ — listed examples checked
-  - <a id="/functions/Judge/verify/3/row/1"></a>`(ProofAnswer.Holds, RunAnswer.Contradicts)` == Answer.Contradicted _[verified]_ — returned a value
-  - <a id="/functions/Judge/verify/3/row/2"></a>`(ProofAnswer.Fails, RunAnswer.Contradicts)` == Answer.Contradicted _[verified]_ — returned a value
-  - <a id="/functions/Judge/verify/3/row/3"></a>`(ProofAnswer.Open, RunAnswer.Contradicts)` == Answer.Contradicted _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/3/row/1"></a>`(ProofAnswer.Holds, RunAnswer.Contradicts, hasDefect: false, hasReason: false)` == Answer.Contradicted _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/3/row/2"></a>`(ProofAnswer.Fails, RunAnswer.Contradicts, hasDefect: true, hasReason: true)` == Answer.Contradicted _[verified]_ — returned a value
+  - <a id="/functions/Judge/verify/3/row/3"></a>`(ProofAnswer.Open, RunAnswer.Contradicts, hasDefect: false, hasReason: false)` == Answer.Contradicted _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 4 changes · 4 caught by examples
+**Mutation:** 5 changes · 5 caught by examples
 
+- `(hasDefect: Boolean, hasReason: Boolean) -> (hasReason: Boolean, hasDefect: Boolean)` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Judge` ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/2), `Trulic.Verification.DiscoveryPolicy.Judge` ["both engines agree", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/2)
 - `Answer.Contradicted -> Answer.Confirmed` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Judge` ["a contradiction is never a finding about the rule", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/1), `Trulic.Verification.DiscoveryPolicy.Judge` ["a contradiction is never a finding about the rule", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/2), `Trulic.Verification.DiscoveryPolicy.Judge` ["a contradiction is never a finding about the rule", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/3/row/3)
 - `Answer.Confirmed -> Answer.Disproved` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Judge` ["both engines agree", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/1)
-- `Answer.Disproved -> Answer.Undecided` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Judge` ["both engines agree", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/2)
-- `Answer.Undecided -> Answer.Contradicted` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Judge` ["a missing answer settles nothing", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/1), `Trulic.Verification.DiscoveryPolicy.Judge` ["a missing answer settles nothing", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/2), `Trulic.Verification.DiscoveryPolicy.Judge` ["a missing answer settles nothing", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/3), `Trulic.Verification.DiscoveryPolicy.Judge` ["a missing answer settles nothing", row 4](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/4)
+- `Answer.Disproved -> Answer.Undecided` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Judge` ["both engines agree", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/2), `Trulic.Verification.DiscoveryPolicy.Judge` ["both engines agree", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/1/row/3)
+- `Answer.Undecided -> Answer.Contradicted` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Judge` ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/1), `Trulic.Verification.DiscoveryPolicy.Judge` ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/2), `Trulic.Verification.DiscoveryPolicy.Judge` ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/3), `Trulic.Verification.DiscoveryPolicy.Judge` ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 4](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/4), `Trulic.Verification.DiscoveryPolicy.Judge` ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 5](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/5), `Trulic.Verification.DiscoveryPolicy.Judge` ["a defect gives no result to compare, and an incomplete run cannot confirm a proof", row 6](Trulic.Verification.DiscoveryPolicy.md#/functions/Judge/verify/2/row/6)
+
+<a id="/declarations/function/436865636b526573756c7454797065"></a>
+
+### `pure CheckResultType`(answer: [Answer](Trulic.Verification.DiscoveryPolicy.md#/declarations/enum/416e73776572), numeric: `Boolean`, builtIn: `Boolean`, retainInputs: `Boolean`): `Boolean`
+
+Candidates already exclude the limits of built-in types.
+
+**Rule:** `answer == Answer.Confirmed && numeric && !builtIn && !retainInputs`
+
+**Verified behaviors:**
+
+- **a confirmed numeric limit may follow from its type** _[verified]_ — listed examples checked
+  - <a id="/functions/CheckResultType/verify/1/row/1"></a>`(Answer.Confirmed, numeric: true, builtIn: false, retainInputs: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/CheckResultType/verify/1/row/2"></a>`(Answer.Confirmed, numeric: false, builtIn: false, retainInputs: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/CheckResultType/verify/1/row/3"></a>`(Answer.Confirmed, numeric: true, builtIn: true, retainInputs: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/CheckResultType/verify/1/row/4"></a>`(Answer.Confirmed, numeric: true, builtIn: false, retainInputs: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/CheckResultType/verify/1/row/5"></a>`(Answer.Disproved, numeric: true, builtIn: false, retainInputs: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/CheckResultType/verify/1/row/6"></a>`(Answer.Undecided, numeric: true, builtIn: false, retainInputs: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/CheckResultType/verify/1/row/7"></a>`(Answer.Contradicted, numeric: true, builtIn: false, retainInputs: false)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 9 changes · 8 caught by examples · 1 proved equivalent
+
+- `(numeric: Boolean, builtIn: Boolean) -> (builtIn: Boolean, numeric: Boolean)` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/1)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/2), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/3), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 4](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/4), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 5](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/5), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 6](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/6), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 7](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/7)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/2), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/3), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 5](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/5), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 6](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/6), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 7](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/7)
+- `&& -> ||` (occurrence 3) caught by `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/2), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 5](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/5), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 6](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/6), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 7](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/7)
+- `== -> !=` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/1), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 5](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/5), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 6](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/6), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 7](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/7)
+- `Answer.Confirmed -> Answer.Disproved` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/1), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 5](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/5)
+- `!builtIn -> builtIn` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/1), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/3)
+- `!retainInputs -> retainInputs` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/1), `Trulic.Verification.DiscoveryPolicy.CheckResultType` ["a confirmed numeric limit may follow from its type", row 4](Trulic.Verification.DiscoveryPolicy.md#/functions/CheckResultType/verify/1/row/4)
+
+<a id="/declarations/function/496e746572727570746564"></a>
+
+### `pure Interrupted`(resourceLoss: `Boolean`, solverLimit: `Boolean`, watchdogExpired: `Boolean`): `Boolean`
+
+The solver reports one reason for a repeatable step limit and a watchdog timeout.
+
+**Rule:** `resourceLoss || solverLimit && watchdogExpired`
+
+**Verified behaviors:**
+
+- **only the step limit repeats** _[verified]_ — listed examples checked
+  - <a id="/functions/Interrupted/verify/1/row/1"></a>`(resourceLoss: true, solverLimit: false, watchdogExpired: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/Interrupted/verify/1/row/2"></a>`(resourceLoss: false, solverLimit: true, watchdogExpired: true)` == true _[verified]_ — returned a value
+  - <a id="/functions/Interrupted/verify/1/row/3"></a>`(resourceLoss: false, solverLimit: true, watchdogExpired: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/Interrupted/verify/1/row/4"></a>`(resourceLoss: false, solverLimit: false, watchdogExpired: true)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 4 changes · 3 caught by examples · 1 proved equivalent
+
+- `(resourceLoss: Boolean, solverLimit: Boolean) -> (solverLimit: Boolean, resourceLoss: Boolean)` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Interrupted` ["only the step limit repeats", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Interrupted/verify/1/row/1), `Trulic.Verification.DiscoveryPolicy.Interrupted` ["only the step limit repeats", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Interrupted/verify/1/row/3)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Interrupted` ["only the step limit repeats", row 1](Trulic.Verification.DiscoveryPolicy.md#/functions/Interrupted/verify/1/row/1), `Trulic.Verification.DiscoveryPolicy.Interrupted` ["only the step limit repeats", row 2](Trulic.Verification.DiscoveryPolicy.md#/functions/Interrupted/verify/1/row/2)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.DiscoveryPolicy.Interrupted` ["only the step limit repeats", row 3](Trulic.Verification.DiscoveryPolicy.md#/functions/Interrupted/verify/1/row/3), `Trulic.Verification.DiscoveryPolicy.Interrupted` ["only the step limit repeats", row 4](Trulic.Verification.DiscoveryPolicy.md#/functions/Interrupted/verify/1/row/4)
 
 <a id="/declarations/function/5361766573"></a>
 
@@ -194,7 +256,7 @@ What the interpreter showed about the solver's answer. A check that did not run 
 
 | Member | Value | Wire string |
 |---|---|---|
-| `Supports` | 0 | `Supports` |
+| `Confirmed` | 0 | `Confirmed` |
 | `Contradicts` | 1 | `Contradicts` |
 | `Silent` | 2 | `Silent` |
 
@@ -232,11 +294,13 @@ What the interpreter showed about the solver's answer. A check that did not run 
 
 ## Verification work
 
-- `Trulic.Verification.DiscoveryPolicy.AlreadyStated` arguments · routine check · reached the input budget. Distinct inputs 39 of 39, checked 39, excluded 0, lost 0. Evaluator calls 39. Evaluator only. Sources Example 20, Boundary 16, Draw 3. Independent draws 3. Generator 5, seed 42.
-- `Trulic.Verification.DiscoveryPolicy.Judge` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Verification.DiscoveryPolicy.Judge` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 12, Boundary 7, Draw 9. Independent draws 2. Generator 5, seed 42.
+- `Trulic.Verification.DiscoveryPolicy.CheckResultType` arguments · routine check · reached the input budget. Population 32 before admission. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 7, Boundary 7, Draw 18. Independent draws 2. Generator 5, seed 42.
+- `Trulic.Verification.DiscoveryPolicy.AlreadyStated` arguments · routine check · reached the input budget. Distinct inputs 20 of 20, checked 20, excluded 0, lost 0. Evaluator calls 20. Evaluator only. Sources Example 18, Draw 2. Independent draws 2. Generator 5, seed 42.
+- `Trulic.Verification.DiscoveryPolicy.Interrupted` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Verification.DiscoveryPolicy.Saves` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
-- Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 56. Evaluator calls 56, emitted calls 0, reused observations 0.
+- Exploration · questions 5, failures 0, unresolved 3.
+- Inputs from the budget 76. Evaluator calls 76, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -245,9 +309,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 11 outcomes · 11 by rows · CC 12
+**Evidence:** 11 outcomes · 11 by rows · CC 14
 
-**Mutation:** 24 changes · 24 caught by examples
+**Mutation:** 38 changes · 36 caught by examples · 2 proved equivalent
 
 ## Trust
 

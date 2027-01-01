@@ -2,6 +2,7 @@ using Spectre.Console.Cli;
 using Spectre.Console.Cli.Help;
 using Spectre.Console.Rendering;
 using Trulic.Cli.Commands;
+using Trulic.Cli.ComparePolicy;
 using Trulic.Verification;
 
 namespace Trulic.Cli;
@@ -21,16 +22,21 @@ public static class CliApp
 
     private static readonly string[] HelpOptions = ["-h", "--help", "-?"];
 
-    public static string[] Arguments(IReadOnlyList<string> args)
+    public static string[] Arguments(IReadOnlyList<string> args) => Arguments(args, out _);
+
+    internal static string[] Arguments(IReadOnlyList<string> args, out CompareRoute compare)
     {
         ArgumentNullException.ThrowIfNull(args);
-
-        if (args is ["compare", not ("rules" or "revisions" or "policy" or "limits" or SpectreDefaultCommand), ..])
-            return args.Any(HelpOptions.Contains) ? ["compare", "--help"] : ["compare", SpectreDefaultCommand, .. args.Skip(1)];
+        var requestsHelp = args.Any(HelpOptions.Contains);
+        compare = args is [var command, var argument and not SpectreDefaultCommand, ..]
+            ? ComparePolicyFunctions.Route(command, argument, requestsHelp)
+            : CompareRoute.Unchanged;
+        if (compare == CompareRoute.Help) return [args[0], "--help"];
+        if (compare == CompareRoute.Documents) return [args[0], SpectreDefaultCommand, .. args.Skip(1)];
 
         var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
             args[0], args.Count == 1 || (args[1] is not (CompileFix or CompileReplay or SpectreDefaultCommand)),
-            args.Any(HelpOptions.Contains));
+            requestsHelp);
         return isBuild ? [CompileBranch, SpectreDefaultCommand, .. args.Skip(1)] : [.. args];
     }
 

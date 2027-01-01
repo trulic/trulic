@@ -67,8 +67,7 @@ internal static class MutationOutcomePolicy
 
     public static Policy.RowReason CategorizeRow(VerificationResult row)
     {
-        if (row.State != VerificationState.Unverified) return Policy.RowReason.NotApplicable;
-        return Policy.MutationPolicyFunctions.ExecutedRowReason(
+        return Policy.MutationPolicyFunctions.ExecutedRowReason(ToPolicy(row.State),
             string.Equals(row.Message, CapturingRunContext.NoOutcomeMessage, StringComparison.Ordinal),
             row.Reason == VerificationFailureReason.OperationalResourceFailure);
     }
@@ -104,32 +103,36 @@ internal static class MutationOutcomePolicy
         Policy.MutationOutcome rowOutcome, EquivalenceVerdict verdict) =>
         Policy.MutationPolicyFunctions.ApplyEquivalence(rowOutcome, ToPolicy(verdict));
 
-    /// <summary>The results without each move of an arm that goes farther than it needs to. A move past two arms that
-    /// both share an input asks two questions, so a farther move counts only when the comparison rules each nearer one
-    /// out or leaves it open.</summary>
     public static IEnumerable<MutationVariantResult> Nearest(IEnumerable<MutationVariantResult> results)
     {
         var moved = new HashSet<(string, SourceLocation)>();
         foreach (var result in results)
         {
-            var arm = (result.Variant.TargetFqn, result.Variant.Location);
-            if (result.Variant.Op == MutationOp.ArmReorder && moved.Contains(arm)) continue;
-            if (result.Variant.Op == MutationOp.ArmReorder && result.Measured && result.Outcome is not
-                (MutationVariantOutcome.EquivalentProved or MutationVariantOutcome.EquivalentByExhaustion or MutationVariantOutcome.DistinguishedByAnalysis))
-                moved.Add(arm);
+            if (result.Variant.Op == MutationOp.ArmReorder)
+            {
+                var arm = (result.Variant.TargetFqn, result.Variant.Location);
+                if (moved.Contains(arm)) continue;
+                if (Policy.MutationPolicyFunctions.StopsArmMoves(ToPolicy(result.Outcome), result.Measured))
+                    moved.Add(arm);
+            }
             yield return result;
         }
     }
 
-    /// <summary>Whether the run keeps <paramref name="variant"/>: an exchange of two arms or checks stays out when the
-    /// comparison is open and found no input that the order decides.</summary>
     public static bool Measures(MutationVariant variant, Policy.MutationOutcome outcome, EquivalenceAssessment? assessment) =>
-        variant.Op is not (MutationOp.ArmReorder or MutationOp.CheckReorder)
-        || Policy.MutationPolicyFunctions.MeasuresExchange(
+        Policy.MutationPolicyFunctions.Measures(
+            variant.Op switch
+            {
+                MutationOp.ArmReorder => Policy.Exchange.Arm,
+                MutationOp.CheckReorder => Policy.Exchange.Check,
+                _ => Policy.Exchange.Other,
+            },
             outcome,
             inputFound: assessment is { FoundOrder: true },
-            leftOpen: assessment is { Verdict: EquivalenceVerdict.Refused, Reason: null }
-                && assessment.DiagnosticCode != DiagnosticCodes.ToolchainDisagreement);
+            leftOpen: Policy.MutationPolicyFunctions.OpenExchange(
+                refused: assessment?.Verdict == EquivalenceVerdict.Refused,
+                hasReason: assessment?.Reason is not null,
+                disagreement: assessment?.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement));
 
     public static bool CountsInDenominator(Policy.MutationOutcome outcome) =>
         Policy.MutationPolicyFunctions.CountsInDenominator(outcome);

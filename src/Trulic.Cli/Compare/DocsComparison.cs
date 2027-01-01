@@ -5,10 +5,8 @@ using Policy = Trulic.Cli.ComparePolicy.ComparePolicyFunctions;
 
 namespace Trulic.Cli.Compare;
 
-internal enum ComparisonGroup { Lost, Changed, Unmatched }
-
 /// <summary>One thing that the author must look at.</summary>
-internal sealed record ComparisonEntry(ComparisonGroup Group, string Title, IReadOnlyList<string> Details, Place? Before, Place? After);
+internal sealed record ComparisonEntry(Finding Group, string Title, IReadOnlyList<string> Details, Place? Before, Place? After);
 
 /// <summary>What a new build lost or changed against an old one.</summary>
 /// <param name="Kept">The number of claims whose evidence stayed.</param>
@@ -18,7 +16,7 @@ internal sealed record ComparisonEntry(ComparisonGroup Group, string Title, IRea
 /// <param name="Notes">What the files cannot show.</param>
 internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, int Kept, int Added, IReadOnlyList<string> Rules, IReadOnlyList<string> Values, IReadOnlyList<string> Notes)
 {
-    public int Count(ComparisonGroup group) => Entries.Count(entry => entry.Group == group);
+    public int Count(Finding group) => Entries.Count(entry => entry.Group == group);
 
     internal static string Number(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
 
@@ -218,7 +216,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 var laws = Results(owner).Count(result => result.IsLaw);
                 details.Add($"{owner.FullName} had {Number(Results(owner).Count - laws, "example")} and {Number(laws, "law")}." + (Moved(owner) is { } other ? $" {other.FullName} now makes the same claims." : ""));
             }
-            _entries.Add(new(ComparisonGroup.Unmatched, gone ? $"The module {module} is not in the new build" : claiming is [var single]
+            _entries.Add(new(Finding.Unmatched, gone ? $"The module {module} is not in the new build" : claiming is [var single]
                 ? $"{single.FullName} is not in the new build" : $"{claiming.Count} declarations of {module} are not in the new build", details, claiming[0].Place, null));
         }
 
@@ -244,7 +242,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             }
 
             foreach (var entry in now.Assumptions.Where(entry => !old.Assumptions.Exists(each => Basis(each) == Basis(entry))))
-                _entries.Add(new(ComparisonGroup.Lost, old.FullName, [entry.Kind == "externReached"
+                _entries.Add(new(Finding.Lost, old.FullName, [entry.Kind == "externReached"
                     ? $"The evidence now relies on {entry.Subject}, which host code supplies." : $"The examples \"{entry.Subject}\" now use a value of the build.", .. Sentence(entry.Reason)], old.Place, now.Place));
 
             // The label of an example block can change alone.
@@ -276,9 +274,9 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 if (claim.IsLaw && scoped.Count == 0 && same.Count > 1)
                 {
                     used.UnionWith(same);
-                    Add(ComparisonGroup.Unmatched, claim, same[0], ["More than one law of the new build states this, each for other inputs.", .. same.Select(each => each.Title)]);
+                    Add(Finding.Unmatched, claim, same[0], ["More than one law of the new build states this, each for other inputs.", .. same.Select(each => each.Title)]);
                 }
-                else if ((scoped.Count != 0 ? scoped : same).OrderByDescending(each => Strength(each.Standing)).FirstOrDefault() is { } match)
+                else if ((scoped.Count != 0 ? scoped : same).OrderByDescending(each => Policy.Strength(each.Standing)).FirstOrDefault() is { } match)
                 {
                     used.UnionWith(scoped.Count != 0 ? scoped : same);
                     Pair(claim, match);
@@ -296,7 +294,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 // A law must say one thing in each build. The examples of one input can say several.
                 if (others.Count == 0 || group.First().IsLaw && (others.Count > 1 || group.Count() > 1)) continue;
                 Expectation(group.First(), others[0], group.All(claim => IsFixedBy(claim, others)),
-                    Policy.Weaker(group.MaxBy(each => Strength(each.Standing))!.Standing, others.MaxBy(each => Strength(each.Standing))!.Standing),
+                    Policy.Weaker(group.MaxBy(each => Policy.Strength(each.Standing))!.Standing, others.MaxBy(each => Policy.Strength(each.Standing))!.Standing),
                     [$"Now: {string.Join("; ", others.Select(each => each.ExpectedText))}", .. group.Skip(1).Select(each => $"Before, also: {each.ExpectedText}")]);
                 if (group.First().IsLaw) _laws.Add((group.First(), others[0], false));
                 unmatched.RemoveAll(group.Contains);
@@ -307,7 +305,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             _added += free.Count;
             if (unmatched.Count == 0) return;
             var kind = unmatched[0].IsLaw ? "law" : "example";
-            _entries.Add(new(free.Count == 0 ? ComparisonGroup.Lost : ComparisonGroup.Unmatched, old.FullName,
+            _entries.Add(new(free.Count == 0 ? Finding.Lost : Finding.Unmatched, old.FullName,
                 [$"{Number(unmatched.Count, kind)} of the old build {(unmatched.Count == 1 ? "is" : "are")} not in the new one:", .. unmatched.Select(claim => $"  {claim.Title}   ({claim.Result})"),
                     .. unmatched.SelectMany(claim => InputCauses(claim, claim)).Distinct(),
                     .. free.Count == 0 ? Array.Empty<string>() : [$"The new build has {Number(free.Count, "other " + kind)}:", .. free.Take(MostShown).Select(claim => $"  {claim.Title}   ({claim.Result})"),
@@ -320,9 +318,11 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         private void Pair(Claim old, Claim now)
         {
             var scope = ScopeOf(old, now);
-            var finding = Policy.FindingOf(scope.Domain, old.Standing, now.Standing);
-            var assumes = old.Standing is Standing.Variants.Proven && now.Standing is Standing.Variants.Proven && now.Assumptions is not null && now.Assumptions != old.Assumptions;
-            var kept = finding is Finding.Kept && !assumes;
+            var assumes = Policy.NewAssumptions(
+                old.Standing is Standing.Variants.Proven, now.Standing is Standing.Variants.Proven,
+                now.Assumptions is not null, now.Assumptions == old.Assumptions);
+            var finding = Policy.FindingOf(scope.Domain, old.Standing, now.Standing, assumes);
+            var kept = finding == Finding.Kept;
             List<string> results = kept && old.Standing is not Standing.Variants.Open
                 ? [.. Causes("The expectation", ReachValues(old.ExpectedUses).Except(Own(old.Owner)).Except(Settled(old))), .. Rebound("The expectation", old.ExpectedUses, now.ExpectedUses)] : [];
             if (old.IsLaw) _laws.Add((old, now, kept && results.Count == 0));
@@ -336,7 +336,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 _kept++;
                 return;
             }
-            Add(finding is Finding.Unmatched ? ComparisonGroup.Unmatched : ComparisonGroup.Lost, old, now,
+            Add(finding, old, now,
                 [Verdicts(old, now), .. scope.Differences, .. assumes ? new[] { $"The proof now assumes: {now.Assumptions}" } : []]);
         }
 
@@ -345,7 +345,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         {
             var altered = IsAltered(old.Owner);
             var finding = Policy.FindingOfExpectation(altered, fixesAsMuch, weaker);
-            Add(finding switch { Finding.Lost => ComparisonGroup.Lost, Finding.Unmatched => ComparisonGroup.Unmatched, _ => ComparisonGroup.Changed }, old, now, [.. details, .. finding switch
+            Add(finding, old, now, [.. details, .. finding switch
             {
                 Finding.Lost => new[] { Verdicts(old, now) },
                 Finding.Unmatched when !altered && HasDigests(old.Owner) => [$"The rule of {old.Owner.Name} is the same, so the claim says something else about the same result."],
@@ -389,7 +389,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         private static string Verdicts(Claim old, Claim now) => old.Result == now.Result ? $"The {(old.IsLaw ? "law" : "example")} is {now.Result} in both builds."
             : $"{Capital(old.Result)} before, {now.Result} now." + string.Concat(Sentence(now.Reason).Select(reason => " " + reason));
 
-        private void Add(ComparisonGroup group, Claim old, Claim now, IReadOnlyList<string> details)
+        private void Add(Finding group, Claim old, Claim now, IReadOnlyList<string> details)
         {
             var rule = old.Owner.Kind == "function" && HasOtherRule(old.Owner);
             _entries.Add(new(group, $"{old.Owner.FullName} {old.Title}", [.. details, .. rule ? new[] { $"The rule of {old.Owner.Name} changed too." } : []], old.Place, now.Place));
@@ -400,7 +400,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         {
             var differences = InputCauses(old, now).ToList();
             var comparable = differences.Count == 0;
-            if (!old.IsLaw) return (comparable ? Domain.Same : Domain.Unknown, comparable, differences);
+            if (!old.IsLaw) return (Policy.DomainOf(comparable, 0, 0), comparable, differences);
             var added = Difference(now.Conditions, old.Conditions);
             var removed = Difference(old.Conditions, now.Conditions);
             differences.AddRange(added.Select(condition => $"Now limited to {condition}."));
@@ -502,19 +502,14 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             // Without a law to judge, a rule that can reject is a rule with another text.
             if (affected.Count == 0 && SameValues(old, now) && causes.All(cause => cause.StartsWith("The rule", StringComparison.Ordinal))) return;
             var domain = Policy.DomainOf(comparable, narrower, wider);
-            var group = affected.Count == 0 ? ComparisonGroup.Changed : domain switch
-            {
-                Domain.Narrower => ComparisonGroup.Lost,
-                Domain.Unknown => ComparisonGroup.Unmatched,
-                _ => ComparisonGroup.Changed,
-            };
+            var group = Policy.FindingOfDomain(domain, affected.Count != 0);
             var effect = old.Members.Count + now.Members.Count != 0 && !cases && added.Count + removed.Count == 0 ? "has other fields" : domain switch
             {
                 Domain.Narrower => "accepts fewer values",
                 Domain.Wider => "accepts more values",
                 _ => causes.Count != 0 ? "can accept other values" : "accepts other values",
             };
-            if (group != ComparisonGroup.Changed)
+            if (group != Finding.Changed)
             {
                 details.Add($"These laws are about {(domain is Domain.Narrower ? "the remaining values only" : "the values of the new build")}: "
                     + string.Join(", ", affected.Select(pair => $"{pair.Before.Owner.FullName} \"{pair.Before.Name}\"").Distinct()) + ".");
@@ -542,7 +537,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 if (lost.Count != 0)
                 {
                     var lines = lost.Select(outcome => outcome.Line).OfType<int>().Distinct().ToList();
-                    _entries.Add(new(ComparisonGroup.Lost, target, [$"{Number(lost.Count, "outcome")} of the rule {(lost.Count == 1 ? "has" : "have")} no example"
+                    _entries.Add(new(Finding.Lost, target, [$"{Number(lost.Count, "outcome")} of the rule {(lost.Count == 1 ? "has" : "have")} no example"
                         + (lines.Count == 0 ? "." : $": line {string.Join(", ", lines)}.") + $" Before, {(old.Outcomes.Count(outcome => outcome.LacksExample) is var none and > 0 ? $"{none} had none." : "each outcome had one.")}"],
                         place.Before, place.After with { Line = lines.Count == 0 ? null : lines[0] }));
                 }
@@ -566,10 +561,10 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                     details.Add($"The rule changed, and {Number(open.Count, "mutation")} of the new one {(open.Count == 1 ? "is" : "are")} unresolved: {string.Join(", ", open.Select(variant => variant.Edit))}.");
                 }
                 if (details.Count != 0)
-                    _entries.Add(new(ComparisonGroup.Lost, target, details, place.Before, place.After));
+                    _entries.Add(new(Finding.Lost, target, details, place.Before, place.After));
             }
             if (unmeasured.Count != 0)
-                _entries.Add(new(ComparisonGroup.Lost, "Mutation results", [$"The new build did not try the mutations of {Number(unmeasured.Count, "rule")}: {string.Join(", ", unmeasured.Take(MostShown))}"
+                _entries.Add(new(Finding.Lost, "Mutation results", [$"The new build did not try the mutations of {Number(unmeasured.Count, "rule")}: {string.Join(", ", unmeasured.Take(MostShown))}"
                     + (unmeasured.Count > MostShown ? $" and {unmeasured.Count - MostShown} more." : ".")], null, null));
             if (credited != 0)
                 _notes.Add($"The old build counted {Number(credited, "mutation")} as equivalent after samples agreed. That is not a proof, so nothing is lost where the new build leaves {(credited == 1 ? "it" : "them")} unresolved.");
@@ -588,7 +583,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         private void Untraced(List<(Owner Old, Owner Now)> shared)
         {
             var hidden = shared.Where(pair => pair.Old.IsHidden || pair.Now.IsHidden).Select(pair => pair.Old.FullName);
-            _entries.Add(new(ComparisonGroup.Unmatched, $"The {(before.StatesCode ? "new" : "old")} file does not state what each claim uses",
+            _entries.Add(new(Finding.Unmatched, $"The {(before.StatesCode ? "new" : "old")} file does not state what each claim uses",
             [
                 "An earlier Trulic wrote it. A claim can read the same in both files, and mean something else after a change below it.",
                 "Compile that source with this Trulic, and compare its docs.json.", .. Listed("Declarations that differ", _changed), .. Listed("Rules that a file leaves out", hidden),
@@ -621,24 +616,17 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             {
                 var (left, right) = (Ordered(olds, isLaw), Ordered(news, isLaw));
                 if (left.Where((result, i) => i >= right.Count ? result.Standing is not Standing.Variants.Open : Policy.Weaker(result.Standing, right[i].Standing)).Any())
-                    _entries.Add(new(ComparisonGroup.Lost, old.FullName, [$"The file counts the {what}, because they hold a protected value.", $"Before: {Counts(left)}. Now: {Counts(right)}."], old.Place, now.Place));
+                    _entries.Add(new(Finding.Lost, old.FullName, [$"The file counts the {what}, because they hold a protected value.", $"Before: {Counts(left)}. Now: {Counts(right)}."], old.Place, now.Place));
                 else
                     _kept += left.Count;
                 _added += Math.Max(0, right.Count - left.Count);
             }
 
             static List<(bool IsLaw, Standing Standing, string Result)> Ordered(IEnumerable<(bool IsLaw, Standing Standing, string Result)> results, bool isLaw) =>
-                [.. results.Where(result => result.IsLaw == isLaw).OrderByDescending(result => Strength(result.Standing))];
+                [.. results.Where(result => result.IsLaw == isLaw).OrderByDescending(result => Policy.Strength(result.Standing))];
             static string Counts(IReadOnlyCollection<(bool IsLaw, Standing Standing, string Result)> results) =>
                 results.Count == 0 ? "none" : string.Join(", ", results.GroupBy(result => result.Result).Select(group => $"{group.Count()} {group.Key}"));
         }
-
-        private static int Strength(Standing standing) => standing switch
-        {
-            Standing.Variants.Proven or Standing.Variants.Checked => int.MaxValue,
-            Standing.Variants.Sampled sampled => (int)sampled.Cases,
-            _ => -1,
-        };
 
         /// <summary>The new name of each parameter that only changed its name.</summary>
         private static Dictionary<string, string> Renames(Owner old, Owner now) => old.Parameters.Zip(now.Parameters)

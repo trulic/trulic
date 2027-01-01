@@ -1,4 +1,5 @@
 using Spectre.Console;
+using Trulic.Cli.ComparePolicy;
 using Trulic.Cli.Output;
 using Trulic.Compiler.Docs;
 
@@ -17,12 +18,12 @@ internal static class ComparisonOutput
         foreach (var setting in Settings(before, after)) Line(setting);
 
         var pages = new Pages();
-        foreach (var (group, title) in new[] { (ComparisonGroup.Lost, "Lost evidence"), (ComparisonGroup.Changed, "Changed behavior"), (ComparisonGroup.Unmatched, "Unmatched claims") })
+        foreach (var (group, title) in new[] { (Finding.Lost, "Lost evidence"), (Finding.Changed, "Changed behavior"), (Finding.Unmatched, "Unmatched claims") })
         {
             var entries = comparison.Entries.Where(entry => entry.Group == group).ToList();
             if (entries.Count == 0) continue;
             Line();
-            console.MarkupLine($"[{(group == ComparisonGroup.Changed ? "yellow" : "red")}]{title} ({entries.Count})[/]");
+            console.MarkupLine($"[{(group == Finding.Changed ? "yellow" : "red")}]{title} ({entries.Count})[/]");
             foreach (var entry in entries)
             {
                 Line();
@@ -38,7 +39,7 @@ internal static class ComparisonOutput
             if (names.Count != 0)
                 Line($"{title}: {string.Join(", ", names.Take(MostRules))}{(names.Count > MostRules ? $" and {names.Count - MostRules} more" : "")}");
         foreach (var note in comparison.Notes) Line($"Note: {note}");
-        Line($"{comparison.Count(ComparisonGroup.Lost)} lost, {comparison.Count(ComparisonGroup.Changed)} changed, {comparison.Count(ComparisonGroup.Unmatched)} unmatched. "
+        Line($"{comparison.Count(Finding.Lost)} lost, {comparison.Count(Finding.Changed)} changed, {comparison.Count(Finding.Unmatched)} unmatched. "
             + $"{DocsComparison.Number(comparison.Kept, "claim")} kept {(comparison.Kept == 1 ? "its" : "their")} evidence, and {comparison.Added} {(comparison.Added == 1 ? "is" : "are")} new.");
     }
 

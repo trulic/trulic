@@ -3,6 +3,7 @@ using Spectre.Console.Cli;
 using Trulic.Cli;
 using Trulic.Cli.Build;
 using Trulic.Cli.Commands;
+using Trulic.Cli.ComparePolicy;
 using Trulic.Cli.Output;
 using Trulic.Cli.ProofChecking;
 using Trulic.Verification;
@@ -18,20 +19,21 @@ if (InternalProofWorker.TryRun(args) is { } workerExitCode)
 
 CliOutput.ConfigureRedirectedWidth(AnsiConsole.Console, System.Console.IsOutputRedirected);
 
+var arguments = CliApp.Arguments(args, out var compare);
 var app = new CommandApp();
 
 app.Configure(config =>
 {
     CliApp.Configure(config);
-    if (args is ["compare", "policy" or "limits", ..])
+    if (compare == CompareRoute.Change)
         config.SetExceptionHandler((exception, _) => ChangeReport.Error(args.Contains("--json", StringComparer.Ordinal),
             exception is CommandParseException or CommandRuntimeException
                 ? ChangeReport.InvalidArguments(args[1]) : "The comparison could not finish."));
-    if (args is ["compare", "revisions", ..])
+    if (compare == CompareRoute.Revisions)
         config.SetExceptionHandler((exception, _) => CompareRevisionsCommand.Error(
             args.Contains("--json", StringComparer.Ordinal), exception is CommandParseException or CommandRuntimeException
                 ? CompareRevisionsCommand.Invalid : "The comparison could not finish."));
-    if (args is ["compare", "rules", ..])
+    if (compare == CompareRoute.Rules)
     {
         config.SetExceptionHandler((exception, _) => exception is CommandParseException or CommandRuntimeException
             ? CompareRulesCommand.InvalidArguments()
@@ -63,4 +65,4 @@ Console.CancelKeyPress += (_, press) =>
     catch (ObjectDisposedException) { /* The command already returned. */ }
 };
 
-return await app.RunAsync(CliApp.Arguments(args), cancellation.Token).ConfigureAwait(false);
+return await app.RunAsync(arguments, cancellation.Token).ConfigureAwait(false);
