@@ -393,6 +393,7 @@ OPTIONS:
         --app <FILE>             Inspect a built .NET application or library
         --assembly <FILE>        Include a domain library or helper assembly. Repeat for each file
         --entry <METHOD>         Add a production entry point by Type.Method in the application. Repeat for each method
+        --host-report <FILE>     Compare an explicit host test report with the selected application and rules. Repeat for each file
         --test <FILE>            Inspect a test assembly separately. Repeat for each file
         --test-entry <METHOD>    Add a test entry point by Type.Method. Repeat for each method
 
@@ -452,6 +453,7 @@ OPTIONS:
         --app <FILE>             Inspect a built .NET application or library
         --assembly <FILE>        Include a domain library or helper assembly. Repeat for each file
         --entry <METHOD>         Add a production entry point by Type.Method in the application. Repeat for each method
+        --host-report <FILE>     Compare an explicit host test report with the selected application and rules. Repeat for each file
         --test <FILE>            Inspect a test assembly separately. Repeat for each file
         --test-entry <METHOD>    Add a test entry point by Type.Method. Repeat for each method
         --callers                Show direct Trulic callers and selected .NET paths

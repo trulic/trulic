@@ -8,7 +8,7 @@ _Project: `examples`_
 
 - boundary · `RadiusKm` · verified
 
-**Evidence in this build** · source `2275c00c7502`
+**Evidence in this build** · source `e2d290759c12`
 
 - **Build:** passed
 - **Examples:** 2 passed ([RadiusKm](Examples.AliasVerification.md#/declarations/alias/5261646975734b6d) 2)

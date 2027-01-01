@@ -13,6 +13,7 @@
 - [Check business decisions](#check-business-decisions)
 - [Review a business decision in VS Code](#review-a-business-decision)
 - [Trace calls from a .NET application](#trace-calls-from-a-net-application)
+- [Review a host test](#review-a-host-test)
 - [Compare two rules](#compare-two-rules)
 - [Compare the evidence of two builds](#compare-the-evidence-of-two-builds)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
@@ -385,6 +386,56 @@ A known path stays visible even when another call is unknown.
 Use a production domain library from the same source, settings, `impl` files and toolchain.
 A comment edit can invalidate that match. An older library without method metadata or an `in-host` build gives no confirmed path.
 The report is advisory. Run `trulic compile` to verify the rules.
+
+## Review a host test
+
+Checkout refuses an underpayment but saves the order as paid. A retry for the full price would hide the wrong save.
+[Export the test](../integration/README.md#export-a-host-test) and inspect the first difference from the domain project or workspace.
+
+```sh
+trulic map --app Checkout.dll --assembly Domain.dll --host-report checkout.json
+trulic show Commerce.Orders.Order.Pay --app Checkout.dll --assembly Domain.dll --host-report checkout.json
+```
+
+Use the binaries from the test. Repeat `--assembly` for helpers and `--host-report` for separate reports.
+Use only reports from tests you trust. The test author selects the binaries and the rule to compare.
+A possible path under Production or Tests says nothing about which steps ran.
+
+`map` shows all cases. `show` keeps the full case for a selected command, type or module.
+For example, the payment case can show this excerpt:
+
+```text
+  Case 1 — differs
+    1. transition:Commerce.Orders.Order.Pay — differs
+      First difference — Status
+      Compared — answers, rejection details, Id, Total, Status (case only), events
+      Ignored — DueAt
+      Guide — docs/generated/Commerce.Orders.md#/entities/Order/command/Pay
+    2. transition:Commerce.Orders.Order.Pay — not run
+```
+
+`agrees` covers only the parts that the step compared. A case stops at its first difference.
+A failed reset, call or read gives no verdict. Later steps in that case did not run.
+For a link, [build the matching guide](#inspect-one-rule-before-an-edit) with JSON and Markdown or HTML.
+
+Use `--json` to read `host.observations.reports` in file order.
+Each report identifies the test, application revision and domain binary when available.
+The report status describes the match. Read the separate case and step results for the comparison.
+
+| Status | What to check |
+|---|---|
+| `current` | Read each step, the fields it compared or ignored and the first difference. |
+| `absent` | Supply a report file that includes the selected rule. |
+| `unavailable` | Export a readable report with a supported version. |
+| `staleApplication` | Select the same set of application, domain and helper binaries. |
+| `staleRule` | Check the domain library against the current source, settings, implementations and toolchain. |
+| `unresolved` | Use a generated command. A custom step or a command without production metadata has no confirmed target. |
+
+A step with `match: "unresolved"` keeps its test result but has no rule or guide link.
+A missing or invalid guide page removes the link. The comparison stays visible.
+
+Neither command runs a test or changes the guide. The exit code reports command errors.
+The test runner reports failures. A host test cannot prove a rule or establish production use.
 
 ## Compare two rules
 

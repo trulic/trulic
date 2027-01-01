@@ -39,6 +39,20 @@ public class RuleShapeTests
     private static T Restored<T>(string json) => new DomainRestorer().Restore<T>(JsonDocument.Parse(json).RootElement).Value;
 
     [Fact]
+    public async Task A_Difference_At_The_Root_Names_The_Map_Without_Its_Key()
+    {
+        var host = new Host<TrulicMap<string, int>, int>((state, _) => (state.Set("private", 9), HostAnswer.Accepted));
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(host,
+            (state, step) => state.Set("private", step), [new("save", TrulicMap.Empty<string, int>(), [2])]));
+        var test = GetType().GetMethod(nameof(A_Difference_At_The_Root_Names_The_Map_Without_Its_Key))!;
+        var json = failure.Report.ToJson(test, GetType().Assembly);
+        using var report = JsonDocument.Parse(json);
+        var step = report.RootElement.GetProperty("cases")[0].GetProperty("steps")[0];
+        Assert.Equal("TrulicMap", step.GetProperty("difference").GetString());
+        Assert.DoesNotContain("private", json);
+    }
+
+    [Fact]
     public async Task A_Read_Model_Takes_Events_As_Steps()
     {
         HostCase<StockLevel, StockEvent>[] cases =

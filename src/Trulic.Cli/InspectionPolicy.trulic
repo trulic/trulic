@@ -25,3 +25,29 @@ pure ReachOf(current: Boolean, found: Boolean, complete: Boolean): Reach {
     (current: true, found: false, complete: true) == Reach.NoPathFound
   }
 }
+
+enum HostMatch {
+  Current
+  StaleApplication
+  StaleRule
+  Unresolved
+}
+
+/// A test can describe a comparison only for the application and command that the reviewer selected.
+pure MatchOf(sameApplication: Boolean, identified: Boolean, sameRule: Boolean): HostMatch {
+  if (!sameApplication) {
+    return HostMatch.StaleApplication
+  }
+  if (!identified) {
+    return HostMatch.Unresolved
+  }
+  return sameRule ? HostMatch.Current : HostMatch.StaleRule
+
+  verify "a test cannot supply a missing identity or cross a revision" {
+    (sameApplication: false, identified: true, sameRule: true) == HostMatch.StaleApplication
+    (sameApplication: false, identified: false, sameRule: false) == HostMatch.StaleApplication
+    (sameApplication: true, identified: false, sameRule: false) == HostMatch.Unresolved
+    (sameApplication: true, identified: true, sameRule: false) == HostMatch.StaleRule
+    (sameApplication: true, identified: true, sameRule: true) == HostMatch.Current
+  }
+}

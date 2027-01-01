@@ -22,6 +22,9 @@ public class MapOptions : CommandSettings
     [CommandOption("--entry <METHOD>"), Description("Add a production entry point by Type.Method in the application. Repeat for each method")]
     public string[] Entries { get; init; } = [];
 
+    [CommandOption("--host-report <FILE>"), Description("Compare an explicit host test report with the selected application and rules. Repeat for each file")]
+    public string[] HostReports { get; init; } = [];
+
     [CommandOption("--test <FILE>"), Description("Inspect a test assembly separately. Repeat for each file")]
     public string[] Tests { get; init; } = [];
 
@@ -47,17 +50,20 @@ internal static class InspectionCommand
     {
         try
         {
-            if (options.App is null && (options.Assemblies.Length + options.Entries.Length + options.Tests.Length > 0))
+            if (options.App is null && (options.Assemblies.Length + options.Entries.Length + options.Tests.Length + options.HostReports.Length > 0))
                 throw new InvalidDataException("Select the application with --app.");
             if (options.Tests.Length == 0 && options.TestEntries.Length > 0)
                 throw new InvalidDataException("Select a test assembly with --test.");
             var root = TrulicRoot.Find(CommandInput.StartDirectory) ?? throw new InvalidDataException("No trulic.json found.");
-            var map = SourceMap.Read(root, options is ShowOptions, token);
+            var map = SourceMap.Read(root, options is ShowOptions || options.HostReports.Length > 0, token);
             using var calls = new HostCalls();
             var host = options.App is null ? null : calls.Inspect(options, map.Declarations, token);
+            var selected = options is ShowOptions single ? map.Select(single.Target) : null;
+            if (host is not null)
+                host = host with { Observations = HostObservations.Read(options.HostReports, host, calls, map, root, selected?.Target) };
             if (options is ShowOptions show)
             {
-                var view = RuleView.Read(root, map, map.Select(show.Target), show, host);
+                var view = RuleView.Read(root, map, selected!, show, host);
                 if (options.Json) Console.WriteLine(JsonSerializer.Serialize(view, Options));
                 else WriteView(view, show);
             }
@@ -115,10 +121,10 @@ internal static class InspectionCommand
         }
         foreach (var other in contract.Otherwise) Console.WriteLine($"  {other}");
         Console.WriteLine($"Guide — {view.Guide.State} {view.Guide.Reason ?? view.Guide.Link}".TrimEnd());
+        if (view.Host is { } host) WriteScope(host);
         if (view.Callers is { } callers)
         {
             Console.WriteLine("Trulic callers — " + (callers.Length == 0 ? "none found" : string.Join(", ", callers.Select(t => t.Selector))));
-            if (view.Host is { } host) WriteScope(host);
             if (view.Paths is { } paths)
             {
                 WritePath("Production", paths.Production);
@@ -189,6 +195,7 @@ internal static class InspectionCommand
         Console.WriteLine($"Application {host.ApplicationRevision}");
         Write("Production", host.Production);
         if (host.Tests is { } tests) Write("Tests", tests);
+        if (host.Observations is { } observations) WriteObservations(observations);
 
         static void Write(string label, SearchScope scope)
         {
@@ -196,6 +203,38 @@ internal static class InspectionCommand
             foreach (var file in scope.Assemblies) Console.WriteLine($"  {file.Name}  {file.Sha256}");
             foreach (var root in scope.Roots) Console.WriteLine($"  Entry {root}");
             foreach (var reason in scope.Unknown) Console.WriteLine($"  Unknown — {reason}");
+        }
+    }
+
+    private static void WriteObservations(HostObservations observations)
+    {
+        static string Phrase(string status) => status switch
+        {
+            "noVerdict" => "no verdict",
+            "notRun" => "not run",
+            "staleApplication" => "application revision differs",
+            "staleRule" => "rule revision differs",
+            _ => status,
+        };
+
+        Console.WriteLine(observations.Scope);
+        foreach (var report in observations.Reports)
+        {
+            Console.WriteLine($"Host test{(report.Test is null ? "" : " " + report.Test)} — {Phrase(report.Status)}");
+            if (report.ApplicationRevision is not null)
+                Console.WriteLine($"  Application {report.ApplicationRevision}  Domain {report.DomainRevision}");
+            foreach (var item in report.Cases ?? [])
+            {
+                Console.WriteLine($"  Case {item.Number} — {Phrase(item.Result)}");
+                foreach (var (index, step) in item.Steps.Index())
+                {
+                    Console.WriteLine($"    {index + 1}. {step.Rule ?? "Unresolved command"} — {Phrase(step.Result)}");
+                    if (step.Difference is not null) Console.WriteLine($"      First difference — {step.Difference}");
+                    if (step.Compared is { } parts) Console.WriteLine($"      Compared — {string.Join(", ", parts)}");
+                    if (step.Ignored is { Length: > 0 } ignored) Console.WriteLine($"      Ignored — {string.Join(", ", ignored)}");
+                    if (step.Compared is not null) Console.WriteLine($"      Guide — {step.Guide ?? "unavailable"}");
+                }
+            }
         }
     }
 

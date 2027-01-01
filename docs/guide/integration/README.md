@@ -844,6 +844,36 @@ Not exposed: DueAt.
 
 [The subscription sample](../../../samples/subscription-billing/Billing.Tests/HostCheckTests.cs) checks an API with PostgreSQL and finds a cancellation that is not saved. [ADR-0116](../../adr/0116-check-a-host-in-its-own-tests.md) gives the reasons.
 
+#### Export a host test
+
+Keep the report when a test fails. This excerpt replaces the call in the test above.
+Here `cases` holds the same cases and `OrderService` belongs to the application under test.
+
+```csharp
+var test = GetType().GetMethod(nameof(TheHostFollowsTheRules))!;
+void Save(HostReport report) =>
+    File.WriteAllText("checkout.json", report.ToJson(test, typeof(OrderService).Assembly));
+
+try
+{
+    Save(await HostCheck.RunAsync(new OrderHost(db, service),
+        (order, command) => OrderTransitions.Apply(order, command), cases));
+}
+catch (HostCheckException failure)
+{
+    Save(failure.Report);
+    throw;
+}
+```
+
+Use a separate file for each run. Give `ToJson` the loaded application assembly and each helper assembly that the reviewer will select.
+It includes the library of the state automatically. Use a Release build with a separate domain library.
+Keep the binaries with the report. The recipient needs them to [review the test](../tooling/README.md#review-a-host-test).
+
+The export identifies the test by its type and method. It numbers cases and steps from one in the order you gave them.
+Keep identifiers safe to share. The export omits case names, input and result values, map keys and exception text.
+The local test log can still hold private data.
+
 ## Implement a library primitive in C#
 
 Use an `extern` module when a library supplies a deterministic operation

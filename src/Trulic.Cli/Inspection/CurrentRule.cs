@@ -23,6 +23,10 @@ internal sealed class CurrentRule
     internal string[] Required { get; } = [];
     internal int? ProtectedClaims { get; }
 
+    internal string? Anchor(Target target, DocModule module) => target.Kind == "module" ? "" : target.Owner is not null
+        ? CommandAnchor ?? $"/{Section}/{target.Owner}/command/{ReaderPage.CommandId(target.Key)}"
+        : module.DeclarationLinks.FirstOrDefault(l => l.Target.Kind == target.Kind && l.Target.Name == target.Key)?.Target.Anchor;
+
     internal bool Matches(Target target, DocDecisionTarget link) =>
         Locations.Contains(link.Location) || target.Owner is null && link.Location.Module == target.Module &&
         (target.Kind == "module" || link.Declaration == target.Key && link.OnValue == (target.Kind is "function" or "const"));

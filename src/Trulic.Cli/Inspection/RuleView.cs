@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Trulic.Cli.Commands;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 
@@ -85,11 +84,7 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
                 }
                 if ((options.Mutation || view) && owners.Length > 0) mutation = DocMutationCounts.Total(owners);
             }
-            var link = target.Kind == "module" ? "" : target.Owner is not null
-                ? source.CommandAnchor ?? $"/{source.Section}/{target.Owner}/command/{ReaderPage.CommandId(target.Key)}"
-                : module.DeclarationLinks.FirstOrDefault(l => l.Target.Kind == target.Kind && l.Target.Name == target.Key)?.Target.Anchor;
-            string? Link(string? anchor) => anchor is null || item.Paths?.Production.Reason is not null ? null :
-                evidence.Link(module.Name + ".md", anchor) ?? evidence.Link("index.html", "m-" + module.Name + anchor);
+            string? Link(string? anchor) => evidence.Link(item, anchor);
             var decisions = map.Docs.Decisions.Where(d => !d.Restricted && d.Targets.Any(t => source.Matches(target, t)));
             var questions = Items(page, "policyQuestions").Where(q =>
                 (string?)q["rule"]?["kind"] == (target.Owner is null ? target.Kind : source.Section switch
@@ -100,7 +95,7 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
                 (string?)q["rule"]?["name"] == (target.Owner ?? target.Key) &&
                 (string?)q["command"] == (target.Owner is null ? null : target.Key) &&
                 (string?)q["rule"]?["module"] == target.Module);
-            return new(1, target, item.Revision, source.Contract, new(evidence.State, evidence.Reason, Link(link)),
+            return new(1, target, item.Revision, source.Contract, new(evidence.State, evidence.Reason, Link(source.Anchor(target, module))),
                 callers && target.Kind != "module" ? map.Index.Callers(target) : null, host, item.Paths,
                 showExamples ? examples : null, showExamples ? claims : null, hidden is null ? null : item.VerificationExamples, hidden, counts,
                 obligations, mutation,

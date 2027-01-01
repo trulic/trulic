@@ -15,6 +15,7 @@ internal sealed record HostScope(string ApplicationRevision, SearchScope Product
 {
     public const string Limit = "Possible calls in the selected assemblies only. A path does not show what ran. Other consumers can call a library. Framework and Trulic runtime internals, including callbacks, are outside this search.";
     public string Scope { get; } = Limit;
+    public HostObservations? Observations { get; init; }
 }
 internal sealed record CallPath(string Status, string[]? Call, string[]? Check, string? Reason);
 internal sealed record RulePaths(CallPath Production, CallPath? Tests);
@@ -103,6 +104,10 @@ internal sealed class HostCalls : IDisposable
                 images.Any(i => i.Input.Stamp is not null) ? "Rule revision differs." : "No stamped method for this rule.");
         }
     }
+
+    internal bool Implements(Declaration item, string domain) =>
+        _rules.Any(pair => !pair.Value.Question && pair.Value.Target == item.Target && pair.Value.Stamp == item.Revision &&
+            _images[pair.Key.Module.Assembly.Name.FullName] is { Test: false } image && image.Input.Sha256 == domain);
 
     public HostScope Inspect(MapOptions options, List<Declaration> declarations, CancellationToken token)
     {

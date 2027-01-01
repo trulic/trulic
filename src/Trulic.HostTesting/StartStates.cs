@@ -36,10 +36,25 @@ internal static class StartStates
     public static bool AreRedacted(object state) =>
         BlockOf(state)?.GetCustomAttribute<TrulicEntryStatesAttribute>()?.Field is { } field && Values.Redacts(state, field);
 
-    /// <summary>The generated <c>{Type}Transitions</c> class, whose name has no type parameters.</summary>
-    private static Type? BlockOf(object state)
+    internal static RecordedCommand? Command(Type state, Type step)
     {
-        var type = StateType(state.GetType());
+        if (step.DeclaringType is not { Name: "Command" } command || command.DeclaringType != state ||
+            step.BaseType != command || BlockOf(state) is not { } block)
+            return null;
+
+        // Only a machine with unique command names has a generated Command union.
+        foreach (var method in block.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+            if (method.GetCustomAttribute<TrulicRuleAttribute>() is { Question: false, Owner: { } owner } rule &&
+                rule.Key == step.Name)
+                return new(rule.Module, owner, rule.Key);
+        return null;
+    }
+
+    private static Type? BlockOf(object state) => BlockOf(StateType(state.GetType()));
+
+    /// <summary>The generated <c>{Type}Transitions</c> class, whose name has no type parameters.</summary>
+    private static Type? BlockOf(Type type)
+    {
         return type.Assembly.GetType($"{type.FullName!.Split('`')[0]}Transitions") is { } block && block.IsDefined(typeof(TrulicGeneratedAttribute))
             ? block
             : null;

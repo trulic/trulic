@@ -34,6 +34,10 @@ internal sealed record GuideEvidence(string State, string? Reason, JsonObject? A
         }
     }
 
+    internal string? Link(Declaration item, string? anchor) =>
+        anchor is null || item.Paths?.Production.Reason is not null ? null :
+            Link(item.Target.Module + ".md", anchor) ?? Link("index.html", "m-" + item.Target.Module + anchor);
+
     internal string? Link(string file, string anchor)
     {
         if (!_pages.TryGetValue(file, out var text)) _pages[file] = text = Page(file);
@@ -46,14 +50,14 @@ internal sealed record GuideEvidence(string State, string? Reason, JsonObject? A
     private string? Page(string file)
     {
         if (Artifact?["files"] is not JsonArray files || Path.GetFileName(file) != file) return null;
-        var entry = files.SingleOrDefault(e => (string?)e?["name"] == file);
-        if (entry?["sha256"] is not JsonValue digest) return null;
         try
         {
+            var entry = files.SingleOrDefault(e => (string?)e?["name"] == file);
+            if (entry?["sha256"] is not JsonValue digest) return null;
             var text = File.ReadAllText(Path.Combine(Folder, file));
             if (Digest.OfText(text) == (string?)digest) return text;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or JsonException) { }
         return null;
     }
 }

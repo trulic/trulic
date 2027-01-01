@@ -121,6 +121,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0114. Bind ASP.NET Core requests in a package of its own](0114-aspnetcore-adapter.md)
 - [0116. Check a host in the test framework of its team](0116-check-a-host-in-its-own-tests.md)
 - [0124. Trace calls from the selected .NET application](0124-trace-calls-from-managed-assemblies.md)
+- [0136. Link host tests to the application and rule they compare](0136-link-host-tests-to-their-build.md)
 
 ## Compiler and verification runtime
 
