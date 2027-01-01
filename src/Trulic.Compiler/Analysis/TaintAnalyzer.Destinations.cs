@@ -282,7 +282,7 @@ public static partial class TaintAnalyzer
 
         var count = name is Cardinality or MappedCount;
         if (count && source is BoundSet { Elements.Length: < 2 }) return [];
-        var selected = PathTags(owner, path, context);
+        var selected = PathTags(owner, path, context, out var countedSet);
         var selection = Qualify(owner, path, context);
         if (source is BoundReference binding && scope.Selector(binding.Name) is { } select)
         {
@@ -318,6 +318,8 @@ public static partial class TaintAnalyzer
                 };
                 return Project(member.Object, mapped + (tail is null ? "" : "|" + tail), caller, context, scope);
             }
+            if (path.EndsWith(SetMembership, StringComparison.Ordinal))
+                selected.UnionWith(FieldTags(member.Object.Type, [member.Member], context));
             var prefix = member.Member + "|";
             if (name == Element && ResolveSubjectType(member.Object, caller, context, scope) is { } receiver
                 && !context.Analysis.DeclaresMember(receiver, member.Member))
@@ -361,6 +363,9 @@ public static partial class TaintAnalyzer
         if ((count || name == SetMembership) && owner is not null
             && context.Analysis.ResolveBaseType(owner)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Set" })
         {
+            // Resolve local and helper results before assuming that set equality can affect the count.
+            if (countedSet is not null && source is BoundSet or BoundCall)
+                selected.UnionWith(context.Contents(countedSet));
             if (source is BoundSet literal)
             {
                 foreach (var item in literal.Elements)
@@ -518,6 +523,25 @@ public static partial class TaintAnalyzer
                 foreach (var write in Destinations.Writes(owner, part, context))
                 {
                     var readPath = AtWrite(owner, path, write.Path, context);
+                    // Project each field of an updated set element so a write replaces only its own dependency.
+                    if (readPath.EndsWith(SetMembership, StringComparison.Ordinal))
+                    {
+                        var prefix = readPath.Substring(0, readPath.Length - SetMembership.Length);
+                        if (write.Path.StartsWith(prefix, StringComparison.Ordinal))
+                        {
+                            var type = owner;
+                            foreach (var stepName in prefix.Split(['|'], StringSplitOptions.RemoveEmptyEntries))
+                                if (type is not null) type = StepType(type, stepName, context);
+                            if (type is not null && context.Analysis.DeclarationOf(type) is { IsRecord: true } element)
+                            {
+                                foreach (var field in element.FieldNames)
+                                    selected.UnionWith(Project(source, prefix + field + "|" + SetMembership, caller, context, scope));
+                                return selected;
+                            }
+                            selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
+                            continue;
+                        }
+                    }
                     // A key can replace an existing entry or insert a new one. The value cannot change the size.
                     if ((readPath.EndsWith("|" + Cardinality, StringComparison.Ordinal) || readPath.EndsWith("|" + MappedCount, StringComparison.Ordinal))
                         && write.Path == readPath.Substring(0, readPath.LastIndexOf('|') + 1) + Entry + "|Key")
@@ -525,9 +549,7 @@ public static partial class TaintAnalyzer
                         selected.UnionWith(Project(update.Base, write.Path, caller, context, scope));
                         selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
                     }
-                    else if (write.Path == readPath || write.Path.StartsWith(readPath + "|", StringComparison.Ordinal)
-                        || readPath.EndsWith(SetMembership, StringComparison.Ordinal)
-                            && write.Path.StartsWith(readPath.Substring(0, readPath.Length - SetMembership.Length), StringComparison.Ordinal))
+                    else if (write.Path == readPath || write.Path.StartsWith(readPath + "|", StringComparison.Ordinal))
                         selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
                     else if (readPath.StartsWith(write.Path + "|", StringComparison.Ordinal))
                     {
@@ -545,6 +567,7 @@ public static partial class TaintAnalyzer
             if (!replaced) selected.UnionWith(Project(update.Base, selection, caller, context, scope));
             return selected;
         }
+        if (countedSet is not null) selected.UnionWith(context.Contents(countedSet));
         foreach (var input in InferDirectTags(source, caller, context, scope))
         {
             if (projectsField && TryParseParamMarker(input, out _, out var direct) && direct)
@@ -676,18 +699,21 @@ public static partial class TaintAnalyzer
         return member;
     }
 
-    private static HashSet<string> PathTags(BoundType? owner, string path, TaintContext context)
+    private static HashSet<string> PathTags(BoundType? owner, string path, TaintContext context, out BoundType? countedSet)
     {
+        countedSet = null;
+        // Splitting a key into fields tracks writes. Only an explicit member read contributes its field tag.
+        if (path.EndsWith(SetMembership, StringComparison.Ordinal)) return [];
         BoundType? foldInput = null;
         var tags = new HashSet<string>();
         foreach (var step in path.Split('|'))
         {
             if (owner is null) break;
-            if (step is Cardinality or MappedCount or SetMembership)
+            if (step is Cardinality or MappedCount)
             {
                 // A count reads equality fields. A projection of Values reads the fields that the selector chooses.
                 if (step == Cardinality && context.Analysis.ResolveBaseType(owner)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Set" })
-                    tags.UnionWith(context.Contents(owner));
+                    countedSet = owner;
                 return tags;
             }
             if (step.StartsWith(FoldNode, StringComparison.Ordinal))

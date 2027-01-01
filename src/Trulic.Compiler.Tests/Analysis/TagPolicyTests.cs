@@ -971,7 +971,50 @@ public class TagPolicyTests
             """, (11, "Blocked.return"));
     }
 
+    [Fact]
+    public void SetMembershipReadsOnlyTheEqualityFieldsLeftAfterAnUpdate()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { @Contact Parts: List<Tree> }
+            shape Key { Id: Integer, Code: Integer }
+            shape Pair { Left: Key, Right: Key }
+            private pure Make(n: Integer): Key { return Key { Id: n, Code: 0 } }
+            private pure Show(n: @Analytics Integer): Integer { return n }
+            pure Count(t: Tree, k: Key, p: Pair): Integer {
+                return fold t { Tree { Parts: ps } =>
+                    Show(Set<Key> { k, Make(ps.Length) with { Code: 1 } }.Length) +
+                    Show(Set<Key> { k, Make(ps.Length) with { Id: 1 } }.Length) +
+                    Show(Set<Pair> { p, Pair { Left: Make(ps.Length), Right: k } with { Left.Code: 1 } }.Length) +
+                    Show(Set<Pair> { p, Pair { Left: Make(ps.Length), Right: k } with { Left.Id: 1 } }.Length)
+                }
+            }
+            """, (11, "Show.n"), (13, "Show.n"));
+    }
+
     [Theory]
+    [InlineData("Set<User> {}")]
+    [InlineData("Set<User> { user }")]
+    public void FixedSetSizeStaysPublicThroughLocalNames(string set)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { Name: String, @Contact Email: String }
+            private pure Built(user: User): Set<User> { return {{set}} }
+            pure Size(user: User): @Analytics Integer {
+                let xs = {{set}}
+                let ys = xs
+                return xs.Length + ys.Values.Length + Built(user).Length
+            }
+            """);
+    }
+
+    [Theory]
+    [InlineData("Set<String> { a.Email, b.Name }.Length")]
     [InlineData("Set<User> { a, b }.Length")]
     [InlineData("Set<User> { a, b }.Values.Length")]
     [InlineData("users.add(a).Values.sum(_ => 1)")]
@@ -994,6 +1037,7 @@ public class TagPolicyTests
     [InlineData("Set<User> { user }.Values")]
     [InlineData("Set<User> {}.union(users).Values")]
     [InlineData("users.intersect(Set<User> { user }).Values")]
+    [InlineData("users.intersect(Set<User> { user with { Name: \"ok\" } }).Values")]
     [InlineData("users.intersect(Set<User> { user }).Values.take(2).map(u => u)")]
     [InlineData("users.except(Set<User> {}).Values")]
     public void SetValuesPreserveTheSelectedField(string values)
