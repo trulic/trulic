@@ -24,7 +24,7 @@ _Project: `src/Trulic.Cli`_
 - a witness or a table check explains an otherwise quiet result · `PrintMessage` · verified
 - the terminal must permit color · `UseColor` · verified
 
-**Evidence in this build** · source `6fbde467a6ef`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 46 passed ([ProgressStyleOf](Trulic.Cli.OutputPolicy.md#/declarations/function/50726f67726573735374796c654f66) 4, [HeartbeatDue](Trulic.Cli.OutputPolicy.md#/declarations/function/486561727462656174447565) 6, [AnnotationCommandOf](Trulic.Cli.OutputPolicy.md#/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66) 3, [DiagnosticMark](Trulic.Cli.OutputPolicy.md#/declarations/function/446961676e6f737469634d61726b) 3, [ResultMark](Trulic.Cli.OutputPolicy.md#/declarations/function/526573756c744d61726b) 4, [CheckLabel](Trulic.Cli.OutputPolicy.md#/declarations/function/436865636b4c6162656c) 6, [NeedsAttention](Trulic.Cli.OutputPolicy.md#/declarations/function/4e65656473417474656e74696f6e) 6, [PrintResult](Trulic.Cli.OutputPolicy.md#/declarations/function/5072696e74526573756c74) 6, [PrintMessage](Trulic.Cli.OutputPolicy.md#/declarations/function/5072696e744d657373616765) 4, [UseColor](Trulic.Cli.OutputPolicy.md#/declarations/function/557365436f6c6f72) 4)

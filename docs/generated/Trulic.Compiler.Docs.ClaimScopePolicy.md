@@ -17,7 +17,7 @@ _Project: `src/Trulic.Compiler`_
 - One class for each claim result and module badge · `BadgeClass` · verified
 - Other bracketed text is not a badge · `BadgeClass` · verified
 
-**Evidence in this build** · source `6fbde467a6ef`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 22 passed ([Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 10, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 12)
@@ -105,10 +105,10 @@ Only this module uses these declarations: another module cannot import them, and
 
 ## Verification work
 
-- `Trulic.Compiler.Docs.ClaimScopePolicy.Describe` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 10, Boundary 4, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 12, Boundary 6, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.ClaimScopePolicy.Describe` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 2, failures 0, unresolved 2.
-- Inputs from the budget 30. Evaluator calls 30, emitted calls 0, reused observations 0.
+- Inputs from the budget 20. Evaluator calls 20, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

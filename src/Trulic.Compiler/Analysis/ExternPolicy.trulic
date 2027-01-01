@@ -1,0 +1,93 @@
+module Trulic.Compiler.Analysis.ExternPolicy
+
+private pure MisplacedImplementation(external: Boolean, hasImplementation: Boolean): Boolean {
+  return !external && hasImplementation
+
+  verify "only an extern module can bind a file" {
+    (external: true, hasImplementation: true) == false
+    (external: false, hasImplementation: true) == true
+    (external: false, hasImplementation: false) == false
+  }
+}
+
+private enum Placement {
+  Allowed
+  InspectExtern
+  OutsideExtern
+  ReservedReturn
+  NonExternMember
+}
+
+/// An extern module admits its functions and their result vocabularies.
+private pure PlacementOf(external: Boolean, kind: String, returnsResult: Boolean): Placement {
+  return match (external, kind, returnsResult) {
+    (true, "extern", _) => Placement.InspectExtern
+    (true, "error", _) => Placement.Allowed
+    (true, "union", _) => Placement.Allowed
+    (true, "enum", _) => Placement.Allowed
+    (true, _, _) => Placement.NonExternMember
+    (false, "extern", _) => Placement.OutsideExtern
+    (false, _, true) => Placement.ReservedReturn
+    (_, _, _) => Placement.Allowed
+  }
+
+  verify "the module determines which declarations it admits" {
+    (external: true, kind: "extern", returnsResult: false) == Placement.InspectExtern
+    (external: true, kind: "error", returnsResult: false) == Placement.Allowed
+    (external: true, kind: "union", returnsResult: false) == Placement.Allowed
+    (external: true, kind: "enum", returnsResult: false) == Placement.Allowed
+    (external: true, kind: "shape", returnsResult: false) == Placement.NonExternMember
+    (external: true, kind: "pure", returnsResult: true) == Placement.NonExternMember
+    (external: false, kind: "extern", returnsResult: true) == Placement.OutsideExtern
+    (external: false, kind: "contextual", returnsResult: true) == Placement.ReservedReturn
+    (external: false, kind: "pure", returnsResult: false) == Placement.Allowed
+  }
+}
+
+private shape ExternIssues {
+  InvalidChecks: Boolean
+  MissingVectors: Boolean
+  MissingReason: Boolean
+}
+
+private pure Inspect(
+  hasChecks: Boolean,
+  resultPair: Boolean,
+  exported: Boolean,
+  hasRows: Boolean,
+  reason: Option<String>
+): ExternIssues {
+  return ExternIssues {
+    InvalidChecks: hasChecks && !resultPair
+    MissingVectors: exported && !hasRows
+    MissingReason: exported && (reason == None || reason.Trim == "")
+  }
+
+  verify "independent problems on one extern" {
+    (hasChecks: true, resultPair: false, exported: true, hasRows: false, reason: None) == ExternIssues {
+      InvalidChecks: true
+      MissingVectors: true
+      MissingReason: true
+    }
+    (hasChecks: true, resultPair: true, exported: true, hasRows: true, reason: Some(" ")) == ExternIssues {
+      InvalidChecks: false
+      MissingVectors: false
+      MissingReason: true
+    }
+    (hasChecks: false, resultPair: false, exported: true, hasRows: false, reason: Some("audited")) == ExternIssues {
+      InvalidChecks: false
+      MissingVectors: true
+      MissingReason: false
+    }
+    (hasChecks: true, resultPair: false, exported: false, hasRows: false, reason: None) == ExternIssues {
+      InvalidChecks: true
+      MissingVectors: false
+      MissingReason: false
+    }
+    (hasChecks: true, resultPair: true, exported: true, hasRows: true, reason: Some("audited")) == ExternIssues {
+      InvalidChecks: false
+      MissingVectors: false
+      MissingReason: false
+    }
+  }
+}

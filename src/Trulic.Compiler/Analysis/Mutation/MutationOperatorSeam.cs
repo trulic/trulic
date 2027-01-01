@@ -1,57 +1,37 @@
+using Trulic.Runtime;
+
 namespace Trulic.Compiler.Analysis.Mutation;
 
 internal static class MutationOperatorSeam
 {
-    public static string? Rewrite(MutationOp op, string original)
+    // The enum parser also accepts member names such as "Less". Only the spelling in source is an operator.
+    private static Option<SwapToken> Parse(string original)
     {
-        switch (op)
-        {
-            case MutationOp.RelationalSwap:
-                switch (original)
-                {
-                    case "<": return "<=";
-                    case "<=": return "<";
-                    case ">": return ">=";
-                    case ">=": return ">";
-                    case "==": return "!=";
-                    case "!=": return "==";
-                    default: return null;
-                }
-            case MutationOp.ArithmeticSwap:
-                switch (original)
-                {
-                    case "+": return "-";
-                    case "-": return "+";
-                    case "*": return "/";
-                    case "/": return "*";
-                    default: return null;
-                }
-            case MutationOp.BooleanConnectiveSwap:
-                switch (original)
-                {
-                    case "&&": return "||";
-                    case "||": return "&&";
-                    default: return null;
-                }
-            case MutationOp.RoundingModeFlip:
-                switch (original)
-                {
-                    case "Ceiling": return "Floor";
-                    case "Floor": return "Ceiling";
-                    case "HalfUp": return "HalfDown";
-                    case "HalfDown": return "HalfUp";
-                    case "HalfEven": return "HalfUp";
-                    case "Truncate": return "Away";
-                    case "Away": return "Truncate";
-                    default: return null;
-                }
-            default:
-                return null;
-        }
+        var token = SwapTokenBoundary.TryParse(original);
+        return token.IsSome && SwapTokenBoundary.Format(token.Value) == original ? token : default;
     }
 
-    public static string? TypeKeepingFallback(MutationOp op, string original) =>
-        op == MutationOp.ArithmeticSwap && original == "*" ? "+" : null;
+    public static MutationOp? ClassifyBinaryOperator(string original)
+    {
+        var token = Parse(original);
+        if (token.IsNone) return null;
+        var kind = MutationFunctions.BinaryKind(token.Value);
+        return kind.IsSome ? kind.Value : null;
+    }
 
-    public static bool IsNegation(string op) => op is "!" or "not";
+    public static string? Rewrite(MutationOp op, string original)
+    {
+        var token = Parse(original);
+        if (token.IsNone) return null;
+        var replacement = MutationFunctions.Rewrite(op, token.Value);
+        return replacement == token.Value ? null : SwapTokenBoundary.Format(replacement);
+    }
+
+    public static string? TypeKeepingFallback(MutationOp op, string original)
+    {
+        var token = Parse(original);
+        if (token.IsNone) return null;
+        var fallback = MutationFunctions.TypeKeepingFallback(op, token.Value);
+        return fallback.IsSome ? SwapTokenBoundary.Format(fallback.Value) : null;
+    }
 }

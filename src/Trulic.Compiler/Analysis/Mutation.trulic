@@ -1,0 +1,171 @@
+module Trulic.Compiler.Analysis.Mutation
+
+private enum MutationOp {
+  RelationalSwap
+  ArithmeticSwap
+  BooleanConnectiveSwap
+  CheckOperandDrop
+  NegationRemoval
+  RoundingModeFlip
+  RejectionKindSwap
+  TableCellFlip
+  MatchArmResultStep
+  IntrinsicCallReplacement
+  CollationCapabilityElision
+  ArrowTargetSwap
+  ArrowGuardEdit
+  ArrowReorder
+  EventDeletion
+  EventReorder
+  ArgumentTransposition
+  ParameterTransposition
+  RoundingDigitStep
+  VariantValueStep
+  GuardDeletion
+  ConditionNegation
+  ArmReorder
+  CheckReorder
+  UpdateDeletion
+  UpdateLiteralStep
+}
+
+private enum SwapToken {
+  Less as "<"
+  AtMost as "<="
+  Greater as ">"
+  AtLeast as ">="
+  Equal as "=="
+  Unequal as "!="
+  Add as "+"
+  Subtract as "-"
+  Multiply as "*"
+  Divide as "/"
+  And as "&&"
+  Or as "||"
+  Ceiling
+  Floor
+  HalfUp
+  HalfDown
+  HalfEven
+  Truncate
+  Away
+}
+
+/// A binary operator and its replacement belong to the same family.
+private pure BinaryKind(token: SwapToken): Option<MutationOp> {
+  return match token {
+    SwapToken.Less => Some(MutationOp.RelationalSwap)
+    SwapToken.AtMost => Some(MutationOp.RelationalSwap)
+    SwapToken.Greater => Some(MutationOp.RelationalSwap)
+    SwapToken.AtLeast => Some(MutationOp.RelationalSwap)
+    SwapToken.Equal => Some(MutationOp.RelationalSwap)
+    SwapToken.Unequal => Some(MutationOp.RelationalSwap)
+    SwapToken.Add => Some(MutationOp.ArithmeticSwap)
+    SwapToken.Subtract => Some(MutationOp.ArithmeticSwap)
+    SwapToken.Multiply => Some(MutationOp.ArithmeticSwap)
+    SwapToken.Divide => Some(MutationOp.ArithmeticSwap)
+    SwapToken.And => Some(MutationOp.BooleanConnectiveSwap)
+    SwapToken.Or => Some(MutationOp.BooleanConnectiveSwap)
+    _ => None
+  }
+
+  verify "the family of each operator" {
+    (SwapToken.Less) == Some(MutationOp.RelationalSwap)
+    (SwapToken.AtMost) == Some(MutationOp.RelationalSwap)
+    (SwapToken.Greater) == Some(MutationOp.RelationalSwap)
+    (SwapToken.AtLeast) == Some(MutationOp.RelationalSwap)
+    (SwapToken.Equal) == Some(MutationOp.RelationalSwap)
+    (SwapToken.Unequal) == Some(MutationOp.RelationalSwap)
+    (SwapToken.Add) == Some(MutationOp.ArithmeticSwap)
+    (SwapToken.Subtract) == Some(MutationOp.ArithmeticSwap)
+    (SwapToken.Multiply) == Some(MutationOp.ArithmeticSwap)
+    (SwapToken.Divide) == Some(MutationOp.ArithmeticSwap)
+    (SwapToken.And) == Some(MutationOp.BooleanConnectiveSwap)
+    (SwapToken.Or) == Some(MutationOp.BooleanConnectiveSwap)
+    (SwapToken.Ceiling) == None
+  }
+}
+
+/// An operator outside the selected family stays unchanged.
+private pure Rewrite(kind: MutationOp, token: SwapToken): SwapToken {
+  return match (kind, token) {
+    (MutationOp.RelationalSwap, SwapToken.Less) => SwapToken.AtMost
+    (MutationOp.RelationalSwap, SwapToken.AtMost) => SwapToken.Less
+    (MutationOp.RelationalSwap, SwapToken.Greater) => SwapToken.AtLeast
+    (MutationOp.RelationalSwap, SwapToken.AtLeast) => SwapToken.Greater
+    (MutationOp.RelationalSwap, SwapToken.Equal) => SwapToken.Unequal
+    (MutationOp.RelationalSwap, SwapToken.Unequal) => SwapToken.Equal
+    (MutationOp.ArithmeticSwap, SwapToken.Add) => SwapToken.Subtract
+    (MutationOp.ArithmeticSwap, SwapToken.Subtract) => SwapToken.Add
+    (MutationOp.ArithmeticSwap, SwapToken.Multiply) => SwapToken.Divide
+    (MutationOp.ArithmeticSwap, SwapToken.Divide) => SwapToken.Multiply
+    (MutationOp.BooleanConnectiveSwap, SwapToken.And) => SwapToken.Or
+    (MutationOp.BooleanConnectiveSwap, SwapToken.Or) => SwapToken.And
+    (MutationOp.RoundingModeFlip, SwapToken.Ceiling) => SwapToken.Floor
+    (MutationOp.RoundingModeFlip, SwapToken.Floor) => SwapToken.Ceiling
+    (MutationOp.RoundingModeFlip, SwapToken.HalfUp) => SwapToken.HalfDown
+    (MutationOp.RoundingModeFlip, SwapToken.HalfDown) => SwapToken.HalfUp
+    (MutationOp.RoundingModeFlip, SwapToken.HalfEven) => SwapToken.HalfUp
+    (MutationOp.RoundingModeFlip, SwapToken.Truncate) => SwapToken.Away
+    (MutationOp.RoundingModeFlip, SwapToken.Away) => SwapToken.Truncate
+    (_, _) => token
+  }
+
+  verify "comparisons, arithmetic and connectives" {
+    (MutationOp.RelationalSwap, SwapToken.Less) == SwapToken.AtMost
+    (MutationOp.RelationalSwap, SwapToken.AtMost) == SwapToken.Less
+    (MutationOp.RelationalSwap, SwapToken.Greater) == SwapToken.AtLeast
+    (MutationOp.RelationalSwap, SwapToken.AtLeast) == SwapToken.Greater
+    (MutationOp.RelationalSwap, SwapToken.Equal) == SwapToken.Unequal
+    (MutationOp.RelationalSwap, SwapToken.Unequal) == SwapToken.Equal
+    (MutationOp.ArithmeticSwap, SwapToken.Add) == SwapToken.Subtract
+    (MutationOp.ArithmeticSwap, SwapToken.Subtract) == SwapToken.Add
+    (MutationOp.ArithmeticSwap, SwapToken.Multiply) == SwapToken.Divide
+    (MutationOp.ArithmeticSwap, SwapToken.Divide) == SwapToken.Multiply
+    (MutationOp.BooleanConnectiveSwap, SwapToken.And) == SwapToken.Or
+    (MutationOp.BooleanConnectiveSwap, SwapToken.Or) == SwapToken.And
+    (MutationOp.ArithmeticSwap, SwapToken.Equal) == SwapToken.Equal
+    (MutationOp.CheckOperandDrop, SwapToken.And) == SwapToken.And
+  }
+  verify "HalfEven enters the HalfUp and HalfDown pair" {
+    (MutationOp.RoundingModeFlip, SwapToken.HalfEven) == SwapToken.HalfUp
+    (MutationOp.RoundingModeFlip, SwapToken.HalfUp) == SwapToken.HalfDown
+    (MutationOp.RoundingModeFlip, SwapToken.HalfDown) == SwapToken.HalfUp
+    (MutationOp.RoundingModeFlip, SwapToken.Ceiling) == SwapToken.Floor
+    (MutationOp.RoundingModeFlip, SwapToken.Floor) == SwapToken.Ceiling
+    (MutationOp.RoundingModeFlip, SwapToken.Away) == SwapToken.Truncate
+    (MutationOp.RoundingModeFlip, SwapToken.Truncate) == SwapToken.Away
+  }
+  verify "two comparison swaps restore the operator" forall (token) {
+    assert it(MutationOp.RelationalSwap, it(MutationOp.RelationalSwap, token)) == token
+  }
+  verify "two arithmetic swaps restore the operator" forall (token) {
+    assert it(MutationOp.ArithmeticSwap, it(MutationOp.ArithmeticSwap, token)) == token
+  }
+  verify "two connective swaps restore the operator" forall (token) {
+    assert it(MutationOp.BooleanConnectiveSwap, it(MutationOp.BooleanConnectiveSwap, token)) == token
+  }
+  verify "two paired mode flips restore the operator" forall (token) where token != SwapToken.HalfEven {
+    assert it(MutationOp.RoundingModeFlip, it(MutationOp.RoundingModeFlip, token)) == token
+  }
+}
+
+private pure TypeKeepingFallback(kind: MutationOp, token: SwapToken): Option<SwapToken> {
+  return kind == MutationOp.ArithmeticSwap && token == SwapToken.Multiply ? Some(SwapToken.Add) : None
+
+  verify "try addition when division changes the type" {
+    (MutationOp.ArithmeticSwap, SwapToken.Multiply) == Some(SwapToken.Add)
+    (MutationOp.ArithmeticSwap, SwapToken.Divide) == None
+    (MutationOp.RelationalSwap, SwapToken.Multiply) == None
+  }
+}
+
+private pure IsNegation(token: String): Boolean {
+  return token == "!" || token == "not"
+
+  verify "both spellings" {
+    ("!") == true
+    ("not") == true
+    ("-") == false
+  }
+}

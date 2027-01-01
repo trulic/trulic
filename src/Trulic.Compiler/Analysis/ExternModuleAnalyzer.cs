@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using Trulic.Compiler.Analysis.ExternPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -17,7 +19,7 @@ public static class ExternModuleAnalyzer
         var diagnostics = new List<Diagnostic>();
         var moduleName = module.Name ?? "";
 
-        if (!module.IsExtern && module.ImplPaths.Count > 0)
+        if (ExternPolicyFunctions.MisplacedImplementation(module.IsExtern, module.ImplPaths.Count > 0))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ImplClauseOnNonExternModule,
@@ -28,124 +30,107 @@ public static class ExternModuleAnalyzer
                 module.Location));
         }
 
-        if (module.IsExtern)
+        foreach (var decl in module.Declarations)
         {
-            foreach (var decl in module.Declarations)
+            if (!module.IsExtern && decl is not FunctionDeclarationSyntax) continue;
+            var kind = decl switch
             {
-                switch (decl)
-                {
-                    case FunctionDeclarationSyntax fn when fn.FunctionKind == FunctionKind.Extern:
-                        var fnName = fn.Name ?? "";
-                        foreach (var claim in fn.ForallBlocks)
-                        {
-                            diagnostics.Add(new Diagnostic(
-                                DiagnosticCodes.ForallClaimOnExtern,
-                                $"extern '{fnName}' cannot carry a 'verify … forall' claim ('{claim.Name ?? ""}'): an extern's body is " +
-                                "opaque to Z3 and to the sampler, so the claim can never be answered. Use 'verify' rows, which " +
-                                "execute against the bundled implementation.",
-                                DiagnosticSeverity.Error,
-                                claim.Location));
-                        }
-                        if (fn.Checks.Count > 0
-                            && fn.ReturnType is not { Name: "Result", TypeArgs.Count: 2 })
-                        {
-                            diagnostics.Add(new Diagnostic(
-                                DiagnosticCodes.ExternCheckRequiresResultReturn,
-                                $"extern '{fnName}' has 'check' clauses but no 'Result<T, E>' return type: a check rejects into the " +
-                                "extern's declared error type, which only exists on the Result form. Declare the return as " +
-                                "'Result<T, E>' with the error type the checks reject into.",
-                                DiagnosticSeverity.Error,
-                                fn.Checks[0].Location));
-                        }
-                        if (fn.Visibility == Visibility.Public && fn.VerifyBlocks.Count == 0)
-                        {
-                            diagnostics.Add(new Diagnostic(
-                                DiagnosticCodes.ExternMissingTestVectors,
-                                $"public extern '{fnName}' has no 'verify' test vectors: its bundled implementation ships unconstrained. " +
-                                "Add a 'verify' block with known-answer vectors (escalate to an error via trulic.json if required).",
-                                DiagnosticSeverity.Warning,
-                                fn.Location));
-                        }
-                        // A blank reason records nothing, so it is no reason.
-                        if (fn.Visibility == Visibility.Public && string.IsNullOrWhiteSpace(fn.Because))
-                        {
-                            diagnostics.Add(new Diagnostic(
-                                DiagnosticCodes.ExternMissingJustification,
-                                (fn.Because is null
-                                    ? $"public extern '{fnName}' has no 'because' clause: "
-                                    : $"public extern '{fnName}' has an empty 'because' clause: ")
-                                + "nothing records what the domain relies on in its host implementation, or why that is believed. "
-                                + (fn.Because is null ? "Add 'because \"…\"' after the signature " : "Write the reason in 'because \"…\"' ")
-                                + "(escalate to an error, or silence it, via trulic.json).",
-                                DiagnosticSeverity.Warning,
-                                fn.Location));
-                        }
-                        break;
-                    case ErrorDeclarationSyntax:
-                    case UnionDeclarationSyntax:
-                    case EnumDeclarationSyntax:
-                        break;
-                    case FunctionDeclarationSyntax fn:
-                        diagnostics.Add(NonExternMember(
-                            fn.Name ?? "",
-                            fn.FunctionKind == FunctionKind.Pure ? "pure" : "contextual",
-                            "function",
-                            fn.Location));
-                        break;
-                    case ShapeDeclarationSyntax shape:
-                        diagnostics.Add(NonExternMember(shape.Name ?? "", "shape", "declaration", shape.Location));
-                        break;
-                    case EntityDeclarationSyntax entity:
-                        diagnostics.Add(NonExternMember(entity.Name ?? "", "entity", "declaration", entity.Location));
-                        break;
-                    case TraitDeclarationSyntax trait:
-                        diagnostics.Add(NonExternMember(trait.Name ?? "", "trait", "declaration", trait.Location));
-                        break;
-                    case TypeAliasDeclarationSyntax alias:
-                        diagnostics.Add(NonExternMember(alias.Name ?? "", "type alias", "declaration", alias.Location));
-                        break;
-                    case TagDeclarationSyntax tag:
-                        diagnostics.Add(NonExternMember(tag.Name ?? "", "tag", "declaration", tag.Location));
-                        break;
-                    case ConstDeclarationSyntax constant:
-                        diagnostics.Add(NonExternMember(constant.Name ?? "", "constant", "declaration", constant.Location));
-                        break;
-                    case ProjectionDeclarationSyntax projection:
-                        diagnostics.Add(NonExternMember(projection.Name ?? "", "projection", "declaration", projection.Location));
-                        break;
-                }
-            }
-        }
-        else
-        {
-            foreach (var decl in module.Declarations)
+                FunctionDeclarationSyntax { FunctionKind: FunctionKind.Extern } => "extern",
+                FunctionDeclarationSyntax { FunctionKind: FunctionKind.Pure } => "pure",
+                FunctionDeclarationSyntax => "contextual",
+                ErrorDeclarationSyntax => "error",
+                UnionDeclarationSyntax => "union",
+                EnumDeclarationSyntax => "enum",
+                ShapeDeclarationSyntax => "shape",
+                EntityDeclarationSyntax => "entity",
+                TraitDeclarationSyntax => "trait",
+                TypeAliasDeclarationSyntax => "type alias",
+                TagDeclarationSyntax => "tag",
+                ConstDeclarationSyntax => "constant",
+                ProjectionDeclarationSyntax => "projection",
+                _ => null,
+            };
+            if (kind is null) continue;
+            switch (ExternPolicyFunctions.PlacementOf(module.IsExtern, kind,
+                        decl is FunctionDeclarationSyntax { ReturnType.Name: "Result" }))
             {
-                if (decl is not FunctionDeclarationSyntax fn) continue;
-                var fnName = fn.Name ?? "";
-
-                if (fn.FunctionKind == FunctionKind.Extern)
-                {
+                case Placement.InspectExtern:
+                    Inspect((FunctionDeclarationSyntax)decl, diagnostics);
+                    break;
+                case Placement.NonExternMember:
+                    diagnostics.Add(NonExternMember(decl.Name ?? "", kind,
+                        decl is FunctionDeclarationSyntax ? "function" : "declaration", decl.Location));
+                    break;
+                case Placement.OutsideExtern:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ExternOutsideExternModule,
-                        $"'extern' declaration '{fnName}' is only allowed in an 'extern module'. " +
+                        $"'extern' declaration '{decl.Name}' is only allowed in an 'extern module'. " +
                         "To use host primitives, import an extern module from the stdlib or a trusted library; " +
                         "do not declare new externs in application code.",
                         DiagnosticSeverity.Error,
-                        fn.Location));
-                }
-                else if (fn.ReturnType is { Name: "Result" })
-                {
+                        decl.Location));
+                    break;
+                case Placement.ReservedReturn:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ResultReturnOnNonExtern,
-                        $"function '{fnName}' declares a 'Result<...>' return type, which is reserved for extern declarations. " +
+                        $"function '{decl.Name}' declares a 'Result<...>' return type, which is reserved for extern declarations. " +
                         "Express failure with a 'rejects' clause instead; the compiler wraps the return in Result automatically.",
                         DiagnosticSeverity.Error,
-                        fn.Location));
-                }
+                        decl.Location));
+                    break;
             }
         }
-
         return diagnostics;
+    }
+
+    private static void Inspect(FunctionDeclarationSyntax fn, List<Diagnostic> diagnostics)
+    {
+        var fnName = fn.Name ?? "";
+        foreach (var claim in fn.ForallBlocks)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ForallClaimOnExtern,
+                $"extern '{fnName}' cannot carry a 'verify … forall' claim ('{claim.Name ?? ""}'): an extern's body is " +
+                "opaque to Z3 and to the sampler, so the claim can never be answered. Use 'verify' rows, which " +
+                "execute against the bundled implementation.",
+                DiagnosticSeverity.Error,
+                claim.Location));
+        }
+        var issues = ExternPolicyFunctions.Inspect(fn.Checks.Count > 0,
+            fn.ReturnType is { Name: "Result", TypeArgs.Count: 2 }, fn.Visibility == Visibility.Public,
+            fn.VerifyBlocks.Count > 0, fn.Because is { } reason ? Option.Some(reason) : Option.None<string>());
+        if (issues.InvalidChecks)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ExternCheckRequiresResultReturn,
+                $"extern '{fnName}' has 'check' clauses but no 'Result<T, E>' return type: a check rejects into the " +
+                "extern's declared error type, which only exists on the Result form. Declare the return as " +
+                "'Result<T, E>' with the error type the checks reject into.",
+                DiagnosticSeverity.Error,
+                fn.Checks[0].Location));
+        }
+        if (issues.MissingVectors)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ExternMissingTestVectors,
+                $"public extern '{fnName}' has no 'verify' test vectors: its bundled implementation ships unconstrained. " +
+                "Add a 'verify' block with known-answer vectors (escalate to an error via trulic.json if required).",
+                DiagnosticSeverity.Warning,
+                fn.Location));
+        }
+        if (issues.MissingReason)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ExternMissingJustification,
+                (fn.Because is null
+                    ? $"public extern '{fnName}' has no 'because' clause: "
+                    : $"public extern '{fnName}' has an empty 'because' clause: ")
+                + "nothing records what the domain relies on in its host implementation, or why that is believed. "
+                + (fn.Because is null ? "Add 'because \"…\"' after the signature " : "Write the reason in 'because \"…\"' ")
+                + "(escalate to an error, or silence it, via trulic.json).",
+                DiagnosticSeverity.Warning,
+                fn.Location));
+        }
     }
 
     private static Diagnostic NonExternMember(string name, string kindLabel, string noun, SourceLocation location) =>

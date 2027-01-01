@@ -5,6 +5,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir.OverloadPolicy;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -12,19 +13,6 @@ namespace Trulic.Compiler.Hir;
 
 internal sealed partial class HirTyping
 {
-    /// <summary>How an input fits the parameter an overload has for it, from worst to best.</summary>
-    private enum InputFit
-    {
-        None,
-        /// <summary>The input has no type of its own, or nothing pins the type parameter of its slot.</summary>
-        Open,
-        /// <summary>A host call writes a cast or builds a value, such as a number at an alias.</summary>
-        Lands,
-        /// <summary>C# converts without a cast (<see cref="ConversionLattice.IsImplicit"/>).</summary>
-        Converts,
-        Exact,
-    }
-
     /// <param name="Slot">The type of the parameter in the instance of a generic host that the inputs give.</param>
     private readonly record struct FittedInput(InputFit Fit, BoundType? Declared, BoundType? Slot);
 
@@ -33,8 +21,9 @@ internal sealed partial class HirTyping
     /// <param name="Instance">The arguments of the type parameters of a generic host, by name.</param>
     private sealed record FittedInputs(bool StateFits, List<FittedInput> Inputs, Dictionary<string, BoundType>? Instance)
     {
-        public bool Fit => StateFits && Inputs.TrueForAll(input => input.Fit != InputFit.None);
-        public bool NeedNoCast => Inputs.TrueForAll(input => input.Fit >= InputFit.Converts);
+        public bool Fit => StateFits && Inputs.TrueForAll(input => input.Fit != InputFit.NoFit);
+        public bool NeedNoCast => Inputs.TrueForAll(input =>
+            OverloadPolicyFunctions.Rank(input.Fit) >= OverloadPolicyFunctions.Rank(InputFit.Converts));
     }
 
     /// <summary>The types of the names an input reads: the bindings of its claim, and the constants.
@@ -170,7 +159,7 @@ internal sealed partial class HirTyping
                 return (input.Slot.Kind, Input: new FittedInput(FitOf(input.Value, input.Slot, slot, names), input.Declared, slot));
             });
             return new(
-                fits.TrueForAll(each => each.Kind != RowSlotKind.Receiver || each.Input.Fit != InputFit.None),
+                fits.TrueForAll(each => each.Kind != RowSlotKind.Receiver || each.Input.Fit != InputFit.NoFit),
                 [.. fits.Where(each => each.Kind != RowSlotKind.Receiver).Select(each => each.Input)], given);
         }
 
@@ -244,12 +233,16 @@ internal sealed partial class HirTyping
     private InputFit FitOf(SyntaxView value, RowSlot slot, BoundType? wanted, InputNames names)
     {
         if (value is NameExpressionSyntax { Name: NameExpressionSyntax.HistoryName })
-            return slot.Kind == RowSlotKind.Receiver ? InputFit.Exact : InputFit.None;
+            return slot.Kind == RowSlotKind.Receiver ? InputFit.Exact : InputFit.NoFit;
         if (value is NameExpressionSyntax { Name: { } name } && names.Types.TryGetValue(name, out var given)
             && given.Format() == slot.Declared?.Format())
             return InputFit.Exact;
         return wanted is null ? InputFit.Open : FitOf(value, wanted, names);
     }
+
+    private static InputFit Worst(IEnumerable<InputFit> fits) =>
+        fits.Aggregate(InputFit.Exact, (worst, next) =>
+            OverloadPolicyFunctions.Rank(next) < OverloadPolicyFunctions.Rank(worst) ? next : worst);
 
     private InputFit FitOf(SyntaxView value, BoundType wanted, InputNames names)
     {
@@ -258,7 +251,7 @@ internal sealed partial class HirTyping
             return InputFit.Open;
         if (PartsOf(value, wanted, names) is { } parts)
         {
-            var worst = parts.Select(part => FitOf(part.Value, part.Type, names)).DefaultIfEmpty(InputFit.Exact).Min();
+            var worst = Worst(parts.Select(part => FitOf(part.Value, part.Type, names)));
             return worst == InputFit.Converts ? InputFit.Lands : worst;
         }
         var given = TypeOf(value, wanted, names);
@@ -266,11 +259,11 @@ internal sealed partial class HirTyping
         // branch that reads a binding of its pattern has no type here, so the common type counts there.
         if (ResultFlow.ResultChildren(value)?.ToList() is { Count: > 0 } branches
             && (given is null || branches.TrueForAll(branch => TypeOf(branch, wanted, names) is not null)))
-            return branches.Min(branch => FitOf(branch, wanted, names));
+            return Worst(branches.Select(branch => FitOf(branch, wanted, names)));
         if (given is not { } type)
             return value is ListExpressionSyntax or SomeExpressionSyntax or NoneExpressionSyntax
                 && _analysis.VariantDomainOf(wanted, InjectionScope) is not { HasTypeCases: true }
-                    ? InputFit.None : InputFit.Open;
+                    ? InputFit.NoFit : InputFit.Open;
         if (ModuleAnalysis.SameType(type, wanted))
             return InputFit.Exact;
         if (type.Identity == wanted.Identity && type.TypeArguments.Count < wanted.TypeArguments.Count)
@@ -282,7 +275,7 @@ internal sealed partial class HirTyping
                 || _analysis.ResolveBaseType(wanted) is { } resolved
                     && NumericNarrowingAnalyzer.ConstantSpellsSlot(value, resolved.Base.Name.Head)
             ? InputFit.Lands
-            : InputFit.None;
+            : InputFit.NoFit;
     }
 
     private BoundType? TypeOf(SyntaxView value, BoundType wanted, InputNames names) =>
@@ -396,18 +389,25 @@ internal sealed partial class HirTyping
     private bool FitsBetter(List<FittedInput> one, List<FittedInput> other)
     {
         var pairs = one.Zip(other, (left, right) => (left, right)).ToList();
-        if (pairs.Exists(pair => Better(pair.left, pair.right) || Better(pair.right, pair.left)))
-            return !pairs.Exists(pair => Better(pair.right, pair.left));
-        // Of two overloads with the same types, C# calls the one that writes a type over the one that infers it.
-        return pairs.TrueForAll(pair => pair is { left.Slot: { } a, right.Slot: { } b } && ModuleAnalysis.SameType(a, b))
-            && pairs.Exists(pair => Written(pair.left) && !Written(pair.right))
-            && !pairs.Exists(pair => Written(pair.right) && !Written(pair.left));
+        var closerLeft = pairs.Exists(pair => Better(pair.left, pair.right));
+        var closerRight = pairs.Exists(pair => Better(pair.right, pair.left));
+        var tied = !closerLeft && !closerRight;
+        return OverloadPolicyFunctions.Prefer(closerLeft, closerRight,
+            tied && pairs.TrueForAll(pair => pair is { left.Slot: { } a, right.Slot: { } b } && ModuleAnalysis.SameType(a, b)),
+            tied && pairs.Exists(pair => Written(pair.left) && !Written(pair.right)),
+            tied && pairs.Exists(pair => Written(pair.right) && !Written(pair.left)));
 
-        // Of two parameters that an input converts to, the one that converts to the other is the closer.
-        bool Better(FittedInput left, FittedInput right) =>
-            left.Fit > right.Fit
-            || left is { Fit: InputFit.Converts, Slot: { } near } && right is { Fit: InputFit.Converts, Slot: { } far }
-                && ConversionLattice.IsImplicit(near, far, _analysis) && !ConversionLattice.IsImplicit(far, near, _analysis);
+        bool Better(FittedInput left, FittedInput right)
+        {
+            var forward = false;
+            var backward = false;
+            if (left is { Fit: InputFit.Converts, Slot: { } near } && right is { Fit: InputFit.Converts, Slot: { } far })
+            {
+                forward = ConversionLattice.IsImplicit(near, far, _analysis);
+                backward = forward && ConversionLattice.IsImplicit(far, near, _analysis);
+            }
+            return OverloadPolicyFunctions.Closer(left.Fit, right.Fit, forward, backward);
+        }
 
         static bool Written(FittedInput input) => input.Declared is { } declared && !Walker.MentionsTypeParameter(declared);
     }

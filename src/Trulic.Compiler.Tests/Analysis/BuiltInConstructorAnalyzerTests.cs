@@ -69,6 +69,14 @@ public class BuiltInConstructorAnalyzerTests
             Assert.Contains($"'Zone.{constructor.Name}'", message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void CallersCannotReplaceTheConstructorsUsedInDiagnostics()
+    {
+        foreach (var owner in BuiltInConstructors.All)
+            if (owner.Constructors is IList<BuiltInConstructors.Constructor> members)
+                Assert.Throws<NotSupportedException>(() => members[0] = members[0]);
+    }
+
     // -------------------------------------------------------------------------
     // The suggestion — an EVIDENCED one, or none
     // -------------------------------------------------------------------------

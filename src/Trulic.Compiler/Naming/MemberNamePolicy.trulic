@@ -1,0 +1,65 @@
+module Trulic.Compiler.Naming.MemberNamePolicy
+
+private const RecordForbiddenMember: String = "Clone"
+
+private const InlineRejectionType: String = "Rejection"
+
+private const InlineVariantsHolder: String = "Variants"
+
+private const CreateRejectionName: String = "CreateRejection"
+
+private const MessageMember: String = "Message"
+
+private const WithMember: String = "With"
+
+private const EqualityMembers: List<String> = ["Equals", "GetHashCode", "ToString"]
+
+private const ReservedObjectMembers: List<String> = ["GetType", "MemberwiseClone", "ReferenceEquals"]
+
+private const HiddenObjectMembers: List<String> = [EqualityMembers, ReservedObjectMembers].Flatten
+
+private const ObjectMembers: List<String> = HiddenObjectMembers.add("Finalize")
+
+private const RecordMembers: List<String> = EqualityMembers.add("PrintMembers").add("EqualityContract")
+
+private const PositionalMembers: List<String> = RecordMembers.add("Deconstruct")
+
+private const ParserMembers: List<String> = ["Parse", "ParseInput", "ParseAt"]
+
+private const ShapeMembers: List<String> = [PositionalMembers, ParserMembers].Flatten.add("Create")
+
+private const CheckedMembers: List<String> = ShapeMembers.add(WithMember)
+
+private const AliasMembers: List<String> = [["Value", "Create", "CompareTo"], EqualityMembers, ["PrintMembers", "Deconstruct"], ParserMembers, ["Checked", "Validate"]].Flatten
+
+private const WrapperMembers: List<String> = [["Value", "Case", "TryGet"], EqualityMembers, ParserMembers].Flatten
+
+private const WrapperMethods: List<String> = [["TryGet"], ParserMembers].Flatten
+
+private const TypeUnionMembers: List<String> = WrapperMembers.add(InlineVariantsHolder)
+
+private const UnionMembers: List<String> = [RecordMembers, ParserMembers].Flatten.add(InlineVariantsHolder)
+
+private const InlineMembers: List<String> = [[MessageMember], RecordMembers].Flatten
+
+private pure GeneratesWith(checkedRecord: Boolean, transitionsPresent: Boolean): Boolean {
+  return checkedRecord && !transitionsPresent
+
+  verify "a transition block owns updates" {
+    (checkedRecord: true, transitionsPresent: false) == true
+    (checkedRecord: true, transitionsPresent: true) == false
+    (checkedRecord: false, transitionsPresent: false) == false
+    (checkedRecord: false, transitionsPresent: true) == false
+  }
+}
+
+private pure HidesVirtualMethod(byMethod: Boolean, virtualMethod: Boolean): Boolean {
+  return byMethod && virtualMethod
+
+  verify "only a method can override a virtual method" {
+    (byMethod: true, virtualMethod: true) == true
+    (byMethod: true, virtualMethod: false) == false
+    (byMethod: false, virtualMethod: true) == false
+    (byMethod: false, virtualMethod: false) == false
+  }
+}

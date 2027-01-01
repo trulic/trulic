@@ -21,7 +21,7 @@ _Project: `src/Trulic.Compiler`_
 - each reason with its own step · `AfterNoInput` · verified
 - any other reason · `AfterNoInput` · verified
 
-**Evidence in this build** · source `6fbde467a6ef`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 18 passed ([Weakest](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/5765616b657374) 9, [AfterNoInput](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/41667465724e6f496e707574) 9)
@@ -157,11 +157,11 @@ The step that lets the search run, by the reason it gave.
 ## Verification work
 
 - `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` at 49:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 9, Boundary 5, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.AfterNoInput` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 9, Boundary 6, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` claim at 49:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 32 before admission. Distinct inputs 11 of 15, checked 11, excluded 0, lost 0. Evaluator calls 11. Evaluator only. Sources Example 7, Boundary 4, Draw 1. Independent draws 0. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.AfterNoInput` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` claim at 49:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 32 before admission. Distinct inputs 7 of 10, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 0. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 2.
-- Inputs from the budget 30. Evaluator calls 41, emitted calls 0, reused observations 0.
+- Inputs from the budget 20. Evaluator calls 27, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 - Claim samples 1 · evaluator calls 200, reused observations 0.
 

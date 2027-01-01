@@ -1,0 +1,129 @@
+module Trulic.Compiler.Lowering.ConstructorPolicy
+
+private enum IntrinsicConstructorKind {
+  ListRepeat
+  BytesFromHex
+  BytesFromString
+  ZoneFixedOffset
+  ZoneOf
+  CalendarDurationOf
+  CalendarDurationYears
+  CalendarDurationMonths
+  CalendarDurationDays
+}
+
+/// A value has no call. The Bytes analyzer checks its own literal arguments.
+/// List.Repeat gets its result type from the repeated item.
+private shape BuiltInMember {
+  Owner: String
+  Name: String
+  Call: Option<IntrinsicConstructorKind>
+  Arity: Option<Integer>
+  Denotes: Option<String>
+}
+
+private const Members: List<BuiltInMember> = [
+  BuiltInMember {
+    Owner: "List"
+    Name: "Repeat"
+    Call: Some(IntrinsicConstructorKind.ListRepeat)
+    Arity: Some(2)
+    Denotes: None
+  },
+  BuiltInMember {
+    Owner: "Bytes"
+    Name: "FromHex"
+    Call: Some(IntrinsicConstructorKind.BytesFromHex)
+    Arity: None
+    Denotes: Some("Bytes")
+  },
+  BuiltInMember {
+    Owner: "Bytes"
+    Name: "FromString"
+    Call: Some(IntrinsicConstructorKind.BytesFromString)
+    Arity: None
+    Denotes: Some("Bytes")
+  },
+  BuiltInMember {
+    Owner: "Bytes"
+    Name: "Empty"
+    Call: None
+    Arity: Some(0)
+    Denotes: Some("Bytes")
+  },
+  BuiltInMember { Owner: "Uuid", Name: "Empty", Call: None, Arity: Some(0), Denotes: Some("Uuid") },
+  BuiltInMember { Owner: "Zone", Name: "Utc", Call: None, Arity: Some(0), Denotes: Some("Zone") },
+  BuiltInMember {
+    Owner: "Zone"
+    Name: "FixedOffset"
+    Call: Some(IntrinsicConstructorKind.ZoneFixedOffset)
+    Arity: Some(2)
+    Denotes: Some("Zone")
+  },
+  BuiltInMember {
+    Owner: "Zone"
+    Name: "Of"
+    Call: Some(IntrinsicConstructorKind.ZoneOf)
+    Arity: Some(1)
+    Denotes: Some("Zone")
+  },
+  BuiltInMember {
+    Owner: "CalendarDuration"
+    Name: "Of"
+    Call: Some(IntrinsicConstructorKind.CalendarDurationOf)
+    Arity: Some(3)
+    Denotes: Some("CalendarDuration")
+  },
+  BuiltInMember {
+    Owner: "CalendarDuration"
+    Name: "Years"
+    Call: Some(IntrinsicConstructorKind.CalendarDurationYears)
+    Arity: Some(1)
+    Denotes: Some("CalendarDuration")
+  },
+  BuiltInMember {
+    Owner: "CalendarDuration"
+    Name: "Months"
+    Call: Some(IntrinsicConstructorKind.CalendarDurationMonths)
+    Arity: Some(1)
+    Denotes: Some("CalendarDuration")
+  },
+  BuiltInMember {
+    Owner: "CalendarDuration"
+    Name: "Days"
+    Call: Some(IntrinsicConstructorKind.CalendarDurationDays)
+    Arity: Some(1)
+    Denotes: Some("CalendarDuration")
+  },
+]
+
+private pure ConstructorsOf(owner: String): List<BuiltInMember> {
+  return Members.filter(item => item.Owner == owner)
+
+  verify "a value precedes the two Zone calls" {
+    ("Zone") == [
+      BuiltInMember {
+        Owner: "Zone"
+        Name: "Utc"
+        Call: None
+        Arity: Some(0)
+        Denotes: Some("Zone")
+      },
+      BuiltInMember {
+        Owner: "Zone"
+        Name: "FixedOffset"
+        Call: Some(IntrinsicConstructorKind.ZoneFixedOffset)
+        Arity: Some(2)
+        Denotes: Some("Zone")
+      },
+      BuiltInMember {
+        Owner: "Zone"
+        Name: "Of"
+        Call: Some(IntrinsicConstructorKind.ZoneOf)
+        Arity: Some(1)
+        Denotes: Some("Zone")
+      },
+    ]
+    ("zone") == []
+  }
+}

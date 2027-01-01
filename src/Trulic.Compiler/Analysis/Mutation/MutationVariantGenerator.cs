@@ -565,7 +565,7 @@ internal static class MutationVariantGenerator
             {
                 var operand = HirBinder.Unwrap(una.Operand);
                 // A negative numeric literal is a literal, and no literal is edited.
-                if (MutationOperatorSeam.IsNegation(una.Operator)
+                if (MutationFunctions.IsNegation(una.Operator)
                     || una.Operator == "-" && operand is not BoundLiteral)
                 {
                     Emit(ctx, una, operand, MutationOp.NegationRemoval, targetFqn,
@@ -922,7 +922,7 @@ internal static class MutationVariantGenerator
     private static bool ContainsBooleanConnective(BoundNode root)
     {
         foreach (var node in HirWalk.DescendantsAndSelf(root))
-            if (node is BoundBinary binary && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap)
+            if (node is BoundBinary binary && MutationOperatorSeam.ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap)
                 return true;
         return false;
     }
@@ -931,7 +931,7 @@ internal static class MutationVariantGenerator
     {
         var sites = new List<BoundBinary>();
         foreach (var node in HirWalk.DescendantsAndSelf(condition))
-            if (node is BoundBinary binary && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap)
+            if (node is BoundBinary binary && MutationOperatorSeam.ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap)
                 sites.Add(binary);
         return sites;
     }
@@ -945,7 +945,7 @@ internal static class MutationVariantGenerator
 
     private static void AddCheckOperandDrops(Context ctx, BoundBinary binary, string targetFqn)
     {
-        if (ClassifyBinaryOperator(binary.Operator) != MutationOp.BooleanConnectiveSwap) return;
+        if (MutationOperatorSeam.ClassifyBinaryOperator(binary.Operator) != MutationOp.BooleanConnectiveSwap) return;
         var leftNode = HirBinder.Unwrap(binary.Left);
         var rightNode = HirBinder.Unwrap(binary.Right);
         var original = AstShape.Format(binary);
@@ -960,14 +960,14 @@ internal static class MutationVariantGenerator
     }
 
     private static string OperandText(BoundExpr operand) => operand is BoundBinary binary
-        && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap
+        && MutationOperatorSeam.ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap
         ? $"({AstShape.Format(operand)})"
         : AstShape.Format(operand);
 
     private static void AddComparisonOperatorSwap(
         Context ctx, BoundComparisonPattern comparison, string targetFqn)
     {
-        var op = ClassifyBinaryOperator(comparison.Operator);
+        var op = MutationOperatorSeam.ClassifyBinaryOperator(comparison.Operator);
         if (op is null) return;
         if (MutationOperatorSeam.Rewrite(op.Value, comparison.Operator) is not { } replacement) return;
         Emit(ctx, comparison, comparison with { Syntax = Synthesis.NoSyntax, Synthesized = true, Operator = replacement },
@@ -978,7 +978,7 @@ internal static class MutationVariantGenerator
     private static void AddBinaryOperatorSwap(
         Context ctx, BoundBinary bin, BoundScope? scope, string targetFqn)
     {
-        var op = ClassifyBinaryOperator(bin.Operator);
+        var op = MutationOperatorSeam.ClassifyBinaryOperator(bin.Operator);
         if (op is null) return;
 
         if (MutationOperatorSeam.Rewrite(op.Value, bin.Operator) is not { } replacement) return;
@@ -1008,14 +1008,6 @@ internal static class MutationVariantGenerator
             return resolved.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : resolved.Name.Head;
         return null;
     }
-
-    private static MutationOp? ClassifyBinaryOperator(string op) => op switch
-    {
-        "<" or "<=" or ">" or ">=" or "==" or "!=" => MutationOp.RelationalSwap,
-        "+" or "-" or "*" or "/" => MutationOp.ArithmeticSwap,
-        "&&" or "||" => MutationOp.BooleanConnectiveSwap,
-        _ => null,
-    };
 
     private static bool SwapKeepsTheType(
         string op, string replacement, string? left, string? right)
@@ -1177,9 +1169,9 @@ internal static class MutationVariantGenerator
         foreach (var node in HirWalk.DescendantsAndSelf(root))
         {
             if (node is BoundBinary binary
-                && ClassifyBinaryOperator(binary.Operator) is MutationOp.RelationalSwap or MutationOp.BooleanConnectiveSwap)
+                && MutationOperatorSeam.ClassifyBinaryOperator(binary.Operator) is MutationOp.RelationalSwap or MutationOp.BooleanConnectiveSwap)
                 return true;
-            if (node is BoundUnary unary && MutationOperatorSeam.IsNegation(unary.Operator))
+            if (node is BoundUnary unary && MutationFunctions.IsNegation(unary.Operator))
                 return true;
         }
         return false;

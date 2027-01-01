@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Analysis.MemberPolicy;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -14,61 +15,37 @@ public static class TemporalMembers
         string Receiver, string Name, string Result, int Arity, string Shape,
         string? Argument = null, string? Rejects = null);
 
-    private static readonly Member[] Table =
-    [
-        // The one projection that takes a zone.
-        new("Instant", "in", "LocalDateTime", 1, "{1}.Project({0})", "Zone"),
+    private static readonly Member[] Table = MemberPolicyFunctions.Temporal.Select(item =>
+        new Member(item.Receiver, item.Name, item.Returns, item.Argument.IsSome ? 1 : 0, Template(item),
+            item.Argument.IsSome ? item.Argument.Value : null, item.Fault.IsSome ? item.Fault.Value : null)).ToArray();
 
-        // A Date is a calendar label already, so none of these takes a zone.
-        new("Date", "Year", "Integer", 0, "(long)({0}).Year"),
-        new("Date", "Month", "Integer", 0, "(long)({0}).Month"),
-        new("Date", "Day", "Integer", 0, "(long)({0}).Day"),
-        new("Date", "DayOfYear", "Integer", 0, "(long)({0}).DayOfYear"),
-        new("Date", "DayOfWeek", "DayOfWeek", 0,
-            Naming.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)"),
-        new("Date", "StartOfMonth", "Date", 0,
-            $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => new {Naming.EmittedFrameworkTypeNames.DateOnly}(__d.Year, __d.Month, 1) }}}})"),
-        new("Date", "EndOfMonth", "Date", 0,
-            $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => new {Naming.EmittedFrameworkTypeNames.DateOnly}("
-            + $"__d.Year, __d.Month, {Naming.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month)) }}}})"),
-        new("Date", "DaysInMonth", "Integer", 0,
-            $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => (long){Naming.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month) }}}})"),
-        new("Date", "daysUntil", "Integer", 1,
-            "(-((long)({0}).DayNumber - (long)({1}).DayNumber))", "Date"),
-
-        new("Date", "plus", "Date", 1,
-            Naming.EmittedTypeNames.TrulicCalendar + $".Plus(({{0}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}})"
+    private static string Template(TemporalMember item) => item.Form switch
+    {
+        TemporalForm.Project => "{1}.Project({0})",
+        TemporalForm.Component => "(long)({0})." + item.Name,
+        TemporalForm.DayOfWeek => Naming.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)",
+        TemporalForm.StartOfMonth => $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => new {Naming.EmittedFrameworkTypeNames.DateOnly}(__d.Year, __d.Month, 1) }}}})",
+        TemporalForm.EndOfMonth => $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => new {Naming.EmittedFrameworkTypeNames.DateOnly}("
+            + $"__d.Year, __d.Month, {Naming.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month)) }}}})",
+        TemporalForm.DaysInMonth => $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => (long){Naming.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month) }}}})",
+        TemporalForm.DaysUntil => "(-((long)({0}).DayNumber - (long)({1}).DayNumber))",
+        TemporalForm.ShiftDate => Naming.EmittedTypeNames.TrulicCalendar + $".Plus(({{0}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}})"
             + $".Map<{Naming.EmittedFrameworkTypeNames.DateOnly}>({Naming.EmittedFrameworkTypeNames.DateOnly}.FromDateTime)",
-            "CalendarDuration", "CalendarShiftFault"),
-        new("Date", "plusClamping", "Date", 1,
-            Naming.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime("
+        TemporalForm.ClampDate => Naming.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime("
             + Naming.EmittedTypeNames.TrulicCalendar + $".Clamp(({{0}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}}))",
-            "CalendarDuration"),
-        new("Date", "calendarDurationUntil", "CalendarDuration", 1,
-            Naming.EmittedTypeNames.TrulicCalendar + ".Between("
+        TemporalForm.BetweenDate => Naming.EmittedTypeNames.TrulicCalendar + ".Between("
             + $"({{0}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue), ({{1}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue))",
-            "Date"),
-
-        new("Time", "Hour", "Integer", 0, "(long)({0}).Hour"),
-        new("Time", "Minute", "Integer", 0, "(long)({0}).Minute"),
-        new("Time", "Second", "Integer", 0, "(long)({0}).Second"),
-
-        new("LocalDateTime", "Date", "Date", 0, Naming.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime({0})"),
-        new("LocalDateTime", "Time", "Time", 0, Naming.EmittedFrameworkTypeNames.TimeOnly + ".FromDateTime({0})"),
-        new("LocalDateTime", "StartOfDay", "LocalDateTime", 0, "({0}).Date"),
-
-        new("LocalDateTime", "at", "Instant", 1, "{1}.At({0})", "Zone", "DaylightSavingFault"),
-        // The two TOTAL alternatives, for an author who states a policy.
-        new("LocalDateTime", "atEarlier", "Instant", 1, "{1}.AtEarlier({0})", "Zone"),
-        new("LocalDateTime", "atLater", "Instant", 1, "{1}.AtLater({0})", "Zone"),
-
-        new("LocalDateTime", "plus", "LocalDateTime", 1,
-            Naming.EmittedTypeNames.TrulicCalendar + ".Plus({0}, {1})", "CalendarDuration", "CalendarShiftFault"),
-        new("LocalDateTime", "plusClamping", "LocalDateTime", 1,
-            Naming.EmittedTypeNames.TrulicCalendar + ".Clamp({0}, {1})", "CalendarDuration"),
-        new("LocalDateTime", "calendarDurationUntil", "CalendarDuration", 1,
-            Naming.EmittedTypeNames.TrulicCalendar + ".Between({0}, {1})", "LocalDateTime"),
-    ];
+        TemporalForm.Date => Naming.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime({0})",
+        TemporalForm.Time => Naming.EmittedFrameworkTypeNames.TimeOnly + ".FromDateTime({0})",
+        TemporalForm.StartOfDay => "({0}).Date",
+        TemporalForm.At => "{1}.At({0})",
+        TemporalForm.AtEarlier => "{1}.AtEarlier({0})",
+        TemporalForm.AtLater => "{1}.AtLater({0})",
+        TemporalForm.Shift => Naming.EmittedTypeNames.TrulicCalendar + ".Plus({0}, {1})",
+        TemporalForm.Clamp => Naming.EmittedTypeNames.TrulicCalendar + ".Clamp({0}, {1})",
+        TemporalForm.Between => Naming.EmittedTypeNames.TrulicCalendar + ".Between({0}, {1})",
+        _ => throw new ArgumentOutOfRangeException(nameof(item)),
+    };
 
     private static readonly Dictionary<(string Receiver, string Name), Member> ByKey =
         Table.ToDictionary(m => (m.Receiver, m.Name));

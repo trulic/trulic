@@ -1,20 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.IdentityPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
-using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using Trulic.Runtime;
+using Selection = Trulic.Compiler.Analysis.IdentityPolicy.IdentitySelection.Variants;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class EntityIdentityAnalyzer
 {
-    private static readonly HashSet<string> CollectionTypeNames = new(StringComparer.Ordinal)
-    {
-        "List", "Map"
-    };
-
     public static IReadOnlyList<Diagnostic> Analyze(
         ParsedModule module,
         out Dictionary<string, IReadOnlyList<string>> resolved) =>
@@ -40,41 +38,23 @@ public static class EntityIdentityAnalyzer
     internal static IReadOnlyList<string>? ResolveIdentity(
         BoundEntityDecl decl, List<Diagnostic> diagnostics)
     {
-        var fieldNames = decl.Fields
-            .GroupBy(f => f.Name, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-
-        if (decl.IdentityFields is { } explicitFields)
+        var entityNameBase = StripTypeParams(decl.Name);
+        var fieldNames = new Dictionary<string, BoundField>(StringComparer.Ordinal);
+        foreach (var field in decl.Fields)
+            if (!fieldNames.ContainsKey(field.Name)) fieldNames.Add(field.Name, field);
+        var selection = Select(entityNameBase, decl.Fields.Select(f => f.Name), decl.IdentityFields, fieldNames.ContainsKey);
+        if (selection is Selection.Missing missing)
         {
-            var ok = true;
-            foreach (var name in explicitFields)
-            {
-                if (!fieldNames.ContainsKey(name))
-                {
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.EntityIdentityFieldNotFound,
-                        $"entity '{decl.Name}' declares identity field '{name}', but no field '{name}' is defined in its body",
-                        DiagnosticSeverity.Error,
-                        decl.Location));
-                    ok = false;
-                }
-            }
-
-            if (!ok)
-                return null;
-
-            return ValidateIdentityFields(decl, explicitFields, fieldNames, diagnostics)
-                ? explicitFields
-                : null;
+            foreach (var name in missing.Names)
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.EntityIdentityFieldNotFound,
+                    $"entity '{decl.Name}' declares identity field '{name}', but no field '{name}' is defined in its body",
+                    DiagnosticSeverity.Error,
+                    decl.Location));
+            return null;
         }
 
-        var entityNameBase = StripTypeParams(decl.Name);
-        var candidates = decl.Fields
-            .Where(f => string.Equals(f.Name, "Id", StringComparison.Ordinal)
-                     || string.Equals(f.Name, entityNameBase + "Id", StringComparison.Ordinal))
-            .ToList();
-
-        if (candidates.Count == 0)
+        if (selection is Selection.NoIdentity)
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EntityNoIdentityField,
@@ -84,22 +64,28 @@ public static class EntityIdentityAnalyzer
             return null;
         }
 
-        if (candidates.Count >= 2)
+        if (selection is Selection.Ambiguous { Names: var candidates })
         {
-            var names = string.Join(", ", candidates.Select(f => $"'{f.Name}'"));
+            var names = string.Join(", ", candidates.Select(f => $"'{f}'"));
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EntityAmbiguousIdentity,
-                $"entity '{decl.Name}' has both {names} fields; identity cannot be inferred. Specify explicitly: 'entity {decl.Name}({candidates[0].Name})' or 'entity {decl.Name}({candidates[1].Name})'",
+                $"entity '{decl.Name}' has both {names} fields; identity cannot be inferred. Specify explicitly: 'entity {decl.Name}({candidates[0]})' or 'entity {decl.Name}({candidates[1]})'",
                 DiagnosticSeverity.Error,
                 decl.Location));
             return null;
         }
 
-        var conventionField = new[] { candidates[0].Name };
-        return ValidateIdentityFields(decl, conventionField, fieldNames, diagnostics)
-            ? conventionField
-            : null;
+        IReadOnlyList<string> identity = decl.IdentityFields is { } keys
+            ? keys : ((Selection.Selected)selection).Names.ToArray();
+        return ValidateIdentityFields(decl, identity, fieldNames, diagnostics) ? identity : null;
     }
+
+    private static IdentitySelection Select(string owner, IEnumerable<string> fields,
+        IReadOnlyList<string>? declared, Func<string, bool> exists) =>
+        IdentityPolicyFunctions.SelectIdentity(owner,
+            declared is null ? TrulicList.From(fields) : TrulicList.Empty<string>(),
+            declared is null ? Option.None<TrulicList<IdentityKey>>()
+                : Option.Some(TrulicList.From(declared.Select(name => new IdentityKey(name, exists(name))))));
 
     private static bool ValidateIdentityFields(
         BoundEntityDecl decl,
@@ -113,8 +99,8 @@ public static class EntityIdentityAnalyzer
             if (!fieldMap.TryGetValue(name, out var field))
                 continue;
 
-            var typeName = field.Type.Head;
-            if (string.Equals(typeName, "Option", StringComparison.Ordinal))
+            var kind = IdentityPolicyFunctions.FieldKind(field.Type.Head, field.Type.Arity > 0);
+            if (kind == IdentityField.Optional)
             {
                 var inner = field.Type.Arity > 0 ? field.Type.Arguments[0].Head : "?";
                 diagnostics.Add(new Diagnostic(
@@ -124,7 +110,7 @@ public static class EntityIdentityAnalyzer
                     field.Location));
                 ok = false;
             }
-            else if (CollectionTypeNames.Contains(typeName))
+            else if (kind == IdentityField.Collection)
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.EntityCollectionIdentityField,
@@ -133,7 +119,7 @@ public static class EntityIdentityAnalyzer
                     field.Location));
                 ok = false;
             }
-            else if (field.Type.Arity > 0)
+            else if (kind == IdentityField.Generic)
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.GenericIdentityField,
@@ -250,22 +236,10 @@ public static class EntityIdentityAnalyzer
     /// field named <c>Id</c> or <c>&lt;Name&gt;Id</c>; otherwise none.</summary>
     public static IReadOnlyList<string> IdentityFieldsOf(EntityDeclarationSyntax decl)
     {
-        if (decl.ExplicitIdentityFields is not null)
-        {
-            var fieldNames = new HashSet<string>(decl.Fields.Select(f => f.Name).OfType<string>(), StringComparer.Ordinal);
-            return decl.ExplicitIdentityFields.All(fieldNames.Contains)
-                ? decl.ExplicitIdentityFields
-                : Array.Empty<string>();
-        }
-
-        var entityNameBase = StripTypeParams(decl.Name ?? "");
-        var candidates = decl.Fields
-            .Select(f => f.Name)
-            .OfType<string>()
-            .Where(name => string.Equals(name, "Id", StringComparison.Ordinal)
-                        || string.Equals(name, entityNameBase + "Id", StringComparison.Ordinal))
-            .ToList();
-
-        return candidates.Count == 1 ? candidates : Array.Empty<string>();
+        var names = decl.Fields.Select(f => f.Name).OfType<string>();
+        var declared = decl.ExplicitIdentityFields;
+        var index = declared is null ? null : new HashSet<string>(names, StringComparer.Ordinal);
+        var selection = Select(StripTypeParams(decl.Name ?? ""), names, declared, name => index!.Contains(name));
+        return selection is Selection.Selected selected ? declared ?? selected.Names.ToList() : Array.Empty<string>();
     }
 }

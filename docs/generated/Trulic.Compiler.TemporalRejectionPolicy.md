@@ -9,7 +9,7 @@ _Project: `src/Trulic.Compiler`_
 - Constructors that rule out rejection · `RulesOutRejection` · verified
 - Arguments that keep the declared channel · `RulesOutRejection` · verified
 
-**Evidence in this build** · source `6fbde467a6ef`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 10 passed ([RulesOutRejection](Trulic.Compiler.TemporalRejectionPolicy.md#/declarations/function/52756c65734f757452656a656374696f6e) 10)
@@ -66,9 +66,9 @@ Whether a built-in constructor rules out all kinds of a temporal rejection.
 
 ## Verification work
 
-- `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 10, Boundary 4, Draw 1. Independent draws 1. Generator 5, seed 42.
+- `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` arguments · routine check · reached the input budget. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 5, seed 42.
 - Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 15. Evaluator calls 15, emitted calls 0, reused observations 0.
+- Inputs from the budget 10. Evaluator calls 10, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

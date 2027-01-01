@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering.AliasPolicy;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 
@@ -62,31 +63,17 @@ internal static class AliasDefaultClassifier
     }
 
     /// <summary>True when <paramref name="type"/> maps to a C# reference type (so <c>default</c> is <c>null</c>).</summary>
-    internal static bool IsReferenceType(BoundType type, ModuleAnalysis analysis)
+    internal static bool IsReferenceType(BoundType type, ModuleAnalysis analysis) =>
+        StorageOf(type, analysis) == Storage.Reference;
+
+    private static Storage StorageOf(BoundType type, ModuleAnalysis analysis) => type.Identity switch
     {
-        switch (type.Identity)
-        {
-            case BoundTypeIdentity.BuiltIn { Name: var name }:
-                return string.Equals(name, "String", StringComparison.Ordinal);
-            case BoundTypeIdentity.TypeParameter:
-                return false;
-            case BoundTypeIdentity.Case:
-                return true;
-            case BoundTypeIdentity.Declared:
-                if (analysis.DeclarationOf(type) is not { } decl)
-                    return false;
-                return decl.Kind switch
-                {
-                    TypeDeclarationKind.Alias => false, // aliases are readonly record structs
-                    TypeDeclarationKind.Enum => false,
-                    TypeDeclarationKind.Union => decl.TypeCaseCount == 0, // type unions are structs; named unions are classes/records
-                    TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Error or TypeDeclarationKind.Trait => true,
-                    _ => false,
-                };
-            default:
-                return false;
-        }
-    }
+        BoundTypeIdentity.BuiltIn builtIn => AliasPolicyFunctions.StorageOf(builtIn.Name, false),
+        BoundTypeIdentity.Case => AliasPolicyFunctions.StorageOf("Case", false),
+        BoundTypeIdentity.Declared when analysis.DeclarationOf(type) is { } decl =>
+            AliasPolicyFunctions.StorageOf(decl.Kind.ToString(), decl.TypeCaseCount > 0),
+        _ => AliasPolicyFunctions.StorageOf("", false),
+    };
 
     /// <summary>True when the alias's immediate C# base type is a reference type.</summary>
     internal static bool HasReferenceBase(BoundTypeAliasDecl decl, ModuleAnalysis analysis) =>
@@ -249,20 +236,14 @@ internal static class AliasDefaultClassifier
                 || analysis.ResolveBaseType(aliasType) is not { AliasHops: > 0 } resolved)
                 return AliasDefaultClassification.Unknown;
 
-            // Unconstrained alias chains have no checks to violate.
-            if (!ChainHasChecks(aliasType, analysis))
-                return AliasDefaultClassification.Valid;
-
             var rootBase = resolved.Base;
-            // Any reference-type root base has default == null, which #1577 always rejects before predicates.
-            if (IsReferenceType(rootBase, analysis))
-                return AliasDefaultClassification.Invalid;
-
-            // Type-union and Result structs have uninitialized/invalid default representations.
-            if (rootBase.Identity is BoundTypeIdentity.Declared && analysis.DeclarationOf(rootBase) is { Kind: TypeDeclarationKind.Union, TypeCaseCount: > 0 })
-                return AliasDefaultClassification.Invalid;
-            if (rootBase.Identity is BoundTypeIdentity.BuiltIn { Name: "Result" })
-                return AliasDefaultClassification.Invalid;
+            switch (AliasPolicyFunctions.DefaultOf(ChainHasChecks(aliasType, analysis), StorageOf(rootBase, analysis)))
+            {
+                case DefaultAction.Accept:
+                    return AliasDefaultClassification.Valid;
+                case DefaultAction.Refuse:
+                    return AliasDefaultClassification.Invalid;
+            }
 
             // Try to build the exact C# default value in Core-IR's value representation.
             if (!TryDefaultValue(rootBase, analysis, out var defaultValue, out var knownInvalid))

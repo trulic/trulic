@@ -26,7 +26,7 @@ _Project: `src/Trulic.Cli`_
 - only between proofs · `NewAssumptions` · verified
 - which laws lose inputs · `FindingOfDomain` · verified
 
-**Evidence in this build** · source `6fbde467a6ef`
+**Evidence in this build** · source `c4d4bd6c87c9`
 
 - **Build:** passed
 - **Examples:** 68 passed ([DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 10, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 10, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 5, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 8, [Fails](Trulic.Cli.ComparePolicy.md#/declarations/function/4661696c73) 3, [Route](Trulic.Cli.ComparePolicy.md#/declarations/function/526f757465) 10, [Strength](Trulic.Cli.ComparePolicy.md#/declarations/function/537472656e677468) 4, [NewAssumptions](Trulic.Cli.ComparePolicy.md#/declarations/function/4e6577417373756d7074696f6e73) 5, [FindingOfDomain](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66446f6d61696e) 8)

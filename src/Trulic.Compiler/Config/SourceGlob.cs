@@ -1,3 +1,5 @@
+using Trulic.Compiler.Config.ProjectPolicy;
+
 namespace Trulic.Compiler.Config;
 
 public sealed class SourceGlob
@@ -20,27 +22,28 @@ public sealed class SourceGlob
 
     private static string? Validate(string pattern)
     {
-        if (pattern.Length == 0)
-            return "is empty";
-        if (pattern[0] == '!')
-            return "starts with '!', and exclude globs have no negation";
-        if (pattern[0] == '/')
-            return "starts with '/'; write it relative to the root";
-        if (pattern.IndexOf('\\') >= 0)
-            return "contains '\\'; separate path segments with '/'";
-
+        var path = ProjectPolicyFunctions.PathIssue(pattern);
+        if (path.IsSome) return Message(path.Value);
         foreach (var segment in pattern.Split('/'))
         {
-            if (segment.Length == 0)
-                return "has an empty path segment";
-            if (segment == "." || segment == "..")
-                return $"has a '{segment}' segment";
-            if (segment != "**" && segment.IndexOf("**", System.StringComparison.Ordinal) >= 0)
-                return "puts '**' inside a segment; '**' must be a whole segment";
+            var issue = ProjectPolicyFunctions.SegmentIssue(segment);
+            if (issue.IsSome) return Message(issue.Value);
         }
-
         return null;
     }
+
+    private static string Message(GlobIssue issue) => issue switch
+    {
+        GlobIssue.Empty => "is empty",
+        GlobIssue.Negation => "starts with '!', and exclude globs have no negation",
+        GlobIssue.Absolute => "starts with '/'; write it relative to the root",
+        GlobIssue.Backslash => "contains '\\'; separate path segments with '/'",
+        GlobIssue.EmptySegment => "has an empty path segment",
+        GlobIssue.Current => "has a '.' segment",
+        GlobIssue.Parent => "has a '..' segment",
+        GlobIssue.EmbeddedWildcard => "puts '**' inside a segment; '**' must be a whole segment",
+        _ => throw new ArgumentOutOfRangeException(nameof(issue)),
+    };
 
     public bool IsMatch(string relativePath) =>
         Match(0, relativePath.Split('/'), 0);

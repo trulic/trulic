@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Trulic.Compiler.Config.ProjectPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
@@ -255,7 +256,7 @@ public static class TrulicProjectConfigLoader
             WrittenKeys = written,
         };
 
-        if (projects is not null && references.Count > 0)
+        if (ProjectPolicyFunctions.InvalidProjectSetting(projects is not null, "references", references.Count > 0))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConfigInvalidProjects,
@@ -264,7 +265,7 @@ public static class TrulicProjectConfigLoader
                 FileLocation));
         }
 
-        if (projects is not null && written.Contains("layout"))
+        if (ProjectPolicyFunctions.InvalidProjectSetting(projects is not null, "layout", written.Contains("layout")))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConfigInvalidLayout,
@@ -273,7 +274,7 @@ public static class TrulicProjectConfigLoader
                 FileLocation));
         }
 
-        if (docs is not null && !docs.Renders(DocsConfig.Markdown) && !docs.Renders(DocsConfig.Html))
+        if (docs is not null && ProjectPolicyFunctions.MissingIndex(Runtime.TrulicList.From(docs.Formats)))
         {
             var noIndex = new Diagnostic(
                 DiagnosticCodes.ConfigDocsWithoutIndex,
@@ -479,33 +480,46 @@ public static class TrulicProjectConfigLoader
     /// folders of one file stay its own.</summary>
     public static TrulicProjectConfig Inherit(TrulicProjectConfig workspace, TrulicProjectConfig member)
     {
-        bool Writes(string key) => member.WrittenKeys.Contains(key);
-        var trackers = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in workspace.Trackers.Concat(member.Trackers))
-            trackers[entry.Key] = entry.Value;
-        var severities = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal);
-        foreach (var entry in workspace.Diagnostics.Concat(member.Diagnostics))
-            severities[entry.Key] = entry.Value;
-        return new TrulicProjectConfig(
-            trackers,
-            severities,
-            Writes("trulic_lang") ? member.TrulicLang : workspace.TrulicLang,
-            Writes("verify") ? member.Verify : workspace.Verify,
-            Writes("namespace_prefix") ? member.NamespacePrefix : workspace.NamespacePrefix,
-            Writes("formatting") ? member.Formatting : workspace.Formatting,
-            Writes("module_names") ? member.ModuleNames : workspace.ModuleNames)
+        Source Origin(string key, bool? written = null) =>
+            ProjectPolicyFunctions.Setting(key, written ?? member.WrittenKeys.Contains(key));
+
+        TrulicProjectConfig Read(string key, bool? written = null) => Origin(key, written) switch
         {
-            Complexity = Writes("complexity") ? member.Complexity : workspace.Complexity,
-            Docs = (Writes("docs") ? member.Docs : workspace.Docs) with
+            Source.Member => member,
+            Source.Workspace => workspace,
+            _ => throw new InvalidOperationException($"'{key}' requires a map."),
+        };
+
+        IReadOnlyDictionary<string, T> Map<T>(string key,
+            Func<TrulicProjectConfig, IReadOnlyDictionary<string, T>> read)
+        {
+            if (Origin(key) != Source.Merge) return read(Read(key));
+            var entries = new Dictionary<string, T>(StringComparer.Ordinal);
+            foreach (var entry in read(workspace).Concat(read(member)))
+                entries[entry.Key] = entry.Value;
+            return entries;
+        }
+
+        return new TrulicProjectConfig(
+            Map("trackers", c => c.Trackers),
+            Map("diagnostics", c => c.Diagnostics),
+            Read("trulic_lang").TrulicLang,
+            Read("verify").Verify,
+            Read("namespace_prefix").NamespacePrefix,
+            Read("formatting").Formatting,
+            Read("module_names").ModuleNames)
+        {
+            Complexity = Read("complexity").Complexity,
+            Docs = Read("docs").Docs with
             {
-                Source = member.Docs.Source ?? workspace.Docs.Source,
+                Source = Read("docs.source", member.Docs.Source is not null).Docs.Source,
                 MemberSource = member.Docs.Source,
             },
-            Boundary = Writes("boundary") ? member.Boundary : workspace.Boundary,
-            Layout = member.Layout,
-            Exclude = member.Exclude,
-            References = member.References,
-            Projects = member.Projects,
+            Boundary = Read("boundary").Boundary,
+            Layout = Read("layout").Layout,
+            Exclude = Read("exclude").Exclude,
+            References = Read("references").References,
+            Projects = Read("projects").Projects,
             WrittenKeys = member.WrittenKeys,
         };
     }

@@ -19,15 +19,8 @@ public static class BytesMembers
 
     public readonly record struct Site(SourceLocation Location, SourceLocation? End, int Segment = 0);
 
-    private static readonly Member[] Table =
-    [
-        new("Length", "Integer", 0, ".Length", Static: true),
-        new("get", "Option<Integer>", 1, ".Get({1})"),
-        new("contains", "Boolean", 1, ".Contains({1})"),
-        new("take", "Bytes", 1, ".Take({1})"),
-        new("drop", "Bytes", 1, ".Drop({1})"),
-        new("Reverse", "Bytes", 0, ".Reverse()"),
-    ];
+    private static readonly Member[] Table = MemberPolicy.MemberPolicyFunctions.ByteMembers.Select(item =>
+        new Member(item.Name, item.Returns, (int)item.Arity, item.Call, item.IsProperty)).ToArray();
 
     public static string? ScalarResultOf(string name) =>
         Of(name) is { } member && member.Result.IndexOf('<') < 0 ? member.Result : null;
