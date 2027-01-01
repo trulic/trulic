@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
 using Trulic.SourceGenerator;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -166,6 +168,44 @@ public partial class CodegenPathParityTests
     }
 
     [Fact]
+    public void UnchangedParserIsReusedAfterTheSupportNamespaceMoves()
+    {
+        var first = TrulicParser.Parse("module Demo.A\nshape Line { Number: Integer }");
+        var stable = TrulicParser.Parse("module Demo.B\nshape Day { Start: Time }");
+        var last = TrulicParser.Parse("module Demo.C\nshape Note { Value: String }");
+        var edited = TrulicParser.Parse("module Demo.C\nshape Note { Value: Integer }");
+
+        static string DaySource(params ParsedModule[] modules)
+        {
+            var plan = IncrementalProjectPipeline.Analyze(modules, [.. modules.Select(m => m.Name + ".trulic")],
+                config: null, configDirectory: null, EmitMode.Production);
+            return IncrementalProjectPipeline.Emit(plan).Single(file => file.HintName == "Day.g.cs").SourceText;
+        }
+
+        var before = DaySource(first, stable, last);
+        var moved = DaySource(stable, last);
+        Assert.NotEqual(before, moved);
+        Assert.Same(moved, DaySource(stable, edited));
+    }
+
+    [Fact]
+    public void Generator_ChangesTheSupportNamespaceAndDropsTheLastParser()
+    {
+        var first = new NullableAdditionalText("/project/A.trulic", "module Demo.A\nprivate shape Item { Value: Integer }");
+        var second = new NullableAdditionalText("/project/B.trulic", "module Demo.B\nshape Day { Start: Time }");
+        var before = RunTracked([first, second]);
+        var moved = before.RemoveAdditionalTexts([first]).RunGenerators(IncrementalCompilation());
+        AssertIncrementalOutputEqual(RunTracked([second]), moved);
+        Assert.Equal(new[] { "Day.g.cs", "__TrulicParseSupport.g.cs" },
+            IncrementalResult(moved).GeneratedSources.Select(s => s.HintName).Order(StringComparer.Ordinal));
+
+        var replacement = new NullableAdditionalText(second.Path, "module Demo.B\nprivate shape Day { Start: Time }");
+        var after = moved.ReplaceAdditionalText(second, replacement).RunGenerators(IncrementalCompilation());
+        AssertIncrementalOutputEqual(RunTracked([replacement]), after);
+        Assert.Equal("Day.g.cs", Assert.Single(IncrementalResult(after).GeneratedSources).HintName);
+    }
+
+    [Fact]
     public void Generator_DependencyEdit_ClearsSemanticDiagnosticsAndRegeneratesDependent()
     {
         var target = new NullableAdditionalText("/project/Shared.trulic", "module Demo.Shared\n\nunion Other {\n  On\n  Off\n}\n");
@@ -183,7 +223,7 @@ public partial class CodegenPathParityTests
             [Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratorNoProjectConfig],
             IncrementalResult(after).Diagnostics.Select(diagnostic => diagnostic.Id));
         AssertIncrementalOutputEqual(RunTracked([replacement, dependent]), after);
-        Assert.Equal(new[] { "Choice.g.cs", "Demo.Dependent.__TrulicParseSupport.g.cs", "Demo.Shared.__TrulicParseSupport.g.cs", "Holder.g.cs" },
+        Assert.Equal(new[] { "Choice.g.cs", "Holder.g.cs", "__TrulicParseSupport.g.cs" },
             IncrementalResult(after).GeneratedSources.Select(source => source.HintName).Order(StringComparer.Ordinal));
         AssertStepReasons(after, "TrulicParse", [IncrementalStepRunReason.Modified, IncrementalStepRunReason.Cached]);
         AssertStepReasons(after, "TrulicProject", IncrementalStepRunReason.Modified, 1);

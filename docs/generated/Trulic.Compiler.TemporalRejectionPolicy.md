@@ -9,7 +9,7 @@ _Project: `src/Trulic.Compiler`_
 - Constructors that rule out rejection · `RulesOutRejection` · verified
 - Arguments that keep the declared channel · `RulesOutRejection` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 10 passed ([RulesOutRejection](Trulic.Compiler.TemporalRejectionPolicy.md#/declarations/function/52756c65734f757452656a656374696f6e) 10)
@@ -18,11 +18,13 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [6 changes](Trulic.Compiler.TemporalRejectionPolicy.md#/evidence) · 6 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
 
 <a id="/declarations/function/52756c65734f757452656a656374696f6e"></a>
 
-### `pure RulesOutRejection`(channel: `String`, constructor: `String`, zeroMonthCounts: `Boolean`): `Boolean`
+### `private pure RulesOutRejection`(channel: `String`, constructor: `String`, zeroMonthCounts: `Boolean`): `Boolean`
 
 Whether a built-in constructor rules out all kinds of a temporal rejection.
 

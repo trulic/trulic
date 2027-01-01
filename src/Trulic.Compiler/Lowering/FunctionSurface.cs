@@ -8,6 +8,10 @@ namespace Trulic.Compiler.Lowering;
 /// call form and the emitter that writes it both read.</summary>
 internal static class FunctionSurface
 {
+    internal static Visibility ClassVisibility(ParsedModule module) =>
+        module.Declarations.Any(d => d is FunctionDeclarationSyntax or ConstDeclarationSyntax && d.Visibility.EmitsPublic())
+            ? Visibility.Public : Visibility.Internal;
+
     internal enum FunctionArgumentKind { Parameter, Capability }
 
     /// <summary>Whether the function lowers to an extension method on its first parameter: a host

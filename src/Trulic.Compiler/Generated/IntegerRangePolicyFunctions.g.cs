@@ -14,7 +14,7 @@ namespace Trulic.Compiler.Analysis.IntegerRangePolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class IntegerRangePolicyFunctions
+internal static class IntegerRangePolicyFunctions
 {
     /// <summary>
     /// One range: Integer is the only whole number and runs as a long
@@ -22,7 +22,7 @@ public static class IntegerRangePolicyFunctions
     /// representable literal can only make a boundary comparison dead.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntegerRangePolicy", null, "Judge", false)]
-    public static RangeJudgment Judge(bool outsideHostRange, bool deadBoundary)
+    internal static RangeJudgment Judge(bool outsideHostRange, bool deadBoundary)
     {
         #line default
         #line 19 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"

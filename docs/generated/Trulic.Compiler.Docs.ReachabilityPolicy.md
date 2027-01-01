@@ -21,7 +21,7 @@ _Project: `src/Trulic.Compiler`_
 - no search · `Extent` · verified
 - only a full search rules a state out · `Answer` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 11 passed ([Extent](Trulic.Compiler.Docs.ReachabilityPolicy.md#/declarations/function/457874656e74) 7, [Answer](Trulic.Compiler.Docs.ReachabilityPolicy.md#/declarations/function/416e73776572) 4)
@@ -30,11 +30,38 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [18 changes](Trulic.Compiler.Docs.ReachabilityPolicy.md#/evidence) · 18 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/enum/5265616368536561726368"></a>
+
+### `private enum ReachSearch`
+
+How far a search went from the legal entries of one machine.
+
+| Member | Value | Wire string |
+|---|---|---|
+| `NotRun` | 0 | `NotRun` |
+| `Sampled` | 1 | `Sampled` |
+| `Bounded` | 2 | `Bounded` |
+| `Complete` | 3 | `Complete` |
+
+<a id="/declarations/enum/5265616368416e73776572"></a>
+
+### `private enum ReachAnswer`
+
+What a search says about one declared state.
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Occurs` | 0 | `Occurs` |
+| `CannotOccur` | 1 | `CannotOccur` |
+| `NotReached` | 2 | `NotReached` |
 
 <a id="/declarations/function/457874656e74"></a>
 
-### `pure Extent`(started: `Boolean`, finished: `Boolean`, gap: `Boolean`, depth: `Integer`): [ReachSearch](Trulic.Compiler.Docs.ReachabilityPolicy.md#/declarations/enum/5265616368536561726368)
+### `private pure Extent`(started: `Boolean`, finished: `Boolean`, gap: `Boolean`, depth: `Integer`): [ReachSearch](Trulic.Compiler.Docs.ReachabilityPolicy.md#/declarations/enum/5265616368536561726368)
 
 The search took every history of at most `depth` steps. With a `gap`, it
 left out an input or a command, so even one step can lead somewhere else.
@@ -74,13 +101,6 @@ left out an input or a command, so even one step can lead somewhere else.
 - **no search** _[verified]_ — listed examples checked
   - <a id="/functions/Extent/verify/4/row/1"></a>`(started: false, finished: true, gap: false, depth: 4)` == ReachSearch.NotRun _[verified]_ — returned a value
 
-**Generated questions**
-
-Ask the policy owner for the expected result. Each replay shows what the current rule does.
-
-- <a id="/declarations/function/457874656e74/questions/C267F99A63A9068789A98CF617DA2EF50BCF851B1CB0A435FE6ACBB03DF65385"></a>**Should Extent return a value when depth is -1?**
-  `Extent(true, false, false, -1)` returned `ReachSearch.Sampled`. Based on ["a search that stops early covers its last full depth", row 1](Trulic.Compiler.Docs.ReachabilityPolicy.md#/functions/Extent/verify/2/row/1).
-
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
 **Mutation:** 12 changes · 12 caught by examples
@@ -100,7 +120,7 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 <a id="/declarations/function/416e73776572"></a>
 
-### `pure Answer`(search: [ReachSearch](Trulic.Compiler.Docs.ReachabilityPolicy.md#/declarations/enum/5265616368536561726368), reached: `Boolean`): [ReachAnswer](Trulic.Compiler.Docs.ReachabilityPolicy.md#/declarations/enum/5265616368416e73776572)
+### `private pure Answer`(search: [ReachSearch](Trulic.Compiler.Docs.ReachabilityPolicy.md#/declarations/enum/5265616368536561726368), reached: `Boolean`): [ReachAnswer](Trulic.Compiler.Docs.ReachabilityPolicy.md#/declarations/enum/5265616368416e73776572)
 
 **Rule:** conditional
 
@@ -131,39 +151,12 @@ Ask the policy owner for the expected result. Each replay shows what the current
 - `ReachAnswer.CannotOccur -> ReachAnswer.NotReached` (occurrence 1) caught by `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` ["only a full search rules a state out", row 1](Trulic.Compiler.Docs.ReachabilityPolicy.md#/functions/Answer/verify/1/row/1)
 - `ReachAnswer.NotReached -> ReachAnswer.Occurs` (occurrence 1) caught by `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` ["only a full search rules a state out", row 2](Trulic.Compiler.Docs.ReachabilityPolicy.md#/functions/Answer/verify/1/row/2), `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` ["only a full search rules a state out", row 3](Trulic.Compiler.Docs.ReachabilityPolicy.md#/functions/Answer/verify/1/row/3), `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` ["only a full search rules a state out", row 4](Trulic.Compiler.Docs.ReachabilityPolicy.md#/functions/Answer/verify/1/row/4)
 
-## Enums
-
-<a id="/declarations/enum/5265616368536561726368"></a>
-
-### `ReachSearch`
-
-How far a search went from the legal entries of one machine.
-
-| Member | Value | Wire string |
-|---|---|---|
-| `NotRun` | 0 | `NotRun` |
-| `Sampled` | 1 | `Sampled` |
-| `Bounded` | 2 | `Bounded` |
-| `Complete` | 3 | `Complete` |
-
-<a id="/declarations/enum/5265616368416e73776572"></a>
-
-### `ReachAnswer`
-
-What a search says about one declared state.
-
-| Member | Value | Wire string |
-|---|---|---|
-| `Occurs` | 0 | `Occurs` |
-| `CannotOccur` | 1 | `CannotOccur` |
-| `NotReached` | 2 | `NotReached` |
-
 ## Verification work
 
-- `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` at 66:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
+- `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` at 71:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
 - `Trulic.Compiler.Docs.ReachabilityPolicy.Extent` arguments · routine check · reached the input budget. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 7, Boundary 7, Draw 1. Independent draws 1. Generator 5, seed 42.
 - `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 8, Draw 1. Independent draws 1. Generator 5, seed 42.
-- `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` claim at 66:3, assertion 1 bindings · proof control on prior inputs only · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 8, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Enumeration 4, Draw 1. Independent draws 0. Generator 5, seed 42.
+- `Trulic.Compiler.Docs.ReachabilityPolicy.Answer` claim at 71:3, assertion 1 bindings · proof control on prior inputs only · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 8, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Enumeration 4, Draw 1. Independent draws 0. Generator 5, seed 42.
 - Exploration · questions 3, failures 0, unresolved 1.
 - Inputs from the budget 23. Evaluator calls 27, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

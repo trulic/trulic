@@ -9750,7 +9750,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-          "line": 26,
+          "line": 31,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -9769,7 +9769,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-          "line": 26,
+          "line": 31,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -9813,7 +9813,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-          "line": 29,
+          "line": 34,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -9837,7 +9837,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-          "line": 29,
+          "line": 34,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -9871,7 +9871,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-          "line": 32,
+          "line": 37,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -9895,7 +9895,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-          "line": 32,
+          "line": 37,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -9919,7 +9919,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-          "line": 35,
+          "line": 40,
           "column": 20,
           "kind": "If",
           "ordinal": 1
@@ -9938,7 +9938,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-          "line": 35,
+          "line": 40,
           "column": 20,
           "kind": "If",
           "ordinal": 0
@@ -9957,7 +9957,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-          "line": 55,
+          "line": 60,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -9976,7 +9976,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-          "line": 55,
+          "line": 60,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -10010,7 +10010,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-          "line": 58,
+          "line": 63,
           "column": 41,
           "kind": "If",
           "ordinal": 1
@@ -10029,7 +10029,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-          "line": 58,
+          "line": 63,
           "column": 41,
           "kind": "If",
           "ordinal": 0
@@ -11922,7 +11922,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-          "line": 5,
+          "line": 9,
           "column": 10,
           "kind": "Table",
           "ordinal": 0
@@ -11941,7 +11941,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-          "line": 5,
+          "line": 9,
           "column": 10,
           "kind": "Table",
           "ordinal": 1
@@ -11960,7 +11960,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-          "line": 5,
+          "line": 9,
           "column": 10,
           "kind": "Table",
           "ordinal": 2
@@ -11979,7 +11979,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-          "line": 5,
+          "line": 9,
           "column": 10,
           "kind": "Table",
           "ordinal": 3
@@ -11998,7 +11998,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-          "line": 5,
+          "line": 9,
           "column": 10,
           "kind": "Table",
           "ordinal": 4
@@ -96743,7 +96743,7 @@
       "enums": [
         {
           "name": "AliasAdvice",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "The advice a refusal gives.",
           "members": [
             {
@@ -96817,12 +96817,12 @@
           "name": "SiblingAdvice",
           "docs": "The advice for two sibling aliases that meet at an equality, as operands\nor inside them. Unwrapping helps only where the raw values have an\nequality, and it must reach the aliases the unwrapped values still hold.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "AliasAdvice",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -97356,12 +97356,12 @@
           "name": "BaseAdvice",
           "docs": "The advice for an alias beside its own base: inside the operands, at a\ncontainer the alias renames, or at the operands.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "AliasAdvice",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -97694,12 +97694,12 @@
           "name": "BuilderAdvice",
           "docs": "The advice for a value a builder converts to an alias it does not\nwiden to. Validating the source helps only where its raw value converts\nto the target alias.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "AliasAdvice",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -98032,12 +98032,12 @@
           "name": "ArgumentAdvice",
           "docs": "The advice for an argument of a sibling alias of its parameter.\nRevalidating helps only where the argument's raw value converts to the\nparameter's alias, and must reach the alias elements the argument holds.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "AliasAdvice",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -98370,12 +98370,12 @@
           "name": "Text",
           "docs": "The help text of an advice. The reason says why no conversion helps: the\ntwo raw values for NoEquality, the refused conversion for UseExpected and\nPassExpected. Every other advice reads no reason.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -101322,12 +101322,12 @@
           "name": "DeclaredCapabilities",
           "docs": "Every capability a `using [...]` clause may declare.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "List<String>",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -101387,12 +101387,12 @@
           "name": "DeclaredCapability",
           "docs": "The declared capability a written spelling names, or \"\" when it names none.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -101989,12 +101989,12 @@
           "name": "SlotType",
           "docs": "The Trulic type a capability's slot holds, or \"\" when the spelling names no\ncapability. `Instant` is a zoned point in time, which is what the emitted\nparameter's host type is the mapping of.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -102406,12 +102406,12 @@
           "name": "IsCapabilityOnlyType",
           "docs": "Whether a built-in type exists only as a synthesized capability slot.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -103481,12 +103481,12 @@
         {
           "name": "Exceeds",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -103840,83 +103840,6 @@
       "constants": [],
       "trust": [],
       "badge": "verified",
-      "policyQuestions": [
-        {
-          "id": "8868EEA0CD3C9B57AC0C844D010F64F2D160A24017056D8806DB9688B20A9C62",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.ComplexityPolicy",
-            "kind": "function",
-            "name": "Exceeds",
-            "anchor": "/declarations/function/45786365656473"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.ComplexityPolicy",
-            "line": 9,
-            "column": 10
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
-            "entry": "Exceeds_Strict_ceiling_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should Exceeds return a value when cc is -1?",
-          "input": "Exceeds(-1, 6)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/45786365656473/questions/8868EEA0CD3C9B57AC0C844D010F64F2D160A24017056D8806DB9688B20A9C62"
-        },
-        {
-          "id": "B65A12363125A936C064DD8674C394CB2B58E07FE793ECF18BC41D5E97D2C96C",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.ComplexityPolicy",
-            "kind": "function",
-            "name": "Exceeds",
-            "anchor": "/declarations/function/45786365656473"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.ComplexityPolicy",
-            "line": 9,
-            "column": 10
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
-            "entry": "Exceeds_Strict_ceiling_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "What should Exceeds do when cc is 0?",
-          "input": "Exceeds(0, 6)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/45786365656473/questions/B65A12363125A936C064DD8674C394CB2B58E07FE793ECF18BC41D5E97D2C96C"
-        },
-        {
-          "id": "AC0F3CF3B58E97285E2144F8832DC91EAAE816BABABC7C5F9EF3AC7D15C8F4CF",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.ComplexityPolicy",
-            "kind": "function",
-            "name": "Exceeds",
-            "anchor": "/declarations/function/45786365656473"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.ComplexityPolicy",
-            "line": 9,
-            "column": 10
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
-            "entry": "Exceeds_Strict_ceiling_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "What should Exceeds do when cc is 1?",
-          "input": "Exceeds(1, 6)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/45786365656473/questions/AC0F3CF3B58E97285E2144F8832DC91EAAE816BABABC7C5F9EF3AC7D15C8F4CF"
-        }
-      ],
       "usedBy": [],
       "summary": {
         "examples": [
@@ -113046,7 +112969,7 @@
       "unions": [
         {
           "name": "Step",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "The step a value takes to fill a slot. Identity is no step. Refused is a\npositive statement that no step exists, not \"unknown\".",
           "variants": [
             {
@@ -113104,7 +113027,7 @@
         },
         {
           "name": "Relation",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "How the adapter relates a value's type to a slot's type.",
           "variants": [
             {
@@ -113196,7 +113119,7 @@
         },
         {
           "name": "JoinOutcome",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "What a join over the candidates of a hole gives (D4).",
           "variants": [
             {
@@ -113232,7 +113155,7 @@
         },
         {
           "name": "CaseFit",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "Which case of a union a value fills (#1241, D8b).",
           "variants": [
             {
@@ -113285,12 +113208,12 @@
           "name": "RankOf",
           "docs": "The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero\nfor a name that is not a number.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Integer",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -113612,12 +113535,12 @@
           "name": "ScalarStep",
           "docs": "The step a built-in scalar takes to fill a slot of another. An Integer\nwidens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Step",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -114354,12 +114277,12 @@
           "name": "StepOf",
           "docs": "The step a value takes to fill a slot, by how the two relate.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Step",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -115066,12 +114989,12 @@
           "name": "Fills",
           "docs": "Whether a step lets the value fill the slot.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -115545,12 +115468,12 @@
           "name": "NumericJoin",
           "docs": "The name two numbers join at: the one of the higher rank, whichever side\nit is on (#1120). An empty name is no join.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -116099,12 +116022,12 @@
           "name": "JoinOf",
           "docs": "What a join gives, from how many candidates hold every value (D4). One is\nthe join. None is an error that names the values; two or more an error\nthat names each candidate.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "JoinOutcome",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -116373,12 +116296,12 @@
           "name": "CaseFitOf",
           "docs": "The case a value fills, from how many of the union's cases are its own\ntype and how many it converts to in one step (D8b). A case whose type is\nthe value's own type wins, so `\"a@b\"` at `union Mail(Email, String)` is the\n`String` case; otherwise the one case it converts to; two converting cases\nare refused at the use. A declaration lists no type twice, so at most one\ncase is the value's own type.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "CaseFit",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -116769,12 +116692,12 @@
           "name": "EntersACaseAsAnElement",
           "docs": "Whether a stored container's element enters a case of the slot's union by\nthe step it takes to the case's type (§3.5.3): as the case's own type, or\ndown its alias chain to it. A stored element enters a case by no other\nstep, so a case reached by widening, by entering an alias or through a\ntrait is no landing inside a container.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -117265,12 +117188,12 @@
           "name": "WidensAsATypeArgument",
           "docs": "Whether a type argument of a stored generic instance takes the step to\nthe slot instance's argument (§3.9): it stays, reads down its alias chain,\nwidens as a number, or enters the case of a union. A type argument never\nnarrows, so it enters no alias and no trait.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -117795,12 +117718,12 @@
           "name": "ComparisonCarrier",
           "docs": "Numeric comparison joins recurse through every container a stored value\nconverts in: a list, an option, a map and either arm of a result.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -118219,12 +118142,12 @@
           "name": "EqualityAccepts",
           "docs": "Numeric equality compares exact values at their common numeric representation.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -118957,12 +118880,12 @@
           "name": "StoredCarrier",
           "docs": "Which stored container a conversion walks. Generic payload admission uses\nthe List/Option/Map boundary; existing consumers also walk Result arms.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -119528,83 +119451,6 @@
       "constants": [],
       "trust": [],
       "badge": "verified",
-      "policyQuestions": [
-        {
-          "id": "FABED8E59FA07E658A200412149067E6560C313E4D43805999D881541192FD01",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
-            "kind": "function",
-            "name": "JoinOf",
-            "anchor": "/declarations/function/4a6f696e4f66"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
-            "line": 172,
-            "column": 7
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf",
-            "entry": "JoinOf_join_outcomes_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should JoinOf return a value when candidates is -1?",
-          "input": "JoinOf(-1)",
-          "execution": "returned",
-          "observed": "JoinOutcome.Ambiguous",
-          "anchor": "/declarations/function/4a6f696e4f66/questions/FABED8E59FA07E658A200412149067E6560C313E4D43805999D881541192FD01"
-        },
-        {
-          "id": "63C5602C80D05D31AD8A0F71B6E194477B20E079D6F9331B7F9C3B7ACC08F2CB",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
-            "kind": "function",
-            "name": "CaseFitOf",
-            "anchor": "/declarations/function/436173654669744f66"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
-            "line": 208,
-            "column": 7
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
-            "entry": "CaseFitOf_case_fits_Case2",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should CaseFitOf return a value when ownType is -1?",
-          "input": "CaseFitOf(-1, 2)",
-          "execution": "returned",
-          "observed": "CaseFit.Ambiguous",
-          "anchor": "/declarations/function/436173654669744f66/questions/63C5602C80D05D31AD8A0F71B6E194477B20E079D6F9331B7F9C3B7ACC08F2CB"
-        },
-        {
-          "id": "0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
-            "kind": "function",
-            "name": "CaseFitOf",
-            "anchor": "/declarations/function/436173654669744f66"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
-            "line": 208,
-            "column": 7
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
-            "entry": "CaseFitOf_case_fits_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should CaseFitOf return a value when ownType is -1?",
-          "input": "CaseFitOf(-1, 0)",
-          "execution": "returned",
-          "observed": "CaseFit.NoCase",
-          "anchor": "/declarations/function/436173654669744f66/questions/0F51D250162CBD15FD53C969BAACDD5318778FC55F77202488B1B1A69EF3999A"
-        }
-      ],
       "usedBy": [],
       "summary": {
         "examples": [
@@ -122551,7 +122397,7 @@
       "unions": [
         {
           "name": "RangeJudgment",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "Accepted"
@@ -122588,12 +122434,12 @@
           "name": "Judge",
           "docs": "One range: Integer is the only whole number and runs as a long\n(ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a\nrepresentable literal can only make a boundary comparison dead.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "RangeJudgment",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -136863,7 +136709,7 @@
       "unions": [
         {
           "name": "ReceiverContract",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "`StringListReceiver` is a `List` whose element is a `String`, or an alias\nover one.",
           "variants": [
             {
@@ -136926,7 +136772,7 @@
         },
         {
           "name": "ArgumentContract",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "Exact",
@@ -136974,7 +136820,7 @@
         },
         {
           "name": "ResultContract",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "Exact",
@@ -137029,7 +136875,7 @@
         },
         {
           "name": "MutationContract",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "ReplaceMember",
@@ -137084,7 +136930,7 @@
         },
         {
           "name": "SignatureLookup",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "Found",
@@ -137118,7 +136964,7 @@
         },
         {
           "name": "CollectionReceiverContract",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "A receiver contract of a collection operation. `SequenceReceiver` is a\n`List`, a `Map` or a `String`: each walks as a sequence of its elements\n(an element, an entry, or a one-code-point `String`).",
           "variants": [
             {
@@ -137169,7 +137015,7 @@
         },
         {
           "name": "CallbackContract",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "NoCallback"
@@ -137249,7 +137095,7 @@
         },
         {
           "name": "CollectionResultContract",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "A result contract of a collection operation. `WalkResult` is the\nreceiver's own type for a `List` or a `String`, and a `List` of its entries\nfor a `Map`.",
           "variants": [
             {
@@ -137378,7 +137224,7 @@
         },
         {
           "name": "CollectionOperationLookup",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "Found",
@@ -137412,7 +137258,7 @@
         },
         {
           "name": "ArgumentLookup",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "Found",
@@ -137446,7 +137292,7 @@
         },
         {
           "name": "ResultLookup",
-          "visibility": "public",
+          "visibility": "private",
           "variants": [
             {
               "name": "Found",
@@ -137480,7 +137326,7 @@
         },
         {
           "name": "HostSpellingLookup",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "`NoTrulicMember` is a host spelling known to do a job no Trulic member\ndoes, so no member is suggested for it, not even by edit distance.",
           "variants": [
             {
@@ -137526,7 +137372,7 @@
       "shapes": [
         {
           "name": "IntrinsicSignature",
-          "visibility": "public",
+          "visibility": "private",
           "fields": [
             {
               "name": "Receiver",
@@ -137558,7 +137404,7 @@
         },
         {
           "name": "CollectionOperationContract",
-          "visibility": "public",
+          "visibility": "private",
           "fields": [
             {
               "name": "Receiver",
@@ -137590,12 +137436,12 @@
         {
           "name": "Lookup",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "SignatureLookup",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -138915,12 +138761,12 @@
         {
           "name": "CollectionOperationOf",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "CollectionOperationLookup",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -140525,12 +140371,12 @@
           "name": "IsCollatedSort",
           "docs": "Whether this call shape is the contextual linguistic sort overload.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -140719,12 +140565,12 @@
           "name": "ArgumentsOf",
           "docs": "The argument types an intrinsic takes, keyed by the receiver kind and the\nmember: every member that takes an argument and no callback. A member a\nkind does not carry, or one whose argument is a callback, is Unknown.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ArgumentLookup",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -144151,12 +143997,12 @@
           "name": "ResultOf",
           "docs": "The result of an intrinsic that takes an argument and no callback, keyed\nby the receiver kind and the member, where no named signature and no\ncollection operation states one. A member a kind does not carry is Unknown.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ResultLookup",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -146023,12 +145869,12 @@
           "name": "HostSpelling",
           "docs": "The Trulic member that does the job of a .NET or LINQ member call, so an\nunknown member call names it: edit distance never bridges `Select` to\n`map`. `comparison` is the `StringComparison` value the call passes, or\nempty when it passes none; `arguments` is how many it passes; `onString`\nsays whether it is a static call on the host's `string`. A spelling that\nnames another operation in some of its forms maps only the forms that do\nthe Trulic member's job: `Replace` is ordinal and case-sensitive, and\n`Join` is the separator join, static or with one argument.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "HostSpellingLookup",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -148902,83 +148748,6 @@
       "constants": [],
       "trust": [],
       "badge": "verified",
-      "policyQuestions": [
-        {
-          "id": "2AD473148F81F6188378814642140825C0DE7519D8AAACC9ED635E360313E0BB",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
-            "kind": "function",
-            "name": "IsCollatedSort",
-            "anchor": "/declarations/function/4973436f6c6c61746564536f7274"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
-            "line": 666,
-            "column": 28
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
-            "entry": "IsCollatedSort_only_the_collated_sort_form_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "What should IsCollatedSort do when arity is 3?",
-          "input": "IsCollatedSort(\"sort\", 3)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/4973436f6c6c61746564536f7274/questions/2AD473148F81F6188378814642140825C0DE7519D8AAACC9ED635E360313E0BB"
-        },
-        {
-          "id": "5DF117132256E5163430CAE8F61A5362E58E9C82E2B2FF601E2CABE0ACBC9342",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
-            "kind": "function",
-            "name": "IsCollatedSort",
-            "anchor": "/declarations/function/4973436f6c6c61746564536f7274"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
-            "line": 666,
-            "column": 28
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
-            "entry": "IsCollatedSort_only_the_collated_sort_form_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should IsCollatedSort return a value when arity is -1?",
-          "input": "IsCollatedSort(\"sort\", -1)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/4973436f6c6c61746564536f7274/questions/5DF117132256E5163430CAE8F61A5362E58E9C82E2B2FF601E2CABE0ACBC9342"
-        },
-        {
-          "id": "773D7B5C7822E569C09F8B0FC62F955A457BF47133E4A13F1934AFACCF8DE0E3",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
-            "kind": "function",
-            "name": "IsCollatedSort",
-            "anchor": "/declarations/function/4973436f6c6c61746564536f7274"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
-            "line": 666,
-            "column": 28
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
-            "entry": "IsCollatedSort_only_the_collated_sort_form_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "What should IsCollatedSort do when arity is 0?",
-          "input": "IsCollatedSort(\"sort\", 0)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/4973436f6c6c61746564536f7274/questions/773D7B5C7822E569C09F8B0FC62F955A457BF47133E4A13F1934AFACCF8DE0E3"
-        }
-      ],
       "usedBy": [],
       "summary": {
         "examples": [
@@ -157812,7 +157581,7 @@
       "unions": [
         {
           "name": "ScalarClass",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nCONSTANT-PATTERN spelling: Date, Time, Instant, LocalDateTime, Duration,\nCalendarDuration, Uuid\nand Bytes. They are open domains a match must still close, and domains no\nliteral pattern can ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, or any\nuser-declared name.",
           "variants": [
             {
@@ -157863,7 +157632,7 @@
         },
         {
           "name": "LiteralPatternFit",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "Whether a literal pattern of one class can match a subject of another.",
           "variants": [
             {
@@ -157893,7 +157662,7 @@
         },
         {
           "name": "LiteralRemedy",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "Which remedies a TRULIC2101 message may name for a subject of a given\nclass. A guard and a wildcard compile for EVERY class and are not\nenumerated here; this is only what a class adds to them.\n\nThe remedy is a property of the class, so it lives beside the\nclassification rather than as a branch in the analyzer.",
           "variants": [
             {
@@ -157923,7 +157692,7 @@
         },
         {
           "name": "CaseOwner",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "What owns a case that a pattern position can match: a variant of a\nunion, a member of an enum, a type case of a union, or a kind of an\nerror.",
           "variants": [
             {
@@ -157968,12 +157737,12 @@
           "name": "ClassOfType",
           "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Integer is Integral because CsType\nemits `long` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling, and so is Bytes (TrulicBytes).\n\nExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration and Zone join them for the same reason.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ScalarClass",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -159458,12 +159227,12 @@
           "name": "ClassOfLiteral",
           "docs": "The scalar class a lexed literal kind denotes. HexByte is Integral:\n`0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an\nInteger literal does. None declines because the parser never builds one:\n`none` parses to NoneExpr, so LiteralKind.None reaches no arm.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ScalarClass",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -159923,12 +159692,12 @@
           "name": "ClassifyLiteralPattern",
           "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.\n\nThe verify block below is the WHOLE 6x6 cross, not a sample: a partial\nlisting cannot notice a catch-all row moving a bucket.\n\nCompatible means the CLASSES agree, not that the arm will match. A\nliteral outside the subject's host range is a second question with a\nsecond answer, rather than per-width classes squaring this table.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "LiteralPatternFit",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -162568,12 +162337,12 @@
           "name": "ClosableByWildcard",
           "docs": "Whether a subject of this class has a domain the value-match\nexhaustiveness rule (TRULIC2102) can reason about: a closed or open\nSCALAR domain, where an uncovered value is a real run-time throw and an\nunguarded wildcard is the fix. Unclassified declines — a union is\nTRULIC2077's, and a generic instantiation (`Option<T>`) is closed by\narms this rule cannot read. This is the SOLE gate on that rule's\ndomain; the analyzer keeps no second guard of its own, so mutating a\nrow here is observable.\n\nThe Opaque row is true and REACHED by a program that COMPILES, which is\nthe only kind that can support a claim about a run-time throw: a\ndestructuring arm over the subject's own members, for every Opaque name.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -163057,12 +162826,12 @@
           "name": "RemediesFor",
           "docs": "The remedies a TRULIC2101 message may name, beyond the guard and the\nwildcard that compile for every class. An advised form passes analysis and\nRoslyn, while an unadvised form stops at TRULIC2101, for every built-in\nsubject in each covered class.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "LiteralRemedy",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -163540,12 +163309,12 @@
           "name": "SpellsCase",
           "docs": "Whether a lowercase name that binds spells a case of its position\n(#1364). A pattern is read by the case of its first letter (ADR-0040),\nso `draft` binds every value where `Draft` would match one case. The\ntwo spellings differ only in case.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -163846,12 +163615,12 @@
           "name": "IsNearCase",
           "docs": "Whether a binder that nothing reads, `distance` edits from a case name of\n`length` letters, reads as a misspelling of that case (#1668). One edit is\nalways near; more edits are near when each covers three letters of the\nname. Zero edits is SpellsCase, which has its own diagnostic.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -164311,12 +164080,12 @@
           "name": "CaseNoun",
           "docs": "The word a message uses for a case of each owner.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -164650,133 +164419,6 @@
       "constants": [],
       "trust": [],
       "badge": "verified",
-      "policyQuestions": [
-        {
-          "id": "69565D13582C8CDC494D146ACC1E29748CB26C43C9C250F2DB9927DBB5525FC7",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "kind": "function",
-            "name": "IsNearCase",
-            "anchor": "/declarations/function/49734e65617243617365"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "line": 296,
-            "column": 10
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
-            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case2",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "What should IsNearCase do when distance is 0?",
-          "input": "IsNearCase(0, 2)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/49734e65617243617365/questions/69565D13582C8CDC494D146ACC1E29748CB26C43C9C250F2DB9927DBB5525FC7"
-        },
-        {
-          "id": "457C590C6D2D3902FF2A6216DFFCA98BA01C48960146B05E785DA3A3425AC267",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "kind": "function",
-            "name": "IsNearCase",
-            "anchor": "/declarations/function/49734e65617243617365"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "line": 296,
-            "column": 10
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
-            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case2",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should IsNearCase return a value when distance is -1?",
-          "input": "IsNearCase(-1, 2)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/49734e65617243617365/questions/457C590C6D2D3902FF2A6216DFFCA98BA01C48960146B05E785DA3A3425AC267"
-        },
-        {
-          "id": "376A69E5801020C5A5913570A39F23A41C01CB8E788A55FE9970841F7A3FA3B7",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "kind": "function",
-            "name": "IsNearCase",
-            "anchor": "/declarations/function/49734e65617243617365"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "line": 296,
-            "column": 27
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
-            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case2",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "What should IsNearCase do when distance is 2?",
-          "input": "IsNearCase(2, 2)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/49734e65617243617365/questions/376A69E5801020C5A5913570A39F23A41C01CB8E788A55FE9970841F7A3FA3B7"
-        },
-        {
-          "id": "F90176205AAAF5CD60A342A9C68E945A1857A5ED7E292DBCB4B9553D88B4916D",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "kind": "function",
-            "name": "IsNearCase",
-            "anchor": "/declarations/function/49734e65617243617365"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "line": 296,
-            "column": 10
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
-            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case5",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "What should IsNearCase do when distance is 0?",
-          "input": "IsNearCase(0, 9)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/49734e65617243617365/questions/F90176205AAAF5CD60A342A9C68E945A1857A5ED7E292DBCB4B9553D88B4916D"
-        },
-        {
-          "id": "ACE4BD8CA044C8DFC7B133196E2402631A4F5883D30C049EBFD74B8A208D10D9",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "kind": "function",
-            "name": "IsNearCase",
-            "anchor": "/declarations/function/49734e65617243617365"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
-            "line": 296,
-            "column": 10
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
-            "entry": "IsNearCase_A_near_case_is_one_edit_away_or_one_edit_for_each_three_letters_Case5",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should IsNearCase return a value when distance is -1?",
-          "input": "IsNearCase(-1, 9)",
-          "execution": "returned",
-          "observed": "false",
-          "anchor": "/declarations/function/49734e65617243617365/questions/ACE4BD8CA044C8DFC7B133196E2402631A4F5883D30C049EBFD74B8A208D10D9"
-        }
-      ],
       "usedBy": [],
       "summary": {
         "examples": [
@@ -168845,7 +168487,7 @@
       "unions": [
         {
           "name": "HappyPathObligation",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "What a function's verify rows leave owed.",
           "variants": [
             {
@@ -168901,12 +168543,12 @@
           "name": "OwnRowsOwed",
           "docs": "The verify rows a function owes of its own: one for a public function,\nnone for a private one.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Integer",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -169105,12 +168747,12 @@
           "name": "JudgeOwnRows",
           "docs": "The judgement before any row runs: a function with fewer happy-path\nrows of its own than it owes has nothing guarding it.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "HappyPathObligation",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -169513,12 +169155,12 @@
           "name": "JudgeRun",
           "docs": "The judgement after the rows ran: every outcome requires evidence,\nregardless of visibility or the number of rows that ran the body.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "HappyPathObligation",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -169739,12 +169381,12 @@
           "name": "RefuseForeignOwnedRow",
           "docs": "An alias or record rejection outside a function's clause is not a false claim.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -169824,7 +169466,7 @@
                       "entry": "RefuseForeignOwnedRow_Row_owner_boundary_Case1",
                       "kind": "row"
                     },
-                    "line": 75,
+                    "line": 79,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -169886,7 +169528,7 @@
                       "entry": "RefuseForeignOwnedRow_Row_owner_boundary_Case2",
                       "kind": "row"
                     },
-                    "line": 76,
+                    "line": 80,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -169948,7 +169590,7 @@
                       "entry": "RefuseForeignOwnedRow_Row_owner_boundary_Case3",
                       "kind": "row"
                     },
-                    "line": 77,
+                    "line": 81,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170010,7 +169652,7 @@
                       "entry": "RefuseForeignOwnedRow_Row_owner_boundary_Case4",
                       "kind": "row"
                     },
-                    "line": 78,
+                    "line": 82,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170072,7 +169714,7 @@
                       "entry": "RefuseForeignOwnedRow_Row_owner_boundary_Case5",
                       "kind": "row"
                     },
-                    "line": 79,
+                    "line": 83,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170134,7 +169776,7 @@
                       "entry": "RefuseForeignOwnedRow_Row_owner_boundary_Case6",
                       "kind": "row"
                     },
-                    "line": 80,
+                    "line": 84,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170196,7 +169838,7 @@
                       "entry": "RefuseForeignOwnedRow_Row_owner_boundary_Case7",
                       "kind": "row"
                     },
-                    "line": 81,
+                    "line": 85,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170258,7 +169900,7 @@
                       "entry": "RefuseForeignOwnedRow_Row_owner_boundary_Case8",
                       "kind": "row"
                     },
-                    "line": 82,
+                    "line": 86,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170280,12 +169922,12 @@
           "name": "CarriesRejectionValue",
           "docs": "A rejection value must be an error whose members the clause carries.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -170352,7 +169994,7 @@
                       "entry": "CarriesRejectionValue_Value_rejection_boundary_Case1",
                       "kind": "row"
                     },
-                    "line": 91,
+                    "line": 95,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170405,7 +170047,7 @@
                       "entry": "CarriesRejectionValue_Value_rejection_boundary_Case2",
                       "kind": "row"
                     },
-                    "line": 92,
+                    "line": 96,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170458,7 +170100,7 @@
                       "entry": "CarriesRejectionValue_Value_rejection_boundary_Case3",
                       "kind": "row"
                     },
-                    "line": 93,
+                    "line": 97,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170511,7 +170153,7 @@
                       "entry": "CarriesRejectionValue_Value_rejection_boundary_Case4",
                       "kind": "row"
                     },
-                    "line": 94,
+                    "line": 98,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170533,12 +170175,12 @@
           "name": "FunctionCheckReadsMemberValue",
           "docs": "Function checks read members of bound values without admitting bare parameter heads.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -170605,7 +170247,7 @@
                       "entry": "FunctionCheckReadsMemberValue_Function_check_member_values_Case1",
                       "kind": "row"
                     },
-                    "line": 103,
+                    "line": 110,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170658,7 +170300,7 @@
                       "entry": "FunctionCheckReadsMemberValue_Function_check_member_values_Case2",
                       "kind": "row"
                     },
-                    "line": 104,
+                    "line": 111,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170711,7 +170353,7 @@
                       "entry": "FunctionCheckReadsMemberValue_Function_check_member_values_Case3",
                       "kind": "row"
                     },
-                    "line": 105,
+                    "line": 112,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170764,7 +170406,7 @@
                       "entry": "FunctionCheckReadsMemberValue_Function_check_member_values_Case4",
                       "kind": "row"
                     },
-                    "line": 106,
+                    "line": 113,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -170786,33 +170428,6 @@
       "constants": [],
       "trust": [],
       "badge": "verified",
-      "policyQuestions": [
-        {
-          "id": "A5A442F64F50A8A26F785564BAF12602922B480EBACC050DA5B3A6E2638FDFCA",
-          "rule": {
-            "module": "Trulic.Compiler.Analysis.ObligationPolicy",
-            "kind": "function",
-            "name": "JudgeRun",
-            "anchor": "/declarations/function/4a7564676552756e"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Analysis.ObligationPolicy",
-            "line": 58,
-            "column": 7
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-            "entry": "JudgeRun_Obligation_after_the_rows_ran_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should JudgeRun return a value when untakenOutcomes is -1?",
-          "input": "JudgeRun(-1)",
-          "execution": "returned",
-          "observed": "HappyPathObligation.Satisfied",
-          "anchor": "/declarations/function/4a7564676552756e/questions/A5A442F64F50A8A26F785564BAF12602922B480EBACC050DA5B3A6E2638FDFCA"
-        }
-      ],
       "usedBy": [],
       "summary": {
         "examples": [
@@ -171425,7 +171040,7 @@
           },
           {
             "target": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
-            "line": 87,
+            "line": 91,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -171458,7 +171073,7 @@
           },
           {
             "target": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
-            "line": 99,
+            "line": 103,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -179545,7 +179160,7 @@
       "unions": [
         {
           "name": "NumericWidth",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "How much a numeric slot holds. Integer is the only whole number\n(ADR-0038) and Decimal holds every Integer. NotNumeric is every other\nname, and such a name fits a slot only by identity.",
           "variants": [
             {
@@ -179575,7 +179190,7 @@
         },
         {
           "name": "NumericKind",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "Arithmetic distinguishes whole operands from fractional operands.\nDecimal names the fractional class, which includes Rational.",
           "variants": [
             {
@@ -179598,7 +179213,7 @@
         },
         {
           "name": "ArithmeticResult",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "What an operator over two scalars denotes. Refused is a positive\nstatement that no value of any type is denoted, not \"unknown\".",
           "variants": [
             {
@@ -179641,12 +179256,12 @@
           "name": "WidthOf",
           "docs": "The width of a numeric scalar name, and the single owner of which names\nare numbers.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "NumericWidth",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -180018,12 +179633,12 @@
           "name": "IsNumeric",
           "docs": "Whether the name is one of the numeric scalars.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -180277,12 +179892,12 @@
           "name": "IsOrderingOperator",
           "docs": "The operators that ask for an ordering, so the arithmetic tables, the\nanalyzers that read them and the row rule ask one set (#908).",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -180731,12 +180346,12 @@
           "name": "NumericResult",
           "docs": "What an operator over two numeric scalars denotes (#882). Every pairing\ncarries +, -, *, / and ordering. Division and arithmetic with any\nfractional operand denote Rational; Integer-only +, -, * stay checked.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -181784,12 +181399,12 @@
           "name": "SumResult",
           "docs": "The type a sum, difference or product over two numbers denotes.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -182083,12 +181698,12 @@
           "name": "OrderingResult",
           "docs": "Boolean for an ordering, refused for every other operator.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -182264,12 +181879,12 @@
           "name": "TextResult",
           "docs": "What an operator over two Strings denotes: + concatenates and ordering is\nby code point (section 3.1.2, ADR-0032). There is no String - String.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -182649,12 +182264,12 @@
           "name": "OrdersOnTimeline",
           "docs": "Whether two values of the name order against each other on the timeline.\nInstant and Duration do, and so do two values of ONE civil name\n(ADR-0029). CalendarDuration does not: one month and thirty days agree on\nno date (#798).",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -183175,12 +182790,12 @@
           "name": "TemporalResult",
           "docs": "What an operator with a temporal operand denotes (#793, #798). An Instant\nmoves by a Duration, two Durations add and subtract, two Instants\nsubtract to a Duration, a Duration scales by a whole number on either\nside, and two values of one timeline name order. Everything else with a\ntemporal operand is refused: Duration + Instant has no meaning, and\nDuration / Integer would round with no rounding mode named.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -185101,12 +184716,12 @@
           "name": "TimelineOrderResult",
           "docs": "Boolean for an ordering of two values of one timeline, refused for every\nother operator. No row of TemporalResult's table names an ordering\noperator, so the table's last row is the only way here. The table does not\nsit under `if (IsOrderingOperator(op))`: a table below a guard the\ndecision-table encoder cannot read refuses its reachability claims (#751).",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -185515,12 +185130,12 @@
           "name": "ScaledDuration",
           "docs": "A Duration scaled by a whole number is a Duration. A Decimal factor would\nround, and the language names no rounding mode there.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -185771,12 +185386,12 @@
           "name": "IntegerMethod",
           "docs": "The checked runtime operation for Integer arithmetic.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -186098,12 +185713,12 @@
           "name": "GuardExcludesZero",
           "docs": "Whether a comparison against the bound's exact sign excludes zero.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -187459,12 +187074,12 @@
           "name": "MirrorComparison",
           "docs": "The comparison with its operands exchanged.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -192623,12 +192238,12 @@
           "name": "ForeignSpellingAdvice",
           "docs": "The advice the pointing error gives for a foreign spelling of a\nbuilt-in. Empty for a name that is no known foreign spelling.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -194049,12 +193664,12 @@
         {
           "name": "ArticleOf",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -195239,12 +194854,12 @@
         {
           "name": "ExactRepresentationMember",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -195494,12 +195109,12 @@
           "name": "DefaultLiteralType",
           "docs": "The type of an uncaptured literal. Empty means the literal needs a slot.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -197912,7 +197527,7 @@
       "enums": [
         {
           "name": "DeclarationVisibility",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "Who can reach a declaration.",
           "members": [
             {
@@ -197938,12 +197553,12 @@
           "name": "IsImportable",
           "docs": "Whether another Trulic module can import the declaration.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -198113,12 +197728,12 @@
           "name": "EmitsPublic",
           "docs": "Whether the host can name the emitted declaration.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -198288,12 +197903,12 @@
           "name": "CSharpAccessibility",
           "docs": "The accessibility keyword of the emitted declaration.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -198521,12 +198136,12 @@
           "name": "DocName",
           "docs": "The visibility recorded in documentation.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -203048,7 +202663,7 @@
       "unions": [
         {
           "name": "ConfigSeverity",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "A recognized trulic.json severity override value.",
           "variants": [
             {
@@ -203085,7 +202700,7 @@
         },
         {
           "name": "SeverityParse",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "Result of parsing a trulic.json severity token (already lowercased at\nthe boundary).",
           "variants": [
             {
@@ -203120,7 +202735,7 @@
         },
         {
           "name": "RenderedSeverity",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "Severity vocabulary a rendered diagnostic can carry.",
           "variants": [
             {
@@ -203150,7 +202765,7 @@
         },
         {
           "name": "OverrideEffect",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "What applying an override does to a diagnostic: Suppressed drops it,\nanything else adjusts its severity.",
           "variants": [
             {
@@ -203193,12 +202808,12 @@
           "name": "ParseSeverityToken",
           "docs": "Parse a lowercased trulic.json severity token.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "SeverityParse",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -203591,12 +203206,12 @@
           "name": "RenderSeverity",
           "docs": "How an override value renders as a diagnostic severity. Suppressed\nnever renders — its diagnostics are dropped before rendering — so it\nmaps to the weakest severity to keep the function total.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "RenderedSeverity",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -203909,12 +203524,12 @@
           "name": "ApplyOverride",
           "docs": "What applying a configured override does to a diagnostic.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "OverrideEffect",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -204234,12 +203849,12 @@
           "name": "IsOverridable",
           "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nSyntax and semantic errors are locked except for the four advisory\nor project boundary checks below. A project cannot waive required\nevidence, a failed proof gate or a failure to build the program.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -209541,12 +209156,12 @@
         {
           "name": "Describe",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -210214,12 +209829,12 @@
         {
           "name": "BadgeClass",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -211685,7 +211300,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-              "line": 26,
+              "line": 31,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -211704,7 +211319,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-              "line": 26,
+              "line": 31,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -211748,7 +211363,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-              "line": 29,
+              "line": 34,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -211772,7 +211387,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-              "line": 29,
+              "line": 34,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -211806,7 +211421,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-              "line": 32,
+              "line": 37,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -211830,7 +211445,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-              "line": 32,
+              "line": 37,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -211854,7 +211469,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-              "line": 35,
+              "line": 40,
               "column": 20,
               "kind": "If",
               "ordinal": 1
@@ -211873,7 +211488,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-              "line": 35,
+              "line": 40,
               "column": 20,
               "kind": "If",
               "ordinal": 0
@@ -211892,7 +211507,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-              "line": 55,
+              "line": 60,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -211911,7 +211526,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-              "line": 55,
+              "line": 60,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -211945,7 +211560,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-              "line": 58,
+              "line": 63,
               "column": 41,
               "kind": "If",
               "ordinal": 1
@@ -211964,7 +211579,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-              "line": 58,
+              "line": 63,
               "column": 41,
               "kind": "If",
               "ordinal": 0
@@ -212621,7 +212236,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                  "line": 26,
+                  "line": 31,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -212640,7 +212255,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                  "line": 26,
+                  "line": 31,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -212684,7 +212299,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                  "line": 29,
+                  "line": 34,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -212708,7 +212323,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                  "line": 29,
+                  "line": 34,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -212742,7 +212357,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                  "line": 32,
+                  "line": 37,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -212766,7 +212381,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                  "line": 32,
+                  "line": 37,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -212790,7 +212405,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                  "line": 35,
+                  "line": 40,
                   "column": 20,
                   "kind": "If",
                   "ordinal": 1
@@ -212809,7 +212424,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                  "line": 35,
+                  "line": 40,
                   "column": 20,
                   "kind": "If",
                   "ordinal": 0
@@ -213274,7 +212889,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                  "line": 55,
+                  "line": 60,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -213293,7 +212908,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                  "line": 55,
+                  "line": 60,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -213327,7 +212942,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                  "line": 58,
+                  "line": 63,
                   "column": 41,
                   "kind": "If",
                   "ordinal": 1
@@ -213346,7 +212961,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                  "line": 58,
+                  "line": 63,
                   "column": 41,
                   "kind": "If",
                   "ordinal": 0
@@ -213573,7 +213188,7 @@
       "enums": [
         {
           "name": "ReachSearch",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "How far a search went from the legal entries of one machine.",
           "members": [
             {
@@ -213596,7 +213211,7 @@
         },
         {
           "name": "ReachAnswer",
-          "visibility": "public",
+          "visibility": "private",
           "docs": "What a search says about one declared state.",
           "members": [
             {
@@ -213622,12 +213237,12 @@
           "name": "Extent",
           "docs": "The search took every history of at most `depth` steps. With a `gap`, it\nleft out an input or a command, so even one step can lead somewhere else.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ReachSearch",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -213716,21 +213331,21 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 26,
+                      "line": 31,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 29,
+                      "line": 34,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 32,
+                      "line": 37,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -213742,7 +213357,7 @@
                       "entry": "Extent_a_search_that_ends_covers_the_machine_Case1",
                       "kind": "row"
                     },
-                    "line": 38,
+                    "line": 43,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -213812,21 +213427,21 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 26,
+                      "line": 31,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 29,
+                      "line": 34,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 32,
+                      "line": 37,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -213838,7 +213453,7 @@
                       "entry": "Extent_a_search_that_ends_covers_the_machine_Case2",
                       "kind": "row"
                     },
-                    "line": 39,
+                    "line": 44,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -213916,28 +213531,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 26,
+                      "line": 31,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 29,
+                      "line": 34,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 32,
+                      "line": 37,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 35,
+                      "line": 40,
                       "column": 20,
                       "kind": "If",
                       "ordinal": 1
@@ -213949,7 +213564,7 @@
                       "entry": "Extent_a_search_that_stops_early_covers_its_last_full_depth_Case1",
                       "kind": "row"
                     },
-                    "line": 42,
+                    "line": 47,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214019,28 +213634,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 26,
+                      "line": 31,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 29,
+                      "line": 34,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 32,
+                      "line": 37,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 35,
+                      "line": 40,
                       "column": 20,
                       "kind": "If",
                       "ordinal": 0
@@ -214052,7 +213667,7 @@
                       "entry": "Extent_a_search_that_stops_early_covers_its_last_full_depth_Case2",
                       "kind": "row"
                     },
-                    "line": 43,
+                    "line": 48,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214130,14 +213745,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 26,
+                      "line": 31,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 29,
+                      "line": 34,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -214149,7 +213764,7 @@
                       "entry": "Extent_a_gap_leaves_a_sample_Case1",
                       "kind": "row"
                     },
-                    "line": 46,
+                    "line": 51,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214219,14 +213834,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 26,
+                      "line": 31,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 29,
+                      "line": 34,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -214238,7 +213853,7 @@
                       "entry": "Extent_a_gap_leaves_a_sample_Case2",
                       "kind": "row"
                     },
-                    "line": 47,
+                    "line": 52,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214316,7 +213931,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-                      "line": 26,
+                      "line": 31,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -214328,7 +213943,7 @@
                       "entry": "Extent_no_search",
                       "kind": "row"
                     },
-                    "line": 50,
+                    "line": 55,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214352,12 +213967,12 @@
         {
           "name": "Answer",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "ReachAnswer",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -214387,14 +214002,14 @@
             },
             "thenOutcome": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-              "line": 55,
+              "line": 60,
               "column": 3,
               "kind": "If",
               "ordinal": 1
             },
             "elseOutcome": {
               "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-              "line": 55,
+              "line": 60,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -214447,14 +214062,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                      "line": 55,
+                      "line": 60,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                      "line": 58,
+                      "line": 63,
                       "column": 41,
                       "kind": "If",
                       "ordinal": 1
@@ -214466,7 +214081,7 @@
                       "entry": "Answer_only_a_full_search_rules_a_state_out_Case1",
                       "kind": "row"
                     },
-                    "line": 61,
+                    "line": 66,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214521,14 +214136,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                      "line": 55,
+                      "line": 60,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                      "line": 58,
+                      "line": 63,
                       "column": 41,
                       "kind": "If",
                       "ordinal": 0
@@ -214540,7 +214155,7 @@
                       "entry": "Answer_only_a_full_search_rules_a_state_out_Case2",
                       "kind": "row"
                     },
-                    "line": 62,
+                    "line": 67,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214595,14 +214210,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                      "line": 55,
+                      "line": 60,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                      "line": 58,
+                      "line": 63,
                       "column": 41,
                       "kind": "If",
                       "ordinal": 0
@@ -214614,7 +214229,7 @@
                       "entry": "Answer_only_a_full_search_rules_a_state_out_Case3",
                       "kind": "row"
                     },
-                    "line": 63,
+                    "line": 68,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214669,14 +214284,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                      "line": 55,
+                      "line": 60,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-                      "line": 58,
+                      "line": 63,
                       "column": 41,
                       "kind": "If",
                       "ordinal": 0
@@ -214688,7 +214303,7 @@
                       "entry": "Answer_only_a_full_search_rules_a_state_out_Case4",
                       "kind": "row"
                     },
-                    "line": 64,
+                    "line": 69,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -214774,7 +214389,7 @@
                 }
               ],
               "narrowedBy": [],
-              "line": 66,
+              "line": 71,
               "bindingUses": [
                 "Trulic.Compiler.Docs.ReachabilityPolicy.ReachSearch"
               ]
@@ -214785,33 +214400,6 @@
       "constants": [],
       "trust": [],
       "badge": "verified",
-      "policyQuestions": [
-        {
-          "id": "C267F99A63A9068789A98CF617DA2EF50BCF851B1CB0A435FE6ACBB03DF65385",
-          "rule": {
-            "module": "Trulic.Compiler.Docs.ReachabilityPolicy",
-            "kind": "function",
-            "name": "Extent",
-            "anchor": "/declarations/function/457874656e74"
-          },
-          "comparison": {
-            "module": "Trulic.Compiler.Docs.ReachabilityPolicy",
-            "line": 35,
-            "column": 10
-          },
-          "sourceExample": {
-            "target": "Trulic.Compiler.Docs.ReachabilityPolicy.Extent",
-            "entry": "Extent_a_search_that_stops_early_covers_its_last_full_depth_Case1",
-            "kind": "row"
-          },
-          "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead",
-          "question": "Should Extent return a value when depth is -1?",
-          "input": "Extent(true, false, false, -1)",
-          "execution": "returned",
-          "observed": "ReachSearch.Sampled",
-          "anchor": "/declarations/function/457874656e74/questions/C267F99A63A9068789A98CF617DA2EF50BCF851B1CB0A435FE6ACBB03DF65385"
-        }
-      ],
       "usedBy": [],
       "summary": {
         "examples": [
@@ -215039,7 +214627,7 @@
         "claims": [
           {
             "target": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-            "line": 66,
+            "line": 71,
             "column": 3,
             "verdict": {
               "kind": "proven"
@@ -215087,7 +214675,7 @@
           },
           {
             "target": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-            "line": 54,
+            "line": 59,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -215121,7 +214709,7 @@
           },
           {
             "target": "Trulic.Compiler.Docs.ReachabilityPolicy.Answer",
-            "line": 66,
+            "line": 71,
             "column": 3,
             "assertion": 1,
             "proofControl": true,
@@ -218537,7 +218125,7 @@
       "enums": [
         {
           "name": "Weakness",
-          "visibility": "public",
+          "visibility": "private",
           "members": [
             {
               "name": "Covered",
@@ -218566,12 +218154,12 @@
           "name": "Weakest",
           "docs": "A check that never ran says less than a change that every example accepts.\nThe build already reports a confirmed failure, so only a change that\nsurvives keeps such a rule on the list.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Weakness",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -219984,12 +219572,12 @@
           "name": "AfterNoInput",
           "docs": "The step that lets the search run, by the reason it gave.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -225610,12 +225198,12 @@
           "name": "CsType",
           "docs": "The C# type a Trulic scalar type name emits as.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "String",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -226941,12 +226529,12 @@
           "name": "IsOrderable",
           "docs": "Whether the runtime type for a built-in scalar implements IComparable.\nBytes stays orderless although its host wrapper could gain unrelated members.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -228174,12 +227762,12 @@
           "name": "NeedsFieldConverter",
           "docs": "Field types that need Trulic wire handling, exact numeric validation, or\nthe boundary text rule of a time scalar (IsTimeScalar).",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -229400,12 +228988,12 @@
           "name": "NeedsBoundaryFieldConverter",
           "docs": "Fields whose wire form needs the boundary parser in a shape or entity,\nor in a generic union case.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -230587,12 +230175,12 @@
           "name": "IsTimeScalar",
           "docs": "The time scalars, whose boundary text rule (an Instant only with an\noffset, a LocalDateTime only without one, an ISO 8601 Duration) the\nhost's own JSON converter does not follow.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -232943,7 +232531,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-              "line": 5,
+              "line": 9,
               "column": 10,
               "kind": "Table",
               "ordinal": 0
@@ -232962,7 +232550,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-              "line": 5,
+              "line": 9,
               "column": 10,
               "kind": "Table",
               "ordinal": 1
@@ -232981,7 +232569,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-              "line": 5,
+              "line": 9,
               "column": 10,
               "kind": "Table",
               "ordinal": 2
@@ -233000,7 +232588,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-              "line": 5,
+              "line": 9,
               "column": 10,
               "kind": "Table",
               "ordinal": 3
@@ -233019,7 +232607,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-              "line": 5,
+              "line": 9,
               "column": 10,
               "kind": "Table",
               "ordinal": 4
@@ -233304,7 +232892,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -233323,7 +232911,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -233342,7 +232930,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -233361,7 +232949,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -233380,7 +232968,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -233651,12 +233239,12 @@
           "name": "RulesOutRejection",
           "docs": "Whether a built-in constructor rules out all kinds of a temporal rejection.",
           "kind": "pure",
-          "visibility": "public",
+          "visibility": "private",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
             "rejections": [],
             "missing": []
           },
@@ -233712,7 +233300,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -233739,7 +233327,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -233766,7 +233354,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -233793,7 +233381,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -233820,7 +233408,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                  "line": 5,
+                  "line": 9,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -233879,7 +233467,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -233891,7 +233479,7 @@
                       "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case1",
                       "kind": "row"
                     },
-                    "line": 14,
+                    "line": 18,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -233953,7 +233541,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -233965,7 +233553,7 @@
                       "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case2",
                       "kind": "row"
                     },
-                    "line": 15,
+                    "line": 19,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -234027,7 +233615,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 2
@@ -234039,7 +233627,7 @@
                       "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case3",
                       "kind": "row"
                     },
-                    "line": 16,
+                    "line": 20,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -234101,7 +233689,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 3
@@ -234113,7 +233701,7 @@
                       "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case4",
                       "kind": "row"
                     },
-                    "line": 17,
+                    "line": 21,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -234183,7 +233771,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -234195,7 +233783,7 @@
                       "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case1",
                       "kind": "row"
                     },
-                    "line": 20,
+                    "line": 24,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -234257,7 +233845,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -234269,7 +233857,7 @@
                       "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case2",
                       "kind": "row"
                     },
-                    "line": 21,
+                    "line": 25,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -234331,7 +233919,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -234343,7 +233931,7 @@
                       "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case3",
                       "kind": "row"
                     },
-                    "line": 22,
+                    "line": 26,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -234405,7 +233993,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -234417,7 +234005,7 @@
                       "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case4",
                       "kind": "row"
                     },
-                    "line": 23,
+                    "line": 27,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -234479,7 +234067,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -234491,7 +234079,7 @@
                       "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case5",
                       "kind": "row"
                     },
-                    "line": 24,
+                    "line": 28,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -234553,7 +234141,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
-                      "line": 5,
+                      "line": 9,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -234565,7 +234153,7 @@
                       "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case6",
                       "kind": "row"
                     },
-                    "line": 25,
+                    "line": 29,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -315129,7 +314717,7 @@
             "entry": "CheckExitCode_exit_codes_Case6",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "Should CheckExitCode return a value when failed is -1?",
           "input": "CheckExitCode(false, false, -1, 1, 0, false)",
           "execution": "returned",
@@ -315154,7 +314742,7 @@
             "entry": "CheckExitCode_exit_codes_Case6",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should CheckExitCode do when failed is 1?",
           "input": "CheckExitCode(false, false, 1, 1, 0, false)",
           "execution": "returned",
@@ -315179,7 +314767,7 @@
             "entry": "CheckExitCode_exit_codes_Case8",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "Should CheckExitCode return a value when failed is -1?",
           "input": "CheckExitCode(false, false, -1, 0, 1, false)",
           "execution": "returned",
@@ -315204,7 +314792,7 @@
             "entry": "CheckExitCode_exit_codes_Case8",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should CheckExitCode do when failed is 1?",
           "input": "CheckExitCode(false, false, 1, 0, 1, false)",
           "execution": "returned",
@@ -341789,7 +341377,7 @@
             "entry": "AlreadyStated_a_lower_limit_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "Should AlreadyStated return a value when stated is -0.01?",
           "input": "AlreadyStated(Side.AtLeast, Comparison.GreaterOrEqual, -0.01, 5, true)",
           "execution": "returned",
@@ -341814,7 +341402,7 @@
             "entry": "AlreadyStated_a_lower_limit_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should AlreadyStated do when stated is 0.00?",
           "input": "AlreadyStated(Side.AtLeast, Comparison.GreaterOrEqual, 0.00, 5, true)",
           "execution": "returned",
@@ -341839,7 +341427,7 @@
             "entry": "AlreadyStated_a_lower_limit_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should AlreadyStated do when stated is 0.01?",
           "input": "AlreadyStated(Side.AtLeast, Comparison.GreaterOrEqual, 0.01, 5, true)",
           "execution": "returned",
@@ -341864,7 +341452,7 @@
             "entry": "AlreadyStated_a_lower_limit_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should AlreadyStated do when stated is 5.01?",
           "input": "AlreadyStated(Side.AtLeast, Comparison.GreaterOrEqual, 5.01, 5, true)",
           "execution": "returned",
@@ -341889,7 +341477,7 @@
             "entry": "AlreadyStated_a_lower_limit_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should AlreadyStated do when stated is 4.99?",
           "input": "AlreadyStated(Side.AtLeast, Comparison.GreaterOrEqual, 4.99, 5, true)",
           "execution": "returned",
@@ -357635,7 +357223,7 @@
             "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "Should PreferDraft return a value when gain is -1?",
           "input": "PreferDraft(-1, 10, 1, 5)",
           "execution": "returned",
@@ -357660,7 +357248,7 @@
             "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should PreferDraft do when gain is 0?",
           "input": "PreferDraft(0, 10, 1, 5)",
           "execution": "returned",
@@ -357685,7 +357273,7 @@
             "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should PreferDraft do when gain is 1?",
           "input": "PreferDraft(1, 10, 1, 5)",
           "execution": "returned",
@@ -357710,7 +357298,7 @@
             "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should PreferDraft do when gain is 2?",
           "input": "PreferDraft(2, 5, 1, 6)",
           "execution": "returned",
@@ -357735,7 +357323,7 @@
             "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "Should PreferDraft return a value when gain is -1?",
           "input": "PreferDraft(-1, 5, 1, 6)",
           "execution": "returned",
@@ -391035,7 +390623,7 @@
             "entry": "MutateMeasurementLoss_Measurement_loss_Case6",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should MutateMeasurementLoss do when derived is 1?",
           "input": "MutateMeasurementLoss(1, 1, 0, 1)",
           "execution": "returned",
@@ -391060,7 +390648,7 @@
             "entry": "MutateMeasurementLoss_Measurement_loss_Case6",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "Should MutateMeasurementLoss return a value when derived is -1?",
           "input": "MutateMeasurementLoss(1, 1, 0, -1)",
           "execution": "returned",
@@ -391085,7 +390673,7 @@
             "entry": "MutateMeasurementLoss_Measurement_loss_Case6",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should MutateMeasurementLoss do when derived is 0?",
           "input": "MutateMeasurementLoss(1, 1, 0, 0)",
           "execution": "returned",
@@ -391110,7 +390698,7 @@
             "entry": "MutateMeasurementLoss_Measurement_loss_Case4",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "Should MutateMeasurementLoss return a value when derived is -1?",
           "input": "MutateMeasurementLoss(0, 1, 0, -1)",
           "execution": "returned",
@@ -391135,7 +390723,7 @@
             "entry": "MutateMeasurementLoss_Measurement_loss_Case4",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should MutateMeasurementLoss do when derived is 0?",
           "input": "MutateMeasurementLoss(0, 1, 0, 0)",
           "execution": "returned",
@@ -397187,7 +396775,7 @@
             "entry": "EncodesDecimalGrid_encoding_allocation_boundary_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "Should EncodesDecimalGrid return a value when places is -1?",
           "input": "EncodesDecimalGrid(-1)",
           "execution": "returned",
@@ -397212,7 +396800,7 @@
             "entry": "EncodesDecimalGrid_encoding_allocation_boundary_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should EncodesDecimalGrid do when places is 1?",
           "input": "EncodesDecimalGrid(1)",
           "execution": "returned",
@@ -397237,7 +396825,7 @@
             "entry": "EncodesDecimalGrid_encoding_allocation_boundary_Case1",
             "kind": "row"
           },
-          "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a",
+          "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a",
           "question": "What should EncodesDecimalGrid do when places is 1023?",
           "input": "EncodesDecimalGrid(1023)",
           "execution": "returned",
@@ -433625,7 +433213,7 @@
             "entry": "MutationProgressIsLive_process_and_age_Case1",
             "kind": "row"
           },
-          "sourceDigest": "d1d0ac1cee88e7f55ae7247cc78d792dd08812ddffbddd6b6b6cef636f9b87bc",
+          "sourceDigest": "747ca177c4ce537b3a2876395843b0903301dc4b733e729faea5f2aada919d86",
           "question": "Should MutationProgressIsLive return a value when secondsSinceUpdate is -1?",
           "input": "MutationProgressIsLive(true, -1)",
           "execution": "returned",
@@ -433650,7 +433238,7 @@
             "entry": "MutationProgressIsLive_process_and_age_Case1",
             "kind": "row"
           },
-          "sourceDigest": "d1d0ac1cee88e7f55ae7247cc78d792dd08812ddffbddd6b6b6cef636f9b87bc",
+          "sourceDigest": "747ca177c4ce537b3a2876395843b0903301dc4b733e729faea5f2aada919d86",
           "question": "What should MutationProgressIsLive do when secondsSinceUpdate is 1?",
           "input": "MutationProgressIsLive(true, 1)",
           "execution": "returned",
@@ -433675,7 +433263,7 @@
             "entry": "MutationProgressIsLive_process_and_age_Case1",
             "kind": "row"
           },
-          "sourceDigest": "d1d0ac1cee88e7f55ae7247cc78d792dd08812ddffbddd6b6b6cef636f9b87bc",
+          "sourceDigest": "747ca177c4ce537b3a2876395843b0903301dc4b733e729faea5f2aada919d86",
           "question": "What should MutationProgressIsLive do when secondsSinceUpdate is 29?",
           "input": "MutationProgressIsLive(true, 29)",
           "execution": "returned",
@@ -453981,7 +453569,7 @@
             "entry": "DomainOf_conditions_that_are_new_or_gone_Case5",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "Should DomainOf return a value when added is -1?",
           "input": "DomainOf(false, -1, 0)",
           "execution": "returned",
@@ -454006,7 +453594,7 @@
             "entry": "DomainOf_conditions_that_are_new_or_gone_Case5",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "What should DomainOf do when added is 1?",
           "input": "DomainOf(false, 1, 0)",
           "execution": "returned",
@@ -454031,7 +453619,7 @@
             "entry": "DomainOf_conditions_that_are_new_or_gone_Case3",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "Should DomainOf return a value when added is -1?",
           "input": "DomainOf(true, -1, 1)",
           "execution": "returned",
@@ -454056,7 +453644,7 @@
             "entry": "Fails_exit_code_Case1",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "Should Fails return a value when lost is -1?",
           "input": "Fails(-1, 0)",
           "execution": "returned",
@@ -454081,7 +453669,7 @@
             "entry": "Fails_exit_code_Case3",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "Should Fails return a value when lost is -1?",
           "input": "Fails(-1, 1)",
           "execution": "returned",
@@ -454106,7 +453694,7 @@
             "entry": "Fails_exit_code_Case3",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "What should Fails do when lost is 1?",
           "input": "Fails(1, 1)",
           "execution": "returned",
@@ -462191,7 +461779,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "What should HeartbeatDue do when secondsSinceStart is 5?",
           "input": "HeartbeatDue(5, 3, 3, 29)",
           "execution": "returned",
@@ -462216,7 +461804,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "Should HeartbeatDue return a value when secondsSinceStart is -1?",
           "input": "HeartbeatDue(-1, 3, 3, 29)",
           "execution": "returned",
@@ -462241,7 +461829,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "What should HeartbeatDue do when secondsSinceStart is 0?",
           "input": "HeartbeatDue(0, 3, 3, 29)",
           "execution": "returned",
@@ -462266,7 +461854,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "What should HeartbeatDue do when secondsSinceStart is 1?",
           "input": "HeartbeatDue(1, 3, 3, 29)",
           "execution": "returned",
@@ -462291,7 +461879,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "What should HeartbeatDue do when secondsSinceStart is 6?",
           "input": "HeartbeatDue(6, 3, 3, 29)",
           "execution": "returned",
@@ -462316,7 +461904,7 @@
             "entry": "HeartbeatDue_tenths_the_30second_limit_and_the_quiet_start_Case4",
             "kind": "row"
           },
-          "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a",
+          "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f",
           "question": "What should HeartbeatDue do when secondsSinceStart is 4?",
           "input": "HeartbeatDue(4, 3, 3, 29)",
           "execution": "returned",
@@ -546532,10 +546120,10 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "1fbf63ef66607b0ca70b5ffcd2bed8e1f7b9b36627ca0ef31e6bc9dbbf3e52b2",
+    "sourceDigest": "1e4f0e70593504be27e0380942d258a0d9068090db4e1404920cf76ecb0383bf",
     "logicDigest": "ad0bc5f11bba6d934c628dce16ac7e0e8790b2d008dd7726badc6fad08d6be13",
-    "toolchain": "0.6.0-alpha.0.15",
-    "evidenceRevision": "1fbf63ef66607b0ca70b5ffcd2bed8e1f7b9b36627ca0ef31e6bc9dbbf3e52b2",
+    "toolchain": "0.6.0-alpha.0.16",
+    "evidenceRevision": "1e4f0e70593504be27e0380942d258a0d9068090db4e1404920cf76ecb0383bf",
     "reviewDigest": "e71055b3f2e4ea6fe197c14c0875130c4ebe3cc469fd3221d750aa0c497c2dab",
     "settings": [
       {
@@ -546607,7 +546195,7 @@
     "projects": [
       {
         "project": "src/Trulic.Compiler",
-        "sourceDigest": "6cbb817c6266f18fedb872aae00c92c81eb9605ce3c2756dd686cae988b9fead"
+        "sourceDigest": "61533b49714ba2c2a3d41a664fa9b2d96aa5918e739dcd895b53a0b832aed09b"
       },
       {
         "project": "src/Trulic.Verification.Execution",
@@ -546615,15 +546203,15 @@
       },
       {
         "project": "src/Trulic.Verification",
-        "sourceDigest": "160fa3cc307ba19bb8df83211b56669c4aa013d380d2a8fc02a96e1debc0f58a"
+        "sourceDigest": "5fb5fe2ac2484fdaddd9dbc401a586f5f815d111cf4fbc533487c63e1906564a"
       },
       {
         "project": "src/Trulic.Lsp",
-        "sourceDigest": "d1d0ac1cee88e7f55ae7247cc78d792dd08812ddffbddd6b6b6cef636f9b87bc"
+        "sourceDigest": "747ca177c4ce537b3a2876395843b0903301dc4b733e729faea5f2aada919d86"
       },
       {
         "project": "src/Trulic.Cli",
-        "sourceDigest": "da807247fd451cfbd78b6810c85a20fed2487a66d8883b0971df7256c623c27a"
+        "sourceDigest": "8e36b4071c7846ccc59086c6df02ee4cba90354067f50d810505baa22fb15a9f"
       },
       {
         "project": "stdlib",
@@ -551195,15 +550783,15 @@
   "files": [
     {
       "name": "Commerce.Fulfilment.md",
-      "sha256": "12a1af51dd6b22e5087a00fd32148b87607524ccca13e43c0ed6dc09e15b3645"
+      "sha256": "4b39d0e48fdd3828c2dc68eac6b3f45f42c9029be8e31daae44755731f51a5d5"
     },
     {
       "name": "Commerce.Orders.md",
-      "sha256": "6edf915ed6fb5d3eaaeeb10765a6a255f1074d03aee3d54027306c6ce06334a7"
+      "sha256": "e7ff512bed0e804afefd9e132fd10bf41ddd5230cc42d5a99d1a77f80daacb42"
     },
     {
       "name": "Commerce.Shipping.md",
-      "sha256": "20c5ce73e67e28da05db9d8d01074e4bae52d1f345273766ff2a28e03afd375d"
+      "sha256": "8c7b9d2ab5f777e313216bc4bc35e6dc8eea4a69f637688eef41594de184a43c"
     },
     {
       "name": "EVENT-FLOW.md",
@@ -551211,63 +550799,63 @@
     },
     {
       "name": "Examples.AdvancedPatterns.md",
-      "sha256": "fa1f6169fd387051203bceb262e24097efdc14dc93ae6d01888dbab78be88a12"
+      "sha256": "49bc51477eefd080453413f8843abfacf2846531f99aa150e3c78cf34bd4c1e1"
     },
     {
       "name": "Examples.AliasVerification.md",
-      "sha256": "3d31fa94588d614f243f13235649144d9658ba9533d72bb6b6a2898013bb93a6"
+      "sha256": "f8fc1ae5dec2183009d37778133ecc50d409ecdf7809660b3ac644488aaf6caa"
     },
     {
       "name": "Examples.CodedDispatch.md",
-      "sha256": "4941cb99edce42b43edd41da52838c4f64ac9830d410e7491d3f23bd51545895"
+      "sha256": "bbf1312187f45c3be0f19539a1b7f7fd46ea24df5b66d6e0e9956028f2f22992"
     },
     {
       "name": "Examples.Collation.md",
-      "sha256": "6ed0969cfc73bee757a3696bc7256483adb0888ffeaa2bf17518bdfc7a4cd6b1"
+      "sha256": "8fa0be31316549d7d1d62955866e3686532b9de495233bb4d2a6f24bde381045"
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "f2dd57738b9e2bc332df5a56430b9141fbc3e2248c79f9467505fcfdb973789b"
+      "sha256": "20d2682c490ec90822a18481a3e0faea854cb794805b5d4a27b74f48b56132bc"
     },
     {
       "name": "Examples.CourierDispatch.md",
-      "sha256": "6793bedfb7631a21b61781b24818f458e9c3b275aa581235a3fae619e43be123"
+      "sha256": "45a1e1113e3aa727349ccd04f51a08a1a13971c9407d5b338abb7a5e577332a0"
     },
     {
       "name": "Examples.EventsAndProjections.md",
-      "sha256": "724324d3bfedb3195064978cf490b7f8bd94692a92ad8312270b290bd2e88a55"
+      "sha256": "26f890e2edb1e5047768ec2ab48b3d96447c1fc2a5ab988cf3dd0a2791a6fa11"
     },
     {
       "name": "Examples.FunctionImports.md",
-      "sha256": "ce02b0207866ef6e3e27d432086d8978ae77fb3d7ccb1e42ebd7ea583516e974"
+      "sha256": "2bae7b7ae578022e6148905b6f583f06fd54e345df895c9d758017013b53e7e2"
     },
     {
       "name": "Examples.Governance.md",
-      "sha256": "953d2286de95d3897e6df7206ad5ee5f9af126e124f6b38f29e4e3f782da9220"
+      "sha256": "73c6ebad046296147d3e488dc9531421b6fec9c00280bcf9cf0b308bc219ca95"
     },
     {
       "name": "Examples.GroupAndRank.md",
-      "sha256": "9b3204ed9d10b1b3542c5e393904d20c76ff36ec3cd338fe1f2e78cf7f663fd1"
+      "sha256": "ea23329810d2c785b04c16d985f8179e855059fe5946c8ddd14c07c6a5a2c76d"
     },
     {
       "name": "Examples.MutationStrengthened.md",
-      "sha256": "df1f87832e771ce863ec92b66599974360bb97d7ef55374aa2bddf109070cce9"
+      "sha256": "e02f8ffb42f80405da6e3b064c598bb0aa55c9e33d1a088d68ae814c63fb3113"
     },
     {
       "name": "Examples.PropertyVerification.md",
-      "sha256": "fe47cb473563f64a1f9cc5a2b829f4a7272b24bf7dee9f871f8262a39285cee8"
+      "sha256": "20d9c150dcef2dbb30f4bb14e9ba76ea8fb75592841693cd4b7432ad8da4d27a"
     },
     {
       "name": "Examples.Shared.md",
-      "sha256": "9e7f16f4c3423be89609e6864f3beb0d68c3f87379cd38c3babe5b9b1bedd380"
+      "sha256": "c198389f3330e28f91c4eae3fb2dbae19a7d126e33c883584c4fde662e6d320f"
     },
     {
       "name": "Examples.TrustEntries.md",
-      "sha256": "1ffbba8127609cc6ff715ff838d6083556c16c3aa2e4684e4164ef8e8ec642cf"
+      "sha256": "68deea743205006c2be42a44dc79781028eb63d3eb19d67036c6d51ab2a85c5e"
     },
     {
       "name": "Examples.WeightedSettlement.md",
-      "sha256": "0c7a1582eae110694e95cd746d039a9140c7b6c3b00fdef07ace31e35b194def"
+      "sha256": "26280c9294bd90e57e1f85d62583f63b93e69b33666aacc01e4db2db8b239f86"
     },
     {
       "name": "FLOWS.md",
@@ -551275,7 +550863,7 @@
     },
     {
       "name": "GLOSSARY.md",
-      "sha256": "7f95db289bf94ee11f1b6f71d7fa52c6d947bdd4317ec891ee2c95e868687884"
+      "sha256": "2c98ed6a54e154743931ab17c10823343697b2cea8b400904c4f07b7ec7aab6d"
     },
     {
       "name": "GOVERNANCE.md",
@@ -551283,11 +550871,11 @@
     },
     {
       "name": "Patterns.Money.md",
-      "sha256": "821586a703a6fbf5216c50f4a848489f70cd1531529edd839b8aabc629f5e9ff"
+      "sha256": "e8dcde97d01d1e768088a1c6d6fb151456fe6a6190ab0f1c21bcc054c2b00a07"
     },
     {
       "name": "README.md",
-      "sha256": "bc79c75b8c4fe9615b09491263c5bd4914ee9a5353187c26492a1a36fb047f94"
+      "sha256": "bf8aa4f6a93e5146ac9d39a9cfef55c6cbdb877be1779820ca266afa098ceb68"
     },
     {
       "name": "REQUIREMENTS.md",
@@ -551295,163 +550883,163 @@
     },
     {
       "name": "Standard.Digests.md",
-      "sha256": "5205d28bbf3d87b41793891cc11c844e5f11310b6de2270e03567ccb87b7a457"
+      "sha256": "35b2a5f7a359ab19d820d0320780f897fc482d623697f276d5d5cf7ee3598d0e"
     },
     {
       "name": "Standard.Encoding.md",
-      "sha256": "d3f1bdb2e6018c67f73e4a0f35d2cce3a90e4ba3bf12e0087fb0268e4eb8ca3c"
+      "sha256": "62fe3a0f38383f72f41da59f2d811febe840392fdf48a5abb79ebea7bcaa82e5"
     },
     {
       "name": "Standard.Security.md",
-      "sha256": "c461522d683957fb8d2fbdef5c3427e4bda2e48722237bdf91388f06691e348a"
+      "sha256": "db2afbd0a303846135eff1a7fff3cacc91b9fed6e3fea91008418c96507cce1e"
     },
     {
       "name": "Trulic.Cli.CliPolicy.md",
-      "sha256": "586e42a596f1a0f786377d7dbc9fe35a8dec73b824686e97c2a174766447ea8c"
+      "sha256": "433e9fc2109c2cd80381b1551d5683b62eecb9ea6fb6d91ea0380f53c8e60bf5"
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "336c4d3bb3c4047db9eb136665a562a2396e0c8fd5adc0533dc6e449bda0cac6"
+      "sha256": "0ccd0ce6187a6a1bcb2edc70ce7eb176e3f492aecf10758d94e1278f1f431d35"
     },
     {
       "name": "Trulic.Cli.InspectionPolicy.md",
-      "sha256": "ceee33c59dd9bd33e8ef8ba0a0cf8e23032aef89ac28a7fe6c8962b73dfc4748"
+      "sha256": "5db5f459b262f62de7a9bf93738687c69b0fd1979d1c22d29b9bdb97a8274001"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
-      "sha256": "8427522550d7e24b5ff3aa173d53c02478c43536ebec1dfa4890efa12cfa40e6"
+      "sha256": "41033ad89f4020df506a26ccdfad6d4ab1110ed9b9b88d9a8c22b26c1b6ddb70"
     },
     {
       "name": "Trulic.Cli.ReleasePolicy.md",
-      "sha256": "0779e1024a6030bf7c5fa9e30b473a9f8de5d0a8603293df2ac99eba9b1ef7aa"
+      "sha256": "4e2d59c9dfdd0a44c4bc67fd1edbb1b9a0613f557204a92ddcbc8796908e2aff"
     },
     {
       "name": "Trulic.Compiler.Analysis.AliasHelpPolicy.md",
-      "sha256": "b78015583573e5b6f6856a736b7235f284c7c96243ba631e3146fda108e2a298"
+      "sha256": "491daf3e8fa73e3f3203f4c8cd7660e8d8e4852dc22ce835a353446c31b5f22c"
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy.md",
-      "sha256": "a07571ef4cd7d226113eafa5cdd608c5ca2dd2f4b5a164ca60562bb39a66cafd"
+      "sha256": "9626b15acd2171b7807328df4d21ff2f91a9a0728e59f918f59682bf8562bf23"
     },
     {
       "name": "Trulic.Compiler.Analysis.ComplexityPolicy.md",
-      "sha256": "fb16b438c0f3b2dfcf59c66e8d3e3879bc67bf5d06aeeb29b174f9e6c2ab4462"
+      "sha256": "8f6d5b287783dea88282aee56f06c3553367586e201cb8f20244d43a6a361a06"
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
-      "sha256": "6d583b99961f63e0b53471eb5bd83f54eae05629fbf07a5e84e3f88995679de3"
+      "sha256": "a6c29744b50c89996adbe05d2799b3cb554e97d253a8164ff95b22fa96bcaa93"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy.md",
-      "sha256": "4b78b724255b1c0d7282e3ee22611e7731ba00ba9a565fa1e1797a2ee4c2748e"
+      "sha256": "9981a04034ab2b2611c208ffdac808aec563fb6077f13ab1ca1d6cb0d0b329f2"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.md",
-      "sha256": "9c7f83af1182a6e55a3cb5bbbe250fa00b0860e2c4d52fe040b0a26362030765"
+      "sha256": "bc55389afea27a37028eec4a1317e3b6cc9f66920e123a84af253034c11d8b14"
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy.md",
-      "sha256": "3ea39566846ea41fb5243d3dd8b96c58204daba448fe93d5a552e8365a791951"
+      "sha256": "ef1f2020cabd6d0d5b4266a0113f60597fa52a77784f992bdbebce86081a4374"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy.md",
-      "sha256": "51ecd85db265446dec39e158df7734f976e58ef25febf361b4b18cd737d2de2a"
+      "sha256": "ec719f62196e50b72e0e83acbb0ae8a058b99b823c42f0e1927179167cbc4c77"
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
-      "sha256": "63692bf1338a2365c16fe7a5a0beb6933be9fb35839bf0f8844e6945cfb83535"
+      "sha256": "0f832f5c4007afe9237866c43037562e53e3614303254aefe2265f64dbc6c321"
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy.md",
-      "sha256": "4d8855c12f380eccb2b8ae4235873d6129d6795c6e99a86337d345c72dd6c379"
+      "sha256": "519ce8e47de354c278db53b5e94b9165944616a2d76e96bffdb4430e99035d66"
     },
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy.md",
-      "sha256": "ae79c09cc6fe03e8829a1a96aceadbcd36e8c9b445547175193deeb45fbb1a1f"
+      "sha256": "600792cbeb2668b6b34ab6123199e34c7ac49230f1ee25715a5e1057d7a7249e"
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy.md",
-      "sha256": "6015f8c2c73c0a87193cf9b6d8ce8954aa9f28484e1ddeb0a1b31b988723f66b"
+      "sha256": "eaeb5b0385dada9532ce95510581091a4bd844536b59a05e15138c3a726c8157"
     },
     {
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy.md",
-      "sha256": "028614dc356255e32e01efaabdf5e0fc565eaa3df7b534fed7004b400b37ecb0"
+      "sha256": "17c4dbf58c01657316713bd1b8687832ca5e4562da8b5a02f3f59ded76e8f635"
     },
     {
       "name": "Trulic.Compiler.Docs.ReachabilityPolicy.md",
-      "sha256": "5e2e604ee344dd3e8680471f7a10c67b6e707dc4a50a30e9590b071e5db94515"
+      "sha256": "26d601ef82cecf334f7bac72baa0480cb5c9319b21b15f54a5edcd0c78054341"
     },
     {
       "name": "Trulic.Compiler.Docs.WeakEvidencePolicy.md",
-      "sha256": "426f5cc72a647679459a35ef0911113844274239a0c3f4c74cd52dcf8f0acb1d"
+      "sha256": "613aa25bb385a3b69c4439ea9d5869e40826817c33d9dd4e4a1f5e9f1bef31b1"
     },
     {
       "name": "Trulic.Compiler.Naming.TypeMappingPolicy.md",
-      "sha256": "cb99dada8f4d20d8e6a2ea742212f93d516553babeee21fbbbd87b11459df0cc"
+      "sha256": "12ba74fb04af70d49d223b0bc8e9dd257fd6b780f087bb31ba5019d57e243220"
     },
     {
       "name": "Trulic.Compiler.TemporalRejectionPolicy.md",
-      "sha256": "4528a6bbf4d258d004786d48f98a32871f3d395e4845c68fab58de6437138cbc"
+      "sha256": "a928c3fbf24705844c98464f79ad3c75967804258978f12e9607dd23eed57588"
     },
     {
       "name": "Trulic.Lsp.LspPolicy.md",
-      "sha256": "bdcc55c4c9d5013d9b5bffea93c3e2273187e53383517fe08a24e0107e321444"
+      "sha256": "2da579a6bcd76178ecdd7fa81ed2de3fddb2b94764f2b5b02e16f5c04e3b83d0"
     },
     {
       "name": "Trulic.Lsp.MutationFeedbackPolicy.md",
-      "sha256": "b4c1e0f1dd4081935dae4a031b1b13c7fa0aa66818e53b4dacb4d8361ab84ea8"
+      "sha256": "47ea8efc4942caef35e4809df9b65eded2fa53ecac4bf2e8dbd02deac4c167f8"
     },
     {
       "name": "Trulic.Lsp.ProgressPolicy.md",
-      "sha256": "f76aabfa4c4ff2614ea7978cd71f957920cb36c5cbd6f650d3f95d8231408d7b"
+      "sha256": "4a2b460bf6bfc8a6f3b5b7a1ad10047f4d96e9ad73070300d28cac9667cfb36b"
     },
     {
       "name": "Trulic.Verification.ChangePolicy.md",
-      "sha256": "446ec0b30226e154d877fe4d392490217cf5807bf234679fbc04e90ac56516e1"
+      "sha256": "4f4ddb359996f022aa59c9e1eb74f0c625b143a9c5defe2b076c0020579d880c"
     },
     {
       "name": "Trulic.Verification.CheckPolicy.md",
-      "sha256": "ad22867ffaf59fd796084ff1a32ebb9d9d771d545a166ff97b593b7cf5946a7d"
+      "sha256": "68251427df03d215b648b8c5d5c7a31c6edacc2bc8a50a1f624d95de8002db04"
     },
     {
       "name": "Trulic.Verification.CoveragePolicy.md",
-      "sha256": "502e9b499d4125ea8adb1ffd8a024f903bb1d469e78978ae6933b6cd12d60918"
+      "sha256": "24744e48050e0b0aac372d3b7112355874cf9d93ba3a8fd56d54cf09e72059f6"
     },
     {
       "name": "Trulic.Verification.DecisionPolicy.md",
-      "sha256": "5916267cbc7bc58e07bb355b70bddce0a19789f143daa100bd85afaa2ae74c49"
+      "sha256": "20b7d84ea41b5a20c4956bd5df5778c0f8987826ab7e1da6f39002703fdb3c81"
     },
     {
       "name": "Trulic.Verification.DiscoveryPolicy.md",
-      "sha256": "b8cca692e5c4fa234972a64554007c98b7f748473dd93703107b4f3163d73557"
+      "sha256": "dabe7fc64670a63351af8f0e8a10d878b874638d1976fc60b111d206c3009a84"
     },
     {
       "name": "Trulic.Verification.ExplorationPolicy.md",
-      "sha256": "7634cc9a2a22b4806764b0889db05c58d43208ad099ae6936dfb4db404a0b997"
+      "sha256": "007f7e333110bff15dde27fcb22550ea425b283e3a6fa02d59d063e435160a30"
     },
     {
       "name": "Trulic.Verification.MutationDisclosurePolicy.md",
-      "sha256": "fe7a8945be4a7ecf86ac13c5cb0f2ff9118cc658f28a141bdc8d23dae91d45a7"
+      "sha256": "9efb93fd05d2102deac710c3a0d9ac0820c9efa9ba986861c6fefd2296bba87e"
     },
     {
       "name": "Trulic.Verification.MutationPolicy.md",
-      "sha256": "99a9503723c8dc53dfa950e5c73cdfa7665b6c348b568acd256e0f8af5bb640b"
+      "sha256": "5d272bcd478408be2a116ed7ed7815856c315f19997057c8365bb500955b77a3"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy.md",
-      "sha256": "fa3105ff50255292c78f484d1a8da76519bc2847a2c92d1efb6870ff9bf613be"
+      "sha256": "4bc34bece6cb148a8577d26f3fde9d841e2b2110c11dd3d11be227e69c26e4fe"
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy.md",
-      "sha256": "69c22edd70dde27d5fdb08a961cbe6f18ae131f10b0146439a1c71804a54cafa"
+      "sha256": "138dc0c2703ce30f7a81a42922e752030fe1afc7f852837b848b9f804c78288d"
     },
     {
       "name": "Trulic.Verification.VerificationPolicy.md",
-      "sha256": "6f7c0eee732beb5fe3460b5bff1436dff72d505880c23a63dc4ce3bd9d28375b"
+      "sha256": "4bcbd333631672a088eb716856b5382ae5886a3bc218a7225db836a4b24d176f"
     },
     {
       "name": "index.html",
-      "sha256": "b72f073fd7939399d307322acb19a15465e4d563bc0bcd778eb43c7ae376a97b"
+      "sha256": "0fb0cf43a33c1df9848b5b4d4acb874405920f310c9f8062bcf52b4539e5f5c8"
     }
   ]
 }

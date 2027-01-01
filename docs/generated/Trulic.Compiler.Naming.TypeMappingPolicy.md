@@ -29,7 +29,7 @@ _Project: `src/Trulic.Compiler`_
 - host fields · `NeedsBoundaryFieldConverter` · verified
 - time scalars · `IsTimeScalar` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 77 passed ([CsType](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/437354797065) 18, [IsOrderable](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/49734f7264657261626c65) 18, [NeedsFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e656564734669656c64436f6e766572746572) 17, [NeedsBoundaryFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572) 16, [IsTimeScalar](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/497354696d655363616c6172) 8)
@@ -38,11 +38,13 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [29 changes](Trulic.Compiler.Naming.TypeMappingPolicy.md#/evidence) · 29 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
 
 <a id="/declarations/function/437354797065"></a>
 
-### `pure CsType`(name: `String`): `String`
+### `private pure CsType`(name: `String`): `String`
 
 The C# type a Trulic scalar type name emits as.
 
@@ -97,7 +99,7 @@ The C# type a Trulic scalar type name emits as.
 
 <a id="/declarations/function/49734f7264657261626c65"></a>
 
-### `pure IsOrderable`(name: `String`): `Boolean`
+### `private pure IsOrderable`(name: `String`): `Boolean`
 
 Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.
@@ -160,7 +162,7 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 
 <a id="/declarations/function/4e656564734669656c64436f6e766572746572"></a>
 
-### `pure NeedsFieldConverter`(name: `String`, opaque: `Boolean`): `Boolean`
+### `private pure NeedsFieldConverter`(name: `String`, opaque: `Boolean`): `Boolean`
 
 Field types that need Trulic wire handling, exact numeric validation, or
 the boundary text rule of a time scalar (IsTimeScalar).
@@ -208,7 +210,7 @@ the boundary text rule of a time scalar (IsTimeScalar).
 
 <a id="/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572"></a>
 
-### `pure NeedsBoundaryFieldConverter`(name: `String`, genericCase: `Boolean`): `Boolean`
+### `private pure NeedsBoundaryFieldConverter`(name: `String`, genericCase: `Boolean`): `Boolean`
 
 Fields whose wire form needs the boundary parser in a shape or entity,
 or in a generic union case.
@@ -260,7 +262,7 @@ or in a generic union case.
 
 <a id="/declarations/function/497354696d655363616c6172"></a>
 
-### `pure IsTimeScalar`(name: `String`): `Boolean`
+### `private pure IsTimeScalar`(name: `String`): `Boolean`
 
 The time scalars, whose boundary text rule (an Instant only with an
 offset, a LocalDateTime only without one, an ISO 8601 Duration) the

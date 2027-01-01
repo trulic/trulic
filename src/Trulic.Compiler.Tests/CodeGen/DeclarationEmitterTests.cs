@@ -131,7 +131,7 @@ public sealed class DeclarationEmitterTests
             }
 
             /// <summary>
-            /// Boundary parsers and text conversions for <see cref="Channel"/>. A C# enum
+            /// Text conversions for <see cref="Channel"/>. A C# enum
             /// holds no members, so they live beside it.
             /// </summary>
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]

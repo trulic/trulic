@@ -13,41 +13,41 @@ namespace Trulic.Compiler.Docs.ReachabilityPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class ReachabilityPolicyFunctions
+internal static class ReachabilityPolicyFunctions
 {
     /// <summary>
     /// The search took every history of at most <c>depth</c> steps. With a <c>gap</c>, it
     /// left out an input or a command, so even one step can lead somewhere else.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.ReachabilityPolicy", null, "Extent", false)]
-    public static ReachSearch Extent(bool started, bool finished, bool gap, long depth)
+    internal static ReachSearch Extent(bool started, bool finished, bool gap, long depth)
     {
         #line default
-        #line 26 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+        #line 31 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
         if (!(started))
         {
-            #line 27 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+            #line 32 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
             return ReachSearch.NotRun;
         }
-        #line 29 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+        #line 34 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
         if (gap)
         {
-            #line 30 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+            #line 35 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
             return ReachSearch.Sampled;
         }
-        #line 32 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+        #line 37 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
         if (finished)
         {
-            #line 33 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+            #line 38 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
             return ReachSearch.Complete;
         }
-        #line 35 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+        #line 40 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
         return ((depth > 0) ? ReachSearch.Bounded : ReachSearch.Sampled);
         #line default
     }
 
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.ReachabilityPolicy", null, "Answer", false)]
-    public static ReachAnswer Answer(this ReachSearch search, bool reached)
+    internal static ReachAnswer Answer(this ReachSearch search, bool reached)
     {
         if (search is not (global::Trulic.Compiler.Docs.ReachabilityPolicy.ReachSearch.NotRun or global::Trulic.Compiler.Docs.ReachabilityPolicy.ReachSearch.Sampled or global::Trulic.Compiler.Docs.ReachabilityPolicy.ReachSearch.Bounded or global::Trulic.Compiler.Docs.ReachabilityPolicy.ReachSearch.Complete)) throw new global::System.ArgumentOutOfRangeException(nameof(search));
         return Answer__Body(search, reached);
@@ -57,13 +57,13 @@ public static class ReachabilityPolicyFunctions
     internal static ReachAnswer Answer__Body(ReachSearch search, bool reached)
     {
         #line default
-        #line 55 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+        #line 60 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
         if (reached)
         {
-            #line 56 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+            #line 61 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
             return ReachAnswer.Occurs;
         }
-        #line 58 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
+        #line 63 "src/Trulic.Compiler/Docs/ReachabilityPolicy.trulic"
         return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<ReachSearch>(search, ReachSearch.Complete)) ? ReachAnswer.CannotOccur : ReachAnswer.NotReached);
         #line default
     }

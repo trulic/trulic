@@ -32,7 +32,7 @@ _Project: `src/Trulic.Compiler`_
 - comparison signs · `GuardExcludesZero` · verified
 - mirrored comparisons · `MirrorComparison` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 96 passed ([WidthOf](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/57696474684f66) 5, [IsNumeric](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734e756d65726963) 3, [IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72) 6, [NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74) 10, [SumResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/53756d526573756c74) 3, [OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74) 2, [TextResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54657874526573756c74) 5, [OrdersOnTimeline](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572734f6e54696d656c696e65) 7, [TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74) 19, [TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74) 4, [ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e) 3, [IntegerMethod](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/496e74656765724d6574686f64) 4, [GuardExcludesZero](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/47756172644578636c756465735a65726f) 19, [MirrorComparison](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4d6972726f72436f6d70617269736f6e) 6)
@@ -41,11 +41,45 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [49 changes](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/evidence) · 41 detected · 8 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/union/4e756d657269635769647468"></a>
+
+### `private union NumericWidth`
+
+How much a numeric slot holds. Integer is the only whole number
+(ADR-0038) and Decimal holds every Integer. NotNumeric is every other
+name, and such a name fits a slot only by identity.
+
+- **`Whole`**
+- **`Real`**
+- **`NotNumeric`**
+
+<a id="/declarations/union/4e756d657269634b696e64"></a>
+
+### `private union NumericKind`
+
+Arithmetic distinguishes whole operands from fractional operands.
+Decimal names the fractional class, which includes Rational.
+
+- **`Integer`**
+- **`Decimal`**
+
+<a id="/declarations/union/41726974686d65746963526573756c74"></a>
+
+### `private union ArithmeticResult`
+
+What an operator over two scalars denotes. Refused is a positive
+statement that no value of any type is denoted, not "unknown".
+
+- **`Denotes`(TypeName: `String`)**
+- **`Refused`**
 
 <a id="/declarations/function/57696474684f66"></a>
 
-### `pure WidthOf`(name: `String`): [NumericWidth](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269635769647468)
+### `private pure WidthOf`(name: `String`): [NumericWidth](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269635769647468)
 
 The width of a numeric scalar name, and the single owner of which names
 are numbers.
@@ -81,7 +115,7 @@ are numbers.
 
 <a id="/declarations/function/49734e756d65726963"></a>
 
-### `pure IsNumeric`(name: `String`): `Boolean`
+### `private pure IsNumeric`(name: `String`): `Boolean`
 
 Whether the name is one of the numeric scalars.
 
@@ -110,7 +144,7 @@ Whether the name is one of the numeric scalars.
 
 <a id="/declarations/function/49734f72646572696e674f70657261746f72"></a>
 
-### `pure IsOrderingOperator`(op: `String`): `Boolean`
+### `private pure IsOrderingOperator`(op: `String`): `Boolean`
 
 The operators that ask for an ordering, so the arithmetic tables, the
 analyzers that read them and the row rule ask one set (#908).
@@ -149,7 +183,7 @@ analyzers that read them and the row rule ask one set (#908).
 
 <a id="/declarations/function/4e756d65726963526573756c74"></a>
 
-### `pure NumericResult`(op: `String`, left: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64), right: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64)): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
+### `private pure NumericResult`(op: `String`, left: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64), right: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64)): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 What an operator over two numeric scalars denotes (#882). Every pairing
 carries +, -, *, / and ordering. Division and arithmetic with any
@@ -187,7 +221,7 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.
 
 <a id="/declarations/function/53756d526573756c74"></a>
 
-### `pure SumResult`(left: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64), right: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64)): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
+### `private pure SumResult`(left: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64), right: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64)): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 The type a sum, difference or product over two numbers denotes.
 
@@ -220,7 +254,7 @@ The type a sum, difference or product over two numbers denotes.
 
 <a id="/declarations/function/4f72646572696e67526573756c74"></a>
 
-### `pure OrderingResult`(op: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
+### `private pure OrderingResult`(op: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 Boolean for an ordering, refused for every other operator.
 
@@ -249,7 +283,7 @@ Boolean for an ordering, refused for every other operator.
 
 <a id="/declarations/function/54657874526573756c74"></a>
 
-### `pure TextResult`(op: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
+### `private pure TextResult`(op: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 What an operator over two Strings denotes: + concatenates and ordering is
 by code point (section 3.1.2, ADR-0032). There is no String - String.
@@ -281,7 +315,7 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.
 
 <a id="/declarations/function/4f72646572734f6e54696d656c696e65"></a>
 
-### `pure OrdersOnTimeline`(name: `String`): `Boolean`
+### `private pure OrdersOnTimeline`(name: `String`): `Boolean`
 
 Whether two values of the name order against each other on the timeline.
 Instant and Duration do, and so do two values of ONE civil name
@@ -325,7 +359,7 @@ no date (#798).
 
 <a id="/declarations/function/54656d706f72616c526573756c74"></a>
 
-### `pure TemporalResult`(op: `String`, left: `String`, right: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
+### `private pure TemporalResult`(op: `String`, left: `String`, right: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 What an operator with a temporal operand denotes (#793, #798). An Instant
 moves by a Duration, two Durations add and subtract, two Instants
@@ -382,7 +416,7 @@ Duration / Integer would round with no rounding mode named.
 
 <a id="/declarations/function/54696d656c696e654f72646572526573756c74"></a>
 
-### `pure TimelineOrderResult`(op: `String`, left: `String`, right: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
+### `private pure TimelineOrderResult`(op: `String`, left: `String`, right: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 Boolean for an ordering of two values of one timeline, refused for every
 other operator. No row of TemporalResult's table names an ordering
@@ -433,7 +467,7 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 
 <a id="/declarations/function/5363616c65644475726174696f6e"></a>
 
-### `pure ScaledDuration`(factor: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
+### `private pure ScaledDuration`(factor: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 A Duration scaled by a whole number is a Duration. A Decimal factor would
 round, and the language names no rounding mode there.
@@ -462,7 +496,7 @@ round, and the language names no rounding mode there.
 
 <a id="/declarations/function/496e74656765724d6574686f64"></a>
 
-### `pure IntegerMethod`(op: `String`): `String`
+### `private pure IntegerMethod`(op: `String`): `String`
 
 The checked runtime operation for Integer arithmetic.
 
@@ -489,7 +523,7 @@ The checked runtime operation for Integer arithmetic.
 
 <a id="/declarations/function/47756172644578636c756465735a65726f"></a>
 
-### `pure GuardExcludesZero`(op: `String`, boundSign: `Integer`): `Boolean`
+### `private pure GuardExcludesZero`(op: `String`, boundSign: `Integer`): `Boolean`
 
 Whether a comparison against the bound's exact sign excludes zero.
 
@@ -542,7 +576,7 @@ Whether a comparison against the bound's exact sign excludes zero.
 
 <a id="/declarations/function/4d6972726f72436f6d70617269736f6e"></a>
 
-### `pure MirrorComparison`(op: `String`): `String`
+### `private pure MirrorComparison`(op: `String`): `String`
 
 The comparison with its operands exchanged.
 
@@ -569,40 +603,6 @@ The comparison with its operands exchanged.
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
 **Mutation:** No changes tested
-
-## Unions
-
-<a id="/declarations/union/4e756d657269635769647468"></a>
-
-### `NumericWidth`
-
-How much a numeric slot holds. Integer is the only whole number
-(ADR-0038) and Decimal holds every Integer. NotNumeric is every other
-name, and such a name fits a slot only by identity.
-
-- **`Whole`**
-- **`Real`**
-- **`NotNumeric`**
-
-<a id="/declarations/union/4e756d657269634b696e64"></a>
-
-### `NumericKind`
-
-Arithmetic distinguishes whole operands from fractional operands.
-Decimal names the fractional class, which includes Rational.
-
-- **`Integer`**
-- **`Decimal`**
-
-<a id="/declarations/union/41726974686d65746963526573756c74"></a>
-
-### `ArithmeticResult`
-
-What an operator over two scalars denotes. Refused is a positive
-statement that no value of any type is denoted, not "unknown".
-
-- **`Denotes`(TypeName: `String`)**
-- **`Refused`**
 
 ## Verification work
 

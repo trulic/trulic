@@ -60,7 +60,7 @@ internal sealed class DeclaredFunctionsClass : IEquatable<DeclaredFunctionsClass
     public DeclaredFunctionsClass(
         string @namespace,
         string name,
-        bool isValidHeader,
+        Visibility? visibility,
         string? headerProblem,
         int line,
         int column,
@@ -68,7 +68,7 @@ internal sealed class DeclaredFunctionsClass : IEquatable<DeclaredFunctionsClass
     {
         Namespace = @namespace;
         Name = name;
-        IsValidHeader = isValidHeader;
+        Visibility = visibility;
         HeaderProblem = headerProblem;
         Line = line;
         Column = column;
@@ -77,7 +77,7 @@ internal sealed class DeclaredFunctionsClass : IEquatable<DeclaredFunctionsClass
 
     public string Namespace { get; }
     public string Name { get; }
-    public bool IsValidHeader { get; }
+    public Visibility? Visibility { get; }
     public string? HeaderProblem { get; }
     public int Line { get; }
     public int Column { get; }
@@ -89,7 +89,7 @@ internal sealed class DeclaredFunctionsClass : IEquatable<DeclaredFunctionsClass
         if (ReferenceEquals(this, other)) return true;
         if (!string.Equals(Namespace, other.Namespace, StringComparison.Ordinal)
             || !string.Equals(Name, other.Name, StringComparison.Ordinal)
-            || IsValidHeader != other.IsValidHeader
+            || Visibility != other.Visibility
             || !string.Equals(HeaderProblem, other.HeaderProblem, StringComparison.Ordinal)
             || Line != other.Line
             || Column != other.Column
@@ -113,7 +113,7 @@ internal sealed class DeclaredFunctionsClass : IEquatable<DeclaredFunctionsClass
         {
             var hash = StringComparer.Ordinal.GetHashCode(Namespace);
             hash = hash * 397 ^ StringComparer.Ordinal.GetHashCode(Name);
-            hash = hash * 397 ^ (IsValidHeader ? 1 : 0);
+            hash = hash * 397 ^ Visibility.GetHashCode();
             hash = hash * 397 ^ (HeaderProblem is null ? 0 : StringComparer.Ordinal.GetHashCode(HeaderProblem));
             hash = hash * 397 ^ Line;
             hash = hash * 397 ^ Column;
@@ -637,11 +637,11 @@ internal static class LibraryBoundary
 
         foreach (var cls in summary.Classes)
         {
-            var matchesTarget = targets.Any(t =>
+            var target = targets.FirstOrDefault(t =>
                 string.Equals(t.EmitNamespace, cls.Namespace, StringComparison.Ordinal)
                 && string.Equals(t.FunctionsClassName, cls.Name, StringComparison.Ordinal));
 
-            if (!matchesTarget)
+            if (target is null)
             {
                 var expected = string.Join(", ", targets.Select(t => $"{t.EmitNamespace}.{t.FunctionsClassName}"));
                 Add(
@@ -652,8 +652,11 @@ internal static class LibraryBoundary
                 continue;
             }
 
-            if (!cls.IsValidHeader && cls.HeaderProblem is not null)
+            if (cls.HeaderProblem is not null)
                 Add(cls.HeaderProblem, cls.Line, cls.Column);
+            else if (cls.Visibility is { } visibility && visibility != target.Visibility)
+                Add($"Remove '{visibility.CSharpAccessibility()}' from '{cls.Namespace}.{cls.Name}' to match the generated class.",
+                    cls.Line, cls.Column);
 
             foreach (var memberIssue in cls.MemberIssues)
                 Add(memberIssue.Message, memberIssue.Line, memberIssue.Column);
@@ -842,11 +845,10 @@ internal static class LibraryBoundary
         if (!cls.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword))
             || !cls.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)))
         {
-            headerProblem = $"Extern implementation class '{@namespace}.{name}' must be declared 'public static partial class {name}'.";
+            headerProblem = $"Extern implementation class '{@namespace}.{name}' must be declared 'static partial class {name}'.";
         }
         else if (cls.Modifiers.Any(m =>
             m.IsKind(SyntaxKind.PrivateKeyword)
-            || m.IsKind(SyntaxKind.InternalKeyword)
             || m.IsKind(SyntaxKind.ProtectedKeyword)
             || m.IsKind(SyntaxKind.FileKeyword)
             || m.IsKind(SyntaxKind.AbstractKeyword)
@@ -854,7 +856,7 @@ internal static class LibraryBoundary
             || m.IsKind(SyntaxKind.NewKeyword)
             || m.IsKind(SyntaxKind.UnsafeKeyword)))
         {
-            headerProblem = $"Extern implementation class '{@namespace}.{name}' has disallowed modifiers; declare it as 'public static partial class {name}'.";
+            headerProblem = $"Extern implementation class '{@namespace}.{name}' has disallowed modifiers; declare it as 'static partial class {name}'.";
         }
         else if (cls.BaseList is not null)
         {
@@ -873,7 +875,8 @@ internal static class LibraryBoundary
         return new DeclaredFunctionsClass(
             @namespace,
             name,
-            headerProblem is null,
+            cls.Modifiers.Any(SyntaxKind.PublicKeyword) ? Visibility.Public
+                : cls.Modifiers.Any(SyntaxKind.InternalKeyword) ? Visibility.Internal : null,
             headerProblem,
             line,
             column,

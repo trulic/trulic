@@ -13,10 +13,10 @@ namespace Trulic.Compiler.Analysis.ComplexityPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class ComplexityPolicyFunctions
+internal static class ComplexityPolicyFunctions
 {
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ComplexityPolicy", null, "Exceeds", false)]
-    public static bool Exceeds(long cc, long maximum)
+    internal static bool Exceeds(long cc, long maximum)
     {
         #line default
         #line 9 "src/Trulic.Compiler/Analysis/ComplexityPolicy.trulic"

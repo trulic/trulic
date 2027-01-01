@@ -46,7 +46,7 @@ public static class UnionEmitter
         var governed = decl.Transitions is not null;
         var initState = decl.Transitions?.InitState;
         if (statusColumn)
-            members.Add(StatusColumn(decl.Name, variants, governed, initState));
+            members.Add(StatusColumn(decl.Name, variants, governed, initState, emitParser: parserRegistry is not null));
         // A transitions block's command union and nested __Transitions live in the union.
         if (!string.IsNullOrEmpty(nestedMembers))
             members.Add(nestedMembers!.EndsWith("\n", StringComparison.Ordinal) ? nestedMembers : nestedMembers + Environment.NewLine);
@@ -61,7 +61,7 @@ public static class UnionEmitter
         {
             var write = parserRegistry is not null && !isGeneric ? WireFormWriter.EmitWrite(decl, parserRegistry) : null;
             WriteTypeUnion(session, writer, decl, variants, isDomainEvent, extraMembers, write, docCrefs, isTrait ?? (_ => false),
-                caseConverters.Attributes, wireForm?.Attribute);
+                caseConverters.Attributes, wireForm?.Attribute, emitConverter: !isGeneric && (decl.Visibility.EmitsPublic() || parserRegistry is not null));
         }
         else
         {
@@ -92,9 +92,8 @@ public static class UnionEmitter
         return written;
     }
 
-    private static string StatusColumn(string name, IReadOnlyList<BoundVariant> variants, bool governed, string? initState)
+    private static string StatusColumn(string name, IReadOnlyList<BoundVariant> variants, bool governed, string? initState, bool emitParser)
     {
-        var available = string.Join(", ", variants.Select(v => v.Name));
         var writer = new IndentedCodeWriter(level: 1);
         writer.WriteLine("/// <summary>The state's name, as a status column stores it.</summary>");
         writer.WriteLine($"public string Name => {CommonEmitter.OpenSubject("this", variants.Count)} switch");
@@ -104,6 +103,8 @@ public static class UnionEmitter
                 writer.WriteLine($"Variants.{variant.Name} => \"{variant.Name}\",");
             writer.WriteLine($"_ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
         }
+        if (!emitParser) return writer.ToString();
+        var available = string.Join(", ", variants.Select(v => v.Name));
         writer.WriteLine();
         writer.WriteLine("/// <summary>The state <paramref name=\"name\"/> names, as a status column stores it.</summary>");
         if (governed && initState is null)
@@ -139,7 +140,8 @@ public static class UnionEmitter
         IReadOnlyDictionary<string, string>? docCrefs,
         Func<Hir.BoundTypeRef, bool> isTrait,
         Func<string, string?> caseAttributes,
-        string? converterAttribute)
+        string? converterAttribute,
+        bool emitConverter)
     {
         var name = decl.Name;
         var typeParams = GenericParameterEmission.TypeParameterList(decl.TypeParameters, GenericParameterEmission.For(decl));
@@ -162,7 +164,7 @@ public static class UnionEmitter
         writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         if (converterAttribute is not null)
             writer.WriteLine(converterAttribute);
-        else if (decl.TypeParameters.Length == 0)
+        else if (emitConverter)
             writer.WriteLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({WireFormWriter.UnionConverterName(name)}))]");
         var governed = decl.Transitions is not null;
         var typeKind = governed ? "sealed class" : "readonly struct";
@@ -379,7 +381,7 @@ public static class UnionEmitter
             }
         }
 
-        if (decl.TypeParameters.Length > 0)
+        if (!emitConverter)
             return;
         writer.WriteLine();
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);

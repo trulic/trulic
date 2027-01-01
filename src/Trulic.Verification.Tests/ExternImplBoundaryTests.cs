@@ -9,7 +9,7 @@ namespace Trulic.Verification.Tests;
 /// <summary>
 /// ADR-0058 extern implementation declaration boundary (TRULIC4025): a declared
 /// <c>extern module ... impl "..."</c> file must carry only the declaring extern
-/// module's <c>public static partial class</c> and its private static implementation
+/// module's <c>static partial class</c> and its private static implementation
 /// details — never extra host types, subclasses of closed unions, non-private helpers,
 /// assembly attributes, or top-level statements — while keeping TRULIC3011 purity checks.
 /// </summary>
@@ -49,6 +49,41 @@ public sealed class ExternImplBoundaryTests : IDisposable
 
             public extern Hash(input: String): Integer
             """);
+    }
+
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("", "internal ", true)]
+    [InlineData("public ", "", true)]
+    [InlineData("public ", "public ", true)]
+    [InlineData("", "public ", false)]
+    [InlineData("public ", "internal ", false)]
+    public void PartialClassCanOmitAccessOrMatchTheModule(string export, string access, bool valid)
+    {
+        Write("Ext.trulic", $$"""
+            extern module Test.Ext impl "Ext.impl.cs"
+            {{export}}extern Scale(n: Integer): Integer
+              because "identity"
+              verify "one" { (1) == 1 }
+            """);
+        Write("Ext.impl.cs", $$"""
+            namespace Test.Ext;
+            {{access}}static partial class ExtFunctions
+            {
+                private static partial long Scale__Impl(long n) => n;
+            }
+            """);
+        var errors = VerifyRunner.Run(_tempDir).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+        if (valid)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.ExternImplUnrelatedDeclaration, error.Code);
+        Assert.Equal($"[Ext.impl.cs] Remove '{access.Trim()}' from 'Test.Ext.ExtFunctions' to match the generated class.", error.Message);
+        Assert.Equal(2, error.Location.Line);
+        Assert.Equal(access.Length + 22, error.Location.Column);
     }
 
     [Fact]

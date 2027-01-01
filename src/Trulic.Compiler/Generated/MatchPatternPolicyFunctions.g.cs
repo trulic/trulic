@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class MatchPatternPolicyFunctions
+internal static class MatchPatternPolicyFunctions
 {
     /// <summary>
     /// <para>The scalar class a Trulic type name denotes. The name is the terminal
@@ -41,7 +41,7 @@ public static class MatchPatternPolicyFunctions
     /// Time, and CalendarDuration and Zone join them for the same reason.</para>
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.MatchPatternPolicy", null, "ClassOfType", false)]
-    public static ScalarClass ClassOfType(string name)
+    internal static ScalarClass ClassOfType(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return ClassOfType__Body(name);
@@ -124,7 +124,7 @@ public static class MatchPatternPolicyFunctions
     /// <c>none</c> parses to NoneExpr, so LiteralKind.None reaches no arm.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.MatchPatternPolicy", null, "ClassOfLiteral", false)]
-    public static ScalarClass ClassOfLiteral(string kind)
+    internal static ScalarClass ClassOfLiteral(string kind)
     {
         if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
         return ClassOfLiteral__Body(kind);
@@ -181,7 +181,7 @@ public static class MatchPatternPolicyFunctions
     /// second answer, rather than per-width classes squaring this table.</para>
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.MatchPatternPolicy", null, "ClassifyLiteralPattern", false)]
-    public static LiteralPatternFit ClassifyLiteralPattern(this ScalarClass literal, ScalarClass subject)
+    internal static LiteralPatternFit ClassifyLiteralPattern(this ScalarClass literal, ScalarClass subject)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(literal, nameof(literal));
         global::Trulic.Runtime.Internal.HostInput.Require(subject, nameof(subject));
@@ -245,7 +245,7 @@ public static class MatchPatternPolicyFunctions
     /// destructuring arm over the subject&apos;s own members, for every Opaque name.</para>
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.MatchPatternPolicy", null, "ClosableByWildcard", false)]
-    public static bool ClosableByWildcard(this ScalarClass subject)
+    internal static bool ClosableByWildcard(this ScalarClass subject)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(subject, nameof(subject));
         return ClosableByWildcard__Body(subject);
@@ -292,7 +292,7 @@ public static class MatchPatternPolicyFunctions
     /// subject in each covered class.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.MatchPatternPolicy", null, "RemediesFor", false)]
-    public static LiteralRemedy RemediesFor(this ScalarClass subject)
+    internal static LiteralRemedy RemediesFor(this ScalarClass subject)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(subject, nameof(subject));
         return RemediesFor__Body(subject);
@@ -339,7 +339,7 @@ public static class MatchPatternPolicyFunctions
     /// two spellings differ only in case.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.MatchPatternPolicy", null, "SpellsCase", false)]
-    public static bool SpellsCase(string binder, string caseName)
+    internal static bool SpellsCase(string binder, string caseName)
     {
         if (binder is null) throw new global::System.ArgumentNullException(nameof(binder));
         if (caseName is null) throw new global::System.ArgumentNullException(nameof(caseName));
@@ -362,7 +362,7 @@ public static class MatchPatternPolicyFunctions
     /// name. Zero edits is SpellsCase, which has its own diagnostic.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.MatchPatternPolicy", null, "IsNearCase", false)]
-    public static bool IsNearCase(long distance, long length)
+    internal static bool IsNearCase(long distance, long length)
     {
         #line default
         #line 296 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
@@ -374,7 +374,7 @@ public static class MatchPatternPolicyFunctions
     /// The word a message uses for a case of each owner.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.MatchPatternPolicy", null, "CaseNoun", false)]
-    public static string CaseNoun(this CaseOwner owner)
+    internal static string CaseNoun(this CaseOwner owner)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(owner, nameof(owner));
         return CaseNoun__Body(owner);

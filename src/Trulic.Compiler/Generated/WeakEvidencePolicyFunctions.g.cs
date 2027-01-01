@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Docs.WeakEvidencePolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class WeakEvidencePolicyFunctions
+internal static class WeakEvidencePolicyFunctions
 {
     /// <summary>
     /// A check that never ran says less than a change that every example accepts.
@@ -21,7 +21,7 @@ public static class WeakEvidencePolicyFunctions
     /// survives keeps such a rule on the list.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.WeakEvidencePolicy", null, "Weakest", false)]
-    public static Weakness Weakest(bool failed, bool uncheckedClaim, bool checkedInput, bool survives, bool proven, bool atBudget)
+    internal static Weakness Weakest(bool failed, bool uncheckedClaim, bool checkedInput, bool survives, bool proven, bool atBudget)
     {
         #line default
         #line 26 "src/Trulic.Compiler/Docs/WeakEvidencePolicy.trulic"
@@ -45,7 +45,7 @@ public static class WeakEvidencePolicyFunctions
     /// The step that lets the search run, by the reason it gave.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Docs.WeakEvidencePolicy", null, "AfterNoInput", false)]
-    public static string AfterNoInput(string reason)
+    internal static string AfterNoInput(string reason)
     {
         if (reason is null) throw new global::System.ArgumentNullException(nameof(reason));
         return AfterNoInput__Body(reason);

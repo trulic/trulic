@@ -27,7 +27,7 @@ _Project: `src/Trulic.Compiler`_
 - Value rejection boundary · `CarriesRejectionValue` · verified
 - Function check member values · `FunctionCheckReadsMemberValue` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 26 passed ([OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564) 2, [JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773) 5, [JudgeRun](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a7564676552756e) 3, [RefuseForeignOwnedRow](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/526566757365466f726569676e4f776e6564526f77) 8, [CarriesRejectionValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4361727269657352656a656374696f6e56616c7565) 4, [FunctionCheckReadsMemberValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565) 4)
@@ -36,11 +36,23 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [16 changes](Trulic.Compiler.Analysis.ObligationPolicy.md#/evidence) · 12 detected · 4 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/union/4861707079506174684f626c69676174696f6e"></a>
+
+### `private union HappyPathObligation`
+
+What a function's verify rows leave owed.
+
+- **`Satisfied`** — Nothing is owed.
+- **`MissingHappyPath`** — No row guards the body (TRULIC3001).
+- **`UntakenOutcomes`(Count: `Integer`)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
 
 <a id="/declarations/function/4f776e526f77734f776564"></a>
 
-### `pure OwnRowsOwed`(isPublic: `Boolean`): `Integer`
+### `private pure OwnRowsOwed`(isPublic: `Boolean`): `Integer`
 
 The verify rows a function owes of its own: one for a public function,
 none for a private one.
@@ -77,7 +89,7 @@ _Proven for every input that the rule accepts, and checked by running 200 inputs
 
 <a id="/declarations/function/4a756467654f776e526f7773"></a>
 
-### `pure JudgeOwnRows`(isPublic: `Boolean`, ownHappyPaths: `Integer`): [HappyPathObligation](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/union/4861707079506174684f626c69676174696f6e)
+### `private pure JudgeOwnRows`(isPublic: `Boolean`, ownHappyPaths: `Integer`): [HappyPathObligation](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/union/4861707079506174684f626c69676174696f6e)
 
 The judgement before any row runs: a function with fewer happy-path
 rows of its own than it owes has nothing guarding it.
@@ -111,7 +123,7 @@ rows of its own than it owes has nothing guarding it.
 
 <a id="/declarations/function/4a7564676552756e"></a>
 
-### `pure JudgeRun`(untakenOutcomes: `Integer`): [HappyPathObligation](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/union/4861707079506174684f626c69676174696f6e)
+### `private pure JudgeRun`(untakenOutcomes: `Integer`): [HappyPathObligation](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/union/4861707079506174684f626c69676174696f6e)
 
 The judgement after the rows ran: every outcome requires evidence,
 regardless of visibility or the number of rows that ran the body.
@@ -130,13 +142,6 @@ regardless of visibility or the number of rows that ran the body.
   - <a id="/functions/JudgeRun/verify/1/row/2"></a>`1` == HappyPathObligation.UntakenOutcomes(1) _[verified]_ — returned a value
   - <a id="/functions/JudgeRun/verify/1/row/3"></a>`2` == HappyPathObligation.UntakenOutcomes(2) _[verified]_ — returned a value
 
-**Generated questions**
-
-Ask the policy owner for the expected result. Each replay shows what the current rule does.
-
-- <a id="/declarations/function/4a7564676552756e/questions/A5A442F64F50A8A26F785564BAF12602922B480EBACC050DA5B3A6E2638FDFCA"></a>**Should JudgeRun return a value when untakenOutcomes is -1?**
-  `JudgeRun(-1)` returned `HappyPathObligation.Satisfied`. Based on ["Obligation after the rows ran", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/1).
-
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 3 changes · 3 caught by examples
@@ -147,7 +152,7 @@ Ask the policy owner for the expected result. Each replay shows what the current
 
 <a id="/declarations/function/526566757365466f726569676e4f776e6564526f77"></a>
 
-### `pure RefuseForeignOwnedRow`(isFunction: `Boolean`, isForeign: `Boolean`, isOwned: `Boolean`): `Boolean`
+### `private pure RefuseForeignOwnedRow`(isFunction: `Boolean`, isForeign: `Boolean`, isOwned: `Boolean`): `Boolean`
 
 An alias or record rejection outside a function's clause is not a false claim.
 
@@ -174,7 +179,7 @@ An alias or record rejection outside a function's clause is not a false claim.
 
 <a id="/declarations/function/4361727269657352656a656374696f6e56616c7565"></a>
 
-### `pure CarriesRejectionValue`(isError: `Boolean`, carriesEveryMember: `Boolean`): `Boolean`
+### `private pure CarriesRejectionValue`(isError: `Boolean`, carriesEveryMember: `Boolean`): `Boolean`
 
 A rejection value must be an error whose members the clause carries.
 
@@ -196,7 +201,7 @@ A rejection value must be an error whose members the clause carries.
 
 <a id="/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565"></a>
 
-### `pure FunctionCheckReadsMemberValue`(isMemberAccess: `Boolean`, isBoundValuePath: `Boolean`): `Boolean`
+### `private pure FunctionCheckReadsMemberValue`(isMemberAccess: `Boolean`, isBoundValuePath: `Boolean`): `Boolean`
 
 Function checks read members of bound values without admitting bare parameter heads.
 
@@ -215,18 +220,6 @@ Function checks read members of bound values without admitting bare parameter he
 **Mutation:** 2 changes · 1 caught by examples · 1 proved equivalent
 
 - `|| -> &&` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` ["Function check member values", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/FunctionCheckReadsMemberValue/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` ["Function check member values", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/FunctionCheckReadsMemberValue/verify/1/row/3)
-
-## Unions
-
-<a id="/declarations/union/4861707079506174684f626c69676174696f6e"></a>
-
-### `HappyPathObligation`
-
-What a function's verify rows leave owed.
-
-- **`Satisfied`** — Nothing is owed.
-- **`MissingHappyPath`** — No row guards the body (TRULIC3001).
-- **`UntakenOutcomes`(Count: `Integer`)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
 
 ## Verification work
 

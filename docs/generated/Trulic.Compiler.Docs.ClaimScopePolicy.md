@@ -17,7 +17,7 @@ _Project: `src/Trulic.Compiler`_
 - One class for each claim result and module badge · `BadgeClass` · verified
 - Other bracketed text is not a badge · `BadgeClass` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 22 passed ([Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 10, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 12)
@@ -26,11 +26,13 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** no changes tested
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
 
 <a id="/declarations/function/4465736372696265"></a>
 
-### `pure Describe`(result: `String`): `String`
+### `private pure Describe`(result: `String`): `String`
 
 **Rule:** cases of `result`
 
@@ -62,7 +64,7 @@ _Project: `src/Trulic.Compiler`_
 
 <a id="/declarations/function/4261646765436c617373"></a>
 
-### `pure BadgeClass`(result: `String`): `String`
+### `private pure BadgeClass`(result: `String`): `String`
 
 **Rule:** cases of `result`
 

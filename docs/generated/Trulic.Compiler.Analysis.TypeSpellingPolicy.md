@@ -25,7 +25,7 @@ _Project: `src/Trulic.Compiler`_
 - closed vocabulary · `ExactRepresentationMember` · verified
 - literal kinds · `DefaultLiteralType` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 46 passed ([ForeignSpellingAdvice](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/466f726569676e5370656c6c696e67416476696365) 20, [ArticleOf](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) 16, [ExactRepresentationMember](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/4578616374526570726573656e746174696f6e4d656d626572) 3, [DefaultLiteralType](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/44656661756c744c69746572616c54797065) 7)
@@ -34,11 +34,13 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** no changes tested
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
 
 <a id="/declarations/function/466f726569676e5370656c6c696e67416476696365"></a>
 
-### `pure ForeignSpellingAdvice`(name: `String`): `String`
+### `private pure ForeignSpellingAdvice`(name: `String`): `String`
 
 The advice the pointing error gives for a foreign spelling of a
 built-in. Empty for a name that is no known foreign spelling.
@@ -96,7 +98,7 @@ built-in. Empty for a name that is no known foreign spelling.
 
 <a id="/declarations/function/41727469636c654f66"></a>
 
-### `pure ArticleOf`(name: `String`): `String`
+### `private pure ArticleOf`(name: `String`): `String`
 
 **Rule:** cases of `name`
 
@@ -145,7 +147,7 @@ built-in. Empty for a name that is no known foreign spelling.
 
 <a id="/declarations/function/4578616374526570726573656e746174696f6e4d656d626572"></a>
 
-### `pure ExactRepresentationMember`(name: `String`): `String`
+### `private pure ExactRepresentationMember`(name: `String`): `String`
 
 **Rule:** cases of `name`
 
@@ -168,7 +170,7 @@ built-in. Empty for a name that is no known foreign spelling.
 
 <a id="/declarations/function/44656661756c744c69746572616c54797065"></a>
 
-### `pure DefaultLiteralType`(kind: `String`): `String`
+### `private pure DefaultLiteralType`(kind: `String`): `String`
 
 The type of an uncaptured literal. Empty means the literal needs a slot.
 

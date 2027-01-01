@@ -23,7 +23,7 @@ _Project: `src/Trulic.Compiler`_
 - argument advice · `ArgumentAdvice` · verified
 - advice texts · `Text` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 33 passed ([SiblingAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/5369626c696e67416476696365) 6, [BaseAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/42617365416476696365) 4, [BuilderAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/4275696c646572416476696365) 4, [ArgumentAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/417267756d656e74416476696365) 4, [Text](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/54657874) 15)
@@ -32,11 +32,37 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [35 changes](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/evidence) · 35 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/enum/416c696173416476696365"></a>
+
+### `private enum AliasAdvice`
+
+The advice a refusal gives.
+
+| Member | Value | Wire string |
+|---|---|---|
+| `UnwrapOperands` | 0 | `UnwrapOperands` |
+| `UnwrapOperandsAndElements` | 1 | `UnwrapOperandsAndElements` |
+| `UnwrapContained` | 2 | `UnwrapContained` |
+| `UnwrapContainedAndElements` | 3 | `UnwrapContainedAndElements` |
+| `NoEquality` | 4 | `NoEquality` |
+| `UnwrapBase` | 5 | `UnwrapBase` |
+| `UnwrapContainedBase` | 6 | `UnwrapContainedBase` |
+| `UnwrapContainerAlias` | 7 | `UnwrapContainerAlias` |
+| `UnwrapBuilderSource` | 8 | `UnwrapBuilderSource` |
+| `UseOrValidate` | 9 | `UseOrValidate` |
+| `UseOrRevalidate` | 10 | `UseOrRevalidate` |
+| `UseExpected` | 11 | `UseExpected` |
+| `PassOrRevalidate` | 12 | `PassOrRevalidate` |
+| `PassOrRevalidateElements` | 13 | `PassOrRevalidateElements` |
+| `PassExpected` | 14 | `PassExpected` |
 
 <a id="/declarations/function/5369626c696e67416476696365"></a>
 
-### `pure SiblingAdvice`(inside: `Boolean`, elements: `Boolean`, comparable: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+### `private pure SiblingAdvice`(inside: `Boolean`, elements: `Boolean`, comparable: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
 
 The advice for two sibling aliases that meet at an equality, as operands
 or inside them. Unwrapping helps only where the raw values have an
@@ -89,7 +115,7 @@ equality, and it must reach the aliases the unwrapped values still hold.
 
 <a id="/declarations/function/42617365416476696365"></a>
 
-### `pure BaseAdvice`(inside: `Boolean`, container: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+### `private pure BaseAdvice`(inside: `Boolean`, container: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
 
 The advice for an alias beside its own base: inside the operands, at a
 container the alias renames, or at the operands.
@@ -122,7 +148,7 @@ container the alias renames, or at the operands.
 
 <a id="/declarations/function/4275696c646572416476696365"></a>
 
-### `pure BuilderAdvice`(sourceAlias: `Boolean`, converts: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+### `private pure BuilderAdvice`(sourceAlias: `Boolean`, converts: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
 
 The advice for a value a builder converts to an alias it does not
 widen to. Validating the source helps only where its raw value converts
@@ -157,7 +183,7 @@ to the target alias.
 
 <a id="/declarations/function/417267756d656e74416476696365"></a>
 
-### `pure ArgumentAdvice`(elements: `Boolean`, converts: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+### `private pure ArgumentAdvice`(elements: `Boolean`, converts: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
 
 The advice for an argument of a sibling alias of its parameter.
 Revalidating helps only where the argument's raw value converts to the
@@ -192,7 +218,7 @@ parameter's alias, and must reach the alias elements the argument holds.
 
 <a id="/declarations/function/54657874"></a>
 
-### `pure Text`(advice: [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365), reason: `String`): `String`
+### `private pure Text`(advice: [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365), reason: `String`): `String`
 
 The help text of an advice. The reason says why no conversion helps: the
 two raw values for NoEquality, the refused conversion for UseExpected and
@@ -244,32 +270,6 @@ PassExpected. Every other advice reads no reason.
 - `["these values cannot be compared: their raw values are ", reason, ", which have no equality"].join("") -> ["these values cannot be compared: their raw values are ", reason, ", which have no equality"].Reverse.join("")` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` ["advice texts", row 5](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/5)
 - `["use a value of the expected alias; ", reason].join("") -> ["use a value of the expected alias; ", reason].Reverse.join("")` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` ["advice texts", row 12](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/12)
 - `["pass a value of the parameter's alias; ", reason].join("") -> ["pass a value of the parameter's alias; ", reason].Reverse.join("")` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` ["advice texts", row 15](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/15)
-
-## Enums
-
-<a id="/declarations/enum/416c696173416476696365"></a>
-
-### `AliasAdvice`
-
-The advice a refusal gives.
-
-| Member | Value | Wire string |
-|---|---|---|
-| `UnwrapOperands` | 0 | `UnwrapOperands` |
-| `UnwrapOperandsAndElements` | 1 | `UnwrapOperandsAndElements` |
-| `UnwrapContained` | 2 | `UnwrapContained` |
-| `UnwrapContainedAndElements` | 3 | `UnwrapContainedAndElements` |
-| `NoEquality` | 4 | `NoEquality` |
-| `UnwrapBase` | 5 | `UnwrapBase` |
-| `UnwrapContainedBase` | 6 | `UnwrapContainedBase` |
-| `UnwrapContainerAlias` | 7 | `UnwrapContainerAlias` |
-| `UnwrapBuilderSource` | 8 | `UnwrapBuilderSource` |
-| `UseOrValidate` | 9 | `UseOrValidate` |
-| `UseOrRevalidate` | 10 | `UseOrRevalidate` |
-| `UseExpected` | 11 | `UseExpected` |
-| `PassOrRevalidate` | 12 | `PassOrRevalidate` |
-| `PassOrRevalidateElements` | 13 | `PassOrRevalidateElements` |
-| `PassExpected` | 14 | `PassExpected` |
 
 ## Verification work
 

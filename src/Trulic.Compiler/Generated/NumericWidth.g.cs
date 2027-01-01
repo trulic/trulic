@@ -13,8 +13,7 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12NumericWidthWireForm))]
-public closed record NumericWidth : global::System.IComparable<NumericWidth>
+internal closed record NumericWidth : global::System.IComparable<NumericWidth>
 {
     private NumericWidth() { }
 
@@ -25,17 +24,14 @@ public closed record NumericWidth : global::System.IComparable<NumericWidth>
     /// </summary>
     public static class Variants
     {
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12NumericWidth5WholeCaseWireForm))]
         public sealed record Whole() : NumericWidth, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12NumericWidth4RealCaseWireForm))]
         public sealed record Real() : NumericWidth, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12NumericWidth10NotNumericCaseWireForm))]
         public sealed record NotNumeric() : NumericWidth, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -67,208 +63,4 @@ public closed record NumericWidth : global::System.IComparable<NumericWidth>
     public static readonly NumericWidth Whole = new Variants.Whole();
     public static readonly NumericWidth Real = new Variants.Real();
     public static readonly NumericWidth NotNumeric = new Variants.NotNumeric();
-
-    public static global::Trulic.Runtime.ParseResult<NumericWidth> Parse(object? input) => input is global::Trulic.Runtime.Input<NumericWidth> __in ? Parse(__in) : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<NumericWidth> Parse(global::Trulic.Runtime.Input<NumericWidth>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
-    public static global::Trulic.Runtime.Input<NumericWidth> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<NumericWidth>(input, ParseAt);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<NumericWidth> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<NumericWidth> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
-
-    internal static global::Trulic.Runtime.ParseResult<NumericWidth> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
-
-    private static global::Trulic.Runtime.ParseResult<NumericWidth> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<NumericWidth>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Whole, Real, NotNumeric" })); return global::Trulic.Runtime.ParseResult.Failure<NumericWidth>(errors); }
-        switch (__tag)
-        {
-            case "Whole":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Whole);
-            }
-            case "Real":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Real);
-            }
-            case "NotNumeric":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.NotNumeric);
-            }
-            default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Whole, Real, NotNumeric" }));
-                return global::Trulic.Runtime.ParseResult.Failure<NumericWidth>(errors);
-        }
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic12NumericWidthWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth>
-{
-    public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth> parsed;
-        try
-        {
-            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.ParseAt(document.RootElement, "", false));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        __Write0(writer, value, options);
-    }
-
-    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a NumericWidth");
-        writer.WriteStartObject();
-        switch (value)
-        {
-            case global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole __w0:
-                writer.WriteString("$type", "Whole");
-                break;
-            case global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real __w1:
-                writer.WriteString("$type", "Real");
-                break;
-            case global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric __w2:
-                writer.WriteString("$type", "NotNumeric");
-                break;
-        }
-        writer.WriteEndObject();
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic12NumericWidth5WholeCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole>
-{
-    public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.Whole", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid NumericWidth.Whole.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole>(new global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic12NumericWidth4RealCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real>
-{
-    public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.Real", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid NumericWidth.Real.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real>(new global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic12NumericWidth10NotNumericCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric>
-{
-    public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.NotNumeric", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid NumericWidth.NotNumeric.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric>(new global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric());
-    }
 }

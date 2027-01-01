@@ -9,7 +9,7 @@ rationale {
 
 /// `StringListReceiver` is a `List` whose element is a `String`, or an alias
 /// over one.
-union ReceiverContract {
+private union ReceiverContract {
   NumericReceiver
   Exact(TypeName: String)
   ListReceiver
@@ -18,14 +18,14 @@ union ReceiverContract {
   MapReceiver
 }
 
-union ArgumentContract {
+private union ArgumentContract {
   Exact(TypeName: String)
   MapKey
   MapValue
   Element
 }
 
-union ResultContract {
+private union ResultContract {
   Exact(TypeName: String)
   ReceiverResult
   OptionOfElement
@@ -33,7 +33,7 @@ union ResultContract {
   ListOfNestedElement
 }
 
-union MutationContract {
+private union MutationContract {
   ReplaceMember(Name: String)
   ReplaceWithReceiver
   ReverseResult
@@ -41,7 +41,7 @@ union MutationContract {
   ReplaceWithEquality
 }
 
-shape IntrinsicSignature {
+private shape IntrinsicSignature {
   Receiver: ReceiverContract
   Arguments: List<ArgumentContract>
   Returns: ResultContract
@@ -50,12 +50,12 @@ shape IntrinsicSignature {
   Mutation: MutationContract
 }
 
-union SignatureLookup {
+private union SignatureLookup {
   Found(Value: IntrinsicSignature)
   Unknown
 }
 
-pure Lookup(name: String): SignatureLookup {
+private pure Lookup(name: String): SignatureLookup {
   return match name {
     "startsWith" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.Exact("String")
@@ -324,7 +324,7 @@ pure Lookup(name: String): SignatureLookup {
 /// A receiver contract of a collection operation. `SequenceReceiver` is a
 /// `List`, a `Map` or a `String`: each walks as a sequence of its elements
 /// (an element, an entry, or a one-code-point `String`).
-union CollectionReceiverContract {
+private union CollectionReceiverContract {
   ListReceiver
   MapReceiver
   StringReceiver
@@ -333,7 +333,7 @@ union CollectionReceiverContract {
   SequenceReceiver
 }
 
-union CallbackContract {
+private union CallbackContract {
   NoCallback
   Element(ArgumentIndex: Integer)
   Fold(SeedIndex: Integer, ArgumentIndex: Integer)
@@ -343,7 +343,7 @@ union CallbackContract {
 /// A result contract of a collection operation. `WalkResult` is the
 /// receiver's own type for a `List` or a `String`, and a `List` of its entries
 /// for a `Map`.
-union CollectionResultContract {
+private union CollectionResultContract {
   ReceiverResult
   WalkResult
   LambdaList(ArgumentIndex: Integer)
@@ -358,7 +358,7 @@ union CollectionResultContract {
   ElementOption
 }
 
-shape CollectionOperationContract {
+private shape CollectionOperationContract {
   Receiver: CollectionReceiverContract
   Arity: Integer
   Callback: CallbackContract
@@ -366,12 +366,12 @@ shape CollectionOperationContract {
   AllowsProperty: Boolean
 }
 
-union CollectionOperationLookup {
+private union CollectionOperationLookup {
   Found(Value: CollectionOperationContract)
   Unknown
 }
 
-pure CollectionOperationOf(name: String): CollectionOperationLookup {
+private pure CollectionOperationOf(name: String): CollectionOperationLookup {
   return match name {
     "add" => CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListReceiver
@@ -662,7 +662,7 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup {
 }
 
 /// Whether this call shape is the contextual linguistic sort overload.
-pure IsCollatedSort(name: String, arity: Integer): Boolean {
+private pure IsCollatedSort(name: String, arity: Integer): Boolean {
   return name == "sort" && arity == 2
 
   verify "only the collated sort form" {
@@ -672,7 +672,7 @@ pure IsCollatedSort(name: String, arity: Integer): Boolean {
   }
 }
 
-union ArgumentLookup {
+private union ArgumentLookup {
   Found(Value: List<ArgumentContract>)
   Unknown
 }
@@ -680,7 +680,7 @@ union ArgumentLookup {
 /// The argument types an intrinsic takes, keyed by the receiver kind and the
 /// member: every member that takes an argument and no callback. A member a
 /// kind does not carry, or one whose argument is a callback, is Unknown.
-pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
+private pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
   return match (kind, member) {
     ("Integer", "toDecimalExact") => ArgumentLookup.Found([])
     ("Decimal", "toDecimalExact") => ArgumentLookup.Found([])
@@ -764,7 +764,7 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
   }
 }
 
-union ResultLookup {
+private union ResultLookup {
   Found(Value: ResultContract)
   Unknown
 }
@@ -772,7 +772,7 @@ union ResultLookup {
 /// The result of an intrinsic that takes an argument and no callback, keyed
 /// by the receiver kind and the member, where no named signature and no
 /// collection operation states one. A member a kind does not carry is Unknown.
-pure ResultOf(kind: String, member: String): ResultLookup {
+private pure ResultOf(kind: String, member: String): ResultLookup {
   return match (kind, member) {
     ("Integer", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
     ("Decimal", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
@@ -823,7 +823,7 @@ pure ResultOf(kind: String, member: String): ResultLookup {
 
 /// `NoTrulicMember` is a host spelling known to do a job no Trulic member
 /// does, so no member is suggested for it, not even by edit distance.
-union HostSpellingLookup {
+private union HostSpellingLookup {
   Found(Member: String)
   NoTrulicMember
   Unknown
@@ -837,7 +837,7 @@ union HostSpellingLookup {
 /// names another operation in some of its forms maps only the forms that do
 /// the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 /// `Join` is the separator join, static or with one argument.
-pure HostSpelling(
+private pure HostSpelling(
   name: String,
   comparison: String,
   arguments: Integer,

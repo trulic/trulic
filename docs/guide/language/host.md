@@ -76,6 +76,12 @@ public static class Payments
 | `Integer`, `Rational`, `Instant` | `long`, `Trulic.Runtime.Rational`, `DateTimeOffset` |
 | `List<T>`, `Option<T>` | `TrulicList<T>` from `TrulicList.From(items)`, `Option<T>` from `Option.Some(value)` |
 
+Use a public type for raw input. Private helpers normally have no JSON
+converter or parser. A private event payload keeps its JSON format.
+The functions class is internal unless a function or constant is public.
+For an extern implementation, write `static partial class` without `public`
+or `internal`. This lets Trulic set the access when you change an export.
+
 For an upgrade from 0.4, use `trulic migrate --from 0.4 --to 0.5` in the project.
 Add `--host ../Host` for a separate C# folder. Review each conversion into an alias.
 The CLI can rename a JSON converter for a union with type cases. Only a repeat

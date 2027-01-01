@@ -19,14 +19,14 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class ScalarArithmeticPolicyFunctions
+internal static class ScalarArithmeticPolicyFunctions
 {
     /// <summary>
     /// The width of a numeric scalar name, and the single owner of which names
     /// are numbers.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "WidthOf", false)]
-    public static NumericWidth WidthOf(string name)
+    internal static NumericWidth WidthOf(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return WidthOf__Body(name);
@@ -62,7 +62,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// Whether the name is one of the numeric scalars.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "IsNumeric", false)]
-    public static bool IsNumeric(string name)
+    internal static bool IsNumeric(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return IsNumeric__Body(name);
@@ -91,7 +91,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// analyzers that read them and the row rule ask one set (#908).
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "IsOrderingOperator", false)]
-    public static bool IsOrderingOperator(string op)
+    internal static bool IsOrderingOperator(string op)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         return IsOrderingOperator__Body(op);
@@ -133,7 +133,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// fractional operand denote Rational; Integer-only +, -, * stay checked.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "NumericResult", false)]
-    public static ArithmeticResult NumericResult(string op, NumericKind left, NumericKind right)
+    internal static ArithmeticResult NumericResult(string op, NumericKind left, NumericKind right)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         global::Trulic.Runtime.Internal.HostInput.Require(left, nameof(left));
@@ -175,7 +175,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// The type a sum, difference or product over two numbers denotes.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "SumResult", false)]
-    public static ArithmeticResult SumResult(this NumericKind left, NumericKind right)
+    internal static ArithmeticResult SumResult(this NumericKind left, NumericKind right)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(left, nameof(left));
         global::Trulic.Runtime.Internal.HostInput.Require(right, nameof(right));
@@ -201,7 +201,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// Boolean for an ordering, refused for every other operator.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "OrderingResult", false)]
-    public static ArithmeticResult OrderingResult(string op)
+    internal static ArithmeticResult OrderingResult(string op)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         return OrderingResult__Body(op);
@@ -227,7 +227,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// by code point (section 3.1.2, ADR-0032). There is no String - String.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "TextResult", false)]
-    public static ArithmeticResult TextResult(string op)
+    internal static ArithmeticResult TextResult(string op)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         return TextResult__Body(op);
@@ -255,7 +255,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// no date (#798).
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "OrdersOnTimeline", false)]
-    public static bool OrdersOnTimeline(string name)
+    internal static bool OrdersOnTimeline(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return OrdersOnTimeline__Body(name);
@@ -304,7 +304,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// Duration / Integer would round with no rounding mode named.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "TemporalResult", false)]
-    public static ArithmeticResult TemporalResult(string op, string left, string right)
+    internal static ArithmeticResult TemporalResult(string op, string left, string right)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         if (left is null) throw new global::System.ArgumentNullException(nameof(left));
@@ -364,7 +364,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// decision-table encoder cannot read refuses its reachability claims (#751).
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "TimelineOrderResult", false)]
-    public static ArithmeticResult TimelineOrderResult(string op, string left, string right)
+    internal static ArithmeticResult TimelineOrderResult(string op, string left, string right)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         if (left is null) throw new global::System.ArgumentNullException(nameof(left));
@@ -400,7 +400,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// round, and the language names no rounding mode there.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "ScaledDuration", false)]
-    public static ArithmeticResult ScaledDuration(string factor)
+    internal static ArithmeticResult ScaledDuration(string factor)
     {
         if (factor is null) throw new global::System.ArgumentNullException(nameof(factor));
         return ScaledDuration__Body(factor);
@@ -428,7 +428,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// The checked runtime operation for Integer arithmetic.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "IntegerMethod", false)]
-    public static string IntegerMethod(string op)
+    internal static string IntegerMethod(string op)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         return IntegerMethod__Body(op);
@@ -464,7 +464,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// Whether a comparison against the bound&apos;s exact sign excludes zero.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "GuardExcludesZero", false)]
-    public static bool GuardExcludesZero(string op, long boundSign)
+    internal static bool GuardExcludesZero(string op, long boundSign)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         return GuardExcludesZero__Body(op, boundSign);
@@ -512,7 +512,7 @@ public static class ScalarArithmeticPolicyFunctions
     /// The comparison with its operands exchanged.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.ScalarArithmeticPolicy", null, "MirrorComparison", false)]
-    public static string MirrorComparison(string op)
+    internal static string MirrorComparison(string op)
     {
         if (op is null) throw new global::System.ArgumentNullException(nameof(op));
         return MirrorComparison__Body(op);

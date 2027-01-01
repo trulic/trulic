@@ -15,10 +15,10 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class IntrinsicCallPolicyFunctions
+internal static class IntrinsicCallPolicyFunctions
 {
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "Lookup", false)]
-    public static SignatureLookup Lookup(string name)
+    internal static SignatureLookup Lookup(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return Lookup__Body(name);
@@ -103,7 +103,7 @@ public static class IntrinsicCallPolicyFunctions
     }
 
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "CollectionOperationOf", false)]
-    public static CollectionOperationLookup CollectionOperationOf(string name)
+    internal static CollectionOperationLookup CollectionOperationOf(string name)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return CollectionOperationOf__Body(name);
@@ -207,7 +207,7 @@ public static class IntrinsicCallPolicyFunctions
     /// Whether this call shape is the contextual linguistic sort overload.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "IsCollatedSort", false)]
-    public static bool IsCollatedSort(string name, long arity)
+    internal static bool IsCollatedSort(string name, long arity)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         return IsCollatedSort__Body(name, arity);
@@ -228,7 +228,7 @@ public static class IntrinsicCallPolicyFunctions
     /// kind does not carry, or one whose argument is a callback, is Unknown.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "ArgumentsOf", false)]
-    public static ArgumentLookup ArgumentsOf(string kind, string member)
+    internal static ArgumentLookup ArgumentsOf(string kind, string member)
     {
         if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
         if (member is null) throw new global::System.ArgumentNullException(nameof(member));
@@ -400,7 +400,7 @@ public static class IntrinsicCallPolicyFunctions
     /// collection operation states one. A member a kind does not carry is Unknown.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "ResultOf", false)]
-    public static ResultLookup ResultOf(string kind, string member)
+    internal static ResultLookup ResultOf(string kind, string member)
     {
         if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
         if (member is null) throw new global::System.ArgumentNullException(nameof(member));
@@ -509,7 +509,7 @@ public static class IntrinsicCallPolicyFunctions
     /// <c>Join</c> is the separator join, static or with one argument.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "HostSpelling", false)]
-    public static HostSpellingLookup HostSpelling(string name, string comparison, long arguments, bool onString)
+    internal static HostSpellingLookup HostSpelling(string name, string comparison, long arguments, bool onString)
     {
         if (name is null) throw new global::System.ArgumentNullException(nameof(name));
         if (comparison is null) throw new global::System.ArgumentNullException(nameof(comparison));

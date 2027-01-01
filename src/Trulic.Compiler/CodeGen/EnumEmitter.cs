@@ -44,7 +44,8 @@ public static class EnumEmitter
 
         writer.WriteLine();
         writer.WriteLine("/// <summary>");
-        writer.WriteLine($"/// Boundary parsers and text conversions for <see cref=\"{decl.Name}\"/>. A C# enum");
+        var conversions = parserRegistry is null ? "Text conversions" : "Boundary parsers and text conversions";
+        writer.WriteLine($"/// {conversions} for <see cref=\"{decl.Name}\"/>. A C# enum");
         writer.WriteLine("/// holds no members, so they live beside it.");
         writer.WriteLine("/// </summary>");
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);

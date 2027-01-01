@@ -176,11 +176,12 @@ public static class CSharpEmitter
 
     internal static IEnumerable<(string HintName, string SourceText)> EmitPrepared(
         PreparedModule prepared,
+        string supportNamespace,
         BranchTableSession? branches = null,
         bool isProductionEmit = false,
         bool keepAllCheckParameters = false,
         bool? emitVerificationBridge = null) =>
-        EmitPreparedCore(prepared, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge ?? !isProductionEmit);
+        EmitPreparedCore(prepared, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge ?? !isProductionEmit, supportNamespace);
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ParsedModule module,
@@ -193,14 +194,15 @@ public static class CSharpEmitter
         bool foldDecorations = false) =>
         EmitPreparedCore(Prepare(module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
                 foldDecorations: foldDecorations),
-            branches: null, isProductionEmit: false, keepAllCheckParameters: false, emitVerificationBridge: true);
+            branches: null, isProductionEmit: false, keepAllCheckParameters: false, emitVerificationBridge: true, supportNamespace: null);
 
     private static IEnumerable<(string HintName, string SourceText)> EmitPreparedCore(
         PreparedModule prepared,
         BranchTableSession? branches,
         bool isProductionEmit,
         bool keepAllCheckParameters,
-        bool emitVerificationBridge)
+        bool emitVerificationBridge,
+        string? supportNamespace)
     {
         var session = new CodeGenSession(branches, isProductionEmit, keepAllCheckParameters, prepared.FoldDecorations, emitVerificationBridge);
         var module = prepared.Module;
@@ -229,8 +231,8 @@ public static class CSharpEmitter
         var hir = prepared.Hir;
         var ns = EmitNamespaceResolver.Resolve(hir, config);
 
-        string Wrap(string body) =>
-            CommonEmitter.WrapInNamespace(ns, body);
+        string Wrap(string body, bool boundary = false) =>
+            CommonEmitter.WrapInNamespace(ns, body, boundary && ns != supportNamespace ? supportNamespace : null);
 
         // Collect all declarations by kind, in the order the module declares them. A trait and a function of
         // another module are read from the summaries of the module set: its EmitContext, ModuleAnalysis.TraitFieldTypes
@@ -243,10 +245,19 @@ public static class CSharpEmitter
         session.SetProjectConfig(config);
         var unions = hir.DeclarationsOf<Hir.BoundUnionDecl>().ToList();
         var enums = hir.DeclarationsOf<Hir.BoundEnumDecl>().ToList();
-        var parserModules = allModules ?? (IReadOnlyList<ParsedModule>)[module];
-        var parserRegistry = ParserEmitter.Registry.Build(
-            module, parserModules, config, session,
-            prepared.SourceAnalysis, boundTypeNamespaces, redactingTags);
+        var eventNames = eventUnionNames
+            ?? IntentInferrer.EventContracts(variantModules, m => prepared.SourceAnalysis.InModule(m), config);
+        var payloads = BoundaryTypes.PrivatePayloads(hir, eventNames);
+        ParserEmitter.Registry? registry = null;
+        var usesDateOrTime = false;
+        ParserEmitter.Registry? ParsersFor(Hir.BoundDecl declaration)
+        {
+            if (!declaration.Visibility.EmitsPublic() && payloads?.Contains(declaration.Name) != true)
+                return null;
+            usesDateOrTime = usesDateOrTime || BoundaryTypes.Inputs(hir, declaration).Any(UsesDateOrTime);
+            return registry ??= ParserEmitter.Registry.Build(
+                module, variantModules, config, session, prepared.SourceAnalysis, boundTypeNamespaces, redactingTags);
+        }
         var errors = hir.DeclarationsOf<Hir.BoundErrorDecl>().ToList();
         var shapes = hir.DeclarationsOf<Hir.BoundShapeDecl>().ToList();
         var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
@@ -280,6 +291,7 @@ public static class CSharpEmitter
                         : $"global::{headNs}.{head}";
                 }))
                 .ToList();
+            var parserRegistry = ParsersFor(decl);
             var body = TypeEmitter.Emit(
                 decl,
                 parserRegistry,
@@ -290,7 +302,7 @@ public static class CSharpEmitter
                     && SurfaceRulesAnalyzer.HoldsItselfInline(decl, layout),
                 session,
                 redactingTags);
-            yield return ($"{decl.Name}.g.cs", Wrap(body));
+            yield return ($"{decl.Name}.g.cs", Wrap(body, parserRegistry is not null));
         }
 
         foreach (var decl in hir.DeclarationsOf<Hir.BoundTraitDecl>())
@@ -298,9 +310,6 @@ public static class CSharpEmitter
             var body = TraitEmitter.Emit(decl, docCrefs, session);
             yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
         }
-
-        var eventNames = eventUnionNames
-            ?? IntentInferrer.EventContracts(variantModules, m => prepared.SourceAnalysis.InModule(m), config);
 
         var calleeCapabilities =
             ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
@@ -327,6 +336,7 @@ public static class CSharpEmitter
         {
             using var typeParameters = session.Common.EmittingTypeParameters(decl.Name, GenericParameterEmission.For(decl));
             var qualified = module.Name + "." + decl.Name;
+            var parserRegistry = ParsersFor(decl);
             var statusColumn = decl.IsStatusColumn(governors.ContainsKey(qualified));
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, decl.Transitions, emitContext, decl.Name, parserRegistry);
             var (nestedTransitions, forwardingTransitions) = decl.Transitions is not null
@@ -345,27 +355,29 @@ public static class CSharpEmitter
             if (decl.Transitions is not null)
                 WriteTransitionsClass(writer, decl.Visibility, decl.Name, forwardingTransitions,
                     decl.Transitions, prepared.Core.Source.TypeDeclarationOf(decl));
-            yield return ($"{decl.Name}.g.cs", Wrap(writer.ToString()));
+            yield return ($"{decl.Name}.g.cs", Wrap(writer.ToString(), parserRegistry is not null));
         }
 
         // Emit enums (#353): a C# enum plus its Boundary companion.
         foreach (var decl in enums)
-            yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry, docCrefs, session)));
+        {
+            var parserRegistry = ParsersFor(decl);
+            yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry, docCrefs, session), parserRegistry is not null));
+        }
 
-        var errorFields = new List<Hir.BoundField>();
         foreach (var decl in errors)
         {
             var effective = hir.EffectiveVariantsOf(decl);
-            errorFields.AddRange(effective.SelectMany(variant => variant.Fields));
+            var parserRegistry = ParsersFor(decl);
             var body = UnionEmitter.EmitError(decl, effective, docCrefs, parserRegistry, session);
-            yield return ($"{decl.Name}.g.cs", Wrap(body));
+            yield return ($"{decl.Name}.g.cs", Wrap(body, parserRegistry is not null));
         }
 
         static string CombineNested(string a, string b) =>
             string.IsNullOrEmpty(a) ? b : string.IsNullOrEmpty(b) ? a : a.TrimEnd() + "\n\n" + b;
 
         string EmitRecordWithTransitions(
-            Hir.BoundRecordDecl decl, Func<string, string> emitBody, Func<BoundTypeDeclaration?, (string Nested, string Forwarding)> emitTransitions)
+            Hir.BoundRecordDecl decl, ParserEmitter.Registry? parserRegistry, Func<string, string> emitBody, Func<BoundTypeDeclaration?, (string Nested, string Forwarding)> emitTransitions)
         {
             var transitions = decl.Transitions;
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, transitions, emitContext, decl.Name, parserRegistry);
@@ -381,22 +393,24 @@ public static class CSharpEmitter
 
         foreach (var decl in shapes)
         {
+            var parserRegistry = ParsersFor(decl);
             var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
-            var body = EmitRecordWithTransitions(decl,
+            var body = EmitRecordWithTransitions(decl, parserRegistry,
                 nested => ShapeEmitter.Emit(decl, parserRegistry, docCrefs, emitContext, gp, nested,
                     check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
                 governed => session.Transitions.EmitPair(decl, emitContext, calleeCapabilities, gp, governed));
-            yield return ($"{decl.Name}.g.cs", Wrap(body));
+            yield return ($"{decl.Name}.g.cs", Wrap(body, parserRegistry is not null));
         }
 
         foreach (var decl in entities)
         {
+            var parserRegistry = ParsersFor(decl);
             var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
-            var body = EmitRecordWithTransitions(decl,
+            var body = EmitRecordWithTransitions(decl, parserRegistry,
                 nested => EntityEmitter.Emit(decl, parserRegistry, docCrefs, emitContext, gp, nested,
                     check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
                 governed => session.Transitions.EmitPair(decl, emitContext, calleeCapabilities, gp, governed));
-            yield return ($"{decl.Name}.g.cs", Wrap(body));
+            yield return ($"{decl.Name}.g.cs", Wrap(body, parserRegistry is not null));
         }
 
         var rejectingFunctions = prepared.SharedRejectingFunctions ?? ExternContracts.RejectingFunctions(traitSource);
@@ -413,7 +427,8 @@ public static class CSharpEmitter
             writer.WriteRendered(CommonEmitter.EmitRationaleXmlDoc(hir.Rationale, docCrefs));
             writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
             writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
-            using (writer.Block($"public {classModifiers} class {className}"))
+            var visibility = FunctionSurface.ClassVisibility(module);
+            using (writer.Block($"{visibility.CSharpAccessibility()} {classModifiers} class {className}"))
             {
                 foreach (var decl in constants)
                 {
@@ -452,26 +467,11 @@ public static class CSharpEmitter
             yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
 
-        var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0 || errors.Count > 0
-            || WireFormWriter.HasFieldConverters(errorFields.Select(WireFormWriter.WireField.Of), parserRegistry, timeOnly: true);
-        if (hasParseable)
-        {
-            var usesDateOrTime =
-                types.Any(t => UsesDateOrTime(t.Base))
-                || shapes.SelectMany(s => s.Fields).Any(f => UsesDateOrTime(f.Type))
-                || entities.SelectMany(e => e.Fields).Any(f => UsesDateOrTime(f.Type))
-                || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => UsesDateOrTime(f.Type))
-                // A union's type case is parsed as its type is (#1241, D8).
-                || unions.SelectMany(u => u.TypeCases).Any(UsesDateOrTime)
-                // An error's case and a transition's command read their fields (#1374).
-                || errorFields.Any(f => UsesDateOrTime(f.Type))
-                || shapes.Select(s => s.Transitions).Concat(entities.Select(e => e.Transitions)).Concat(unions.Select(u => u.Transitions))
-                    .SelectMany(block => block is null ? Enumerable.Empty<Hir.BoundParameter>()
-                        : block.Decorating ? block.Lent.SelectMany(lent => lent.BoundParameters)
-                        : block.Entries.SelectMany(entry => entry.Parameters))
-                    .Any(p => UsesDateOrTime(p.Type));
-            yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass(usesDateOrTime)));
-        }
+        // A project combines these requests before it writes the helper. Standalone emission has no such pass.
+        if (registry is not null)
+            yield return supportNamespace is null
+                ? (ParserEmitter.SupportHint, Wrap(ParserEmitter.EmitSupportClass(usesDateOrTime)))
+                : (usesDateOrTime ? ParserEmitter.CivilTimeHint : ParserEmitter.SupportHint, supportNamespace);
     }
 
     private static bool UsesDateOrTime(Hir.BoundTypeRef type) =>

@@ -42,7 +42,7 @@ internal static class IncrementalProjectPipeline
 
     internal sealed record CachedDomainFile(string HintName, string SourceText, BranchIdSlot[]? BranchSlots);
 
-    internal sealed record DomainEmitSnapshot(CachedDomainFile[] Files, int BranchIdStart, int BranchIdCount, bool CanRebase);
+    internal sealed record DomainEmitSnapshot(string SupportNamespace, CachedDomainFile[] Files, int BranchIdStart, int BranchIdCount, bool CanRebase);
 
     internal sealed class ModuleEmitCache
     {
@@ -53,8 +53,8 @@ internal static class IncrementalProjectPipeline
         internal DomainEmitSnapshot? TryGetDomainSnapshot() =>
             System.Threading.Volatile.Read(ref _domainSnapshot);
 
-        internal void PublishDomainSnapshotIfUnset(DomainEmitSnapshot snapshot) =>
-            System.Threading.Interlocked.CompareExchange(ref _domainSnapshot, snapshot, null);
+        internal void PublishDomainSnapshot(DomainEmitSnapshot snapshot, DomainEmitSnapshot? expected = null) =>
+            System.Threading.Interlocked.CompareExchange(ref _domainSnapshot, snapshot, expected);
     }
 
     internal sealed class ComponentEmitCache
@@ -239,7 +239,7 @@ internal static class IncrementalProjectPipeline
                     ManifestFiles = manifestFiles,
                 };
                 if (prevMod.TryGetDomainSnapshot() is { } prevSnapshot)
-                    reused.PublishDomainSnapshotIfUnset(prevSnapshot);
+                    reused.PublishDomainSnapshot(prevSnapshot);
                 moduleCaches[k] = reused;
             }
 
@@ -515,13 +515,15 @@ internal static class IncrementalProjectPipeline
         var currentBranchId = 0;
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>(totalModules * 4);
 
+        var supportNamespace = EmitNamespaceResolver.Resolve(globalOrder[0].Module, plan.Config);
         for (var i = 0; i < globalOrder.Length; i++)
         {
             var (comp, localIndex, module, _) = globalOrder[i];
             var emitCache = comp.TryGetEmit()!;
             var modEmit = emitCache.Modules[localIndex];
 
-            var snapshot = modEmit.TryGetDomainSnapshot();
+            var previous = modEmit.TryGetDomainSnapshot();
+            var snapshot = previous?.SupportNamespace == supportNamespace ? previous : null;
             if (snapshot is not null && (isProduction || currentBranchId == snapshot.BranchIdStart || snapshot.BranchIdCount == 0))
             {
                 for (var d = 0; d < snapshot.Files.Length; d++)
@@ -557,7 +559,7 @@ internal static class IncrementalProjectPipeline
                 var builtFiles = new List<CachedDomainFile>();
                 var canRebase = !isProduction;
                 foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(
-                    modEmit.Prepared,
+                    modEmit.Prepared, supportNamespace,
                     branches,
                     isProductionEmit: isProduction,
                     keepAllCheckParameters: false,
@@ -584,8 +586,9 @@ internal static class IncrementalProjectPipeline
                 }
                 if (snapshot is null)
                 {
-                    modEmit.PublishDomainSnapshotIfUnset(
-                        new DomainEmitSnapshot(builtFiles.ToArray(), startBranchId, currentBranchId - startBranchId, canRebase));
+                    modEmit.PublishDomainSnapshot(
+                        new DomainEmitSnapshot(supportNamespace, builtFiles.ToArray(), startBranchId, currentBranchId - startBranchId, canRebase),
+                        expected: previous);
                 }
             }
 

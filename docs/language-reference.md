@@ -72,10 +72,10 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 - **Extension**: Source files use `.trulic`.
 - **Module Definition**: Files declare a module namespace.
-- **Visibility**: Types and ordinary functions are public by default. `private` restricts a declaration to its module.
+- **Visibility**: Types, constants and ordinary functions are public by default. `private` restricts a declaration to its module.
 
 Write `private` before `type`, `trait`, `union`, `enum`, `error`, `shape`,
-`entity`, `pure` or `contextual`. Imports cannot expose a private declaration,
+`entity`, `const`, `pure` or `contextual`. Imports cannot expose a private declaration,
 including qualified and member spellings (`TRULIC2176`), and the example of a
 private type read through a qualifier or the module path
 (`L.Item.One.Part`, `Audit.Lib.Item.One`). A caller can reach a public
@@ -84,6 +84,18 @@ name beside a private namesake. A public declaration
 cannot expose a private type in its signature, fields, cases or rejection
 contract (`TRULIC2177`). A public shape may fulfil a private trait. Private
 declarations emit as internal C# declarations.
+
+The generated `<ModuleLeaf>Functions` class is public if at least one function
+or constant is public. Otherwise the class is internal. This rule includes
+extern modules.
+
+**Boundary parsers and JSON.** Public types keep their boundary parsers and
+JSON converters. A private type normally has neither. Trulic keeps the wire
+format of events, records that implement public traits, and the recipients
+and rejections of keyed delivery. This includes nested payloads and concrete
+type arguments. A private type in such a value stays internal.
+The checks for wire names and parser types still apply to private declarations
+(`TRULIC2198`, `TRULIC2052`). See [ADR-0138](adr/0138-private-declarations-at-the-host-boundary.md).
 
 A bare `extern` remains library-internal and importable by other Trulic modules;
 `public extern` also exposes a host wrapper (ADR-0005). `private extern` is
@@ -3642,9 +3654,10 @@ enum Channel {
   keys on a union-typed status field.
 
 **Host mapping and the boundary.** Each enum compiles to a C# `enum` of the
-same name whose members carry the declared discriminants, plus a static
-companion `<Name>Boundary` — a C# `enum` cannot hold members — with the same
-`Parse`, `ParseInput` and `ParseAt` surface a shape has. The parser accepts a
+same name whose members carry the declared discriminants. A static companion
+`<Name>Boundary` supplies text conversions even for a private enum. For an
+enum at the [host boundary](#2-file-structure--modules), it also supplies
+`Parse`, `ParseInput` and `ParseAt`. The parser accepts a
 JSON string holding the member name or its alias, or a JSON integer holding a
 declared discriminant, and nothing else: an unrecognised string or integer is
 the structural parse code `UnknownEnumValue`, whose `Meta.availableValues`
@@ -5320,8 +5333,8 @@ the named form, a transition target included:
 `Integer` slot. A dropped match arm or table row is judged, as its other
 checks are. The error does not hide a type error in the same statement.
 
-**Host JSON.** Every Trulic shape, entity, union, error, and standalone union
-or error case record ships a type-level boundary `JsonConverter` so default
+**Host JSON.** At the [host boundary](#2-file-structure--modules), each Trulic
+shape, entity, union, error, and standalone union or error case record ships a type-level boundary `JsonConverter` so default
 `System.Text.Json.JsonSerializer` deserialization accepts exactly what the
 boundary creation parser (`Parse`) accepts, raising `JsonException` with the
 exact failing field path (`JsonException.Path`) on missing required fields,
@@ -7013,7 +7026,11 @@ error EncodingError {
 }
 ```
 
-The compiler emits the wrapper as a `public static partial class` with a renamed partial implementation method per extern (for example `Sha256__Impl`) plus a generated wrapper `Sha256(...)`. The wrapper is always surrounded by `try/catch`, so **no exception may escape the extern boundary**: even an implementation bug is converted into a domain-visible `Result.Error`. A clause naming a missing file is `TRULIC3012`; the clause is rejected on a non-extern module with `TRULIC2041`.
+Write `static partial class <ModuleLeaf>Functions` in the implementation file.
+Omit the access modifier so the generated class sets [visibility](#2-file-structure--modules).
+An explicit modifier must match it (`TRULIC4025`). For each extern, implement
+the private partial method (for example `Sha256__Impl`). The compiler supplies
+the wrapper (`Sha256(...)`). The wrapper is always surrounded by `try/catch`, so **no exception may escape the extern boundary**: even an implementation bug is converted into a domain-visible `Result.Error`. A clause naming a missing file is `TRULIC3012`; the clause is rejected on a non-extern module with `TRULIC2041`.
 
 **Visibility.** The library supplies the private implementation. A bare `extern` gives the wrapper internal visibility.
 A `public extern` exports the wrapper so a host can call it directly.
@@ -7666,7 +7683,7 @@ When rejections have several owners, `E` is the generated
 When the rule emits, the success type in either signature becomes
 `DomainOutcome<T>` (§7.4). A rejection carries no events.
 
-**For raw input**, use the [boundary parsers](guide/integration/README.md#153-accumulating-boundary-validation). `Parse`
+**For raw input**, expose a public type ([§2](#2-file-structure--modules)). Use the [boundary parsers](guide/integration/README.md#153-accumulating-boundary-validation). `Parse`
 returns `ParseResult<T>` and accepts raw input or an `Input<T>`. `ParseInput`
 (and `Input.From<T>` / `JsonSerializer.Deserialize<Input<T>>`) returns
 `Input<T>`, deferring required-field and cross-field checks until `input.Parse()`

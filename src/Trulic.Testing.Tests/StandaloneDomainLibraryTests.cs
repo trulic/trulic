@@ -597,13 +597,15 @@ public sealed partial class StandaloneDomainLibraryTests : IClassFixture<Standal
                 </Project>
                 """);
             File.Delete(Path.Combine(libDir, "domain", "Sample.trulic"));
-            File.WriteAllText(Path.Combine(libDir, "domain", "Checksums.trulic"), """
+            var modulePath = Path.Combine(libDir, "domain", "Checksums.trulic");
+            const string exported = """
                 extern module Orders.Checksums impl "Checksums.impl.cs"
 
                 public extern Fingerprint(id: String): Integer
                     because "deterministic length"
                     verify "fingerprint" { ("ord-1") == 5 }
-                """);
+                """;
+            File.WriteAllText(modulePath, exported);
 
             // formatted namespace with spaces/comments and @ identifier passes BOTH dotnet build and trulic compile.
             var implPath = Path.Combine(libDir, "domain", "Checksums.impl.cs");
@@ -618,6 +620,13 @@ public sealed partial class StandaloneDomainLibraryTests : IClassFixture<Standal
             File.WriteAllText(implPath, formattedValidImpl);
             Assert.True(DotnetCli.Run("build -c Release --no-incremental", libDir).ExitCode == 0);
             Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", libDir).ExitCode == 0);
+
+            File.WriteAllText(modulePath, exported.Replace("public extern", "extern", StringComparison.Ordinal));
+            AssertBothToolsReject(libDir, "TRULIC4025", "Remove 'public'", bothConfigs: false);
+            File.WriteAllText(implPath, formattedValidImpl.Replace("public static", "static", StringComparison.Ordinal));
+            Assert.True(DotnetCli.Run("build -c Release --no-incremental", libDir).ExitCode == 0);
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", libDir).ExitCode == 0);
+            File.WriteAllText(modulePath, exported);
 
             // mutable static field in extern impl fails TRULIC4025 in BOTH dotnet build (Debug & Release) and trulic compile.
             File.WriteAllText(implPath, """

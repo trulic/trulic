@@ -7,7 +7,7 @@ using Trulic.Runtime.Internal;
 namespace Trulic.Compiler.Docs.WeakEvidencePolicy;
 
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public enum Weakness
+internal enum Weakness
 {
     Covered = 0,
     NotChecked = 1,
@@ -16,12 +16,12 @@ public enum Weakness
 }
 
 /// <summary>
-/// Boundary parsers and text conversions for <see cref="Weakness"/>. A C# enum
+/// Text conversions for <see cref="Weakness"/>. A C# enum
 /// holds no members, so they live beside it.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class WeaknessBoundary
+internal static class WeaknessBoundary
 {
     /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
     public static string Format(Weakness value) => value switch
@@ -43,53 +43,4 @@ public static class WeaknessBoundary
         "Unfinished" => global::Trulic.Runtime.Option.Some<Weakness>(Weakness.Unfinished),
         _ => global::Trulic.Runtime.Option.None<Weakness>(),
     };
-
-    public static global::Trulic.Runtime.ParseResult<Weakness> Parse(object? input) => input is global::Trulic.Runtime.Input<Weakness> __in ? Parse(__in) : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Weakness> Parse(global::Trulic.Runtime.Input<Weakness>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
-    public static global::Trulic.Runtime.Input<Weakness> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Weakness>(input, ParseAt);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<Weakness> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<Weakness> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
-
-    internal static global::Trulic.Runtime.ParseResult<Weakness> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
-
-    private static global::Trulic.Runtime.ParseResult<Weakness> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Weakness>(errors); }
-        if (__TrulicParseSupport.TryString(input, out string __text))
-        {
-            switch (__text)
-            {
-                case "Covered":
-                    return global::Trulic.Runtime.ParseResult.Success<Weakness>(Weakness.Covered);
-                case "NotChecked":
-                    return global::Trulic.Runtime.ParseResult.Success<Weakness>(Weakness.NotChecked);
-                case "Survivor":
-                    return global::Trulic.Runtime.ParseResult.Success<Weakness>(Weakness.Survivor);
-                case "Unfinished":
-                    return global::Trulic.Runtime.ParseResult.Success<Weakness>(Weakness.Unfinished);
-                default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "Covered, NotChecked, Survivor, Unfinished" })); return global::Trulic.Runtime.ParseResult.Failure<Weakness>(errors);
-            }
-        }
-        if (__TrulicParseSupport.TryLong(input, out long __number))
-        {
-            switch (__number)
-            {
-                case 0:
-                    return global::Trulic.Runtime.ParseResult.Success<Weakness>(Weakness.Covered);
-                case 1:
-                    return global::Trulic.Runtime.ParseResult.Success<Weakness>(Weakness.NotChecked);
-                case 2:
-                    return global::Trulic.Runtime.ParseResult.Success<Weakness>(Weakness.Survivor);
-                case 3:
-                    return global::Trulic.Runtime.ParseResult.Success<Weakness>(Weakness.Unfinished);
-                default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "Covered, NotChecked, Survivor, Unfinished" })); return global::Trulic.Runtime.ParseResult.Failure<Weakness>(errors);
-            }
-        }
-        errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Weakness>(errors);
-    }
 }

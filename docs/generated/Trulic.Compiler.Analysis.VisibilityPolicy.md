@@ -11,7 +11,7 @@ _Project: `src/Trulic.Compiler`_
 - emitted accessibility · `CSharpAccessibility` · verified
 - documented visibility · `DocName` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 12 passed ([IsImportable](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4973496d706f727461626c65) 3, [EmitsPublic](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/456d6974735075626c6963) 3, [CSharpAccessibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4353686172704163636573736962696c697479) 3, [DocName](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/446f634e616d65) 3)
@@ -20,11 +20,25 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [5 changes](Trulic.Compiler.Analysis.VisibilityPolicy.md#/evidence) · 5 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/enum/4465636c61726174696f6e5669736962696c697479"></a>
+
+### `private enum DeclarationVisibility`
+
+Who can reach a declaration.
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Public` | 0 | `Public` |
+| `Internal` | 1 | `Internal` |
+| `Private` | 2 | `Private` |
 
 <a id="/declarations/function/4973496d706f727461626c65"></a>
 
-### `pure IsImportable`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `Boolean`
+### `private pure IsImportable`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `Boolean`
 
 Whether another Trulic module can import the declaration.
 
@@ -46,7 +60,7 @@ Whether another Trulic module can import the declaration.
 
 <a id="/declarations/function/456d6974735075626c6963"></a>
 
-### `pure EmitsPublic`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `Boolean`
+### `private pure EmitsPublic`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `Boolean`
 
 Whether the host can name the emitted declaration.
 
@@ -70,7 +84,7 @@ Whether the host can name the emitted declaration.
 
 <a id="/declarations/function/4353686172704163636573736962696c697479"></a>
 
-### `pure CSharpAccessibility`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `String`
+### `private pure CSharpAccessibility`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `String`
 
 The accessibility keyword of the emitted declaration.
 
@@ -98,7 +112,7 @@ The accessibility keyword of the emitted declaration.
 
 <a id="/declarations/function/446f634e616d65"></a>
 
-### `pure DocName`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `String`
+### `private pure DocName`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `String`
 
 The visibility recorded in documentation.
 
@@ -120,20 +134,6 @@ The visibility recorded in documentation.
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
 **Mutation:** No changes tested
-
-## Enums
-
-<a id="/declarations/enum/4465636c61726174696f6e5669736962696c697479"></a>
-
-### `DeclarationVisibility`
-
-Who can reach a declaration.
-
-| Member | Value | Wire string |
-|---|---|---|
-| `Public` | 0 | `Public` |
-| `Internal` | 1 | `Internal` |
-| `Private` | 2 | `Private` |
 
 ## Verification work
 

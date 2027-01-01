@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Analysis.VisibilityPolicy;
 /// Who can reach a declaration.
 /// </summary>
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public enum DeclarationVisibility
+internal enum DeclarationVisibility
 {
     Public,
     Internal,
@@ -18,12 +18,12 @@ public enum DeclarationVisibility
 }
 
 /// <summary>
-/// Boundary parsers and text conversions for <see cref="DeclarationVisibility"/>. A C# enum
+/// Text conversions for <see cref="DeclarationVisibility"/>. A C# enum
 /// holds no members, so they live beside it.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class DeclarationVisibilityBoundary
+internal static class DeclarationVisibilityBoundary
 {
     /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
     public static string Format(DeclarationVisibility value) => value switch
@@ -43,49 +43,4 @@ public static class DeclarationVisibilityBoundary
         "Private" => global::Trulic.Runtime.Option.Some<DeclarationVisibility>(DeclarationVisibility.Private),
         _ => global::Trulic.Runtime.Option.None<DeclarationVisibility>(),
     };
-
-    public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> Parse(object? input) => input is global::Trulic.Runtime.Input<DeclarationVisibility> __in ? Parse(__in) : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> Parse(global::Trulic.Runtime.Input<DeclarationVisibility>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
-    public static global::Trulic.Runtime.Input<DeclarationVisibility> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<DeclarationVisibility>(input, ParseAt);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
-
-    internal static global::Trulic.Runtime.ParseResult<DeclarationVisibility> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
-
-    private static global::Trulic.Runtime.ParseResult<DeclarationVisibility> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<DeclarationVisibility>(errors); }
-        if (__TrulicParseSupport.TryString(input, out string __text))
-        {
-            switch (__text)
-            {
-                case "Public":
-                    return global::Trulic.Runtime.ParseResult.Success<DeclarationVisibility>(DeclarationVisibility.Public);
-                case "Internal":
-                    return global::Trulic.Runtime.ParseResult.Success<DeclarationVisibility>(DeclarationVisibility.Internal);
-                case "Private":
-                    return global::Trulic.Runtime.ParseResult.Success<DeclarationVisibility>(DeclarationVisibility.Private);
-                default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "Public, Internal, Private" })); return global::Trulic.Runtime.ParseResult.Failure<DeclarationVisibility>(errors);
-            }
-        }
-        if (__TrulicParseSupport.TryLong(input, out long __number))
-        {
-            switch (__number)
-            {
-                case 0:
-                    return global::Trulic.Runtime.ParseResult.Success<DeclarationVisibility>(DeclarationVisibility.Public);
-                case 1:
-                    return global::Trulic.Runtime.ParseResult.Success<DeclarationVisibility>(DeclarationVisibility.Internal);
-                case 2:
-                    return global::Trulic.Runtime.ParseResult.Success<DeclarationVisibility>(DeclarationVisibility.Private);
-                default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "Public, Internal, Private" })); return global::Trulic.Runtime.ParseResult.Failure<DeclarationVisibility>(errors);
-            }
-        }
-        errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<DeclarationVisibility>(errors);
-    }
 }

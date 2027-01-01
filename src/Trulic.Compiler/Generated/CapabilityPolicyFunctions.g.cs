@@ -21,13 +21,13 @@ namespace Trulic.Compiler.Analysis.CapabilityPolicy;
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class CapabilityPolicyFunctions
+internal static class CapabilityPolicyFunctions
 {
     /// <summary>
     /// Every capability a <c>using [...]</c> clause may declare.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "DeclaredCapabilities", false)]
-    public static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
+    internal static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
     {
         #line default
         #line 18 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
@@ -39,7 +39,7 @@ public static class CapabilityPolicyFunctions
     /// The declared capability a written spelling names, or &quot;&quot; when it names none.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "DeclaredCapability", false)]
-    public static string DeclaredCapability(string spelling)
+    internal static string DeclaredCapability(string spelling)
     {
         if (spelling is null) throw new global::System.ArgumentNullException(nameof(spelling));
         return DeclaredCapability__Body(spelling);
@@ -77,7 +77,7 @@ public static class CapabilityPolicyFunctions
     /// parameter&apos;s host type is the mapping of.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "SlotType", false)]
-    public static string SlotType(string spelling)
+    internal static string SlotType(string spelling)
     {
         if (spelling is null) throw new global::System.ArgumentNullException(nameof(spelling));
         return SlotType__Body(spelling);
@@ -113,7 +113,7 @@ public static class CapabilityPolicyFunctions
     /// Whether a built-in type exists only as a synthesized capability slot.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.CapabilityPolicy", null, "IsCapabilityOnlyType", false)]
-    public static bool IsCapabilityOnlyType(string typeName)
+    internal static bool IsCapabilityOnlyType(string typeName)
     {
         if (typeName is null) throw new global::System.ArgumentNullException(nameof(typeName));
         return IsCapabilityOnlyType__Body(typeName);

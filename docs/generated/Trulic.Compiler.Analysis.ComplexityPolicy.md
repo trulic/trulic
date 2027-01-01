@@ -13,7 +13,7 @@ _Project: `src/Trulic.Compiler`_
 
 - Strict ceiling · `Exceeds` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 6 passed ([Exceeds](Trulic.Compiler.Analysis.ComplexityPolicy.md#/declarations/function/45786365656473) 6)
@@ -22,11 +22,13 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [2 changes](Trulic.Compiler.Analysis.ComplexityPolicy.md#/evidence) · 2 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
 
 <a id="/declarations/function/45786365656473"></a>
 
-### `pure Exceeds`(cc: `Integer`, maximum: `Integer`): `Boolean`
+### `private pure Exceeds`(cc: `Integer`, maximum: `Integer`): `Boolean`
 
 **Rule:** `cc > maximum`
 
@@ -39,17 +41,6 @@ _Project: `src/Trulic.Compiler`_
   - <a id="/functions/Exceeds/verify/1/row/4"></a>`(cc: 1, maximum: 1)` == false _[verified]_ — returned a value
   - <a id="/functions/Exceeds/verify/1/row/5"></a>`(cc: 2, maximum: 1)` == true _[verified]_ — returned a value
   - <a id="/functions/Exceeds/verify/1/row/6"></a>`(cc: 2147483647, maximum: 2147483647)` == false _[verified]_ — returned a value
-
-**Generated questions**
-
-Ask the policy owner for the expected result. Each replay shows what the current rule does.
-
-- <a id="/declarations/function/45786365656473/questions/8868EEA0CD3C9B57AC0C844D010F64F2D160A24017056D8806DB9688B20A9C62"></a>**Should Exceeds return a value when cc is -1?**
-  `Exceeds(-1, 6)` returned `false`. Based on ["Strict ceiling", row 1](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/1).
-- <a id="/declarations/function/45786365656473/questions/B65A12363125A936C064DD8674C394CB2B58E07FE793ECF18BC41D5E97D2C96C"></a>**What should Exceeds do when cc is 0?**
-  `Exceeds(0, 6)` returned `false`. Based on ["Strict ceiling", row 1](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/1).
-- <a id="/declarations/function/45786365656473/questions/AC0F3CF3B58E97285E2144F8832DC91EAAE816BABABC7C5F9EF3AC7D15C8F4CF"></a>**What should Exceeds do when cc is 1?**
-  `Exceeds(1, 6)` returned `false`. Based on ["Strict ceiling", row 1](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/1).
 
 **Evidence:** no branch outcomes to cover · CC 1
 

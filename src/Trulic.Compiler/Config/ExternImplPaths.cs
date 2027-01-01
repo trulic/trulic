@@ -1,13 +1,14 @@
 using System.IO;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Config;
 
 /// <summary>The C# namespace and functions class a declared extern module's <c>impl</c> file may extend.</summary>
-public sealed record ExternImplTarget(string ModuleName, string EmitNamespace, string FunctionsClassName);
+public sealed record ExternImplTarget(string ModuleName, string EmitNamespace, string FunctionsClassName, Visibility Visibility);
 
 /// <summary>A C# file behind an <c>impl</c> clause.</summary>
 /// <param name="Path">The path that the module writes.</param>
@@ -35,7 +36,7 @@ public static class ExternImplPaths
             if (!module.IsExtern || module.ImplPaths.Count == 0)
                 continue;
 
-            AddTargets(map, module.Name, module.ImplPaths, modulePaths[i]);
+            AddTargets(map, module, modulePaths[i]);
         }
 
         return ToReadOnly(map);
@@ -193,15 +194,15 @@ public static class ExternImplPaths
 
     private static void AddTargets(
         Dictionary<string, List<ExternImplTarget>> map,
-        string moduleName,
-        IReadOnlyList<string> implPaths,
+        ParsedModule module,
         string moduleSourcePath)
     {
+        var moduleName = module.Name;
         var emitNamespace = EmitNamespaceResolver.Resolve(moduleName, isExtern: true, config: null);
         var functionsClass = EmittedTypeNames.FunctionsClass(moduleName);
-        var target = new ExternImplTarget(moduleName, emitNamespace, functionsClass);
+        var target = new ExternImplTarget(moduleName, emitNamespace, functionsClass, FunctionSurface.ClassVisibility(module));
 
-        foreach (var rel in implPaths)
+        foreach (var rel in module.ImplPaths)
         {
             if (!TryResolveContained(moduleSourcePath, rel, out _, out var canonical, out _))
                 continue;

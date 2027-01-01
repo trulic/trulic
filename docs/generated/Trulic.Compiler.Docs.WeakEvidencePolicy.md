@@ -21,7 +21,7 @@ _Project: `src/Trulic.Compiler`_
 - each reason with its own step · `AfterNoInput` · verified
 - any other reason · `AfterNoInput` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 18 passed ([Weakest](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/5765616b657374) 9, [AfterNoInput](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/41667465724e6f496e707574) 9)
@@ -30,11 +30,24 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [21 changes](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/evidence) · 21 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/enum/5765616b6e657373"></a>
+
+### `private enum Weakness`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Covered` | 0 | `Covered` |
+| `NotChecked` | 1 | `NotChecked` |
+| `Survivor` | 2 | `Survivor` |
+| `Unfinished` | 3 | `Unfinished` |
 
 <a id="/declarations/function/5765616b657374"></a>
 
-### `pure Weakest`(failed: `Boolean`, uncheckedClaim: `Boolean`, checkedInput: `Boolean`, survives: `Boolean`, proven: `Boolean`, atBudget: `Boolean`): [Weakness](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/enum/5765616b6e657373)
+### `private pure Weakest`(failed: `Boolean`, uncheckedClaim: `Boolean`, checkedInput: `Boolean`, survives: `Boolean`, proven: `Boolean`, atBudget: `Boolean`): [Weakness](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/enum/5765616b6e657373)
 
 A check that never ran says less than a change that every example accepts.
 The build already reports a confirmed failure, so only a change that
@@ -106,7 +119,7 @@ survives keeps such a rule on the list.
 
 <a id="/declarations/function/41667465724e6f496e707574"></a>
 
-### `pure AfterNoInput`(reason: `String`): `String`
+### `private pure AfterNoInput`(reason: `String`): `String`
 
 The step that lets the search run, by the reason it gave.
 
@@ -140,19 +153,6 @@ The step that lets the search run, by the reason it gave.
 **Evidence:** 8 outcomes · 8 by rows · CC 8
 
 **Mutation:** No changes tested
-
-## Enums
-
-<a id="/declarations/enum/5765616b6e657373"></a>
-
-### `Weakness`
-
-| Member | Value | Wire string |
-|---|---|---|
-| `Covered` | 0 | `Covered` |
-| `NotChecked` | 1 | `NotChecked` |
-| `Survivor` | 2 | `Survivor` |
-| `Unfinished` | 3 | `Unfinished` |
 
 ## Verification work
 

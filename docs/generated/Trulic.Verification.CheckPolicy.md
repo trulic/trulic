@@ -25,7 +25,7 @@ _Project: `src/Trulic.Verification`_
 - the example or its inputs · `EntryDetail` · verified
 - limits on what the check can tell · `EntryDetail` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 126 passed ([ValidateCheckOptions](Trulic.Verification.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [EvaluateTrust](Trulic.Verification.CheckPolicy.md#/declarations/function/4576616c756174655472757374) 12, [Compatible](Trulic.Verification.CheckPolicy.md#/declarations/function/436f6d70617469626c65) 9, [MustWiden](Trulic.Verification.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Verification.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Verification.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8, [InvalidationReasonText](Trulic.Verification.CheckPolicy.md#/declarations/function/496e76616c69646174696f6e526561736f6e54657874) 8, [ClassifyGlobalInvalidation](Trulic.Verification.CheckPolicy.md#/declarations/function/436c617373696679476c6f62616c496e76616c69646174696f6e) 11, [ClassifyEntryInvalidation](Trulic.Verification.CheckPolicy.md#/declarations/function/436c617373696679456e747279496e76616c69646174696f6e) 14, [GlobalDetail](Trulic.Verification.CheckPolicy.md#/declarations/function/476c6f62616c44657461696c) 10, [EntryDetail](Trulic.Verification.CheckPolicy.md#/declarations/function/456e74727944657461696c) 21)

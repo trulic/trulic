@@ -53,18 +53,18 @@ public class FlowExecutionTests
             union PaymentEvent { Captured(OrderId: Integer) }
             union OrderEvent { Paid(OrderId: Integer), Cancelled(OrderId: Integer) }
             union Status { Ready, Done }
-            error Stop { Blocked }
             """,
             """
             module Stock
             import Events
-            entity Shipment(OrderId) {
+            private error Stop { Blocked(Id: Integer) }
+            private entity Shipment(OrderId) {
               OrderId: Integer
               Status: Status
               transitions on Status {
                 OrderEvent by OrderId {
                   Paid p: init => Ready
-                    check p.OrderId > 0 rejects Stop.Blocked
+                    check p.OrderId > 0 rejects Stop.Blocked(p.OrderId)
                   Paid: _ => unchanged
                   Cancelled: init => unchanged
                   Cancelled: _ => unchanged
@@ -152,7 +152,10 @@ public class FlowExecutionTests
                     return [ok.Failure, Flow.Describe(ok), batch.Events.Count, batch.Instances.Count,
                         order.Status == Status.Done, shipment.OrderId, shipment.Status == Status.Ready,
                         replay.Status == Status.Done, missing.Failure, limited.Failure, rejected.Failure,
-                        rejected.Rejection != null, payment.Status == Status.Ready];
+                        System.Text.Json.JsonSerializer.Serialize(shipment),
+                        shipment.GetType().IsDefined(typeof(System.Text.Json.Serialization.JsonConverterAttribute), false),
+                        rejected.Rejection!.GetType().IsDefined(typeof(System.Text.Json.Serialization.JsonConverterAttribute), false),
+                        System.Text.Json.JsonSerializer.Serialize(rejected.Rejection), payment.Status == Status.Ready];
                 }
             }
             """;
@@ -166,7 +169,8 @@ public class FlowExecutionTests
             Events.OrderEvent.Paid → Stock.Shipment(1)
             Events.OrderEvent.Paid → Stock.Shipment(1)
             """.ReplaceLineEndings("\n"),
-            4, 4, true, 1L, true, true, "Missing recipient", "Delivery limit reached", "Recipient rejected", true, true
+            4, 4, true, 1L, true, true, "Missing recipient", "Delivery limit reached", "Recipient rejected",
+            """{"OrderId":1,"Status":{"$type":"Ready"}}""", true, true, """{"Id":0}""", true
         ], Execute(sources, host));
     }
 

@@ -8,13 +8,13 @@ namespace Trulic.Compiler.TemporalRejectionPolicy;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public static class TemporalRejectionPolicyFunctions
+internal static class TemporalRejectionPolicyFunctions
 {
     /// <summary>
     /// Whether a built-in constructor rules out all kinds of a temporal rejection.
     /// </summary>
     [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.TemporalRejectionPolicy", null, "RulesOutRejection", false)]
-    public static bool RulesOutRejection(string channel, string constructor, bool zeroMonthCounts)
+    internal static bool RulesOutRejection(string channel, string constructor, bool zeroMonthCounts)
     {
         if (channel is null) throw new global::System.ArgumentNullException(nameof(channel));
         if (constructor is null) throw new global::System.ArgumentNullException(nameof(constructor));
@@ -25,7 +25,7 @@ public static class TemporalRejectionPolicyFunctions
     internal static bool RulesOutRejection__Body(string channel, string constructor, bool zeroMonthCounts)
     {
         #line default
-        #line 5 "src/Trulic.Compiler/TemporalRejectionPolicy.trulic"
+        #line 9 "src/Trulic.Compiler/TemporalRejectionPolicy.trulic"
         string @__trulic_match_column0 = channel;
         string @__trulic_match_column1 = constructor;
         bool @__trulic_match_column2 = zeroMonthCounts;

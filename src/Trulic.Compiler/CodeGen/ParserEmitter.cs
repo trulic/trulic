@@ -1282,6 +1282,9 @@ public static class ParserEmitter
         return sb.ToString();
     }
 
+    internal const string SupportHint = EmittedTypeNames.ParseSupportClass + ".g.cs";
+    internal const string CivilTimeHint = EmittedTypeNames.ParseSupportClass + ".CivilTime.g.cs";
+
     public static string EmitSupportClass(bool includeDateAndTime) =>
         SupportClassBody + JsonOptionsMembers(includeDateAndTime)
         + (includeDateAndTime ? DateTimeOnlySupport : $"#if {DateAndTimeSymbol}{Environment.NewLine}{DateTimeOnlySupport}#endif{Environment.NewLine}")

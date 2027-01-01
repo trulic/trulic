@@ -14,7 +14,7 @@ _Project: `src/Trulic.Compiler`_
 
 - Range outcomes · `Judge` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 4 passed ([Judge](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/function/4a75646765) 4)
@@ -23,11 +23,21 @@ _Project: `src/Trulic.Compiler`_
 - **Would we notice a change?** [4 changes](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/evidence) · 4 detected
 - **Assumptions and limits:** none listed in the trust report
 
-## Functions
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+<a id="/declarations/union/52616e67654a7564676d656e74"></a>
+
+### `private union RangeJudgment`
+
+- **`Accepted`**
+- **`Unrepresentable`**
+- **`DeadBoundary`**
 
 <a id="/declarations/function/4a75646765"></a>
 
-### `pure Judge`(outsideHostRange: `Boolean`, deadBoundary: `Boolean`): [RangeJudgment](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/union/52616e67654a7564676d656e74)
+### `private pure Judge`(outsideHostRange: `Boolean`, deadBoundary: `Boolean`): [RangeJudgment](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/union/52616e67654a7564676d656e74)
 
 One range: Integer is the only whole number and runs as a long
 (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
@@ -57,16 +67,6 @@ representable literal can only make a boundary comparison dead.
 - `RangeJudgment.Unrepresentable -> RangeJudgment.DeadBoundary` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 3](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/3), `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 4](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/4)
 - `RangeJudgment.DeadBoundary -> RangeJudgment.Accepted` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 2](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/2)
 - `RangeJudgment.Accepted -> RangeJudgment.Unrepresentable` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 1](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/1)
-
-## Unions
-
-<a id="/declarations/union/52616e67654a7564676d656e74"></a>
-
-### `RangeJudgment`
-
-- **`Accepted`**
-- **`Unrepresentable`**
-- **`DeadBoundary`**
 
 ## Verification work
 

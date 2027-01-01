@@ -19,7 +19,7 @@ _Project: `src/Trulic.Lsp`_
 - admission and live work · `SupersedesBuild` · verified
 - missing counts · `DisplayState` · verified
 
-**Evidence in this build** · source `1fbf63ef6660`
+**Evidence in this build** · source `1e4f0e705935`
 
 - **Build:** passed
 - **Examples:** 50 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5, [SupersedesBuild](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/537570657273656465734275696c64) 10, [DisplayState](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/446973706c61795374617465) 4)

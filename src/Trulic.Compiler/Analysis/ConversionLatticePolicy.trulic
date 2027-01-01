@@ -12,7 +12,7 @@ rationale {
 
 /// The step a value takes to fill a slot. Identity is no step. Refused is a
 /// positive statement that no step exists, not "unknown".
-union Step {
+private union Step {
   Identity
   Widen
   ToBase
@@ -23,7 +23,7 @@ union Step {
 }
 
 /// How the adapter relates a value's type to a slot's type.
-union Relation {
+private union Relation {
   /// The two are one type.
   SameType
   /// Two built-in scalars, by name.
@@ -42,7 +42,7 @@ union Relation {
 }
 
 /// What a join over the candidates of a hole gives (D4).
-union JoinOutcome {
+private union JoinOutcome {
   /// One candidate: the hole takes it.
   Joined
   /// No candidate holds every value.
@@ -53,7 +53,7 @@ union JoinOutcome {
 
 /// The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
 /// for a name that is not a number.
-pure RankOf(name: String): Integer {
+private pure RankOf(name: String): Integer {
   return match name {
     "Integer" => 1
     "Decimal" => 2
@@ -71,7 +71,7 @@ pure RankOf(name: String): Integer {
 
 /// The step a built-in scalar takes to fill a slot of another. An Integer
 /// widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
-pure ScalarStep(value: String, slot: String): Step {
+private pure ScalarStep(value: String, slot: String): Step {
   if (value == slot) {
     return Step.Identity
   }
@@ -98,7 +98,7 @@ pure ScalarStep(value: String, slot: String): Step {
 }
 
 /// The step a value takes to fill a slot, by how the two relate.
-pure StepOf(relation: Relation): Step {
+private pure StepOf(relation: Relation): Step {
   return match relation {
     SameType => Step.Identity
     Scalars { Value: value, Slot: slot } => ScalarStep(value, slot)
@@ -122,7 +122,7 @@ pure StepOf(relation: Relation): Step {
 }
 
 /// Whether a step lets the value fill the slot.
-pure Fills(step: Step): Boolean {
+private pure Fills(step: Step): Boolean {
   return match step {
     Refused => false
     _ => true
@@ -141,7 +141,7 @@ pure Fills(step: Step): Boolean {
 
 /// The name two numbers join at: the one of the higher rank, whichever side
 /// it is on (#1120). An empty name is no join.
-pure NumericJoin(left: String, right: String): String {
+private pure NumericJoin(left: String, right: String): String {
   if (left == right) {
     return left
   }
@@ -168,7 +168,7 @@ pure NumericJoin(left: String, right: String): String {
 /// What a join gives, from how many candidates hold every value (D4). One is
 /// the join. None is an error that names the values; two or more an error
 /// that names each candidate.
-pure JoinOf(candidates: Integer): JoinOutcome {
+private pure JoinOf(candidates: Integer): JoinOutcome {
   if (candidates == 0) {
     return JoinOutcome.NoCandidate
   }
@@ -186,7 +186,7 @@ pure JoinOf(candidates: Integer): JoinOutcome {
 }
 
 /// Which case of a union a value fills (#1241, D8b).
-union CaseFit {
+private union CaseFit {
   /// The case whose type is the value's own type.
   OwnType
   /// The one case the value converts to in one step.
@@ -204,7 +204,7 @@ union CaseFit {
 /// `String` case; otherwise the one case it converts to; two converting cases
 /// are refused at the use. A declaration lists no type twice, so at most one
 /// case is the value's own type.
-pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit {
+private pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit {
   if (ownType > 0) {
     return CaseFit.OwnType
   }
@@ -230,7 +230,7 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit {
 /// down its alias chain to it. A stored element enters a case by no other
 /// step, so a case reached by widening, by entering an alias or through a
 /// trait is no landing inside a container.
-pure EntersACaseAsAnElement(step: Step): Boolean {
+private pure EntersACaseAsAnElement(step: Step): Boolean {
   return match step {
     Identity => true
     ToBase => true
@@ -252,7 +252,7 @@ pure EntersACaseAsAnElement(step: Step): Boolean {
 /// the slot instance's argument (§3.9): it stays, reads down its alias chain,
 /// widens as a number, or enters the case of a union. A type argument never
 /// narrows, so it enters no alias and no trait.
-pure WidensAsATypeArgument(step: Step): Boolean {
+private pure WidensAsATypeArgument(step: Step): Boolean {
   return match step {
     Identity => true
     ToBase => true
@@ -274,7 +274,7 @@ pure WidensAsATypeArgument(step: Step): Boolean {
 
 /// Numeric comparison joins recurse through every container a stored value
 /// converts in: a list, an option, a map and either arm of a result.
-pure ComparisonCarrier(name: String): Boolean {
+private pure ComparisonCarrier(name: String): Boolean {
   return name == "List" || name == "Option" || name == "Map" || name == "Result"
 
   verify "comparison carriers" {
@@ -291,7 +291,7 @@ pure ComparisonCarrier(name: String): Boolean {
 }
 
 /// Numeric equality compares exact values at their common numeric representation.
-pure EqualityAccepts(left: String, right: String): Boolean {
+private pure EqualityAccepts(left: String, right: String): Boolean {
   return left == right || RankOf(left) > 0 && RankOf(right) > 0
 
   verify "equality domains" {
@@ -311,7 +311,7 @@ pure EqualityAccepts(left: String, right: String): Boolean {
 
 /// Which stored container a conversion walks. Generic payload admission uses
 /// the List/Option/Map boundary; existing consumers also walk Result arms.
-pure StoredCarrier(name: String, resultArms: Boolean): Boolean {
+private pure StoredCarrier(name: String, resultArms: Boolean): Boolean {
   return name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result"
 
   verify "stored carriers" {

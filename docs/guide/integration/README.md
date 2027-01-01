@@ -301,6 +301,11 @@ For a recurring rule, pass the schedule to the function as data. The host decide
 
 §15.1 covers the facts the host *gathers* before calling Trulic. This section covers the other half of the boundary: how the host *wraps raw input on its way in*. The domain core validates fail-fast — the first invalid value stops construction. A UX form, an API endpoint, or a CSV import needs the opposite: **every** error at once, anchored to where it occurred.
 
+Use a public type for raw input. If your host calls `Parse` on a private type,
+remove `private` from the type and expose the types in its fields.
+A private payload keeps its JSON format when a public rule emits it.
+See [visibility and the host boundary](../../language-reference.md#2-file-structure--modules).
+
 Generated boundary parsers offer two entry points.
 
 - `Parse(input) → ParseResult<T>` — all errors at once (accepts raw data or an `Input<T>`).
@@ -674,7 +679,7 @@ src/
 
 1. **Scaffold the standalone library first.** `trulic init src/Orders.Domain --name Orders.Domain` creates a `net11.0` library project referencing `Trulic.SourceGenerator` and `Trulic.Runtime`, and a default `trulic.json` (`"layout": "library"`).
 2. **Keep host code outside the library.** Repositories, endpoints, workers, and test fixtures live in host projects. In `"layout": "library"`, the build accepts only generated domain code, required SDK build infrastructure, and handwritten C# files named by an `extern module ... impl "..."` clause. Any other `.cs` input — including linked or explicitly included `<Compile>` files — fails `dotnet build` (in Debug and Release, even with host analyzers disabled) with locked error `TRULIC4024` naming the file. `trulic compile` reports `TRULIC4024` only for a project folder without a `.csproj`; with one, the build owns the check ([ADR-0058](../../adr/0058-standalone-domain-library-boundary.md)).
-3. **Keep `extern` implementation files pure and narrow.** Declared `impl` files retain all purity checks (`TRULIC3011`) and may declare only the declaring extern module's `public static partial class <ModuleLeaf>Functions` with `private static` implementations, helpers, and constant tables. Extra types, subclasses, non-private helpers, mutable static state, `using` aliases, conditional compilation (`#if`), assembly attributes, or top-level statements fail with locked error `TRULIC4025` in both `dotnet build` and `trulic compile`.
+3. **Keep `extern` implementation files pure and narrow.** Declared `impl` files retain all purity checks (`TRULIC3011`) and may declare only the declaring extern module's `static partial class <ModuleLeaf>Functions` with `private static` implementations, helpers, and constant tables. Omit the class access modifier. Remove `public` from an existing class if the module has only bare externs. A conflict with the generated class fails with `TRULIC4025`. Extra types, subclasses, non-private helpers, mutable static state, `using` aliases, conditional compilation (`#if`), assembly attributes, or top-level statements fail with locked error `TRULIC4025` in both `dotnet build` and `trulic compile`.
 4. **Split multi-project domains with ADR-0050.** A standalone domain library can reference another standalone domain library through `"references"` in `trulic.json` and a matching `<ProjectReference>` (`TRULIC4020`); project ownership and cross-project exports (`TRULIC2195`, `TRULIC2196`) stay unchanged.
 5. **Migrate an existing in-host project.** If an existing `.csproj` mixes `.trulic` files and handwritten C# in one assembly, either:
    - move the `.trulic` modules (and any declared `extern impl` files) into a dedicated library project and add a `<ProjectReference>` from the host, or
@@ -883,7 +888,7 @@ and the clock in the application.
 
 ### Connect the declaration and implementation
 
-The following excerpts come from [Standard.Encoding](../../../stdlib/Encoding.trulic)
+This example adapts [Standard.Encoding](../../../stdlib/Encoding.trulic)
 and its [C# implementation](../../../stdlib/Encoding.impl.cs). The module
 binds a file relative to its own folder.
 
@@ -903,7 +908,7 @@ using Trulic.Runtime;
 
 namespace Standard.Encoding;
 
-public static partial class EncodingFunctions
+static partial class EncodingFunctions
 {
     private static partial string ToHex__Impl(TrulicBytes data) => data.ToString();
 }
