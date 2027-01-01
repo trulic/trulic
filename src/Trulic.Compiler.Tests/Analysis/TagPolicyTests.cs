@@ -507,6 +507,27 @@ public class TagPolicyTests
     }
 
     [Theory]
+    [InlineData("\"tea\": name", "Key", "Value")]
+    [InlineData("name: \"tea\"", "Value", "Key")]
+    public void MapEntryAliasesKeepKeyAndValueTagsSeparate(string entry, string safe, string blocked)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            type Line: MapEntry<String, String>
+            pure Safe(name: @Contact String): @Analytics String {
+                let row = Line(Map<String, String> { {{entry}} }.reduce((first, _) => first))
+                return row.{{safe}}
+            }
+            pure Blocked(name: @Contact String): @Analytics String {
+                let row = Line(Map<String, String> { {{entry}} }.reduce((first, _) => first))
+                return row.{{blocked}}
+            }
+            """, (11, "Blocked.return"));
+    }
+
+    [Theory]
     [InlineData("users.Entries.map(e => e.Value.Name)", "users.Entries.map(e => e.Value.Email)")]
     [InlineData("users.map(e => Code(e))", "users.map(e => Email(e))")]
     [InlineData("people.groupBy(u => u.Name).Keys", "people.groupBy(u => u.Email).Keys")]

@@ -289,6 +289,12 @@ public static partial class TaintAnalyzer
             selected.UnionWith(ExpandSummaryAtCallSite(dependencies, applied.Arguments, caller, context, scope));
             return selected;
         }
+        if (entryField && source is BoundCall { Target: BoundDeclarationSymbol target, Arguments: [var argument] }
+            && context.Analysis.TypeDeclarationIn(target.Module, target.Name) is { Kind: TypeDeclarationKind.Alias })
+        {
+            selected.UnionWith(Project(argument, selection, caller, context, scope));
+            return selected;
+        }
         if (source is BoundCall aggregate && Operation(aggregate) is
             { CallbackKind: CollectionCallbackKind.Fold or CollectionCallbackKind.Reduce, CallbackArgumentIndex: var index } contract
             && index >= 0 && index < aggregate.Arguments.Length

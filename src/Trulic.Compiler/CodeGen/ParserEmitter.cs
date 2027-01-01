@@ -566,7 +566,8 @@ public static class ParserEmitter
                 EmitElementParse(sb, ind + "        ", raw, path, part, field, registry, typeParams, render, redact, ok, ctr);
                 sb.AppendLine($"{ind}    }}");
             }
-            sb.AppendLine($"{ind}    if (__KeyOk{t} && __ValueOk{t}) {{ if (!draft) {assignTo} = new {render(type)}(__Key{t}, __Value{t}); {okFlag} = true; }}");
+            var guard = TypeContainsRecordOrUnion(type.Type, registry.Analysis, includeTypeParameters: false) ? "!draft && " : "";
+            sb.AppendLine($"{ind}    if ({guard}__KeyOk{t} && __ValueOk{t}) {{ {assignTo} = new {render(type)}(__Key{t}, __Value{t}); {okFlag} = true; }}");
             sb.AppendLine($"{ind}}}");
             return;
         }
