@@ -98,6 +98,9 @@ internal sealed partial class ExpressionEmitSession
             CoreMapLiteral map => MapValue(map),
             CoreSome some => SomeValue(some),
             CoreNone none => NoneValue(none),
+            // A choice of small literals otherwise has type int in a C# comparison or negation.
+            CoreConditional { Type.Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } } conditional =>
+                $"((long){ConditionalValue(conditional)})",
             CoreConditional conditional => ConditionalValue(conditional),
             CoreLambda lambda => LambdaValue(lambda),
             CoreBlock { Statements.Length: 0, Result: { } result } => Value(result),
@@ -396,9 +399,6 @@ internal sealed partial class ExpressionEmitSession
     private string EqualityOperand(CoreExpr side, BoundType? type)
     {
         var written = Value(side);
-        // Without a target type, C# can infer int for a choice of two small Integer literals.
-        if (type?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" } && side is CoreConditional or CoreUnary)
-            return $"((long)({ScalarRead(side.Type, written)}))";
         if (type is null || side.Type is not { } own || ModuleAnalysis.SameType(own, type) || _typeAnalysis is not { } analysis)
             return written;
         if (type.Identity is BoundTypeIdentity.BuiltIn { Name: var numeric } && type.TypeArguments.Count == 0

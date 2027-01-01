@@ -33,7 +33,7 @@ internal static class ObligationPolicyFunctions
     {
         #line default
         #line 30 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        return (isPublic ? 1 : 0);
+        return ((long)(isPublic ? 1 : 0));
         #line default
     }
 

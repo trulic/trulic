@@ -97,6 +97,10 @@ public class EmittedCodeExecutionTests
               return -(flag ? 1 : 2) == 2147483648
               verify "negated choice" { (true) == false }
             }
+            pure Below(flag: Boolean): Boolean {
+              return (flag ? 1 : 2) < 2147483648
+              verify "below the limit" { (false) == true }
+            }
             pure Pick(n: Integer): Integer {
               if (1 == 2) { return 0 }
               return n
