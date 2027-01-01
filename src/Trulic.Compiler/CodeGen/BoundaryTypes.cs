@@ -13,7 +13,7 @@ internal static class BoundaryTypes
         Dictionary<string, BoundDecl>? types = null;
         foreach (var declaration in module.Declarations)
             if (declaration.Visibility == Visibility.Private
-                && declaration is BoundTypeAliasDecl or BoundRecordDecl or BoundUnionDecl or BoundEnumDecl or BoundErrorDecl)
+                && declaration is BoundTypeAliasDecl or BoundRecordDecl or BoundTraitDecl or BoundUnionDecl or BoundEnumDecl or BoundErrorDecl)
                 (types ??= new(StringComparer.Ordinal))[declaration.Name] = declaration;
         if (types is null) return null;
 
@@ -39,12 +39,39 @@ internal static class BoundaryTypes
                 Visit(argument);
         }
 
+        // A trait hides the concrete record, including arguments supplied in the caller's module.
+        var applications = module.ReferencedTypes
+            .Where(t => t.TypeArguments.Count > 0 && t.Identity is BoundTypeIdentity.Declared)
+            .ToLookup(t => t.Identity);
+        void IncludeImplementation(BoundRecordDecl record)
+        {
+            Include(record);
+            if (!record.TypeParameters.IsEmpty)
+                foreach (var type in applications[new BoundTypeIdentity.Declared(module.Name, record.Name)])
+                    Visit(type);
+        }
+        foreach (var group in applications)
+        {
+            if (group.Key is not BoundTypeIdentity.Declared head || head.ModuleName == module.Name
+                || module.Analysis.ModuleNamed(head.ModuleName) is not { } imported) continue;
+            var owner = module.Declaring(imported);
+            if (owner.Declaration<BoundRecordDecl>(head.Name) is { } record
+                && record.TraitsIn(owner).Any(t => t.Trait.Visibility.EmitsPublic()))
+                foreach (var type in group)
+                    Visit(type);
+        }
+
+        var implementations = new List<(string Trait, BoundRecordDecl Record)>();
         foreach (var declaration in module.Declarations)
         {
             if (declaration is BoundUnionDecl union && events.Contains(TransitionOwnership.Key(module, union)))
                 Include(union);
-            if (declaration is BoundRecordDecl { Visibility: Visibility.Private } record && record.TraitsIn(module).Any(t => t.Trait.Visibility.EmitsPublic()))
-                Include(record);
+            if (declaration is BoundRecordDecl record)
+                foreach (var (_, trait) in record.TraitsIn(module))
+                    if (trait.Visibility.EmitsPublic())
+                        IncludeImplementation(record);
+                    else
+                        implementations.Add((trait.Name, record));
             if (declaration is BoundEntityDecl { Transitions: { } block } entity)
                 foreach (var group in block.Handles.Where(g => !g.Key.IsEmpty))
                 {
@@ -59,8 +86,15 @@ internal static class BoundaryTypes
                 if (emit.Event is { } value)
                     Visit(module.Analysis.Facts.TypeOf(value.Node));
         while (pending.Count > 0)
-            foreach (var field in Inputs(module, pending.Dequeue()))
+        {
+            var next = pending.Dequeue();
+            if (next is BoundTraitDecl trait)
+                foreach (var (name, record) in implementations)
+                    if (name == trait.Name)
+                        IncludeImplementation(record);
+            foreach (var field in Inputs(module, next))
                 Visit(field.Type);
+        }
         return reached;
     }
 
@@ -70,6 +104,10 @@ internal static class BoundaryTypes
         {
             case BoundTypeAliasDecl alias:
                 yield return alias.Base;
+                break;
+            case BoundTraitDecl trait:
+                foreach (var field in trait.Fields)
+                    yield return field.Type;
                 break;
             case BoundRecordDecl record:
                 foreach (var field in record.Fields)

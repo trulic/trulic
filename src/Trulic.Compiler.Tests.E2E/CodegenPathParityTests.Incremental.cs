@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
 using Trulic.SourceGenerator;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -163,6 +165,27 @@ public partial class CodegenPathParityTests
         AssertStepReasons(after, "TrulicParse", IncrementalStepRunReason.Cached, 1);
         AssertStepReasons(after, "TrulicConfigParse", IncrementalStepRunReason.Modified, 1);
         AssertStepReasons(after, "TrulicProject", IncrementalStepRunReason.Modified, 1);
+    }
+
+    [Fact]
+    public void UnchangedParserIsReusedAfterTheSupportNamespaceMoves()
+    {
+        var first = TrulicParser.Parse("module Demo.A\nshape Line { Number: Integer }");
+        var stable = TrulicParser.Parse("module Demo.B\nshape Day { Start: Time }");
+        var last = TrulicParser.Parse("module Demo.C\nshape Note { Value: String }");
+        var edited = TrulicParser.Parse("module Demo.C\nshape Note { Value: Integer }");
+
+        static string DaySource(params ParsedModule[] modules)
+        {
+            var plan = IncrementalProjectPipeline.Analyze(modules, [.. modules.Select(m => m.Name + ".trulic")],
+                config: null, configDirectory: null, EmitMode.Production);
+            return IncrementalProjectPipeline.Emit(plan).Single(file => file.HintName == "Day.g.cs").SourceText;
+        }
+
+        var before = DaySource(first, stable, last);
+        var moved = DaySource(stable, last);
+        Assert.NotEqual(before, moved);
+        Assert.Same(moved, DaySource(stable, edited));
     }
 
     [Fact]

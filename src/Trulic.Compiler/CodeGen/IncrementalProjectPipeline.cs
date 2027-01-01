@@ -53,8 +53,8 @@ internal static class IncrementalProjectPipeline
         internal DomainEmitSnapshot? TryGetDomainSnapshot() =>
             System.Threading.Volatile.Read(ref _domainSnapshot);
 
-        internal void PublishDomainSnapshotIfUnset(DomainEmitSnapshot snapshot) =>
-            System.Threading.Interlocked.CompareExchange(ref _domainSnapshot, snapshot, null);
+        internal void PublishDomainSnapshot(DomainEmitSnapshot snapshot, DomainEmitSnapshot? expected = null) =>
+            System.Threading.Interlocked.CompareExchange(ref _domainSnapshot, snapshot, expected);
     }
 
     internal sealed class ComponentEmitCache
@@ -239,7 +239,7 @@ internal static class IncrementalProjectPipeline
                     ManifestFiles = manifestFiles,
                 };
                 if (prevMod.TryGetDomainSnapshot() is { } prevSnapshot)
-                    reused.PublishDomainSnapshotIfUnset(prevSnapshot);
+                    reused.PublishDomainSnapshot(prevSnapshot);
                 moduleCaches[k] = reused;
             }
 
@@ -522,9 +522,8 @@ internal static class IncrementalProjectPipeline
             var emitCache = comp.TryGetEmit()!;
             var modEmit = emitCache.Modules[localIndex];
 
-            var snapshot = modEmit.TryGetDomainSnapshot();
-            if (snapshot?.SupportNamespace != supportNamespace)
-                snapshot = null;
+            var previous = modEmit.TryGetDomainSnapshot();
+            var snapshot = previous?.SupportNamespace == supportNamespace ? previous : null;
             if (snapshot is not null && (isProduction || currentBranchId == snapshot.BranchIdStart || snapshot.BranchIdCount == 0))
             {
                 for (var d = 0; d < snapshot.Files.Length; d++)
@@ -587,8 +586,9 @@ internal static class IncrementalProjectPipeline
                 }
                 if (snapshot is null)
                 {
-                    modEmit.PublishDomainSnapshotIfUnset(
-                        new DomainEmitSnapshot(supportNamespace, builtFiles.ToArray(), startBranchId, currentBranchId - startBranchId, canRebase));
+                    modEmit.PublishDomainSnapshot(
+                        new DomainEmitSnapshot(supportNamespace, builtFiles.ToArray(), startBranchId, currentBranchId - startBranchId, canRebase),
+                        expected: previous);
                 }
             }
 

@@ -56,7 +56,8 @@ public class PrivateEmissionTests
             private type Count: Integer
             private enum Size { Small as "S", Large as "L" }
             private shape Item<T> { Value: T }
-            private entity Order { Id: Uuid, Amount: Item<Count> }
+            private trait Counted { Amount: Item<Count> }
+            private entity Order : Counted { Id: Uuid, Amount: Item<Count> }
             private union Status { Ready, Waiting }
             private union Choice(String, Integer)
             private error Problem { Invalid(Amount: Count) }
@@ -119,6 +120,54 @@ public class PrivateEmissionTests
             """]);
         var card = assembly.GetType("Test.Payments.PaymentsFunctions", true)!.GetMethod("Get")!.Invoke(null, []);
         Assert.Equal("""{"Number":1,"Charge":2}""", JsonSerializer.Serialize(card));
+    }
+
+    [Fact]
+    public void EventKeepsPrivateTraitFieldsAndTheConcreteRecord()
+    {
+        var assembly = Compile(["""
+            module Test.Events
+            private union Level { Low(Points: Integer), High }
+            private trait Rated { Level: Level }
+            private shape Card : Rated { Level: Level, Number: Integer }
+            private union Notice { Posted(Item: Rated) }
+            contextual Post(n: Integer): Integer using [Moment] {
+              emit Notice.Posted { Item: Card { Level: Level.Low { Points: 2 }, Number: n } }
+              return n
+              verify "post" { (1, Moment: "2026-01-20T12:00:00Z") == 1 }
+            }
+            """]);
+        var post = assembly.GetType("Test.Events.EventsFunctions", true)!.GetMethod("Post")!;
+        var outcome = (DomainOutcome<long>)post.Invoke(null, [1L, DateTimeOffset.UnixEpoch])!;
+        var message = Assert.Single(outcome.Events);
+        Assert.Equal("""{"Item":{"Level":{"$type":"Low","Points":2}}}""", JsonSerializer.Serialize(message, message.GetType()));
+        var item = message.GetType().GetProperty("Item")!.GetValue(message);
+        Assert.Equal("""{"Level":{"$type":"Low","Points":2},"Number":1}""", JsonSerializer.Serialize(item));
+        Assert.True(item!.GetType().IsDefined(typeof(JsonConverterAttribute)));
+    }
+
+    [Theory]
+    [InlineData("private", false)]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    public void PublicTraitPreservesConcreteTypeArguments(string access, bool imported)
+    {
+        var records = $$"""
+            trait Totalled { Number: Integer }
+            {{access}} shape Card<T> : Totalled { Number: Integer, Charge: T }
+            """;
+        var payments = $$"""
+            module Test.Payments
+            {{(imported ? "import Test.Cards" : records)}}
+            private union Price { Free, Paid(Value: Integer) }
+            pure Get(): Totalled {
+              return Card<Price> { Number: 1, Charge: Price.Paid { Value: 2 } }
+              verify "get" { () is { Number: 1 } }
+            }
+            """;
+        var assembly = Compile(imported ? ["module Test.Cards\n" + records, payments] : [payments]);
+        var card = assembly.GetType("Test.Payments.PaymentsFunctions", true)!.GetMethod("Get")!.Invoke(null, []);
+        Assert.Equal("""{"Number":1,"Charge":{"$type":"Paid","Value":2}}""", JsonSerializer.Serialize(card));
     }
 
     [Fact]
