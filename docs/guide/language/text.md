@@ -73,6 +73,20 @@ matches even an empty value. `code.Reverse` turns `"S-12"` into
 `"21-S"`. It reverses code points. A combining mark can move away
 from its letter, so keep names in their original order.
 
+Use `code.indexOf("-")` to find the first dash. The position starts at zero
+and counts code points. No match gives `None`. An empty search matches at zero.
+
+Each of `IsAsciiDigit`, `IsAsciiLetter`, `IsAsciiLetterOrDigit` and
+`IsAsciiHexDigit` tests exactly one character. For a nonempty string of
+digits, use `code.Length > 0 && code.all(c => c.IsAsciiDigit)`.
+
+## Read a number without rounding
+
+`Integer.tryParse("+12")` gives `Some(12)`. `Decimal.tryParse("-2.50")`
+gives `Some(-2.50)`. Write an optional sign and ASCII digits. A decimal
+can also have a dot followed by digits. Spaces, grouping, exponents,
+overflow and values that need rounding give `None`.
+
 ## Preserve empty fields
 
 `NameParts` accepts two separators. `replace("|", ",")` changes each

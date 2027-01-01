@@ -113,6 +113,40 @@ public sealed class BoundaryInputCasingJsonTests
     }
 
     [Fact]
+    public void MapEntry_DraftChecksUseTheSuppliedPair()
+    {
+        var assembly = Compile("""
+            module Shop.Invoices
+            error E { BadKey }
+            shape Quote {
+                Line: MapEntry<String, Option<Integer>>
+                  check Line.Key != "coffee" rejects E.BadKey
+            }
+            """, config: null, extraHostSources: """
+            using System.Collections.Generic;
+            using Trulic.Runtime;
+            using Shop.Invoices;
+
+            public static class QuoteForm
+            {
+                public static IReadOnlyList<ParseError> Check(string key, bool draft)
+                {
+                    var fields = new Dictionary<string, object?> { ["Key"] = key, ["Value"] = null };
+                    var raw = new Dictionary<string, object?> { ["Line"] = fields };
+                    return draft ? Quote.ParseInput(raw).Errors : Quote.Parse(raw).Errors;
+                }
+            }
+            """);
+        var method = assembly.GetType("QuoteForm")!.GetMethod("Check")!;
+        foreach (var draft in new[] { false, true })
+        {
+            Assert.Empty((IReadOnlyList<ParseError>)method.Invoke(null, ["tea", draft])!);
+            Assert.Equal([new ParseError("Line", "Custom:BadKey")],
+                (IReadOnlyList<ParseError>)method.Invoke(null, ["coffee", draft])!);
+        }
+    }
+
+    [Fact]
     public void InputT_IncompleteForm_TwoErrors_NestedSecret_CrossField_AndCorrection()
     {
         var assembly = Compile(FormModule, config: null, extraHostSources:

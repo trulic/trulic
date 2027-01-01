@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.85",
+      "const": "0.86",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2582,6 +2582,13 @@
           "$ref": "#/$defs/callerRows",
           "description": "The rows of other functions that took this function's outcomes. Present when the build measured them."
         },
+        "operations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/operation"
+          },
+          "description": "What selected built-in operations in the disclosed rule do with order, limits and absent results. Each operation appears once, in name order."
+        },
         "tags": {
           "type": "array",
           "items": {
@@ -3476,6 +3483,22 @@
             "type": "string"
           },
           "description": "The rejection kinds no row demonstrates."
+        }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "required": [
+        "name",
+        "behavior"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "behavior": {
+          "type": "string"
         }
       }
     },

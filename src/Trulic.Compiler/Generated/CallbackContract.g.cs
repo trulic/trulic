@@ -76,6 +76,31 @@ internal closed record CallbackContract : global::System.IComparable<CallbackCon
 
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("SeedIndex", this.SeedIndex), new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
+        public sealed record Zip(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        {
+            public bool Equals(Zip? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
+            }
+
+            public override int GetHashCode()
+            {
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.ArgumentIndex));
+                return hash;
+            }
+
+            protected override bool PrintMembers(global::System.Text.StringBuilder builder)
+            {
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
+                return true;
+            }
+
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
+        }
         public sealed record Reduce(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Reduce? other)
@@ -112,7 +137,8 @@ internal closed record CallbackContract : global::System.IComparable<CallbackCon
             Variants.NoCallback _ => 0,
             Variants.Element _ => 1,
             Variants.Fold _ => 2,
-            Variants.Reduce _ => 3,
+            Variants.Zip _ => 3,
+            Variants.Reduce _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
@@ -120,7 +146,8 @@ internal closed record CallbackContract : global::System.IComparable<CallbackCon
             Variants.NoCallback _ => 0,
             Variants.Element _ => 1,
             Variants.Fold _ => 2,
-            Variants.Reduce _ => 3,
+            Variants.Zip _ => 3,
+            Variants.Reduce _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -128,7 +155,8 @@ internal closed record CallbackContract : global::System.IComparable<CallbackCon
         {
             1 => CompareVariant1((Variants.Element)this, (Variants.Element)other),
             2 => CompareVariant2((Variants.Fold)this, (Variants.Fold)other),
-            3 => CompareVariant3((Variants.Reduce)this, (Variants.Reduce)other),
+            3 => CompareVariant3((Variants.Zip)this, (Variants.Zip)other),
+            4 => CompareVariant4((Variants.Reduce)this, (Variants.Reduce)other),
             _ => 0
         };
 
@@ -148,7 +176,14 @@ internal closed record CallbackContract : global::System.IComparable<CallbackCon
             return 0;
         }
 
-        static int CompareVariant3(Variants.Reduce left, Variants.Reduce right)
+        static int CompareVariant3(Variants.Zip left, Variants.Zip right)
+        {
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant4(Variants.Reduce left, Variants.Reduce right)
         {
             int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
@@ -159,5 +194,6 @@ internal closed record CallbackContract : global::System.IComparable<CallbackCon
     public static readonly CallbackContract NoCallback = new Variants.NoCallback();
     public static CallbackContract Element(long argumentIndex) => new Variants.Element(argumentIndex);
     public static CallbackContract Fold(long seedIndex, long argumentIndex) => new Variants.Fold(seedIndex, argumentIndex);
+    public static CallbackContract Zip(long argumentIndex) => new Variants.Zip(argumentIndex);
     public static CallbackContract Reduce(long argumentIndex) => new Variants.Reduce(argumentIndex);
 }

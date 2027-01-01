@@ -9,7 +9,7 @@ _Project: `src/Trulic.Compiler`_
 - a transition block owns updates · `GeneratesWith` · verified
 - only a method can override a virtual method · `HidesVirtualMethod` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 8 passed ([GeneratesWith](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/function/47656e65726174657357697468) 4, [HidesVirtualMethod](Trulic.Compiler.Naming.MemberNamePolicy.md#/declarations/function/48696465735669727475616c4d6574686f64) 4)

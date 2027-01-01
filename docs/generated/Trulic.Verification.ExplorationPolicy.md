@@ -18,7 +18,7 @@ _Project: `src/Trulic.Verification`_
 - prefer more gaps, then less text · `PreferDraft` · verified
 - a replay and the limits of a sample · `CompareRules` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 44 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 4, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 5, [CompareRules](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726552756c6573) 6)

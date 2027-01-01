@@ -28,10 +28,18 @@ internal static class IntrinsicCallPolicyFunctions
     internal static SignatureLookup Lookup__Body(string name)
     {
         #line default
-        #line 59 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 62 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject0 = name;
         switch (@__trulic_match_subject0)
         {
+            case "IsAsciiDigit":
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Boolean"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("IsAsciiLetter")));
+            case "IsAsciiLetter":
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Boolean"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("IsAsciiDigit")));
+            case "IsAsciiHexDigit":
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Boolean"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("IsAsciiDigit")));
+            case "IsAsciiLetterOrDigit":
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Boolean"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("IsAsciiLetter")));
             case "startsWith":
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith")));
             case "endsWith":
@@ -81,10 +89,18 @@ internal static class IntrinsicCallPolicyFunctions
     internal static CollectionOperationLookup CollectionOperationOf__Body(string name)
     {
         #line default
-        #line 375 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 445 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject1 = name;
         switch (@__trulic_match_subject1)
         {
+            case "Entries":
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: true));
+            case "concat":
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false));
+            case "zip":
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 2, Callback: CallbackContract.Zip(1), Returns: CollectionResultContract.Zipped(1), AllowsProperty: false));
+            case "groupBy":
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.Groups(0), AllowsProperty: false));
             case "add":
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false));
             case "set":
@@ -145,7 +161,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static bool IsCollatedSort__Body(string name, long arity)
     {
         #line default
-        #line 666 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 792 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((name == "sort") && (arity == 2));
         #line default
     }
@@ -167,7 +183,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static ArgumentLookup ArgumentsOf__Body(string kind, string member)
     {
         #line default
-        #line 684 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 810 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column2 = kind;
         string @__trulic_match_column3 = member;
         {
@@ -201,6 +217,30 @@ internal static class IntrinsicCallPolicyFunctions
         {
             if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "rem")
                 return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "concat")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.ListOfElement));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "indexOf")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Element));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "indexOf")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "Range")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "tryParse")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "Decimal" && @__trulic_match_column3 is "tryParse")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "contains")
@@ -339,7 +379,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static ResultLookup ResultOf__Body(string kind, string member)
     {
         #line default
-        #line 776 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 914 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column4 = kind;
         string @__trulic_match_column5 = member;
         {
@@ -373,6 +413,14 @@ internal static class IntrinsicCallPolicyFunctions
         {
             if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "rem")
                 return ResultLookup.Found(ResultContract.Exact("Integer"));
+        }
+        {
+            if (@__trulic_match_column4 is "List" && @__trulic_match_column5 is "indexOf")
+                return ResultLookup.Found(ResultContract.IndexOption);
+        }
+        {
+            if (@__trulic_match_column4 is "String" && @__trulic_match_column5 is "indexOf")
+                return ResultLookup.Found(ResultContract.IndexOption);
         }
         {
             if (@__trulic_match_column4 is "String" && @__trulic_match_column5 is "contains")
@@ -448,7 +496,7 @@ internal static class IntrinsicCallPolicyFunctions
     internal static HostSpellingLookup HostSpelling__Body(string name, string comparison, long arguments, bool onString)
     {
         #line default
-        #line 846 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 988 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column6 = name;
         string @__trulic_match_column7 = comparison;
         long @__trulic_match_column8 = ((long)(arguments));
@@ -542,6 +590,33 @@ internal static class IntrinsicCallPolicyFunctions
                 return HostSpellingLookup.Unknown;
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
+    }
+
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "CollectionMutation", false)]
+    internal static global::Trulic.Runtime.Option<MutationContract> CollectionMutation(string member)
+    {
+        if (member is null) throw new global::System.ArgumentNullException(nameof(member));
+        return CollectionMutation__Body(member);
+    }
+
+    [global::Trulic.Runtime.Internal.TrulicRuleAttribute("Trulic.Compiler.Analysis.IntrinsicCallPolicy", null, "CollectionMutation", false)]
+    internal static global::Trulic.Runtime.Option<MutationContract> CollectionMutation__Body(string member)
+    {
+        #line default
+        #line 1044 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        string @__trulic_match_subject10 = member;
+        switch (@__trulic_match_subject10)
+        {
+            case "concat":
+                return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.ReplaceWithReceiver);
+            case "groupBy":
+                return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.DropFirst);
+            case "zip":
+                return global::Trulic.Runtime.Option.Some<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(MutationContract.DropFirst);
+            default:
+                return default(global::Trulic.Runtime.Option<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>);
+        }
         #line default
     }
 

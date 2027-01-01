@@ -754,23 +754,23 @@ internal static class OperatorAnalyzer
         var callee = UnwrapExpr(call.Callee);
         switch (callee)
         {
-            case BoundMemberAccess { Member: "sort" or "min" or "max" } member:
+            case BoundMemberAccess { Member: "sort" or "min" or "max" or "groupBy" } member:
                 memberName = member.Member;
                 receiverType = call.ReceiverType ?? OperandType(member.Object, hir);
                 return true;
             case BoundPath { Parts.Length: >= 2 } path
-                when path.Parts[path.Parts.Length - 1] is "sort" or "min" or "max":
+                when path.Parts[path.Parts.Length - 1] is "sort" or "min" or "max" or "groupBy":
                 if (path.Parts.Length == 2 && path.Parts[0] == "self" && !HasSelfInScope(call, hir))
                     return false;
                 memberName = path.Parts[path.Parts.Length - 1];
                 receiverType = call.ReceiverType ?? hir.PathPrefixTypeOf(path, path.Parts.Length - 1);
                 return true;
-            case BoundFieldReference { WrittenWithSelf: true, Name: "sort" or "min" or "max" } selfField
+            case BoundFieldReference { WrittenWithSelf: true, Name: "sort" or "min" or "max" or "groupBy" } selfField
                 when HasSelfInScope(call, hir):
                 memberName = selfField.Name;
                 receiverType = call.ReceiverType ?? NamedInScope(call, "self", hir);
                 return true;
-            case BoundReference { SelfObject: not null, Name: "sort" or "min" or "max" } selfRef
+            case BoundReference { SelfObject: not null, Name: "sort" or "min" or "max" or "groupBy" } selfRef
                 when HasSelfInScope(call, hir):
                 memberName = selfRef.Name;
                 receiverType = call.ReceiverType ?? NamedInScope(call, "self", hir);

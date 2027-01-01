@@ -282,6 +282,21 @@ internal sealed partial class HirReader
             return analysis.BuiltInType("Option", [payload], some.Location);
         }
 
+        if (node is CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: [var owner, var operation] } } direct
+            && !scope.ContainsKey(owner)
+            && IntrinsicConstructorTable.SignatureOf(owner, operation, direct.Arguments.Count) is { } signature)
+        {
+            var constructed = signature.Kind switch
+            {
+                Lowering.ConstructorPolicy.IntrinsicConstructorKind.ListRange =>
+                    analysis.BuiltInType("List", [analysis.BuiltInType("Integer", node.Location)], node.Location),
+                Lowering.ConstructorPolicy.IntrinsicConstructorKind.IntegerTryParse or Lowering.ConstructorPolicy.IntrinsicConstructorKind.DecimalTryParse =>
+                    analysis.BuiltInType(owner, node.Location),
+                _ => null,
+            };
+            if (constructed is not null) return analysis.BuiltInType("Option", [constructed], node.Location);
+        }
+
         if (node is CallExpressionSyntax repeat
             && ListBuilders.IsRepeat(repeat)
             && Read(
@@ -1245,6 +1260,16 @@ internal sealed partial class HirReader
                 analysis.Relocate(resolved.Base, location),
             CollectionResultKind.Walk =>
                 IntrinsicCallSignatures.WalkResult(resolved, location, analysis),
+            CollectionResultKind.Groups
+                when resolved.Element is { } item && arguments is [LambdaExpressionSyntax selector]
+                     && LambdaBoundResult(selector, [item], scope, types, boundTypes, analysis, binders) is { } groupKey =>
+                analysis.BuiltInType("Map", [groupKey, resolved.Base], location),
+            CollectionResultKind.Zipped
+                when resolved.Element is { } left && arguments is [var other, LambdaExpressionSyntax zip]
+                     && Read(other, scope, types, boundTypes, analysis, binders) is { } second
+                     && ListElementOf(second, analysis) is { } right
+                     && LambdaBoundResult(zip, [left, right], scope, types, boundTypes, analysis, binders) is { } zipped =>
+                analysis.BuiltInType("Option", [analysis.BuiltInType("List", [zipped], location)], location),
             CollectionResultKind.LambdaList
                 when resolved.Element is { } element
                      && contract.ResultArgumentIndex >= 0
@@ -1484,6 +1509,8 @@ internal sealed partial class HirReader
                  ?? FoldAccumulator(
                      call.Arguments, contract, element, target: null,
                      scope, types, boundTypes, analysis, binders: null), element],
+            CollectionCallbackKind.Zip when Read(call.Arguments[0], scope, types, boundTypes, analysis) is { } other =>
+                [element, ListElementOf(other, analysis)],
             CollectionCallbackKind.Reduce => [element, element],
             _ => Array.Empty<BoundType?>(),
         };

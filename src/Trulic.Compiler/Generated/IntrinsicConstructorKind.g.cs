@@ -9,6 +9,9 @@ namespace Trulic.Compiler.Lowering.ConstructorPolicy;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 internal enum IntrinsicConstructorKind
 {
+    ListRange,
+    IntegerTryParse,
+    DecimalTryParse,
     ListRepeat,
     BytesFromHex,
     BytesFromString,
@@ -31,6 +34,9 @@ internal static class IntrinsicConstructorKindBoundary
     /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
     public static string Format(IntrinsicConstructorKind value) => value switch
     {
+        IntrinsicConstructorKind.ListRange => "ListRange",
+        IntrinsicConstructorKind.IntegerTryParse => "IntegerTryParse",
+        IntrinsicConstructorKind.DecimalTryParse => "DecimalTryParse",
         IntrinsicConstructorKind.ListRepeat => "ListRepeat",
         IntrinsicConstructorKind.BytesFromHex => "BytesFromHex",
         IntrinsicConstructorKind.BytesFromString => "BytesFromString",
@@ -47,6 +53,9 @@ internal static class IntrinsicConstructorKindBoundary
     /// <summary>The member whose name or alias is <paramref name="text"/>, or <c>None</c>.</summary>
     public static global::Trulic.Runtime.Option<IntrinsicConstructorKind> TryParse(string text) => text switch
     {
+        "ListRange" => global::Trulic.Runtime.Option.Some<IntrinsicConstructorKind>(IntrinsicConstructorKind.ListRange),
+        "IntegerTryParse" => global::Trulic.Runtime.Option.Some<IntrinsicConstructorKind>(IntrinsicConstructorKind.IntegerTryParse),
+        "DecimalTryParse" => global::Trulic.Runtime.Option.Some<IntrinsicConstructorKind>(IntrinsicConstructorKind.DecimalTryParse),
         "ListRepeat" => global::Trulic.Runtime.Option.Some<IntrinsicConstructorKind>(IntrinsicConstructorKind.ListRepeat),
         "BytesFromHex" => global::Trulic.Runtime.Option.Some<IntrinsicConstructorKind>(IntrinsicConstructorKind.BytesFromHex),
         "BytesFromString" => global::Trulic.Runtime.Option.Some<IntrinsicConstructorKind>(IntrinsicConstructorKind.BytesFromString),

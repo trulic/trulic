@@ -60,6 +60,10 @@ internal closed record MutationContract : global::System.IComparable<MutationCon
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        public sealed record DropFirst() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         public sealed record ReplaceWithEquality() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -76,7 +80,8 @@ internal closed record MutationContract : global::System.IComparable<MutationCon
             Variants.ReplaceWithReceiver _ => 1,
             Variants.ReverseResult _ => 2,
             Variants.ReverseReceiver _ => 3,
-            Variants.ReplaceWithEquality _ => 4,
+            Variants.DropFirst _ => 4,
+            Variants.ReplaceWithEquality _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
@@ -85,7 +90,8 @@ internal closed record MutationContract : global::System.IComparable<MutationCon
             Variants.ReplaceWithReceiver _ => 1,
             Variants.ReverseResult _ => 2,
             Variants.ReverseReceiver _ => 3,
-            Variants.ReplaceWithEquality _ => 4,
+            Variants.DropFirst _ => 4,
+            Variants.ReplaceWithEquality _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -107,5 +113,6 @@ internal closed record MutationContract : global::System.IComparable<MutationCon
     public static readonly MutationContract ReplaceWithReceiver = new Variants.ReplaceWithReceiver();
     public static readonly MutationContract ReverseResult = new Variants.ReverseResult();
     public static readonly MutationContract ReverseReceiver = new Variants.ReverseReceiver();
+    public static readonly MutationContract DropFirst = new Variants.DropFirst();
     public static readonly MutationContract ReplaceWithEquality = new Variants.ReplaceWithEquality();
 }

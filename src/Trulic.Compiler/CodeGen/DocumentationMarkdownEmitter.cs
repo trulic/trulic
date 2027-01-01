@@ -1206,6 +1206,9 @@ public static partial class DocumentationMarkdownEmitter
             else if (f.Kind != DocFunctionKind.Extern && f.Rule is null)
                 sb.Append("_The guide omits the function body. See the signature and verification evidence._\n\n");
 
+            foreach (var operation in f.Operations)
+                sb.Append('`').Append(operation.Name).Append("` ").Append(operation.Behavior).Append("\n\n");
+
             if (f.ReachesExtern)
                 sb.Append("_Reaches an `extern`: a `verify … forall` claim on this function cannot be proven (TRULIC3013); use `verify` rows._\n\n");
 

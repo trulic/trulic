@@ -1,6 +1,9 @@
 module Trulic.Compiler.Lowering.ConstructorPolicy
 
 private enum IntrinsicConstructorKind {
+  ListRange
+  IntegerTryParse
+  DecimalTryParse
   ListRepeat
   BytesFromHex
   BytesFromString
@@ -23,6 +26,27 @@ private shape BuiltInMember {
 }
 
 private const Members: List<BuiltInMember> = [
+  BuiltInMember {
+    Owner: "List"
+    Name: "Range"
+    Call: Some(IntrinsicConstructorKind.ListRange)
+    Arity: Some(2)
+    Denotes: None
+  },
+  BuiltInMember {
+    Owner: "Integer"
+    Name: "tryParse"
+    Call: Some(IntrinsicConstructorKind.IntegerTryParse)
+    Arity: Some(1)
+    Denotes: None
+  },
+  BuiltInMember {
+    Owner: "Decimal"
+    Name: "tryParse"
+    Call: Some(IntrinsicConstructorKind.DecimalTryParse)
+    Arity: Some(1)
+    Denotes: None
+  },
   BuiltInMember {
     Owner: "List"
     Name: "Repeat"

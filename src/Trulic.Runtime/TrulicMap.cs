@@ -31,6 +31,8 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     public int Length => Items.Count;
 
+    public TrulicList<KeyValuePair<TKey, TValue>> Entries => TrulicList.From(this);
+
     public Option<TValue> Get(TKey key) =>
         Items.TryGetValue(key, out var value) ? Option.Some(value) : Option.None<TValue>();
 
@@ -150,6 +152,14 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
 public static class TrulicMap
 {
+    internal static (object? Key, object? Value)? EntryOf(object value)
+    {
+        var type = value.GetType();
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(KeyValuePair<,>))
+            return null;
+        return (type.GetProperty("Key")!.GetValue(value), type.GetProperty("Value")!.GetValue(value));
+    }
+
     public static TrulicMap<TKey, TValue> Empty<TKey, TValue>() where TKey : notnull =>
         TrulicMap<TKey, TValue>.CreateEmpty();
 

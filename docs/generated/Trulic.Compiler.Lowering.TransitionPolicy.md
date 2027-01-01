@@ -10,7 +10,7 @@ _Project: `src/Trulic.Compiler`_
 - a concrete record with an initializer · `GeneratesInitial` · verified
 - command replay needs an initial record, a seed or a creation step · `Plan` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 15 passed ([GeneratesCommands](Trulic.Compiler.Lowering.TransitionPolicy.md#/declarations/function/47656e657261746573436f6d6d616e6473) 5, [GeneratesInitial](Trulic.Compiler.Lowering.TransitionPolicy.md#/declarations/function/47656e657261746573496e697469616c) 3, [Plan](Trulic.Compiler.Lowering.TransitionPolicy.md#/declarations/function/506c616e) 7)

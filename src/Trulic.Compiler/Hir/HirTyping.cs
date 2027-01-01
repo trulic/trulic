@@ -2289,7 +2289,8 @@ internal sealed partial class HirTyping
         private readonly Dictionary<(LambdaExpressionSyntax Lambda, int Index), BoundType?> _lambdaHints = new();
         private readonly Dictionary<SyntaxView, BoundType> _foldAccumulators = new();
 
-        private readonly Dictionary<SyntaxView, BoundType> _mappedLists = new();
+        private readonly record struct SelectorSlot(BoundType Result, CollectionResultKind Kind, BoundType? Grouped = null);
+        private readonly Dictionary<SyntaxView, SelectorSlot> _selectorSlots = new();
 
         private readonly Dictionary<SyntaxView, BoundType> _genericRowInstances = new();
 
@@ -3998,16 +3999,23 @@ internal sealed partial class HirTyping
                     : transition.Owner;
             if (node is CallExpressionSyntax fold && _foldAccumulators.TryGetValue(fold, out var accumulator))
                 return accumulator;
-            if (node is CallExpressionSyntax map && _mappedLists.TryGetValue(map, out var mapped))
+            if (node is CallExpressionSyntax map && _selectorSlots.TryGetValue(map, out var mapped))
             {
-                if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is not { Body: { } mapperBody } mapper
-                    || LambdaBodyType(mapper, mapperBody) is not { } produced
-                    || mapped.TypeArguments is not [var element]
-                    || _analysis.ValueFitsSlot(produced, element)
-                    || LiteralShaped(mapperBody))
-                    return mapped;
-                RecordMappedResults(mapperBody);
-                return _analysis.BuiltInType("List", [produced], map.Location);
+                var element = mapped.Result;
+                if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is { Body: { } mapperBody } mapper
+                    && LambdaBodyType(mapper, mapperBody) is { } produced
+                    && !_analysis.ValueFitsSlot(produced, element)
+                    && !(ConversionLattice.ConvertsContents(produced, element, _analysis)
+                        && ConversionLattice.StoredLands(produced, element, _analysis))
+                    && !LiteralShaped(mapperBody))
+                {
+                    RecordMappedResults(mapperBody);
+                    element = produced;
+                }
+                if (mapped.Grouped is { } grouped)
+                    return _analysis.BuiltInType("Map", [element, grouped], map.Location);
+                var list = _analysis.BuiltInType("List", [element], map.Location);
+                return mapped.Kind == CollectionResultKind.Zipped ? _analysis.BuiltInType("Option", [list], map.Location) : list;
             }
             if (SubjectApplications.AppliedFunction(node, rowOwner) is { ReturnType: { } subjectReturn }
                 && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
@@ -5545,7 +5553,7 @@ internal sealed partial class HirTyping
                 && Argument(expected, "List", 0, 1) is { } produced)
             {
                 _lambdaResults[mapper] = produced;
-                _mappedLists[call] = _analysis.BuiltInType("List", [produced], call.Location);
+                _selectorSlots[call] = new(produced, CollectionResultKind.LambdaList);
             }
             if (intrinsic is { Name: var walked, Receiver: { } walkedReceiver }
                 && call.Arguments[i] is LambdaExpressionSyntax walker && !_lambdaHints.ContainsKey((walker, 0))
@@ -5554,6 +5562,27 @@ internal sealed partial class HirTyping
                 && callbackAt == i
                 && IntrinsicCallSignatures.ResolveCollectionReceiver(walkContract, walkedReceiver, _analysis)?.Element is { } walkedElement)
                 _lambdaHints[(walker, 0)] = walkedElement;
+            if (intrinsic is { Name: "groupBy", Receiver: { } items } && i == 0
+                && call.Arguments[i] is LambdaExpressionSyntax selector
+                && Argument(expected, "Map", 0, 2) is { } key
+                && _analysis.ResolveBaseType(items)?.Base is { } grouped)
+            {
+                _lambdaResults[selector] = key;
+                _selectorSlots[call] = new(key, CollectionResultKind.Groups, grouped);
+            }
+            if (intrinsic is { Name: "zip", Receiver: { } left } && i == 1
+                && call.Arguments is [var right, LambdaExpressionSyntax pair])
+            {
+                if (Argument(left, "List", 0, 1) is { } first)
+                    _lambdaHints[(pair, 0)] = first;
+                if (Argument(_typed.TypeOf(right), "List", 0, 1) is { } second)
+                    _lambdaHints[(pair, 1)] = second;
+                if (Argument(Argument(expected, "Option", 0, 1), "List", 0, 1) is { } result)
+                {
+                    _lambdaResults[pair] = result;
+                    _selectorSlots[call] = new(result, CollectionResultKind.Zipped);
+                }
+            }
             // `reduce`'s accumulator and elements share the receiver's element type.
             if (intrinsic is { Name: "reduce" } reduce
                 && call.Arguments is [LambdaExpressionSyntax { Parameters.Count: 2 } combine]
@@ -5605,6 +5634,11 @@ internal sealed partial class HirTyping
                     Parameterised(callback, 0, DeclaredReceiver(call.Arguments[seedIndex], env)
                         || expected is not null && !_inherited.Contains(call));
                     Parameterised(callback, 1, sourceDeclared);
+                }
+                else if (contract.CallbackKind == CollectionCallbackKind.Zip)
+                {
+                    Parameterised(callback, 0, sourceDeclared);
+                    Parameterised(callback, 1, DeclaredReceiver(call.Arguments[0], env));
                 }
                 else if (contract.CallbackKind == CollectionCallbackKind.Reduce)
                 {
@@ -6074,6 +6108,14 @@ internal sealed partial class HirTyping
             }
             if (callTarget is QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
+            if (callTarget is QualifiedNameExpressionSyntax { Parts: [var ownerName, var methodName] }
+                && _current?.Binders.Contains(ownerName) != true
+                && IntrinsicCallSignatures.ConstructorArguments(ownerName, methodName) is { } arguments)
+            {
+                Sources(call, i => $"argument {i + 1} of `{ownerName}.{methodName}`");
+                return arguments.Select(arg => IntrinsicCallSignatures.ArgumentSlot(
+                    arg, null, null, null, _analysis, call.Location)).ToList();
+            }
             // `Zone.Of` reads literal text; every other built-in constructor counts in whole numbers.
             if (callTarget is QualifiedNameExpressionSyntax { Parts: [var built, var constructor] }
                 && (built, constructor) is not ("Zone", "Of")

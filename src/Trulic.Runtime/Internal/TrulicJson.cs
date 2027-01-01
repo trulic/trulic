@@ -657,7 +657,8 @@ public static partial class TrulicJson
         if (!type.IsGenericType)
             return false;
         var definition = type.GetGenericTypeDefinition();
-        if (definition != typeof(Option<>) && definition != typeof(TrulicList<>) && definition != typeof(TrulicMap<,>))
+        if (definition != typeof(Option<>) && definition != typeof(TrulicList<>) && definition != typeof(TrulicMap<,>)
+            && definition != typeof(KeyValuePair<,>))
             return false;
         var holdsTime = false;
         foreach (var argument in type.GetGenericArguments())

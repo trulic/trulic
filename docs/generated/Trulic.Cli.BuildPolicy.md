@@ -19,7 +19,7 @@ _Project: `src/Trulic.Cli`_
 - only an error beyond the untaken outcomes is a separate diagnostic · `Mutation` · verified
 - a pass, separate errors and overlapping causes · `Reasons` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 33 passed ([RejectsClaim](Trulic.Cli.BuildPolicy.md#/declarations/function/52656a65637473436c61696d) 9, [RejectedBy](Trulic.Cli.BuildPolicy.md#/declarations/function/52656a65637465644279) 5, [Counted](Trulic.Cli.BuildPolicy.md#/declarations/function/436f756e746564) 4, [Passed](Trulic.Cli.BuildPolicy.md#/declarations/function/506173736564) 4, [Mutation](Trulic.Cli.BuildPolicy.md#/declarations/function/4d75746174696f6e) 5, [Reasons](Trulic.Cli.BuildPolicy.md#/declarations/function/526561736f6e73) 6)

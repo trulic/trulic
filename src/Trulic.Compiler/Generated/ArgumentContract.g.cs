@@ -48,6 +48,10 @@ internal closed record ArgumentContract : global::System.IComparable<ArgumentCon
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
         }
+        public sealed record ListOfElement() : ArgumentContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         public sealed record MapKey() : ArgumentContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -69,17 +73,19 @@ internal closed record ArgumentContract : global::System.IComparable<ArgumentCon
         int leftRank = this switch
         {
             Variants.Exact _ => 0,
-            Variants.MapKey _ => 1,
-            Variants.MapValue _ => 2,
-            Variants.Element _ => 3,
+            Variants.ListOfElement _ => 1,
+            Variants.MapKey _ => 2,
+            Variants.MapValue _ => 3,
+            Variants.Element _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.Exact _ => 0,
-            Variants.MapKey _ => 1,
-            Variants.MapValue _ => 2,
-            Variants.Element _ => 3,
+            Variants.ListOfElement _ => 1,
+            Variants.MapKey _ => 2,
+            Variants.MapValue _ => 3,
+            Variants.Element _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -98,6 +104,7 @@ internal closed record ArgumentContract : global::System.IComparable<ArgumentCon
     }
 
     public static ArgumentContract Exact(string typeName) => new Variants.Exact(typeName);
+    public static readonly ArgumentContract ListOfElement = new Variants.ListOfElement();
     public static readonly ArgumentContract MapKey = new Variants.MapKey();
     public static readonly ArgumentContract MapValue = new Variants.MapValue();
     public static readonly ArgumentContract Element = new Variants.Element();

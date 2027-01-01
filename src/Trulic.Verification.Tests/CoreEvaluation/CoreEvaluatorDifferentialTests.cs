@@ -353,6 +353,181 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
     /// <summary>Each module is one that an author can write: it compiles, and the editor and the CLI give its rows
     /// the same evidence.</summary>
     [Theory]
+    [InlineData(2, """
+        type Words: List<String>
+
+        pure Label(xs: List<Integer>, names: Words): Option<List<String>> {
+          return xs.zip(names, (n, name) => n.Text + ":" + name)
+          verify "one" { ([1], Words(["tea"])) == Some(["1:tea"]) }
+        }
+
+        pure Join(xs: List<String>, names: Words): List<String> {
+          return xs.concat(names)
+          verify "both" { (["a"], Words(["b"])) == ["a", "b"] }
+        }
+        """)]
+    [InlineData(1, """
+        pure ByRate(xs: List<Integer>): Map<Decimal, List<Integer>> {
+          return xs.groupBy(x => 1.5)
+          verify "one rate" { ([2, 1]) == Map<Decimal, List<Integer>> { 1.5: [2, 1] } }
+        }
+        """)]
+    [InlineData(44, """
+        shape Entry {
+          Amount: Integer
+        }
+
+        pure Price(row: MapEntry<String, Integer>): Integer {
+          return row.Value
+
+          verify "read" { (Map<String, Integer> { "a": 2 }.reduce((first, _) => first)) == 2 }
+        }
+
+        pure Ordered(prices: Map<String, Integer>): List<Integer> {
+          return prices.Entries.map(row => Price(Pass(row)))
+
+          verify "order" { (Map<String, Integer> { "z": 1, "a": 2 }) == [2, 1] }
+        }
+
+        pure Next(start: Integer, count: Integer): Option<List<Integer>> {
+          return List.Range(start, count)
+
+          verify "count" {
+            (start: 3, count: 5) == Some([3, 4, 5, 6, 7])
+            (start: 1, count: -1) == Some([])
+            (start: 9223372036854775807, count: 2) == None
+            (start: 0, count: 1000001) == None
+          }
+        }
+
+        pure Join(a: List<Integer>, b: List<Integer>): List<Integer> {
+          return a.concat(b)
+
+          verify "duplicates" { (a: [1], b: [1, 2]) == [1, 1, 2] }
+        }
+
+        pure Wider(xs: List<Integer>): Option<List<Decimal>> {
+          return xs.zip(xs, (x, y) => x)
+
+          verify "wider" { ([2, 1]) == Some([2.0, 1.0]) }
+        }
+
+        pure Nested(xs: List<Integer>): Option<List<List<Decimal>>> {
+          return xs.zip(xs, (x, y) => [x])
+
+          verify "wider elements" { ([2, 1]) == Some([[2.0], [1.0]]) }
+        }
+
+        pure Codes(xs: List<Integer>): Option<List<Integer>> {
+          return xs.zip(xs, (x, y) => 3)
+
+          verify "codes" { ([2, 1]) == Some([3, 3]) }
+        }
+
+        pure Together(xs: List<String>): Map<Integer, List<String>> {
+          return xs.groupBy(x => 3)
+
+          verify "one group" { (["tea", "cup"]) == Map<Integer, List<String>> { 3: ["tea", "cup"] } }
+        }
+
+        type Line: MapEntry<String, Integer>
+
+        pure ReadLine(row: Line): Integer {
+          return row.Value
+
+          verify "price" { (Line(Map { "tea": 2 }.reduce((first, _) => first))) == 2 }
+        }
+
+        pure Sum(a: List<Integer>, b: List<String>): Option<List<Integer>> {
+          return a.zip(b, (n, text) => n + text.Length)
+
+          verify "same length" {
+            ([3, 9], ["a", "ab"]) == Some([4, 11])
+            ([1], []) == None
+            ([], []) == Some([])
+          }
+        }
+
+        pure Group(xs: List<String>): Map<Integer, List<String>> {
+          return xs.groupBy(x => x.Length)
+
+          verify "stable" {
+            (["cc", "z", "a"]) == Map<Integer, List<String>> { 1: ["z", "a"], 2: ["cc"] }
+            ([]) == Map<Integer, List<String>> { }
+          }
+        }
+
+        pure Find(xs: List<String>, code: String): Option<Integer> {
+          return xs.indexOf(code)
+
+          verify "first" {
+            (["a", "b", "b"], "b") == Some(1)
+            ([], "missing") == None
+          }
+        }
+
+        pure At(text: String, part: String): Option<Integer> {
+          return text.indexOf(part)
+
+          verify "code points" {
+            (text: "🚚ab", part: "ab") == Some(1)
+            (text: "", part: "") == Some(0)
+            (text: "a", part: "A") == None
+          }
+        }
+
+        pure Number(text: String): Option<Integer> {
+          return Integer.tryParse(text)
+
+          verify "whole" {
+            ("+045") == Some(45)
+            ("1.5") == None
+            ("9223372036854775808") == None
+            ("-9223372036854775808") == Some(-9223372036854775808)
+            ("١") == None
+            ("") == None
+          }
+        }
+
+        pure Rate(text: String): Option<Decimal> {
+          return Decimal.tryParse(text)
+
+          verify "exact" {
+            ("-0.50") == Some(-0.5)
+            ("1e2") == None
+            ("1,2") == None
+            (" 2") == None
+            ("1.") == None
+            (".2") == None
+            ("1.00000000000000000000000000001") == None
+            ("1.00000000000000000000000000000") == Some(1.0)
+            ("79228162514264337593543950336") == None
+          }
+        }
+
+        pure Classes(c: String): List<Boolean> {
+          return [c.IsAsciiDigit, c.IsAsciiLetter, c.IsAsciiLetterOrDigit, c.IsAsciiHexDigit]
+
+          verify "one character" {
+            ("9") == [true, false, true, true]
+            ("a") == [false, true, true, true]
+            ("G") == [false, true, true, false]
+            ("12") == [false, false, false, false]
+            ("١") == [false, false, false, false]
+            ("") == [false, false, false, false]
+          }
+        }
+
+        pure Pass(row: MapEntry<String, Integer>): MapEntry<String, Integer> {
+          return row
+
+          verify "same entry" {
+            (Map<String, Integer> { "a": 2 }.reduce((a, b) => a)) == Map<String, Integer> {
+              "a": 2
+            }.reduce((a, b) => a)
+          }
+        }
+        """)]
     [InlineData(5, """
         // A bare rejection finds the check of an inline alias, and a check can be named after a C# keyword.
         error Refusal { Closed }

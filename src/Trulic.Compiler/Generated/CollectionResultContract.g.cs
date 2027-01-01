@@ -32,6 +32,56 @@ internal closed record CollectionResultContract : global::System.IComparable<Col
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        public sealed record Groups(long ArgumentIndex) : CollectionResultContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        {
+            public bool Equals(Groups? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
+            }
+
+            public override int GetHashCode()
+            {
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.ArgumentIndex));
+                return hash;
+            }
+
+            protected override bool PrintMembers(global::System.Text.StringBuilder builder)
+            {
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
+                return true;
+            }
+
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
+        }
+        public sealed record Zipped(long ArgumentIndex) : CollectionResultContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        {
+            public bool Equals(Zipped? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
+            }
+
+            public override int GetHashCode()
+            {
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.ArgumentIndex));
+                return hash;
+            }
+
+            protected override bool PrintMembers(global::System.Text.StringBuilder builder)
+            {
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
+                return true;
+            }
+
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
+        }
         public sealed record LambdaList(long ArgumentIndex) : CollectionResultContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(LambdaList? other)
@@ -145,58 +195,78 @@ internal closed record CollectionResultContract : global::System.IComparable<Col
         {
             Variants.ReceiverResult _ => 0,
             Variants.WalkResult _ => 1,
-            Variants.LambdaList _ => 2,
-            Variants.StringList _ => 3,
-            Variants.MapKeys _ => 4,
-            Variants.MapValues _ => 5,
-            Variants.FoldSeed _ => 6,
-            Variants.ReduceElement _ => 7,
-            Variants.BooleanResult _ => 8,
-            Variants.IntegerResult _ => 9,
-            Variants.NumericSelector _ => 10,
-            Variants.ElementOption _ => 11,
+            Variants.Groups _ => 2,
+            Variants.Zipped _ => 3,
+            Variants.LambdaList _ => 4,
+            Variants.StringList _ => 5,
+            Variants.MapKeys _ => 6,
+            Variants.MapValues _ => 7,
+            Variants.FoldSeed _ => 8,
+            Variants.ReduceElement _ => 9,
+            Variants.BooleanResult _ => 10,
+            Variants.IntegerResult _ => 11,
+            Variants.NumericSelector _ => 12,
+            Variants.ElementOption _ => 13,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.ReceiverResult _ => 0,
             Variants.WalkResult _ => 1,
-            Variants.LambdaList _ => 2,
-            Variants.StringList _ => 3,
-            Variants.MapKeys _ => 4,
-            Variants.MapValues _ => 5,
-            Variants.FoldSeed _ => 6,
-            Variants.ReduceElement _ => 7,
-            Variants.BooleanResult _ => 8,
-            Variants.IntegerResult _ => 9,
-            Variants.NumericSelector _ => 10,
-            Variants.ElementOption _ => 11,
+            Variants.Groups _ => 2,
+            Variants.Zipped _ => 3,
+            Variants.LambdaList _ => 4,
+            Variants.StringList _ => 5,
+            Variants.MapKeys _ => 6,
+            Variants.MapValues _ => 7,
+            Variants.FoldSeed _ => 8,
+            Variants.ReduceElement _ => 9,
+            Variants.BooleanResult _ => 10,
+            Variants.IntegerResult _ => 11,
+            Variants.NumericSelector _ => 12,
+            Variants.ElementOption _ => 13,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return leftRank switch
         {
-            2 => CompareVariant2((Variants.LambdaList)this, (Variants.LambdaList)other),
-            6 => CompareVariant6((Variants.FoldSeed)this, (Variants.FoldSeed)other),
-            10 => CompareVariant10((Variants.NumericSelector)this, (Variants.NumericSelector)other),
+            2 => CompareVariant2((Variants.Groups)this, (Variants.Groups)other),
+            3 => CompareVariant3((Variants.Zipped)this, (Variants.Zipped)other),
+            4 => CompareVariant4((Variants.LambdaList)this, (Variants.LambdaList)other),
+            8 => CompareVariant8((Variants.FoldSeed)this, (Variants.FoldSeed)other),
+            12 => CompareVariant12((Variants.NumericSelector)this, (Variants.NumericSelector)other),
             _ => 0
         };
 
-        static int CompareVariant2(Variants.LambdaList left, Variants.LambdaList right)
+        static int CompareVariant2(Variants.Groups left, Variants.Groups right)
         {
             int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
-        static int CompareVariant6(Variants.FoldSeed left, Variants.FoldSeed right)
+        static int CompareVariant3(Variants.Zipped left, Variants.Zipped right)
         {
             int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
-        static int CompareVariant10(Variants.NumericSelector left, Variants.NumericSelector right)
+        static int CompareVariant4(Variants.LambdaList left, Variants.LambdaList right)
+        {
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant8(Variants.FoldSeed left, Variants.FoldSeed right)
+        {
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant12(Variants.NumericSelector left, Variants.NumericSelector right)
         {
             int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
@@ -206,6 +276,8 @@ internal closed record CollectionResultContract : global::System.IComparable<Col
 
     public static readonly CollectionResultContract ReceiverResult = new Variants.ReceiverResult();
     public static readonly CollectionResultContract WalkResult = new Variants.WalkResult();
+    public static CollectionResultContract Groups(long argumentIndex) => new Variants.Groups(argumentIndex);
+    public static CollectionResultContract Zipped(long argumentIndex) => new Variants.Zipped(argumentIndex);
     public static CollectionResultContract LambdaList(long argumentIndex) => new Variants.LambdaList(argumentIndex);
     public static readonly CollectionResultContract StringList = new Variants.StringList();
     public static readonly CollectionResultContract MapKeys = new Variants.MapKeys();

@@ -2144,7 +2144,7 @@
         {
           "comment": "A generic argument list, and NOT a comparison. The `<` needs BOTH a type-looking first argument (an upper-case letter) and a closing `>` later on the SAME line. The end pattern also closes at the line end, so a comparison this heuristic admits (`Total < Limit and Count > 3`) colours at most one line.",
           "name": "meta.type.generic.trulic",
-          "begin": "\\b(Option|Result|List|Map|[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*<(?=\\s*[\\p{Lu}][^\\n]*>)",
+          "begin": "\\b(Option|Result|List|MapEntry|Map|[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*<(?=\\s*[\\p{Lu}][^\\n]*>)",
           "beginCaptures": {
             "1": {
               "name": "support.type.generic.trulic"
@@ -2184,7 +2184,7 @@
         },
         {
           "name": "support.type.generic.trulic",
-          "match": "\\b(Option|Result|List|Map)\\b"
+          "match": "\\b(Option|Result|List|MapEntry|Map)\\b"
         },
         {
           "name": "entity.name.type.custom.trulic",

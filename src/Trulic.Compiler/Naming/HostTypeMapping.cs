@@ -148,6 +148,8 @@ public static class HostTypeMapping
                 return $"{EmittedTypeNames.Result}<{arguments[0]}, {arguments[1]}>";
             case ("List", 1):
                 return $"{EmittedTypeNames.TrulicList}<{arguments[0]}>";
+            case (Analysis.MapEntry.TypeName, 2):
+                return $"{EmittedFrameworkTypeNames.KeyValuePair}<{arguments[0]}, {arguments[1]}>";
             case ("Map", 2):
                 return $"{EmittedTypeNames.TrulicMap}<{arguments[0]}, {arguments[1]}>";
         }

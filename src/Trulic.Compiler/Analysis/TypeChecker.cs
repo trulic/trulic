@@ -1232,7 +1232,7 @@ public sealed partial class TypeChecker
         };
 
     private static string Described(BoundType type) =>
-        type.Identity is BoundTypeIdentity.BuiltIn { Name: "Entry" } && type.TypeArguments.Count == 2
+        MapEntry.Is(type)
             ? $"an entry of a `Map<{type.TypeArguments[0].Name.Format()}, {type.TypeArguments[1].Name.Format()}>`"
             : $"a `{type.Name.Format()}`";
 

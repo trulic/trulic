@@ -15,4 +15,4 @@ A special factory would introduce another syntax for explicit type arguments.
 Expose keys and values in the same ascending key order.
 Hash order could change the result of a fold across runs.
 The order places a constraint on key types ([ADR-0036](0036-orderable-values-for-maps-and-sort.md)).
-An entry as a single value would also need a representation for the pair and rules for how authors use it.
+A helper can take a [map entry](0139-collection-and-text-operations.md) as one value.

@@ -628,7 +628,7 @@ internal static class WireFormWriter
             case BoundTypeIdentity.BuiltIn { Name: var name }:
             {
                 var needsBase = Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(name, opaque: false);
-                return ArgumentsOf(type, analysis, activeAliases, needsBase, reads: name is "Option" or "List" or "Map");
+                return ArgumentsOf(type, analysis, activeAliases, needsBase, reads: name is "Option" or "List" or "Map" or MapEntry.TypeName);
             }
         }
         var declaration = analysis.DeclarationOf(type);
@@ -849,6 +849,16 @@ internal static class WireFormWriter
                         sb.AppendLine($"{ind}writer.WriteEndArray();");
                         return;
                     }
+                    case MapEntry.TypeName when type.TypeArguments.Count == 2:
+                        sb.AppendLine($"{ind}writer.WriteStartObject();");
+                        for (var i = 0; i < MapEntry.FieldNames.Count; i++)
+                        {
+                            var field = MapEntry.FieldNames[i];
+                            sb.AppendLine($"{ind}writer.WritePropertyName(\"{field}\");");
+                            sb.AppendLine($"{ind}{Write(type.TypeArguments[i], "value." + field, declaredType: declaredType?.TypeArguments[i])}");
+                        }
+                        sb.AppendLine($"{ind}writer.WriteEndObject();");
+                        return;
                     case "Map" when type.TypeArguments.Count == 2:
                     {
                         var entry = Local();

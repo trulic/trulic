@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.85";
+    public const string ArtifactVersion = "0.86";
 
     [DocOptional]
     [Description("Business questions and decisions. A restricted entry discloses only its status.")]
@@ -613,6 +613,9 @@ public sealed record DocFunction(
     [property: Description("The rows of other functions that took this function's outcomes. Present when the build measured them.")]
     DocCallerRows? Callers)
 {
+    [DocOptional, Description("What selected built-in operations in the disclosed rule do with order, limits and absent results. Each operation appears once, in name order.")]
+    public IReadOnlyList<DocOperation> Operations { get; init; } = [];
+
     [DocOptional, Description("Tags on the implementation, separate from parameter and return tags.")]
     public IReadOnlyList<DocTagUse> Tags { get; init; } = [];
 
@@ -622,6 +625,8 @@ public sealed record DocFunction(
     [DocOptional, Description("Limits that Trulic found in the current code and that no claim states. They are no requirements and no evidence for one. Omitted for a protected rule, and when the build found none or did not look.")]
     public IReadOnlyList<DocDiscoveredLimit> DiscoveredLimits { get; init; } = [];
 }
+
+public sealed record DocOperation(string Name, string Behavior);
 
 [Description("A limit that every result of the rule keeps in the current code. The results can stay inside it without reaching it.")]
 public sealed record DocDiscoveredLimit(

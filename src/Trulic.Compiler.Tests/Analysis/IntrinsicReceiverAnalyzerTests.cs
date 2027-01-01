@@ -91,8 +91,7 @@ public class IntrinsicReceiverAnalyzerTests
 
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
         Assert.Equal(
-            "'add' is not a member of 'Map'. 'Map' carries Keys, Length, Values, all, any, "
-            + "containsKey and 14 more (the reference lists them).",
+            "'add' is not a member of 'Map'. 'Map' carries Entries, Keys, Length, Values, all, any and 15 more (the reference lists them).",
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
         Assert.Equal(11, refusal.Location.Column);
@@ -159,7 +158,7 @@ public class IntrinsicReceiverAnalyzerTests
     }
 
     private const string StringCarries =
-        "'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).";
+        "'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).";
 
     /// <summary>
     /// The sequence members Decision #1098 refuses on a <c>String</c> and a
@@ -183,8 +182,8 @@ public class IntrinsicReceiverAnalyzerTests
             }
             """));
         var carries = kind == "String"
-            ? "Length, Reverse, Trim, all, any, contains and 14 more"
-            : "Keys, Length, Values, all, any, containsKey and 14 more";
+            ? "IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more"
+            : "Entries, Keys, Length, Values, all, any and 15 more";
         Assert.Equal(
             $"'{member}' is not a member of '{kind}'. '{kind}' carries {carries} (the reference lists them)."
                 + (IntrinsicReceivers.MigrationFor(kind, member) is { } migration ? " " + migration : ""),
@@ -228,8 +227,7 @@ public class IntrinsicReceiverAnalyzerTests
             """));
 
         Assert.Equal(
-            "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, "
-            + "contains and 14 more (the reference lists them).",
+            "'Keys' is not a member of 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them).",
             refusal.Message);
     }
 
@@ -463,8 +461,7 @@ public class IntrinsicReceiverAnalyzerTests
 
         var refusal = Assert.Single(refusals);
         Assert.Equal(
-            "'containsKey' is not a member of 'Email', an alias over 'String'. 'String' carries Length, Reverse, "
-            + "Trim, all, any, contains and 14 more (the reference lists them). "
+            "'containsKey' is not a member of 'Email', an alias over 'String'. 'String' carries IsAsciiDigit, IsAsciiHexDigit, IsAsciiLetter, IsAsciiLetterOrDigit, Length, Reverse and 19 more (the reference lists them). "
             + "Did you mean 'contains'?",
             refusal.Message);
     }

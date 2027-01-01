@@ -292,7 +292,8 @@ internal sealed partial class ExpressionEmitSession
     }
 
     private sealed record IntrinsicTypes(
-        CollectionTypes Receiver, string? Result, string? ResultElement, string? Key, Analysis.BoundType? ResultType = null)
+        CollectionTypes Receiver, string? Result, string? ResultElement, string? SelectorResult,
+        Analysis.BoundType? ResultType = null, string? OtherElement = null)
     {
         public static readonly IntrinsicTypes None = new(CollectionTypes.None, null, null, null);
 
@@ -304,9 +305,11 @@ internal sealed partial class ExpressionEmitSession
             string?[] arguments = hostMember switch
             {
                 ".Select" => [e, ResultElement],
+                ".GroupBy" => [SelectorResult],
+                ".Zip" => [OtherElement, SelectorResult],
                 ".Where" or ".Any" or ".All" or ".TrulicSum" or ".TrulicCount" => [e],
-                ".TrulicSortBy" => argumentCount == 2 ? [e] : [e, Key],
-                ".TrulicMinBy" or ".TrulicMaxBy" => [e, Key],
+                ".TrulicSortBy" => argumentCount == 2 ? [e] : [e, SelectorResult],
+                ".TrulicMinBy" or ".TrulicMaxBy" => [e, SelectorResult],
                 ".TrulicKeys" or ".TrulicValues" => [Receiver.Key, Receiver.Value],
                 ".Aggregate" => argumentCount == 2 ? [e, Result] : [e],
                 _ => [],
@@ -685,6 +688,15 @@ internal sealed partial class ExpressionEmitSession
 
     private static readonly MemberLowering[] MemberLowerings =
     [
+        new(".concat", ".Concat", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".zip", ".Zip", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".groupBy", ".GroupBy", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".Entries", ".Entries", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".indexOf", ".IndexOf", MemberLoweringRoute.Native, MemberContractOwner.Other),
+        new(".IsAsciiDigit", null, MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".IsAsciiLetter", null, MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".IsAsciiLetterOrDigit", null, MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".IsAsciiHexDigit", null, MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
         new(".add", ".Add", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
         new(".contains", ".Contains", MemberLoweringRoute.Native, MemberContractOwner.Other),
         new(".containsKey", ".ContainsKey", MemberLoweringRoute.Native, MemberContractOwner.Other),
@@ -729,6 +741,9 @@ internal sealed partial class ExpressionEmitSession
 
     private static string LowerIntrinsicConstructor(IntrinsicConstructorKind kind, IReadOnlyList<string> args) => kind switch
     {
+        IntrinsicConstructorKind.ListRange => $"{EmittedTypeNames.TrulicList}.Range({args[0]}, {args[1]})",
+        IntrinsicConstructorKind.IntegerTryParse => $"{EmittedTypeNames.TrulicString}.TryParseInteger({args[0]})",
+        IntrinsicConstructorKind.DecimalTryParse => $"{EmittedTypeNames.TrulicString}.TryParseDecimal({args[0]})",
         IntrinsicConstructorKind.ListRepeat => $"{EmittedTypeNames.TrulicList}.Repeat({args[0]}, {args[1]})",
         IntrinsicConstructorKind.BytesFromHex => $"{EmittedTypeNames.TrulicBytes}.FromHex({SoleArgument(args)})",
         IntrinsicConstructorKind.BytesFromString => $"{EmittedTypeNames.TrulicBytes}.FromUtf8({SoleArgument(args)})",
@@ -744,7 +759,8 @@ internal sealed partial class ExpressionEmitSession
     private static string SoleArgument(IReadOnlyList<string> args) => args.Count == 1 ? args[0] : "";
 
     private static string CallbackReceiver(MemberLowering lowering, string receiver, CollectionTypes types) =>
-        Analysis.IntrinsicCallSignatures.CollectionOperation(lowering.Suffix.Substring(1)) is
+        lowering.Route != MemberLoweringRoute.Native
+        && Analysis.IntrinsicCallSignatures.CollectionOperation(lowering.Suffix.Substring(1)) is
             { CallbackKind: not Analysis.CollectionCallbackKind.None }
             ? types is { Element: { } element, Text: false }
                 ? $"{EmittedTypeNames.TrulicSequence}.Elements<{element}>({receiver})"

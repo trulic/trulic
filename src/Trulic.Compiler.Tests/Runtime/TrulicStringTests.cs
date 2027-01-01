@@ -65,6 +65,14 @@ public class TrulicStringTests
     }
 
     [Fact]
+    public void IndexOf_SkipsMatchesInsideASurrogatePair()
+    {
+        Assert.Equal(Option.None<long>(), TrulicString.IndexOf(ThumbsUp, "\ud83d"));
+        Assert.Equal(Option.None<long>(), TrulicString.IndexOf(ThumbsUp, "\udc4d"));
+        Assert.Equal(Option.Some(2L), TrulicString.IndexOf(ThumbsUp + "x\udc4d", "\udc4d"));
+    }
+
+    [Fact]
     public void StartsWithAndEndsWith_DoNotSplitASurrogatePair()
     {
         Assert.False(TrulicString.StartsWith(ThumbsUp, "\ud83d"));

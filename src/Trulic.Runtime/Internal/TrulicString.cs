@@ -33,18 +33,97 @@ public static class TrulicString
     public static long Length(string value)
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
+        return CountCodePoints(value, value.Length);
+    }
+
+    private static long CountCodePoints(string value, int end)
+    {
         var count = 0;
-        for (var i = 0; i < value.Length; i++)
+        for (var i = 0; i < end; i++)
         {
             count++;
             // netstandard2.0 has no Rune/EnumerateRunes; a surrogate-pair-aware
             // scan is equivalent for counting code points (a lone surrogate
             // counts as one).
-            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            if (char.IsHighSurrogate(value[i]) && i + 1 < end && char.IsLowSurrogate(value[i + 1]))
                 i++;
         }
         return count;
     }
+
+    public static Option<long> IndexOf(string value, string part)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        if (part is null) throw new ArgumentNullException(nameof(part));
+        if (part.Length == 0) return Option.Some(0L);
+        var offset = FindPart(value, part, 0);
+        return offset < 0 ? Option.None<long>() : Option.Some(CountCodePoints(value, offset));
+    }
+
+    private static int FindPart(string value, string part, int from)
+    {
+        while (from <= value.Length - part.Length)
+        {
+            var at = value.IndexOf(part, from, StringComparison.Ordinal);
+            if (at < 0) return -1;
+            var end = at + part.Length;
+            if ((at == 0 || !SplitsPair(value, at)) && (end == value.Length || !SplitsPair(value, end)))
+                return at;
+            from = at + 1;
+        }
+        return -1;
+    }
+
+    public static bool IsAsciiDigit(string value) =>
+        value.Length == 1 && value[0] is >= '0' and <= '9';
+
+    public static bool IsAsciiLetter(string value) =>
+        value.Length == 1 && value[0] is >= 'A' and <= 'Z' or >= 'a' and <= 'z';
+
+    public static bool IsAsciiLetterOrDigit(string value) => IsAsciiLetter(value) || IsAsciiDigit(value);
+
+    public static bool IsAsciiHexDigit(string value) =>
+        IsAsciiDigit(value) || value.Length == 1 && value[0] is >= 'A' and <= 'F' or >= 'a' and <= 'f';
+
+    public static Option<long> TryParseInteger(string value)
+    {
+        var start = DigitsStart(value);
+        if (start == value.Length) return Option.None<long>();
+        for (var i = start; i < value.Length; i++)
+            if (value[i] is < '0' or > '9') return Option.None<long>();
+        return long.TryParse(value, System.Globalization.NumberStyles.AllowLeadingSign,
+            System.Globalization.CultureInfo.InvariantCulture, out var result)
+            ? Option.Some(result) : Option.None<long>();
+    }
+
+    public static Option<decimal> TryParseDecimal(string value)
+    {
+        var start = DigitsStart(value);
+        var end = value.Length;
+        var point = value.IndexOf('.');
+        if (start == end || point == start || point == end - 1)
+            return Option.None<decimal>();
+        if (point >= 0)
+            while (end > point + 1 && value[end - 1] == '0') end--;
+        var scale = point < 0 ? 0 : end - point - 1;
+        if (scale > 28) return Option.None<decimal>();
+
+        // Build the coefficient at scale zero. Decimal.TryParse can round away significant digits.
+        decimal coefficient = 0;
+        for (var i = start; i < end; i++)
+        {
+            if (i == point) continue;
+            var digit = value[i] - '0';
+            if (digit is < 0 or > 9 || coefficient > (decimal.MaxValue - digit) / 10m)
+                return Option.None<decimal>();
+            coefficient = coefficient * 10m + digit;
+        }
+        var bits = decimal.GetBits(coefficient);
+        return Option.Some(new decimal(bits[0], bits[1], bits[2], value[0] == '-', (byte)scale));
+    }
+
+    private static int DigitsStart(string value) =>
+        value.Length > 0 && value[0] is '+' or '-' ? 1 : 0;
 
     /// <summary>Tests an ordinal prefix. An empty prefix matches.</summary>
     public static bool StartsWith(string value, string prefix)
@@ -136,19 +215,12 @@ public static class TrulicString
         if (old.Length == 0) return value;
         var result = new StringBuilder(value.Length);
         var copied = 0;
-        var from = 0;
-        while (from <= value.Length - old.Length)
+        while (true)
         {
-            var at = value.IndexOf(old, from, StringComparison.Ordinal);
+            var at = FindPart(value, old, copied);
             if (at < 0) break;
-            var end = at + old.Length;
-            if ((at > 0 && SplitsPair(value, at)) || (end < value.Length && SplitsPair(value, end)))
-            {
-                from = at + 1;
-                continue;
-            }
             result.Append(value, copied, at - copied).Append(replacement);
-            copied = from = end;
+            copied = at + old.Length;
         }
         return copied == 0 ? value : result.Append(value, copied, value.Length - copied).ToString();
     }

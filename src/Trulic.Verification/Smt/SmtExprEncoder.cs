@@ -1303,6 +1303,8 @@ internal sealed class SmtExprEncoder
         return current;
     }
 
+    private const string NoCharacterAxioms = "the proof model does not inspect String code points (ADR-0028)";
+
     internal static string? RefusalReasonFor(string memberName) =>
         NameKeyedRefusals.TryGetValue(memberName, out var reason) ? reason : null;
 
@@ -1314,6 +1316,18 @@ internal sealed class SmtExprEncoder
                 + "unbounded sequence returns unknown — which reports unverified and fails the "
                 + "build rather than declining (ADR-0028)",
             ["Keys"] = MapHasNoStructure,
+            ["Entries"] = MapHasNoStructure,
+            ["groupBy"] = "the proof model does not encode groups in input order (ADR-0028)",
+            ["List.Range"] = "the proof model does not encode bounded range construction (ADR-0028)",
+            ["Integer.tryParse"] = "the proof model does not parse integer text (ADR-0028)",
+            ["Decimal.tryParse"] = "the proof model does not parse decimal text (ADR-0028)",
+            ["zip"] = "the proof model has no selector over pairs of list elements (ADR-0028)",
+            ["concat"] = "the proof model does not encode list concatenation (ADR-0028)",
+            ["indexOf"] = "the proof model does not encode the first matching position (ADR-0028)",
+            ["IsAsciiDigit"] = NoCharacterAxioms,
+            ["IsAsciiLetter"] = NoCharacterAxioms,
+            ["IsAsciiLetterOrDigit"] = NoCharacterAxioms,
+            ["IsAsciiHexDigit"] = NoCharacterAxioms,
             ["Values"] = MapHasNoStructure,
             ["toLower"] = NoCaseAxioms,
             ["toUpper"] = NoCaseAxioms,

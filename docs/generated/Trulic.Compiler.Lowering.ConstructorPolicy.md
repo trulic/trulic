@@ -8,7 +8,7 @@ _Project: `src/Trulic.Compiler`_
 
 - a value precedes the two Zone calls · `ConstructorsOf` · verified
 
-**Evidence in this build** · source `c4d4bd6c87c9`
+**Evidence in this build** · source `561451ec5a8d`
 
 - **Build:** passed
 - **Examples:** 2 passed ([ConstructorsOf](Trulic.Compiler.Lowering.ConstructorPolicy.md#/declarations/function/436f6e7374727563746f72734f66) 2)
@@ -27,7 +27,7 @@ Only this module uses these declarations: another module cannot import them, and
 
 **Type:** List\<[BuiltInMember](Trulic.Compiler.Lowering.ConstructorPolicy.md#/declarations/shape/4275696c74496e4d656d626572)\>
 
-**Defined as:** `[BuiltInMember { Owner: "List", Name: "Repeat", Call: Some(IntrinsicConstructorKind.ListRepeat), Arity: Some(2), Denotes: None }, BuiltInMember { Owner: "Bytes", Name: "FromHex", Call: Some(IntrinsicConstructorKind.BytesFromHex), Arity: None, Denotes: Some("Bytes") }, BuiltInMember { Owner: "Bytes", Name: "FromString", Call: Some(IntrinsicConstructorKind.BytesFromString), Arity: None, Denotes: Some("Bytes") }, BuiltInMember { Owner: "Bytes", Name: "Empty", Call: None, Arity: Some(0), Denotes: Some("Bytes") }, BuiltInMember { Owner: "Uuid", Name: "Empty", Call: None, Arity: Some(0), Denotes: Some("Uuid") }, BuiltInMember { Owner: "Zone", Name: "Utc", Call: None, Arity: Some(0), Denotes: Some("Zone") }, BuiltInMember { Owner: "Zone", Name: "FixedOffset", Call: Some(IntrinsicConstructorKind.ZoneFixedOffset), Arity: Some(2), Denotes: Some("Zone") }, BuiltInMember { Owner: "Zone", Name: "Of", Call: Some(IntrinsicConstructorKind.ZoneOf), Arity: Some(1), Denotes: Some("Zone") }, BuiltInMember { Owner: "CalendarDuration", Name: "Of", Call: Some(IntrinsicConstructorKind.CalendarDurationOf), Arity: Some(3), Denotes: Some("CalendarDuration") }, BuiltInMember { Owner: "CalendarDuration", Name: "Years", Call: Some(IntrinsicConstructorKind.CalendarDurationYears), Arity: Some(1), Denotes: Some("CalendarDuration") }, BuiltInMember { Owner: "CalendarDuration", Name: "Months", Call: Some(IntrinsicConstructorKind.CalendarDurationMonths), Arity: Some(1), Denotes: Some("CalendarDuration") }, BuiltInMember { Owner: "CalendarDuration", Name: "Days", Call: Some(IntrinsicConstructorKind.CalendarDurationDays), Arity: Some(1), Denotes: Some("CalendarDuration") }]`
+**Defined as:** `[BuiltInMember { Owner: "List", Name: "Range", Call: Some(IntrinsicConstructorKind.ListRange), Arity: Some(2), Denotes: None }, BuiltInMember { Owner: "Integer", Name: "tryParse", Call: Some(IntrinsicConstructorKind.IntegerTryParse), Arity: Some(1), Denotes: None }, BuiltInMember { Owner: "Decimal", Name: "tryParse", Call: Some(IntrinsicConstructorKind.DecimalTryParse), Arity: Some(1), Denotes: None }, BuiltInMember { Owner: "List", Name: "Repeat", Call: Some(IntrinsicConstructorKind.ListRepeat), Arity: Some(2), Denotes: None }, BuiltInMember { Owner: "Bytes", Name: "FromHex", Call: Some(IntrinsicConstructorKind.BytesFromHex), Arity: None, Denotes: Some("Bytes") }, BuiltInMember { Owner: "Bytes", Name: "FromString", Call: Some(IntrinsicConstructorKind.BytesFromString), Arity: None, Denotes: Some("Bytes") }, BuiltInMember { Owner: "Bytes", Name: "Empty", Call: None, Arity: Some(0), Denotes: Some("Bytes") }, BuiltInMember { Owner: "Uuid", Name: "Empty", Call: None, Arity: Some(0), Denotes: Some("Uuid") }, BuiltInMember { Owner: "Zone", Name: "Utc", Call: None, Arity: Some(0), Denotes: Some("Zone") }, BuiltInMember { Owner: "Zone", Name: "FixedOffset", Call: Some(IntrinsicConstructorKind.ZoneFixedOffset), Arity: Some(2), Denotes: Some("Zone") }, BuiltInMember { Owner: "Zone", Name: "Of", Call: Some(IntrinsicConstructorKind.ZoneOf), Arity: Some(1), Denotes: Some("Zone") }, BuiltInMember { Owner: "CalendarDuration", Name: "Of", Call: Some(IntrinsicConstructorKind.CalendarDurationOf), Arity: Some(3), Denotes: Some("CalendarDuration") }, BuiltInMember { Owner: "CalendarDuration", Name: "Years", Call: Some(IntrinsicConstructorKind.CalendarDurationYears), Arity: Some(1), Denotes: Some("CalendarDuration") }, BuiltInMember { Owner: "CalendarDuration", Name: "Months", Call: Some(IntrinsicConstructorKind.CalendarDurationMonths), Arity: Some(1), Denotes: Some("CalendarDuration") }, BuiltInMember { Owner: "CalendarDuration", Name: "Days", Call: Some(IntrinsicConstructorKind.CalendarDurationDays), Arity: Some(1), Denotes: Some("CalendarDuration") }]`
 
 <a id="/declarations/enum/496e7472696e736963436f6e7374727563746f724b696e64"></a>
 
@@ -35,15 +35,18 @@ Only this module uses these declarations: another module cannot import them, and
 
 | Member | Value | Wire string |
 |---|---|---|
-| `ListRepeat` | 0 | `ListRepeat` |
-| `BytesFromHex` | 1 | `BytesFromHex` |
-| `BytesFromString` | 2 | `BytesFromString` |
-| `ZoneFixedOffset` | 3 | `ZoneFixedOffset` |
-| `ZoneOf` | 4 | `ZoneOf` |
-| `CalendarDurationOf` | 5 | `CalendarDurationOf` |
-| `CalendarDurationYears` | 6 | `CalendarDurationYears` |
-| `CalendarDurationMonths` | 7 | `CalendarDurationMonths` |
-| `CalendarDurationDays` | 8 | `CalendarDurationDays` |
+| `ListRange` | 0 | `ListRange` |
+| `IntegerTryParse` | 1 | `IntegerTryParse` |
+| `DecimalTryParse` | 2 | `DecimalTryParse` |
+| `ListRepeat` | 3 | `ListRepeat` |
+| `BytesFromHex` | 4 | `BytesFromHex` |
+| `BytesFromString` | 5 | `BytesFromString` |
+| `ZoneFixedOffset` | 6 | `ZoneFixedOffset` |
+| `ZoneOf` | 7 | `ZoneOf` |
+| `CalendarDurationOf` | 8 | `CalendarDurationOf` |
+| `CalendarDurationYears` | 9 | `CalendarDurationYears` |
+| `CalendarDurationMonths` | 10 | `CalendarDurationMonths` |
+| `CalendarDurationDays` | 11 | `CalendarDurationDays` |
 
 <a id="/declarations/shape/4275696c74496e4d656d626572"></a>
 

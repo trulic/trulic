@@ -120,6 +120,7 @@ public class DocsSnippetsCompilationTests
         "docs/guide/language/arithmetic.md#Shop.Shares",
         "docs/guide/language/branching.md#Shop.Shipping",
         "docs/guide/language/capabilities.md#Shop.Offers",
+        "docs/guide/language/collections.md#Shop.Invoice",
         "docs/guide/language/collections.md#Shop.Prices",
         "docs/guide/complexity.md#Shop.ReturnWindow",
         "docs/guide/configuration.md#Shop.PickupFee",
@@ -486,6 +487,7 @@ public class DocsSnippetsCompilationTests
         ("docs/guide/language/arithmetic.md#Shop.Shares", 4),
         ("docs/guide/language/branching.md#Shop.Shipping", 7),
         ("docs/guide/language/capabilities.md#Shop.Offers", 3),
+        ("docs/guide/language/collections.md#Shop.Invoice", 6),
         ("docs/guide/language/collections.md#Shop.Prices", 19),
         ("docs/guide/complexity.md#Shop.ReturnWindow", 6),
         ("docs/guide/configuration.md#Shop.PickupFee", 2),
@@ -556,7 +558,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.LetUseLands", 1),
         ("docs/language-reference.md#Docs.LetUses", 1),
         ("docs/language-reference.md#Docs.Mail", 2),
-        ("docs/language-reference.md#Docs.MapEntries", 2),
+        ("docs/language-reference.md#Docs.MapEntries", 3),
         ("docs/language-reference.md#Docs.MapLiteral", 1),
         // §3.10's guard (#1360): a `Some` row reads the payload, a `None` row
         // takes the early return.
