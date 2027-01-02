@@ -36,6 +36,9 @@ internal sealed class IncrementalAnalysis
     private readonly Lazy<HashSet<string>> _checkCalledFunctions;
     private readonly Lazy<HashSet<string>> _constantCalledFunctions;
     private readonly Lazy<HashSet<string>> _emitAffectedModules;
+    private readonly Lazy<IReadOnlyDictionary<string, ProjectBoundaries.Project>?> _projectOf;
+    private readonly Lazy<Config.TrulicProjectConfig?> _effectiveConfig;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int ModuleIndex, int DeclarationIndex), (bool Fails, bool Escapes)> _baselineCanFail = new();
 
     [Flags]
     internal enum ScopeFeatureFlags
@@ -296,6 +299,59 @@ internal sealed class IncrementalAnalysis
             _calls.Value, _calls.Value.Edges.Keys.Where(key => key.StartsWith(CallGraph.CheckNodePrefix, StringComparison.Ordinal))));
         _constantCalledFunctions = new Lazy<HashSet<string>>(ComputeConstantCalledFunctions);
         _emitAffectedModules = new Lazy<HashSet<string>>(() => ComputeEmitAffectedModules(baseline.Modules));
+        _projectOf = new Lazy<IReadOnlyDictionary<string, ProjectBoundaries.Project>?>(() => projects?.ByModule(baseline.Modules, modulePaths));
+        _effectiveConfig = new Lazy<Config.TrulicProjectConfig?>(() => projects is not null ? projects.WithReferencePrefixes(config, baseline.Modules, modulePaths) : config);
+    }
+
+    internal IReadOnlyDictionary<string, ProjectBoundaries.Project>? ProjectOf => _projectOf.Value;
+
+    internal Config.TrulicProjectConfig? EffectiveConfig => _effectiveConfig.Value;
+
+    /// <summary>Whether a body-only edit to <paramref name="changedFn"/> in the referenced module at
+    /// <paramref name="moduleIndex"/> (already validated incrementally by its own project with no errors)
+    /// cannot affect any semantic diagnostic of this project's own modules.</summary>
+    internal bool CanSkipReferencedFunctionEdit(int moduleIndex, FunctionDeclarationSyntax changedFn)
+    {
+        if (Unavailable is not null || (uint)moduleIndex >= (uint)_written.Count)
+            return false;
+        if (_baseline.Decisions != DecisionIndex.Empty)
+            return false;
+        if (changedFn.Name is not { } fnName)
+            return false;
+        var module = _written[moduleIndex];
+        var qualified = $"{module.Name}.{fnName}";
+        if ((ScopeFeatures & ScopeFeatureFlags.HasTag) != 0
+            && (_tagAffectedModules.Value.Contains(module.Name)
+                || _tagCalledFunctions.Value.Contains(qualified)))
+            return false;
+        if (ContainsKind(changedFn.Node.Green, SyntaxKind.TagApplication))
+            return false;
+        if (ContainsKind(changedFn.Node.Green, SyntaxKind.EmitStatement)
+            || _emitAffectedModules.Value.Contains(module.Name))
+            return false;
+        if (_checkCalledFunctions.Value.Contains(qualified)
+            || _constantCalledFunctions.Value.Contains(qualified))
+            return false;
+        if ((ScopeFeatures & ScopeFeatureFlags.HasTransitions) != 0)
+        {
+            var governed = _governedSymbolNames.Value;
+            if (GreenTouchesGoverned(changedFn.Node.Green, governed))
+                return false;
+            if (VariantDomains.TryModuleSyntax(module) is { } syntax)
+            {
+                foreach (var decl in syntax.Declarations)
+                {
+                    if (decl is FunctionDeclarationSyntax writtenFn
+                        && string.Equals(writtenFn.Name, fnName, StringComparison.Ordinal))
+                    {
+                        if (GreenTouchesGoverned(writtenFn.Node.Green, governed))
+                            return false;
+                        break;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     internal System.Collections.Immutable.ImmutableArray<Hir.BoundDecl> StrippedBaselineDeclarationsOf(int moduleIndex) =>
@@ -684,8 +740,16 @@ internal sealed class IncrementalAnalysis
                 BindingUseAnalyzer.CallCanFail(function, home, _baseline.Analyses!.TryFor, name => SemanticAnalyzer.UnreachableArms(
                     [.. reports.Where(report => string.Equals(report.ModuleName, name, StringComparison.Ordinal)).Select(report => report.Diagnostic)]));
             var before = _baseline.Analyses!.For(written);
-            return CanFail((FunctionDeclarationSyntax)writtenFn, before, _baseline.ModuleDiagnostics)
-                    == CanFail(changedFn, before.WithSingleFunction(changed, modules, changedFn), diagnostics)
+            var key = (moduleIndex, declarationIndex);
+            var beforeCanFail = _baselineCanFail.GetOrAdd(
+                key,
+                _ => CanFail((FunctionDeclarationSyntax)writtenFn, before, _baseline.ModuleDiagnostics));
+            var afterAnalysis = analysis.Analyses?.TryFor(skeleton);
+            var afterFn = afterAnalysis is not null && VariantDomains.TryModuleSyntax(skeleton)?.Declarations[declarationIndex] is FunctionDeclarationSyntax skelFn
+                ? skelFn
+                : changedFn;
+            var afterCanFail = CanFail(afterFn, afterAnalysis ?? before.WithSingleFunction(changed, modules, changedFn), diagnostics);
+            return beforeCanFail == afterCanFail
                 ? null : $"the change decides whether a call to {changed.Name}.{changedFn.Name} can fail";
         }
     }

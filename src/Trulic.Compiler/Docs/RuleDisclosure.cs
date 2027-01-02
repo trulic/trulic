@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Docs;
 /// hide the same parts.</summary>
 internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module, BoundFunctionDecl function)
 {
-    private readonly Dictionary<SyntaxNode, bool> _foldBinders = [];
+    private Dictionary<SyntaxNode, bool>? _foldBinders;
     private readonly HashSet<string> _names = DocRowDisclosure.RedactingParameters(function, redaction.Tags);
 
     /// <summary>Whether a tag of the return hides each result.</summary>
@@ -132,11 +132,11 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
     private bool ReadsUnder(BoundNode node, HashSet<string> hidden)
     {
         if (DocRowDisclosure.ReadsHiddenAt(node, hidden, redaction.Results, module, redaction.Fields)
-            || _foldBinders.Count > 0 && node is BoundExpr value && redaction.Results.HidesFoldRead(function, value))
+            || _foldBinders is { Count: > 0 } && node is BoundExpr value && redaction.Results.HidesFoldRead(function, value))
             return true;
         switch (node)
         {
-            case BoundMemberAccess member when _foldBinders.Count > 0 && !IsNamePath(member.Object):
+            case BoundMemberAccess member when _foldBinders is { Count: > 0 } && !IsNamePath(member.Object):
                 return ReadsUnder(member.Object, hidden);
             case BoundMemberAccess member:
                 return redaction.Results.AnyRead(module, member, read =>
@@ -178,18 +178,19 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
         // A protected value can choose a case or the number of children without supplying any payload.
         var hidesResult = fold.InputNodes(module, match.Subject).Any(node => node.Case is null
             && (Reads(node.Value, bound) || redaction.CallsProtectedDecision(module, node.Value)));
+        var foldBinders = _foldBinders ??= [];
         foreach (var arm in match.Arms)
         {
             var names = Binders(arm.Pattern);
             foreach (var binder in arm.Pattern.Binders)
             {
                 if (hidden && !children.Contains(binder.Syntax)) names.Add(binder.Name);
-                _foldBinders[binder.Syntax] = names.Contains(binder.Name);
+                foldBinders[binder.Syntax] = names.Contains(binder.Name);
             }
             hidesResult |= Reads(arm.Body, With(bound, names));
         }
         foreach (var child in children)
-            _foldBinders[child] |= hidesResult;
+            foldBinders[child] |= hidesResult;
     }
 
     /// <summary>Whether a page hides <paramref name="pattern"/>, whose subject is protected when <paramref name="subject"/>
@@ -199,9 +200,17 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
         if (pattern is BoundWildcardPattern)
             return false;
         if (!subject) bound.UnionWith(Binders(pattern));
-        foreach (var binder in pattern.Binders)
-            if (_foldBinders.TryGetValue(binder.Syntax, out var hidden) ? hidden : subject)
+        if (_foldBinders is { Count: > 0 } foldBinders)
+        {
+            foreach (var binder in pattern.Binders)
+                if (foldBinders.TryGetValue(binder.Syntax, out var hidden) ? hidden : subject)
+                    bound.Add(binder.Name);
+        }
+        else if (subject)
+        {
+            foreach (var binder in pattern.Binders)
                 bound.Add(binder.Name);
+        }
         return subject;
     }
 

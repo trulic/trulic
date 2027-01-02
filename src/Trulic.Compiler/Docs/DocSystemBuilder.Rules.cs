@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -11,18 +10,15 @@ public static partial class DocSystemBuilder
 {
     private static IReadOnlyList<DocOperation> OperationsOf(ModuleScope scope, BoundFunctionDecl function)
     {
-        if (scope.Context.Evaluator.Program.Function(scope.Name, function.Name)?.Core.Body is not { } body)
+        if (function.Body is not { } body)
             return [];
-        var operations = new SortedDictionary<string, DocOperation>(StringComparer.Ordinal);
-        foreach (var expression in CoreWalk.DescendantsAndSelf(body.Block))
+        var analysis = scope.Hir.Analysis;
+        SortedDictionary<string, DocOperation>? operations = null;
+        void Record(string name)
         {
-            if (expression is CoreSetLiteral)
-                operations["Set"] = new DocOperation("Set", "A set keeps one copy of each value in ascending order.");
-            if (expression is not CoreIntrinsicCall call) continue;
-            var name = call.Owner?.Identity is BoundTypeIdentity.BuiltIn owner
-                ? owner.Name + "." + call.Name : call.Name;
             var behavior = name switch
             {
+                "Set" => "A set keeps one copy of each value in ascending order.",
                 "Set.Values" => "The list contains each value once in ascending order.",
                 "Set.Length" => "The count includes each distinct value once.",
                 "Set.contains" => "The result is true if the set contains the value.",
@@ -45,9 +41,51 @@ public static partial class DocSystemBuilder
                     "The text must contain exactly one character of this class.",
                 _ => null,
             };
-            if (behavior is not null) operations[name] = new DocOperation(name, behavior);
+            if (behavior is not null)
+                (operations ??= new(StringComparer.Ordinal))[name] = new DocOperation(name, behavior);
         }
-        return [.. operations.Values];
+
+        string QualifiedName(BoundType? owner, string member)
+        {
+            var resolved = owner is null ? null : analysis.ResolveBaseType(owner)?.Base ?? owner;
+            return resolved?.Identity is BoundTypeIdentity.BuiltIn builtIn
+                ? builtIn.Name + "." + member
+                : member;
+        }
+
+        foreach (var node in HirWalk.DescendantsAndSelf(body))
+        {
+            switch (node)
+            {
+                case BoundSet:
+                    Record("Set");
+                    break;
+                case BoundMemberAccess member:
+                    if (member.Object.Type is { } receiver
+                        && analysis.ResolveBaseType(receiver) is { Base.Identity: BoundTypeIdentity.BuiltIn builtIn } resolved
+                        && !(resolved.AliasHops > 0 && member.Member == "Value" && !MapEntry.Is(resolved.Base))
+                        && !analysis.DeclaresMember(receiver, member.Member))
+                    {
+                        Record(builtIn.Name + "." + member.Member);
+                    }
+                    break;
+                case BoundCall call:
+                    switch (call.Target)
+                    {
+                        case BoundIntrinsicSymbol intrinsic when HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Symbol: BoundIntrinsicSymbol } method:
+                            Record(QualifiedName(call.ReceiverType ?? method.Object.Type, intrinsic.Name));
+                            break;
+                        case BoundIntrinsicSymbol intrinsic:
+                            Record(QualifiedName(call.ReceiverType, intrinsic.Name));
+                            break;
+                        case BoundMemberSymbol member:
+                            Record(QualifiedName(member.Owner ?? call.ReceiverType, member.Name));
+                            break;
+                    }
+                    break;
+            }
+        }
+        return operations is null ? [] : [.. operations.Values];
     }
 
     private static DocRule? Rule(ModuleScope scope, BoundFunctionDecl function, string target)

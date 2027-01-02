@@ -458,8 +458,10 @@ public sealed class TrulicWorkspace
             _symbolGraph = null;
             var existing = _documents.GetValueOrDefault(uri);
             var edit = DocumentTransitions.Edit(existing?.Lifecycle ?? Document.Absent);
-            _documents[uri] = ParseAndAnalyze(uri, content, edit.Value, version, existing?.DiskContent);
-            ReanalyzeAll();
+            var nextState = ParseAndAnalyze(uri, content, edit.Value, version, existing?.DiskContent);
+            _documents[uri] = nextState;
+            if (!TryReanalyzeSingleProjectEdit(uri, existing, nextState))
+                ReanalyzeAll();
         }
     }
 
@@ -669,7 +671,8 @@ public sealed class TrulicWorkspace
         IncrementalAnalysis Scope,
         IReadOnlyList<BoundModule> Hir,
         Dictionary<string, SymbolTable> Tables,
-        IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics);
+        IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
+        HashSet<(string Module, string Name)> InjectedErrors);
 
     private sealed class SingleReplacedBoundList(
         IReadOnlyList<BoundModule> baseline,
@@ -678,9 +681,14 @@ public sealed class TrulicWorkspace
     {
         private BoundModule? _replaced;
 
+        internal IReadOnlyList<BoundModule> Baseline => baseline;
+        internal int ReplacedIndex => replacedIndex;
+
         public int Count => baseline.Count;
 
         public BoundModule this[int index] => index == replacedIndex ? GetReplaced() : baseline[index];
+
+        internal bool IsLazyAt(int index) => index == replacedIndex && System.Threading.Volatile.Read(ref _replaced) is null;
 
         private BoundModule GetReplaced()
         {
@@ -698,8 +706,17 @@ public sealed class TrulicWorkspace
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
+
+    private static SingleReplacedBoundList ReplaceBoundAt(
+        IReadOnlyList<BoundModule> current, int index, Func<BoundModule> buildReplaced)
+    {
+        var baseList = current is SingleReplacedBoundList prev && prev.ReplacedIndex == index
+            ? prev.Baseline
+            : current;
+        return new SingleReplacedBoundList(baseList, index, buildReplaced);
+    }
     private Dictionary<string, AnalysisScope> _projectScopes = new(StringComparer.Ordinal);
-    private IReadOnlyList<string> _analyzedUris = [];
+    private List<string> _analyzedUris = [];
     private IReadOnlyDictionary<string, SourceModule> _analyzedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
     private IReadOnlySet<string> _readOnlyUris = new HashSet<string>(StringComparer.Ordinal);
 
@@ -808,19 +825,16 @@ public sealed class TrulicWorkspace
         var scope = new List<ScopeModule>(state.Run.Count);
         for (var i = 0; i < state.Run.Count; i++)
         {
-            var bound = state.Hir is { } hir && i < hir.Modules.Count ? hir.Modules[i] : null;
-            scope.Add(new ScopeModule(state.Run[i].Uri, state.Run[i].Source, bound)
-            {
-                Version = _documents.GetValueOrDefault(state.Run[i].Uri)?.Version,
-            });
+            var item = state.Run[i];
+            var version = _documents.TryGetValue(item.Uri, out var runDoc) ? runDoc.Version : null;
+            scope.Add(CreateScopeModule(item.Uri, item.Source, state.Hir, i, version));
         }
-        var documents = _documents
-            .Where(d => d.Value.Source is not null)
-            .Select(d => new ScopeModule(d.Key, d.Value.Source!, d.Value.Hir is { } hir ? hir.Modules[hir.Index] : null)
-            {
-                Version = d.Value.Version,
-            })
-            .ToList();
+        var documents = new List<ScopeModule>(_documents.Count);
+        foreach (var (docUri, docState) in _documents)
+        {
+            if (docState.Source is not { } docSource) continue;
+            documents.Add(CreateScopeModule(docUri, docSource, docState.Hir, docState.Hir?.Index ?? -1, docState.Version));
+        }
         return new DocumentSnapshot(
             uri,
             state.Content,
@@ -835,6 +849,22 @@ public sealed class TrulicWorkspace
             IsReadOnlyLocked(uri),
             scope,
             documents) { Decisions = state.Decisions };
+    }
+
+    private static ScopeModule CreateScopeModule(
+        string uri,
+        SourceModule source,
+        (IReadOnlyList<BoundModule> Modules, int Index)? hir,
+        int index,
+        int? version)
+    {
+        if (hir is { } h && (uint)index < (uint)h.Modules.Count)
+        {
+            if (h.Modules is SingleReplacedBoundList lazy && lazy.IsLazyAt(index))
+                return new ScopeModule(uri, source, () => lazy[index]) { Version = version };
+            return new ScopeModule(uri, source, h.Modules[index]) { Version = version };
+        }
+        return new ScopeModule(uri, source, (BoundModule?)null) { Version = version };
     }
 
     /// <summary>The analysis of <paramref name="draft"/> as the text of <paramref name="uri"/>, read with the modules
@@ -960,6 +990,357 @@ public sealed class TrulicWorkspace
         {
             return null;
         }
+    }
+
+    private static bool HasErrorDiagnostics(IReadOnlyList<Diagnostic> diagnostics)
+    {
+        for (var i = 0; i < diagnostics.Count; i++)
+            if (diagnostics[i].Severity == DiagnosticSeverity.Error)
+                return true;
+        return false;
+    }
+
+    private static bool HasErrorDiagnostics(IReadOnlyList<ModuleDiagnostic> diagnostics)
+    {
+        for (var i = 0; i < diagnostics.Count; i++)
+            if (diagnostics[i].Diagnostic.Severity == DiagnosticSeverity.Error)
+                return true;
+        return false;
+    }
+
+    /// <summary>Fast path for editing one parsed document in an owned project without re-planning or re-analyzing
+    /// unchanged projects, and without redundantly re-analyzing referencing projects when the edit is a clean
+    /// incremental body/verify/trivia edit.</summary>
+    private bool TryReanalyzeSingleProjectEdit(string uri, DocumentState? previous, DocumentState current)
+    {
+        if (_projects is not { } set
+            || previous?.Module is not { } prevMod
+            || current.Module is not { } currMod
+            || !string.Equals(prevMod.Name, currMod.Name, StringComparison.Ordinal)
+            || UriToPath(uri) is not { } path
+            || set.ProjectAt(path) is not { } project
+            || !set.Owns(project)
+            || !Admits(project, path)
+            || !_projectRunCache.TryGetValue(project.Directory, out var cached)
+            || cached.Incremental is null
+            || cached.Pass2 is null
+            || cached.CachedRefFailures is null)
+            return false;
+
+        // Collect every other owned project that references this project and verify each can safely skip re-analysis.
+        List<(TrulicRoot Project, CachedProjectRun Cached, int RefIdx)>? referencers = null;
+        foreach (var other in set.Owned)
+        {
+            if (ReferenceEquals(other, project)) continue;
+            var referencesProject = false;
+            foreach (var reference in other.References)
+            {
+                if (ProjectFolders.SamePath(reference.Project.Directory, project.Directory))
+                {
+                    referencesProject = true;
+                    break;
+                }
+            }
+            if (!referencesProject) continue;
+
+            if (HasErrorDiagnostics(previous.ParseDiagnostics)
+                || HasErrorDiagnostics(current.ParseDiagnostics)
+                || HasErrorDiagnostics(cached.ModuleDiagnostics)
+                || !_projectRunCache.TryGetValue(other.Directory, out var cachedRef)
+                || cachedRef.Incremental is null
+                || cachedRef.Pass2 is null
+                || cachedRef.CachedRefFailures is null
+                || cachedRef.Incremental.Scope.Baseline.Decisions != DecisionIndex.Empty)
+                return false;
+
+            var refIdx = -1;
+            for (var i = cachedRef.OwnCount; i < cachedRef.RunInputs.Length; i++)
+            {
+                if (string.Equals(cachedRef.RunInputs[i].Uri, uri, StringComparison.Ordinal))
+                {
+                    if (!string.Equals(cachedRef.RunInputs[i].State.Module?.Name, currMod.Name, StringComparison.Ordinal))
+                        return false;
+                    refIdx = i;
+                    break;
+                }
+            }
+            if (refIdx < 0)
+                return false;
+
+            (referencers ??= []).Add((other, cachedRef, refIdx));
+        }
+
+        // Locate the single replaced own file inside the cached run inputs.
+        var ownIdx = -1;
+        for (var i = 0; i < cached.OwnCount; i++)
+        {
+            if (string.Equals(cached.RunInputs[i].Uri, uri, StringComparison.Ordinal))
+            {
+                ownIdx = i;
+                break;
+            }
+        }
+        if (ownIdx < 0)
+            return false;
+
+        var runInputs = (ProjectFile[])cached.RunInputs.Clone();
+        runInputs[ownIdx] = new ProjectFile(uri, current, path);
+        var modules = new List<ParsedModule>(runInputs.Length);
+        var uris = new List<string>(runInputs.Length);
+        for (var i = 0; i < runInputs.Length; i++)
+        {
+            var m = runInputs[i].State.Module;
+            if (m is null) return false;
+            modules.Add(m);
+            uris.Add(runInputs[i].Uri);
+        }
+
+        if (!TryAnalyzeWithBaseline(
+            cached.Incremental, cached.Complete, modules, uris, project.Config,
+            out var incTables, out var incModules, out var incDiagnostics, out var incHir, out var incRewrites,
+            out var incResult))
+            return false;
+
+        var resultModules = incModules.Count == modules.Count ? incModules : modules;
+        var pResolvedMod = ownIdx < resultModules.Count ? resultModules[ownIdx] : currMod;
+
+        if (referencers is not null)
+        {
+            if (HasErrorDiagnostics(incDiagnostics))
+                return false;
+
+            Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax? changedFn = null;
+            if (incResult is { ChangedDeclarationIndex: >= 0 } res)
+            {
+                changedFn = VariantDomains.TryModuleSyntax(pResolvedMod)?.Declarations[res.ChangedDeclarationIndex]
+                    as Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax;
+                if (changedFn is null)
+                    return false;
+            }
+
+            foreach (var (_, cachedRef, refIdx) in referencers)
+            {
+                if (refIdx >= cachedRef.ResultModules.Count
+                    || !string.Equals(cachedRef.ResultModules[refIdx].Name, pResolvedMod.Name, StringComparison.Ordinal))
+                    return false;
+                if (changedFn is not null
+                    && !cachedRef.Incremental!.Scope.CanSkipReferencedFunctionEdit(refIdx, changedFn))
+                    return false;
+            }
+        }
+
+        var prevPass2 = cached.Pass2;
+        var analyzedRun = prevPass2.AnalyzedRun is (string Uri, SourceModule Source)[] arr
+            ? ((string Uri, SourceModule Source)[])arr.Clone()
+            : prevPass2.AnalyzedRun.ToArray();
+        analyzedRun[ownIdx] = (uri, current.Source!);
+
+        var scope = prevPass2.Scope with { Modules = resultModules };
+        var buildScope = prevPass2.BuildScope with { Modules = resultModules };
+
+        var findings = new Dictionary<string, List<Diagnostic>>(cached.OwnCount * 2, StringComparer.Ordinal);
+        var ownLists = new List<Diagnostic>[cached.OwnCount];
+        var projectWideNull = new List<Diagnostic>();
+        for (var i = 0; i < cached.OwnCount; i++)
+        {
+            var list = new List<Diagnostic>();
+            ownLists[i] = list;
+            findings[modules[i].Name] = list;
+            findings[NameAt(resultModules, modules, i)] = list;
+        }
+        foreach (var found in incDiagnostics)
+        {
+            if (found.ModuleName is null)
+                projectWideNull.Add(found.Diagnostic);
+            else if (findings.TryGetValue(found.ModuleName, out var list))
+                list.Add(found.Diagnostic);
+        }
+        var ownDiagnostics = new IReadOnlyList<Diagnostic>[cached.OwnCount];
+        for (var i = 0; i < cached.OwnCount; i++)
+            ownDiagnostics[i] = ownLists[i].Count <= 1 ? ownLists[i] : [.. ownLists[i].Distinct()];
+
+        var projectWideBase = projectWideNull.Count == 0
+            ? prevPass2.OwnClashes
+            : prevPass2.OwnClashes.Count == 0
+                ? (IReadOnlyList<Diagnostic>)projectWideNull
+                : [.. projectWideNull, .. prevPass2.OwnClashes];
+
+        var nextPass2 = new CachedPass2(scope, buildScope, analyzedRun, ownDiagnostics, prevPass2.OwnClashes, projectWideBase);
+        _projectRunCache[project.Directory] = cached with
+        {
+            RunInputs = runInputs,
+            ResultModules = resultModules,
+            ModuleDiagnostics = incDiagnostics,
+            Hir = incHir,
+            PreconditionRewrites = incRewrites,
+            Tables = incTables,
+            Pass2 = nextPass2,
+        };
+
+        foreach (var name in scope.Owned)
+            _projectScopes[name] = scope;
+        var refFailures = cached.CachedRefFailures;
+        for (var i = 0; i < cached.OwnCount; i++)
+        {
+            var ownUri = runInputs[i].Uri;
+            _scopeByUri[ownUri] = buildScope;
+            var prevDoc = i == ownIdx ? previous : _documents[ownUri];
+            var baseDoc = i == ownIdx ? current : prevDoc;
+            var docDiagnostics = CombineDiagnostics(baseDoc.ParseDiagnostics, ownDiagnostics[i], projectWideBase, refFailures);
+            var docSymbolTable = incTables.GetValueOrDefault(baseDoc.Module!.Name);
+            (IReadOnlyList<BoundModule> Modules, int Index)? docHir = i < incHir.Count ? (incHir, i) : null;
+            IReadOnlyList<PreconditionRewrite> docRewrites = incRewrites is not null && i < incRewrites.Count ? incRewrites[i] : [];
+
+            _documents[ownUri] = baseDoc with
+            {
+                Diagnostics = docDiagnostics,
+                SymbolTable = docSymbolTable,
+                Hir = docHir,
+                Run = analyzedRun,
+                Decisions = cached.Decisions,
+                PreconditionRewrites = docRewrites,
+            };
+            if (!prevDoc.Diagnostics.SequenceEqual(docDiagnostics))
+                _changedDiagnostics.Add(ownUri);
+        }
+
+        // Propagate the updated reference slot to every referencing owned project without re-running analysis.
+        if (referencers is not null)
+        {
+            var pModuleTable = incTables.GetValueOrDefault(currMod.Name);
+            foreach (var (refProject, cachedRef, refIdx) in referencers)
+            {
+                var qRunInputs = (ProjectFile[])cachedRef.RunInputs.Clone();
+                qRunInputs[refIdx] = new ProjectFile(uri, current, path);
+
+                var qResultModules = cachedRef.ResultModules is ParsedModule[] rm
+                    ? (ParsedModule[])rm.Clone()
+                    : cachedRef.ResultModules.ToArray();
+                qResultModules[refIdx] = pResolvedMod;
+
+                var qPrevPass2 = cachedRef.Pass2!;
+                var qAnalyzedRun = qPrevPass2.AnalyzedRun is (string Uri, SourceModule Source)[] qArr
+                    ? ((string Uri, SourceModule Source)[])qArr.Clone()
+                    : qPrevPass2.AnalyzedRun.ToArray();
+                qAnalyzedRun[refIdx] = (uri, current.Source!);
+
+                var qHir = ReplaceBoundAt(cachedRef.Hir, refIdx, () => incHir[ownIdx]);
+
+                // Only rebuild symbol tables in the referencing project when an own module imports the edited module.
+                var qTables = cachedRef.Tables;
+                var hasOwnImporter = false;
+                for (var i = 0; i < cachedRef.OwnCount; i++)
+                {
+                    var ownMod = qRunInputs[i].State.Module;
+                    if (ownMod is null) continue;
+                    foreach (var imp in ownMod.Imports)
+                    {
+                        if (string.Equals(imp.ModulePath, currMod.Name, StringComparison.Ordinal)
+                            || string.Equals(imp.ModulePath, pResolvedMod.Name, StringComparison.Ordinal))
+                        {
+                            hasOwnImporter = true;
+                            break;
+                        }
+                    }
+                    if (hasOwnImporter) break;
+                }
+                if (hasOwnImporter)
+                {
+                    var updatedQTables = new Dictionary<string, SymbolTable>(cachedRef.Tables.Count, StringComparer.Ordinal);
+                    foreach (var kv in cachedRef.Tables)
+                        updatedQTables[kv.Key] = kv.Value;
+                    var qInjected = cachedRef.Incremental!.InjectedErrors;
+                    if (pModuleTable is not null)
+                    {
+                        updatedQTables[currMod.Name] = pModuleTable;
+                        if (!string.Equals(pResolvedMod.Name, currMod.Name, StringComparison.Ordinal))
+                            updatedQTables[pResolvedMod.Name] = pModuleTable;
+                    }
+                    for (var i = 0; i < cachedRef.OwnCount; i++)
+                    {
+                        var ownMod = qRunInputs[i].State.Module;
+                        if (ownMod is null) continue;
+                        var importsChanged = false;
+                        foreach (var imp in ownMod.Imports)
+                        {
+                            if (string.Equals(imp.ModulePath, currMod.Name, StringComparison.Ordinal)
+                                || string.Equals(imp.ModulePath, pResolvedMod.Name, StringComparison.Ordinal))
+                            {
+                                importsChanged = true;
+                                break;
+                            }
+                        }
+                        if (!importsChanged) continue;
+                        var importerTable = new SymbolTable(ownMod.Name);
+                        importerTable.ShareInjectedErrors(qInjected);
+                        importerTable.Register(ownMod);
+                        foreach (var imp in ownMod.Imports)
+                            if (imp.ModulePath is { } mp && updatedQTables.TryGetValue(mp, out var srcTable))
+                                importerTable.ImportFrom(srcTable, imp);
+                        updatedQTables[ownMod.Name] = importerTable;
+                    }
+                    qTables = updatedQTables;
+                }
+
+                var qScope = qPrevPass2.Scope with { Modules = qResultModules };
+                var qBuildScope = qPrevPass2.BuildScope with { Modules = qResultModules };
+                var qNextPass2 = qPrevPass2 with { Scope = qScope, BuildScope = qBuildScope, AnalyzedRun = qAnalyzedRun };
+
+                _projectRunCache[refProject.Directory] = cachedRef with
+                {
+                    RunInputs = qRunInputs,
+                    ResultModules = qResultModules,
+                    Hir = qHir,
+                    Tables = qTables,
+                    Pass2 = qNextPass2,
+                };
+
+                foreach (var name in qScope.Owned)
+                    _projectScopes[name] = qScope;
+                for (var i = 0; i < cachedRef.OwnCount; i++)
+                {
+                    var qOwnUri = qRunInputs[i].Uri;
+                    _scopeByUri[qOwnUri] = qBuildScope;
+                    var qDoc = _documents[qOwnUri];
+                    var qDocTable = hasOwnImporter ? qTables.GetValueOrDefault(qDoc.Module!.Name) : qDoc.SymbolTable;
+                    (IReadOnlyList<BoundModule> Modules, int Index)? qDocHir = i < qHir.Count ? (qHir, i) : null;
+                    _documents[qOwnUri] = qDoc with
+                    {
+                        SymbolTable = qDocTable,
+                        Hir = qDocHir,
+                        Run = qAnalyzedRun,
+                    };
+                }
+            }
+        }
+
+        if (_analyzedSources is Dictionary<string, SourceModule> srcDict)
+            srcDict[uri] = current.Source!;
+        if (_analyzedModules is List<ParsedModule> modList)
+        {
+            for (var i = 0; i < _analyzedUris.Count && i < modList.Count; i++)
+            {
+                if (string.Equals(_analyzedUris[i], uri, StringComparison.Ordinal))
+                {
+                    modList[i] = pResolvedMod;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            var updatedMods = _analyzedModules.ToArray();
+            for (var i = 0; i < _analyzedUris.Count && i < updatedMods.Length; i++)
+            {
+                if (string.Equals(_analyzedUris[i], uri, StringComparison.Ordinal))
+                {
+                    updatedMods[i] = pResolvedMod;
+                    break;
+                }
+            }
+            _analyzedModules = updatedMods;
+        }
+        return true;
     }
 
     private void ReanalyzeAll()
@@ -1105,7 +1486,7 @@ public sealed class TrulicWorkspace
         out IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? rewrites) =>
         TryAnalyzeWithBaseline(
             _incrementalBaseline, modules.Count == _documents.Count, modules, moduleUris, _projectConfig,
-            out tables, out resultModules, out moduleDiagnostics, out hir, out rewrites);
+            out tables, out resultModules, out moduleDiagnostics, out hir, out rewrites, out _);
 
     private static bool TryAnalyzeWithBaseline(
         IncrementalBaseline? baseline,
@@ -1117,13 +1498,15 @@ public sealed class TrulicWorkspace
         out IReadOnlyList<ParsedModule> resultModules,
         out IReadOnlyList<ModuleDiagnostic> moduleDiagnostics,
         out IReadOnlyList<BoundModule> hir,
-        out IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? rewrites)
+        out IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? rewrites,
+        out IncrementalAnalysis.Result? incResult)
     {
         tables = null!;
         resultModules = null!;
         moduleDiagnostics = null!;
         hir = null!;
         rewrites = null;
+        incResult = null;
 
         if (baseline is null
             || baseline.Complete != complete
@@ -1156,16 +1539,17 @@ public sealed class TrulicWorkspace
         }
 
         var changedMod = modules[changedIdx];
-        var incResult = baseline.Scope.Analyze(changedIdx, changedMod, out _, preconditionAdvice: true);
-        if (incResult is null)
+        var result = baseline.Scope.Analyze(changedIdx, changedMod, out _, preconditionAdvice: true);
+        if (result is null)
             return false;
+        incResult = result;
 
         var updatedTables = new Dictionary<string, SymbolTable>(baseline.Tables.Count, StringComparer.Ordinal);
         foreach (var kv in baseline.Tables)
             updatedTables[kv.Key] = kv.Value;
 
         // Rebuild the edited module's table (and direct importers) so every SymbolEntry.Syntax points to changedMod's tree.
-        var injectedErrors = ExternContracts.InjectedErrors(incResult.Modules);
+        var injectedErrors = baseline.InjectedErrors;
         var rebuilt = new SymbolTable(changedMod.Name);
         rebuilt.ShareInjectedErrors(injectedErrors);
         rebuilt.Register(changedMod);
@@ -1174,7 +1558,7 @@ public sealed class TrulicWorkspace
                 rebuilt.ImportFrom(sourceTable, import);
         updatedTables[changedMod.Name] = rebuilt;
 
-        foreach (var other in incResult.Modules)
+        foreach (var other in result.Modules)
         {
             if (string.Equals(other.Name, changedMod.Name, StringComparison.Ordinal))
                 continue;
@@ -1190,13 +1574,19 @@ public sealed class TrulicWorkspace
         }
 
         tables = updatedTables;
-        resultModules = incResult.Modules;
-        moduleDiagnostics = incResult.ModuleDiagnostics;
+        resultModules = result.Modules;
+        moduleDiagnostics = result.ModuleDiagnostics;
+        var baseAnalysis = baseline.Scope.Baseline.Analyses?.TryFor(baseline.Modules[changedIdx]);
+        var resolvedModules = result.Modules;
         hir = new SingleReplacedBoundList(
             baseline.Hir,
             changedIdx,
-            () => HirBinder.BindOver(changedMod, ModuleAnalysis.Build(changedMod, incResult.Modules)));
-        rewrites = incResult.PreconditionRewrites;
+            () => HirBinder.BindOver(
+                changedMod,
+                baseAnalysis is not null
+                    ? baseAnalysis.WithSingleFunction(changedMod, resolvedModules)
+                    : ModuleAnalysis.Build(changedMod, resolvedModules)));
+        rewrites = result.PreconditionRewrites;
         return true;
     }
 
@@ -1235,7 +1625,8 @@ public sealed class TrulicWorkspace
             scope,
             hir,
             tables,
-            analysisResult.ModuleDiagnostics);
+            analysisResult.ModuleDiagnostics,
+            ExternContracts.InjectedErrors(modules));
     }
 
     /// <summary>Per-module symbol tables with import resolution.</summary>
@@ -1267,6 +1658,14 @@ public sealed class TrulicWorkspace
 
     private readonly Dictionary<string, CachedProjectRun> _projectRunCache = new(ProjectFolders.Comparer);
 
+    private sealed record CachedPass2(
+        AnalysisScope Scope,
+        AnalysisScope BuildScope,
+        IReadOnlyList<(string Uri, SourceModule Source)> AnalyzedRun,
+        IReadOnlyList<Diagnostic>[] OwnDiagnostics,
+        IReadOnlyList<Diagnostic> OwnClashes,
+        IReadOnlyList<Diagnostic> ProjectWideBase);
+
     private sealed record CachedProjectRun(
         ProjectFile[] RunInputs,
         bool Complete,
@@ -1279,7 +1678,9 @@ public sealed class TrulicWorkspace
         DecisionIndex Decisions,
         IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites,
         Dictionary<string, SymbolTable> Tables,
-        IncrementalBaseline? Incremental);
+        IncrementalBaseline? Incremental,
+        CachedPass2? Pass2 = null,
+        IReadOnlyList<Diagnostic>? CachedRefFailures = null);
 
     private sealed record AnalyzedProjectEntry(
         ProjectRun Planned,
@@ -1289,7 +1690,10 @@ public sealed class TrulicWorkspace
         IReadOnlyList<BoundModule> Hir,
         DecisionIndex Decisions,
         IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites,
-        Dictionary<string, SymbolTable> Tables);
+        Dictionary<string, SymbolTable> Tables,
+        bool Unchanged = false,
+        CachedPass2? Pass2 = null,
+        IReadOnlyList<Diagnostic>? CachedRefFailures = null);
 
     private static string[] BoundaryKeyOf(ProjectBoundaries? boundaries) =>
         boundaries is null
@@ -1327,14 +1731,16 @@ public sealed class TrulicWorkspace
             {
                 return new AnalyzedProjectEntry(
                     planned, paths, cached.ResultModules, cached.ModuleDiagnostics,
-                    cached.Hir, cached.Decisions, cached.PreconditionRewrites, cached.Tables);
+                    cached.Hir, cached.Decisions, cached.PreconditionRewrites, cached.Tables,
+                    Unchanged: true, Pass2: cached.Pass2, CachedRefFailures: cached.CachedRefFailures);
             }
 
             if (cached.OwnCount == planned.OwnCount
                 && cached.BoundaryKey.SequenceEqual(boundaryKey, StringComparer.Ordinal)
                 && TryAnalyzeWithBaseline(
                     cached.Incremental, planned.Complete, modules, uris, project.Config,
-                    out var incTables, out var incModules, out var incDiagnostics, out var incHir, out var incRewrites))
+                    out var incTables, out var incModules, out var incDiagnostics, out var incHir, out var incRewrites,
+                    out _))
             {
                 _projectRunCache[project.Directory] = cached with
                 {
@@ -1344,6 +1750,8 @@ public sealed class TrulicWorkspace
                     Hir = incHir,
                     PreconditionRewrites = incRewrites,
                     Tables = incTables,
+                    Pass2 = null,
+                    CachedRefFailures = null,
                 };
                 return new AnalyzedProjectEntry(
                     planned, paths, incModules, incDiagnostics, incHir, cached.Decisions, incRewrites, incTables);
@@ -1470,43 +1878,78 @@ public sealed class TrulicWorkspace
             var resultModules = entry.ResultModules;
             var hir = entry.Hir;
             var tables = entry.Tables;
-            IReadOnlyList<(string Uri, SourceModule Source)> analyzedRun = [.. run.Select(f => (f.Uri, f.State.Source!))];
-            var ownNames = Enumerable.Range(0, ownCount).Select(i => NameAt(resultModules, modules, i)).ToHashSet(StringComparer.Ordinal);
-            var scope = new AnalysisScope(
-                project.Directory,
-                project.Config,
-                resultModules,
-                [.. run.Select(f => f.Uri)],
-                ownNames);
-            foreach (var name in ownNames)
-                scopes[name] = scope;
-            var buildScope = boundaries is null ? scope : scope with
-            {
-                Config = boundaries.WithReferencePrefixes(project.Config, scope.Modules, paths),
-            };
-            for (var i = 0; i < ownCount; i++)
-                _scopeByUri[run[i].Uri] = buildScope;
 
-            // A finding names its module as written or as resolved.
-            var findings = new Dictionary<string, List<Diagnostic>>(StringComparer.Ordinal);
-            var projectWide = new List<Diagnostic>();
+            var pass2 = entry.Pass2;
+            if (pass2 is null)
+            {
+                IReadOnlyList<(string Uri, SourceModule Source)> analyzedRun = [.. run.Select(f => (f.Uri, f.State.Source!))];
+                var ownNames = Enumerable.Range(0, ownCount).Select(i => NameAt(resultModules, modules, i)).ToHashSet(StringComparer.Ordinal);
+                var scope = new AnalysisScope(
+                    project.Directory,
+                    project.Config,
+                    resultModules,
+                    [.. run.Select(f => f.Uri)],
+                    ownNames);
+                var buildScope = boundaries is null ? scope : scope with
+                {
+                    Config = boundaries.WithReferencePrefixes(project.Config, scope.Modules, paths),
+                };
+
+                // A finding names its module as written or as resolved.
+                var findings = new Dictionary<string, List<Diagnostic>>(StringComparer.Ordinal);
+                var projectWideBase = new List<Diagnostic>();
+                var ownLists = new List<Diagnostic>[ownCount];
+                for (var i = 0; i < ownCount; i++)
+                {
+                    var list = new List<Diagnostic>();
+                    ownLists[i] = list;
+                    findings[modules[i].Name] = list;
+                    findings[NameAt(resultModules, modules, i)] = list;
+                }
+                foreach (var found in entry.ModuleDiagnostics)
+                {
+                    if (found.ModuleName is null)
+                        projectWideBase.Add(found.Diagnostic);
+                    else if (findings.TryGetValue(found.ModuleName, out var list))
+                        list.Add(found.Diagnostic);
+                }
+                IReadOnlyList<Diagnostic> ownClashes = boundaries is not null
+                    ? [.. ReferenceAnalysis.Own(boundaries, modules, resultModules, paths).Clashes]
+                    : [];
+                if (ownClashes.Count > 0)
+                    projectWideBase.AddRange(ownClashes);
+
+                var ownDiagnostics = new IReadOnlyList<Diagnostic>[ownCount];
+                for (var i = 0; i < ownCount; i++)
+                    ownDiagnostics[i] = ownLists[i].Count <= 1 ? ownLists[i] : [.. ownLists[i].Distinct()];
+
+                pass2 = new CachedPass2(scope, buildScope, analyzedRun, ownDiagnostics, ownClashes, projectWideBase);
+            }
+
+            foreach (var name in pass2.Scope.Owned)
+                scopes[name] = pass2.Scope;
             for (var i = 0; i < ownCount; i++)
+                _scopeByUri[run[i].Uri] = pass2.BuildScope;
+
+            IReadOnlyList<Diagnostic> refFailures;
+            if (boundaries is null)
             {
-                var list = new List<Diagnostic>();
-                findings[modules[i].Name] = list;
-                findings[NameAt(resultModules, modules, i)] = list;
+                refFailures = [];
             }
-            foreach (var found in entry.ModuleDiagnostics)
+            else if (entry.Unchanged && entry.CachedRefFailures is not null
+                && ReferencesUnchanged(set, boundaries, analyzedOwned))
             {
-                if (found.ModuleName is null)
-                    projectWide.Add(found.Diagnostic);
-                else if (findings.TryGetValue(found.ModuleName, out var list))
-                    list.Add(found.Diagnostic);
+                refFailures = entry.CachedRefFailures;
             }
-            if (boundaries is not null)
+            else
             {
-                projectWide.AddRange(ReferenceAnalysis.Own(boundaries, modules, resultModules, paths).Clashes);
-                projectWide.AddRange(ReferenceFailures(set, project, boundaries, referenceFiles, analyzedOwned, FilesOf));
+                refFailures = ReferenceFailures(set, project, boundaries, referenceFiles, analyzedOwned, FilesOf);
+            }
+
+            if (_projectRunCache.TryGetValue(project.Directory, out var cachedRun)
+                && (!ReferenceEquals(cachedRun.Pass2, pass2) || !ReferenceEquals(cachedRun.CachedRefFailures, refFailures)))
+            {
+                _projectRunCache[project.Directory] = cachedRun with { Pass2 = pass2, CachedRefFailures = refFailures };
             }
 
             for (var i = 0; i < run.Count; i++)
@@ -1517,17 +1960,36 @@ public sealed class TrulicWorkspace
                 // A module of another owned project takes its findings from that project's own analysis.
                 if (!isOwn && (updated.ContainsKey(uri) || set.ProjectAt(path) is not { } holder || set.Owns(holder)))
                     continue;
-                updated[uri] = state with
+                IReadOnlyList<Diagnostic> docDiagnostics = isOwn
+                    ? CombineDiagnostics(state.ParseDiagnostics, pass2.OwnDiagnostics[i], pass2.ProjectWideBase, refFailures)
+                    : [];
+                var docSymbolTable = tables.GetValueOrDefault(state.Module!.Name);
+                (IReadOnlyList<BoundModule> Modules, int Index)? docHir = i < hir.Count ? (hir, i) : null;
+                var docDecisions = isOwn ? entry.Decisions : DecisionIndex.Empty;
+                IReadOnlyList<PreconditionRewrite> docRewrites = entry.PreconditionRewrites is { } rewrites && i < rewrites.Count ? rewrites[i] : [];
+
+                if (entry.Unchanged
+                    && ReferenceEquals(state.SymbolTable, docSymbolTable)
+                    && ReferenceEquals(state.Run, pass2.AnalyzedRun)
+                    && ReferenceEquals(state.Decisions, docDecisions)
+                    && ReferenceEquals(state.PreconditionRewrites, docRewrites)
+                    && state.Hir == docHir
+                    && (ReferenceEquals(state.Diagnostics, docDiagnostics) || state.Diagnostics.SequenceEqual(docDiagnostics)))
                 {
-                    Diagnostics = isOwn
-                        ? [.. state.ParseDiagnostics, .. findings[NameAt(resultModules, modules, i)].Distinct(), .. projectWide]
-                        : [],
-                    SymbolTable = tables.GetValueOrDefault(state.Module!.Name),
-                    Hir = i < hir.Count ? (hir, i) : null,
-                    Run = analyzedRun,
-                    Decisions = isOwn ? entry.Decisions : DecisionIndex.Empty,
-                    PreconditionRewrites = entry.PreconditionRewrites is { } rewrites && i < rewrites.Count ? rewrites[i] : [],
-                };
+                    updated[uri] = state;
+                }
+                else
+                {
+                    updated[uri] = state with
+                    {
+                        Diagnostics = docDiagnostics,
+                        SymbolTable = docSymbolTable,
+                        Hir = docHir,
+                        Run = pass2.AnalyzedRun,
+                        Decisions = docDecisions,
+                        PreconditionRewrites = docRewrites,
+                    };
+                }
                 var analyzed = i < resultModules.Count ? resultModules[i] : state.Module!;
                 (isOwn ? ownModules : readModules).Add((analyzed, uri));
             }
@@ -1550,6 +2012,38 @@ public sealed class TrulicWorkspace
 
     private static string NameAt(IReadOnlyList<ParsedModule> resultModules, List<ParsedModule> modules, int i) =>
         i < resultModules.Count ? resultModules[i].Name : modules[i].Name;
+
+    private static bool ReferencesUnchanged(
+        ProjectSet set, ProjectBoundaries boundaries, Dictionary<string, AnalyzedProjectEntry> analyzedOwned)
+    {
+        for (var i = 1; i < boundaries.Projects.Count; i++)
+        {
+            var dir = boundaries.Projects[i].Directory;
+            if (!set.Owned.Any(o => ProjectFolders.SamePath(o.Directory, dir)))
+                return false;
+            if (!analyzedOwned.TryGetValue(dir, out var refEntry) || !refEntry.Unchanged)
+                return false;
+        }
+        return true;
+    }
+
+    private static IReadOnlyList<Diagnostic> CombineDiagnostics(
+        IReadOnlyList<Diagnostic> parse,
+        IReadOnlyList<Diagnostic> own,
+        IReadOnlyList<Diagnostic> projectWide,
+        IReadOnlyList<Diagnostic> refFailures)
+    {
+        if (parse.Count == 0 && projectWide.Count == 0 && refFailures.Count == 0)
+            return own;
+        if (own.Count == 0 && projectWide.Count == 0 && refFailures.Count == 0)
+            return parse;
+        var combined = new List<Diagnostic>(parse.Count + own.Count + projectWide.Count + refFailures.Count);
+        combined.AddRange(parse);
+        combined.AddRange(own);
+        combined.AddRange(projectWide);
+        combined.AddRange(refFailures);
+        return combined;
+    }
 
     private readonly record struct ProjectFile(string Uri, DocumentState State, string Path);
 
