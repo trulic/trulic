@@ -486,6 +486,26 @@ pure F(c: Color): Color
         Assert.Equal((ConjectureSampler.Outcome.Verified, 50), (result.Outcome, result.CasesRun));
     }
 
+    [Theory]
+    [InlineData("union Tree { Leaf, More(Child: Tree) }", "Leaf => 1, More(n) => n + 1", "Leaf")]
+    [InlineData("union Tree { Leaf, More(Children: List<Tree>) }", "Leaf => 1, More(ns) => 1 + ns.sum(n => n)", "Leaf")]
+    [InlineData("shape Tree { Next: Option<Tree> }", "Tree { Next: rest } => match rest { None => 1, Some(n) => n + 1 }", "Tree { Next: None }")]
+    public void StructuralFoldSamplesLeavesAndParents(string tree, string arms, string leaf)
+    {
+        var source = $$"""
+            module Test.Folds
+            {{tree}}
+            pure Count(node: Tree): Integer {
+              return fold node { {{arms}} }
+              verify "one" { ({{leaf}}) == 1 }
+              verify "size" forall (node) { (node) >= 1 }
+            }
+            """;
+        var sample = Sample(source);
+        Assert.Equal((ConjectureSampler.Outcome.Verified, 50), (sample.Outcome, sample.CasesRun));
+        Assert.Equal(ConjectureSampler.Outcome.Failed, Sample(source.Replace(">= 1", "== 1", StringComparison.Ordinal)).Outcome);
+    }
+
     [Fact]
     public void AnEmptyListStillEndsARecursiveRecord()
     {

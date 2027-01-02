@@ -179,8 +179,18 @@ internal sealed partial class ExpressionEmitSession
     internal void EmitDeclarationVerify(StringBuilder sb, string module, Hir.BoundDecl declaration, string self, bool ownChecks)
     {
         if (_typeAnalysis is not { } analysis
-            || OpenInstance(module, declaration) is not { } open
-            || !CarriesChecks(open, typeParametersCarry: true))
+            || OpenInstance(module, declaration) is not { } open)
+            return;
+
+        var tree = HasTreeChildren(declaration);
+        if (tree)
+        {
+            sb.AppendLine($"    private static void __ValidateTree({self} value, string parameter)");
+            sb.AppendLine("    {");
+            EmitDeclarationWalk(sb, self, open, declaration, analysis, false, null, tree, isStruct: false);
+            sb.AppendLine("    }");
+        }
+        if (!CarriesChecks(open, typeParametersCarry: true))
             return;
 
         var typeParameters = open.TypeArguments
@@ -197,49 +207,118 @@ internal sealed partial class ExpressionEmitSession
         sb.AppendLine("    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
         sb.AppendLine($"    internal static void __Verify({self} value{verifierParameters})");
         sb.AppendLine("    {");
-        if (!isStruct)
+        EmitDeclarationWalk(sb, self, open, declaration, analysis, ownChecks, VerifierOf, tree, isStruct);
+        sb.AppendLine("    }");
+        var runtimeVerifiers = string.Concat(typeParameters.Select(parameter =>
+            $", {EmittedTypeNames.EntryVerify}.For<{Spell(BoundType.Made(parameter.Name, parameter, [], new SourceLocation(0, 0)))}>()"));
+        sb.AppendLine();
+        sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
+    }
+
+    internal bool HasTreeChildren(Hir.BoundDecl declaration)
+    {
+        if (EmittingModuleName is not { } module || OpenInstance(module, declaration) is not { } open) return false;
+        bool Child(Hir.BoundField field) => field.Type.Type is { } type && Hir.StructuralFold.RouteOf(type, open, openDeclaration: true) is not null;
+        return declaration switch
+        {
+            Hir.BoundShapeDecl record => record.Fields.Any(Child),
+            Hir.BoundUnionDecl { TypeCases.Length: 0 } union => union.Variants.Any(v => v.Fields.Any(Child)),
+            _ => false,
+        };
+    }
+
+    private void EmitDeclarationWalk(StringBuilder sb, string self, BoundType open, Hir.BoundDecl declaration,
+        ModuleAnalysis analysis, bool ownChecks, Func<BoundTypeIdentity.TypeParameter, string>? verifierOf,
+        bool tree, bool isStruct)
+    {
+        var host = verifierOf is null;
+        var counter = 0;
+        var indent = tree ? "            " : "        ";
+        var node = tree ? "__node" : "value";
+        if (tree)
+        {
+            sb.AppendLine($"        {EmittedTypeNames.TrulicTree}.Walk(value, __Visit);");
+            sb.AppendLine($"        {EmittedFrameworkTypeNames.IEnumerable}<{self}> __Visit({self} {node})");
+            sb.AppendLine("        {");
+            sb.AppendLine(host
+                ? $"{indent}if ({node} is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(parameter);"
+                : $"{indent}if ({node} is null) yield break;");
+        }
+        else if (!isStruct)
             sb.AppendLine("        if (value is null) return;");
         if (ownChecks)
-            sb.AppendLine("        value.__Rechecked();");
-        var counter = 0;
+            sb.AppendLine($"{indent}{node}.__Rechecked();");
+
+        void Member(StringBuilder output, BoundType type, string value, string prefix)
+        {
+            if (tree && Hir.StructuralFold.RouteOf(type, open, openDeclaration: true) is { } child)
+            {
+                var held = child == Hir.StructuralFold.Route.Direct ? type : type.TypeArguments[0];
+                var differs = !ModuleAnalysis.SameType(held, open);
+                var cast = differs ? $"({self})(object)" : "";
+                // A fixed or swapped type argument can make the child the same closed type as the parent.
+                if (differs) output.AppendLine($"{prefix}if (typeof({self}) == typeof({Spell(held)}))\n{prefix}{{");
+                var pad = differs ? prefix + "    " : prefix;
+                output.AppendLine(child switch
+                {
+                    Hir.StructuralFold.Route.Direct => $"{pad}yield return {cast}{value};",
+                    Hir.StructuralFold.Route.Option => $"{pad}if ({value}.IsSome) yield return {cast}{value}.Value;",
+                    _ => $"{pad}foreach (var __child in {value}) yield return {cast}__child;",
+                });
+                if (!differs) return;
+                output.AppendLine($"{prefix}}}");
+                var other = new StringBuilder();
+                Ordinary(other, type, value, prefix + "    ");
+                if (other.Length > 0) output.AppendLine($"{prefix}else\n{prefix}{{").Append(other).AppendLine($"{prefix}}}");
+                return;
+            }
+            Ordinary(output, type, value, prefix);
+        }
+
+        void Ordinary(StringBuilder output, BoundType type, string value, string prefix)
+        {
+            if (host)
+            {
+                var writer = new IndentedCodeWriter(level: 1, unit: prefix);
+                WriteHostCheck(writer, type, value, "parameter");
+                output.Append(writer);
+            }
+            else Walk(output, type, value, prefix, analysis, verifierOf, ref counter);
+        }
+
         switch (declaration)
         {
             case Hir.BoundRecordDecl record:
-            {
                 foreach (var field in record.Fields)
                     if (analysis.MemberTypeOf(open, field.Name) is { } fieldType)
-                        Walk(sb, fieldType, $"value.{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}",
-                            "        ", analysis, VerifierOf, ref counter);
+                        Member(sb, fieldType, $"{node}.{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}", indent);
                 break;
-            }
             case Hir.BoundUnionDecl when analysis.DeclarationOf(open) is { } union:
                 foreach (var @case in CheckCarriers.CasesOf(open, union, analysis))
                 {
                     var walked = new StringBuilder();
                     var held = $"__case{counter++}";
                     foreach (var (member, payloadType) in @case.Payload)
-                        Walk(walked, payloadType,
-                            member is null ? held : $"{held}.{CSharpSpelling.EscapeCSharpIdentifier(member)}",
-                            "            ", analysis, VerifierOf, ref counter);
-                    if (walked.Length == 0)
-                        continue;
+                        Member(walked, payloadType,
+                            member is null ? held : $"{held}.{CSharpSpelling.EscapeCSharpIdentifier(member)}", indent + "    ");
+                    if (walked.Length == 0) continue;
                     var caseType = @case.TypeCase
                         ? Spell(@case.Payload[0].Type)
                         : $"Variants.{CSharpSpelling.EscapeCSharpIdentifier(@case.Name)}";
-                    sb.AppendLine(hasTypeCases
-                        ? $"        if (value.TryGet(out {caseType} {held}))"
-                        : $"        if (value is {caseType} {held})");
-                    sb.AppendLine("        {");
+                    sb.AppendLine(union.TypeCaseCount > 0
+                        ? $"{indent}if ({node}.TryGet(out {caseType} {held}))"
+                        : $"{indent}if ({node} is {caseType} {held})");
+                    sb.AppendLine($"{indent}{{");
                     sb.Append(walked);
-                    sb.AppendLine("        }");
+                    sb.AppendLine($"{indent}}}");
                 }
                 break;
         }
-        sb.AppendLine("    }");
-        var runtimeVerifiers = string.Concat(typeParameters.Select(parameter =>
-            $", {EmittedTypeNames.EntryVerify}.For<{Spell(BoundType.Made(parameter.Name, parameter, [], new SourceLocation(0, 0)))}>()"));
-        sb.AppendLine();
-        sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
+        if (tree)
+        {
+            sb.AppendLine("            yield break;");
+            sb.AppendLine("        }");
+        }
     }
 
     internal string EmitAliasRecheck(Hir.BoundTypeAliasDecl alias)
@@ -300,9 +379,14 @@ internal sealed partial class ExpressionEmitSession
     internal List<Hir.BoundField> HostFields(IEnumerable<Hir.BoundField> fields) =>
         fields.Where(f => NeedsHostCheck(f.Type.Type)).ToList();
 
-    internal void WriteHostFields(IndentedCodeWriter writer, IReadOnlyList<Hir.BoundField> fields, string contract = EmittedTypeNames.IHostInput)
+    internal void WriteHostFields(IndentedCodeWriter writer, IReadOnlyList<Hir.BoundField> fields, string contract = EmittedTypeNames.IHostInput, bool tree = false)
     {
         if (fields.Count == 0) return;
+        if (tree)
+        {
+            writer.WriteLine($"void {contract}.ValidateInput(string parameter) => __ValidateTree(this, parameter);");
+            return;
+        }
         using (writer.Block($"void {contract}.ValidateInput(string parameter)"))
             foreach (var field in fields)
                 WriteHostCheck(writer, field.Type.Type, $"this.{field.Name}", "parameter");

@@ -46,6 +46,8 @@ internal sealed partial class TreeDocBuilder
         const string head = "module Fragment\n\npure F(): Integer";
         return kind switch
         {
+            FragmentKind.Expression when text.TrimStart().StartsWith("fold", StringComparison.Ordinal) =>
+                $"{head} {{\n  return {text}\n}}\n",
             FragmentKind.Expression => $"{head} {{\n  return 0\n  verify \"v\" {{ () == f({text}) }}\n}}\n",
             FragmentKind.Pattern => $"{head} {{\n  return match x {{\n    {text} => 0\n  }};\n}}\n",
             FragmentKind.Block => $"{head} {text}\n",
@@ -71,7 +73,7 @@ internal sealed partial class TreeDocBuilder
                 : null;
         return kind switch
         {
-            FragmentKind.Expression => In(SyntaxKind.ArgumentList),
+            FragmentKind.Expression => nodes.Any(n => n.Kind == SyntaxKind.VerifyBlock) ? In(SyntaxKind.ArgumentList) : In(SyntaxKind.ReturnStatement),
             FragmentKind.Pattern => In(SyntaxKind.MatchExpression, SyntaxKind.MatchArm)?.ChildNodes().FirstOrDefault(),
             FragmentKind.Block => In(SyntaxKind.Module, SyntaxKind.FunctionDeclaration)?.ChildNode(SyntaxKind.Block),
             FragmentKind.ArmBody => In(SyntaxKind.MatchExpression, SyntaxKind.MatchArm)?.ChildNodes().LastOrDefault(),

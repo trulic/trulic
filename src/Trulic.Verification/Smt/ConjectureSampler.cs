@@ -734,7 +734,7 @@ public sealed partial class ConjectureSampler
     private sealed record ScalarGen(
         string BaseType, IReadOnlyList<BoundCheck> AliasChecks, List<object> Boundaries) : ValueGen;
 
-    private sealed record OptionGen(ValueGen Held) : ValueGen;
+    private sealed record OptionGen(ValueGen? Held) : ValueGen;
 
     private sealed record MemberGen(object[] Values) : ValueGen;
 
@@ -785,7 +785,7 @@ public sealed partial class ConjectureSampler
 
     private static (ValueGen? Gen, string? WhyNot) CompositeFor(BoundType type, BoundModule hir)
     {
-        // A list at the depth limit stays empty. Check its element type separately so the limit cannot hide an unsupported payload.
+        // Check truncated branches separately so the depth limit cannot hide an unsupported payload.
         var truncated = new Queue<BoundType>();
         var built = GenFor(type, hir, depth: 0, truncated: truncated);
         if (built.Gen is null || truncated.Count == 0) return built;
@@ -797,7 +797,7 @@ public sealed partial class ConjectureSampler
             if (!seen.Add(TypeIdentityKey(element))) continue;
             var check = GenFor(element, hir, depth: 0, truncated: truncated);
             if (check.Gen is null)
-                return (null, $"which holds a list of `{element.Name.Format()}`, {check.WhyNot}");
+                return (null, $"which contains `{element.Name.Format()}`, {check.WhyNot}");
         }
         return built;
     }
@@ -844,6 +844,20 @@ public sealed partial class ConjectureSampler
             var inner = GenFor(held, hir, depth + 1, equivalenceSeeds, truncated);
             return inner.Gen is null ? inner : (new OptionGen(inner.Gen), null);
         }
+        // At the last node a direct child rules out that case. An option or list can still be empty.
+        // Check the whole type from depth zero so this cutoff cannot hide an unsupported field.
+        var last = depth >= MaxRecordDepth - 1;
+        (ValueGen? Gen, string? WhyNot) Field(BoundType field)
+        {
+            if (depth > 0 && StructuralFold.RouteOf(field, basis) is { } route
+                && (last || route == StructuralFold.Route.Option && depth + 2 >= MaxRecordDepth))
+            {
+                truncated?.Enqueue(basis);
+                if (route == StructuralFold.Route.Option) return (new OptionGen(null) { Type = field }, null);
+                if (route == StructuralFold.Route.List) return (new ListGen(null) { Type = field }, null);
+            }
+            return GenFor(field, hir, depth + 1, equivalenceSeeds, truncated);
+        }
         if (basis.Identity is BoundTypeIdentity.Declared && analysis.DeclarationOf(basis) is { Kind: TypeDeclarationKind.Union } union)
         {
             var domain = analysis.VariantDomainOf(basis, analysis.VariantInjectionScope());
@@ -856,11 +870,16 @@ public sealed partial class ConjectureSampler
                 if (domain.Variant(item.Name) is not { } variant
                     || item.Payload.Count != (item.TypeCase ? 1 : variant.Fields.Count))
                     return (null, $"whose case `{item.Name}` has an unresolved payload");
+                if (last && item.Payload.Any(f => ModuleAnalysis.SameType(f.Type, basis)))
+                {
+                    truncated?.Enqueue(basis);
+                    continue;
+                }
                 var fields = new ValueGen[item.Payload.Count];
                 for (var i = 0; i < fields.Length; i++)
                 {
                     var field = item.Payload[i];
-                    var child = GenFor(field.Type, hir, depth + 1, equivalenceSeeds, truncated);
+                    var child = Field(field.Type);
                     if (child.Gen is null)
                         return (null, $"whose case `{item.Name}` holds `{field.Type.Name.Format()}`, {child.WhyNot}");
                     fields[i] = child.Gen;
@@ -868,6 +887,7 @@ public sealed partial class ConjectureSampler
                 string[]? names = fields.Length > 1 ? [.. item.Payload.Select(field => field.Member!)] : null;
                 choices.Add((new VariantValue(union.Name, item.Name, FieldNames: names), fields));
             }
+            if (choices.Count == 0) return (null, "which has no leaf at the sampling depth limit");
             return (new UnionGen(choices), null);
         }
         var declaration = RecordDeclarationOf(type, hir);
@@ -882,7 +902,7 @@ public sealed partial class ConjectureSampler
             var fieldType = analysis.MemberTypeOf(resolved.Base, field.Name);
             var fieldGen = fieldType is null
                 ? (null, "for which no generator exists yet")
-                : GenFor(fieldType, hir, depth + 1, equivalenceSeeds, truncated);
+                : Field(fieldType);
             if (fieldGen.Gen is null)
             {
                 return (null,
@@ -921,7 +941,7 @@ public sealed partial class ConjectureSampler
             case MemberGen members:
                 return members.Values[PickCase(members.Values.Length)];
             case OptionGen option:
-                if (PickCase(2) == 0)
+                if (option.Held is null || PickCase(2) == 0)
                     return Option.None<object?>();
                 return DrawValue(option.Held, rng, admits, ref budget) is { } held ? Option.Some<object?>(held) : null;
             case UnionGen union:

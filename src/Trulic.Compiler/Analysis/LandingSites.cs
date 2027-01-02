@@ -499,7 +499,7 @@ internal static class LandingSites
     }
 
     public static bool IsHandledMatch(SyntaxView node, ModuleAnalysis analysis) =>
-        node is MatchExpressionSyntax { Subject: CallExpressionSyntax subject } && IsHandledAliasCall(subject, analysis);
+        node is MatchExpressionSyntax { IsFold: false, Subject: CallExpressionSyntax subject } && IsHandledAliasCall(subject, analysis);
 
     public static bool IsHandledMatch(SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view && IsHandledMatch(view, analysis);

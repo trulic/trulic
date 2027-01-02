@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.87",
+      "const": "0.88",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -4409,7 +4409,7 @@
       }
     },
     "rule": {
-      "description": "The rule a function's body states: one formula, a conditional, a decision table, the cases of a match, or the source of any other body.",
+      "description": "The rule a function's body states: one formula, a conditional, a decision table, the cases of a match or structural fold, or the source of any other body.",
       "oneOf": [
         {
           "type": "object",
@@ -4524,7 +4524,7 @@
         },
         {
           "type": "object",
-          "description": "A body that returns a `match` over one input, or is a statement `match`: its subject and its cases, in source order. A `match` over two or more inputs is a rule of the kind `table`.",
+          "description": "A body that returns a `match` or `fold` over one input, or is a statement `match`: its subject and its cases, in source order. A `match` over two or more inputs is a rule of the kind `table`.",
           "required": [
             "kind",
             "subject",
@@ -4546,6 +4546,10 @@
               },
               "minItems": 1,
               "description": "Every case the source writes, in source order, a case no run can reach included."
+            },
+            "isFold": {
+              "type": "boolean",
+              "description": "True for a structural fold. Child fields bind the results for those children. Absent for an ordinary match."
             },
             "steps": {
               "type": "array",

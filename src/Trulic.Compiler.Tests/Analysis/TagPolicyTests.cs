@@ -8,6 +8,450 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TagPolicyTests
 {
+    [Theory]
+    [InlineData("Tree", "Log(s)")]
+    [InlineData("List<Tree>", "s.sum(n => Log(n))")]
+    [InlineData("Option<Tree>", "match s { Some(n) => Log(n), None => 0 }")]
+    public void StructuralFoldKeepsTheTagOnAChildField(string slot, string result)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), More(@Contact Child: {{slot}}) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(t: Tree): Integer {
+              return fold t { Leaf(n) => n, More(s) => {{result}} }
+            }
+            """, (7, "Log.n"));
+    }
+
+    [Theory]
+    [InlineData("Tree", "More(leaf)")]
+    [InlineData("List<Tree>", "More([leaf])")]
+    [InlineData("Option<Tree>", "More(Some(leaf))")]
+    public void StructuralFoldKeepsLeafFieldsSeparateAtEveryDepth(string slot, string tree)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer, Code: Integer), More(Child: {{slot}}) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(secret: @Contact Integer): Integer {
+              let leaf = Leaf { Size: secret, Code: 1 }
+              return fold {{tree}} {
+                Leaf { Size: n, Code: c } =>
+                  Log(n) +
+                  Log(c)
+                More(_) => 0
+              }
+            }
+            """, (10, "Log.n"));
+    }
+
+    [Theory]
+    [InlineData("Tree")]
+    [InlineData("List<Tree>")]
+    [InlineData("Option<Tree>")]
+    public void StructuralFoldProtectsLeafReadsBelowAnAnnotatedField(string slot)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), More(@Contact Child: {{slot}}) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(t: Tree): Integer {
+              return fold t { Leaf(n) => Log(n), More(_) => 1 }
+            }
+            pure Single(n: Integer): Integer {
+              let leaf = Leaf(n)
+              return fold leaf { Leaf(s) => Log(s), More(_) => 1 }
+            }
+            """, (7, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldOnlyInheritsTagsFromCasesThatCanReachTheLeaf()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), Wrap(Child: Tree), More(@Contact Child: Tree) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Single(n: Integer): Integer {
+              let leaf = Leaf(n)
+              let tree = Wrap(leaf)
+              return fold tree { Leaf(s) => Log(s), Wrap(j) => j, More(_) => 1 }
+            }
+            pure Protected(n: Integer): Integer {
+              let leaf = Leaf(n)
+              let tree = Wrap(More(leaf))
+              return fold tree { Leaf(s) => Log(s), Wrap(j) => j, More(_) => 1 }
+            }
+            """, (14, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldDistinguishesTheSameFieldInDifferentCases()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Value: Integer), Other(Value: Integer), More(Value: Tree) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(secret: @Contact Integer): Integer {
+              return fold More(Leaf(secret)) {
+                Leaf(_) => 0
+                Other(n) => Log(n)
+                More(s) => Log(s)
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void StructuralFoldTracksAValueInANestedConstructor()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), More(Child: Tree) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(secret: @Contact Integer): Integer {
+              return fold More(Leaf(secret)) { Leaf(n) => n, More(s) => Log(s) }
+            }
+            pure Count(secret: @Contact Integer): Integer {
+              return fold More(Leaf(secret)) { Leaf(_) => 1, More(s) => Log(s) }
+            }
+            """, (7, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldReadsTheSameFieldBelowTheRoot()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(Size: Integer), More(Child: Tree) }
+            private pure Log(n: @Analytics Integer): Integer { return n }
+            pure Track(secret: @Contact Integer): Integer {
+              return fold More(Leaf(secret)) { Leaf(n) => Log(n), More(s) => s }
+            }
+            pure Local(secret: @Contact Integer): Integer {
+              let tree = More(Leaf(secret))
+              return fold tree { Leaf(n) => Log(n), More(s) => s }
+            }
+            pure Read(t: Tree): Integer {
+              return fold t { Leaf(n) => n, More(s) => s }
+            }
+            pure Call(secret: @Contact Integer): Integer { return Log(Read(More(Leaf(secret)))) }
+            shape Folder { @Contact Parts: List<Folder> }
+            pure Count(t: Folder): Integer {
+              return fold t { Folder { Parts: ps } => 1 + Log(ps.sum(p => p)) }
+            }
+            """, (7, "Log.n"), (11, "Log.n"), (16, "Log.n"), (19, "Log.n"));
+    }
+
+    [Fact]
+    public void StructuralFoldReadsAnUpdatedRootAndItsNewChildren()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            shape Tree { Label: String, Parts: List<Tree> }
+            private pure Log(label: @Analytics String): String { return label }
+            pure Direct(tree: Tree, email: @Contact String): String {
+              return fold (tree with { Label: email }) { Tree { Label: s } => Log(s) }
+            }
+            pure Update(tree: Tree, email: @Contact String): String {
+              return fold (tree with { Parts: [Tree { Label: email, Parts: [] }] }) { Tree { Label: s } => Log(s) }
+            }
+            pure Index(tree: Tree, email: @Contact String): String {
+              return fold (tree with { Parts[0].Parts[1].Label: email }) { Tree { Label: s } => Log(s) }
+            }
+            shape Box { Root: Tree }
+            pure Nested(box: Box, email: @Contact String): String {
+              return fold (box with { Root.Label: email }).Root { Tree { Label: s } => Log(s) }
+            }
+            pure Keep(email: @Contact String): String {
+              let box = Box { Root: Tree { Label: "", Parts: [Tree { Label: email, Parts: [] }] } }
+              return fold (box with { Root.Label: "new" }).Root { Tree { Label: s } => Log(s) }
+            }
+            """, (7, "Log.label"), (10, "Log.label"), (13, "Log.label"), (17, "Log.label"), (21, "Log.label"));
+    }
+
+    [Fact]
+    public void StructuralFoldTracksTheFieldsOfAUnionPayload()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates
+            shape Box { @Contact Email: String }
+            union Tree { Leaf(Data: Box), More(Child: Tree) }
+            shape Out { Val: Box }
+            pure Read(t: Tree): Out {
+              return fold t {
+                Leaf(b) => Out { Val: b }
+                More(o) => o
+              }
+              verify "read" { (More(Leaf(Box { Email: "a" }))) == Out { Val: Box { Email: "a" } } }
+            }
+            """)]);
+        Assert.Equal([("TRULIC2023", 8)], analysis.Diagnostics.Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Theory]
+    [InlineData("[ps].Flatten.sum(_ => 1)")]
+    [InlineData("ps.sum(_ => 1)")]
+    [InlineData("ps.map(_ => 1).Length")]
+    [InlineData("ps.fold(0, (a, _) => a + 1)")]
+    [InlineData("ps.fold(Box { N: 0 }, (a, _) => Box { N: a.N + 1 }).N")]
+    public void StructuralFoldProtectsACountEvenWhenTheCallbackIgnoresEachChild(string count)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module App
+            tag Secret propagates
+            tag Public
+            shape Tree { @Secret Parts: List<Tree> }
+            shape Box { N: Integer }
+            pure Read(t: Tree): @Public Integer {
+              return fold t { Tree { Parts: ps } => {{count}} }
+              verify "read" { (Tree { Parts: [Tree { Parts: [] }] }) == 1 }
+            }
+            """)]);
+        Assert.Equal([("TRULIC2046", 7)], analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Theory]
+    [InlineData("Set<Integer> { n, 0 }.Values.Length")]
+    [InlineData("Set<Integer> { 0 }.add(n).Values.Length")]
+    [InlineData("Set<Integer> { 0 }.remove(n).Values.Length")]
+    [InlineData("Set<Integer> { 0 }.union(Set<Integer> { n }).Values.Length")]
+    [InlineData("Set<Integer> { 0 }.intersect(Set<Integer> { n }).Values.Length")]
+    [InlineData("Set<Integer> { 0 }.except(Set<Integer> { n }).Values.Length")]
+    [InlineData("[1, 2].take(n).sum(_ => 1)")]
+    [InlineData("[1, 2].drop(n).Length")]
+    [InlineData("[n, 0].Distinct.map(_ => 1).Length")]
+    [InlineData("[n, 0].groupBy(x => x).Values.fold(0, (a, _) => a + 1)")]
+    [InlineData("[1, 2].filter(x => x == n).sum(_ => 1)")]
+    public void StructuralFoldTracksTheValuesThatDetermineACount(string count)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { Parts: List<Tree> }
+            private pure Show(x: @Analytics Integer): Integer { return x }
+            pure Count(t: Tree, n: @Contact Integer): Integer {
+              return fold t { Tree { Parts: _ } => Show({{count}}) }
+            }
+            pure Fixed(t: Tree, n: @Contact Integer): Integer {
+              return fold t { Tree { Parts: _ } => Show([n, 0].map(x => x).Length) + Show(Set<Integer> { n }.Values.Length) }
+            }
+            """, (7, "Show.x"));
+    }
+
+    [Theory]
+    [InlineData("Set<Key> { k, k with { Id: ps.Length } }.Values.Length")]
+    [InlineData("Set<Key> { k, Key { Id: ps.Length } }.Length")]
+    [InlineData("Map<Integer, Integer> { ps.Length: 1, 0: 2 }.Length")]
+    [InlineData("(bag with { Named[ps.Length]: 1 }).Named.Length")]
+    [InlineData("match [ps.Length, 0].groupBy(x => x).get(0) { Some(g) => g.Length, None => 0 }")]
+    [InlineData("match [ps.Length, 0].groupBy(x => x).Values.get(0) { Some(g) => g.Length, None => 0 }")]
+    [InlineData("match [ps.Length, 0].groupBy(x => x).Entries.get(0) { Some(e) => e.Value.Length, None => 0 }")]
+    [InlineData("[1, 2].take(ps.Length).count(_ => true)")]
+    [InlineData("[0, 1].set([0].take(ps.Length).Length, 0).count(x => x == 0)")]
+    [InlineData("[Map<Integer, Integer> { ps.Length: 0, 0: 1 }.Values, [1]].Distinct.Length")]
+    [InlineData("[[1, 2].take(ps.Length), [1]].Distinct.Length")]
+    public void StructuralFoldKeepsTheChildCountThroughKeysAndNestedLists(string count)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { @Contact Parts: List<Tree> }
+            shape Bag { Named: Map<Integer, Integer> }
+            private pure Show(x: @Analytics Integer): Integer { return x }
+            shape Key { Id: Integer }
+            pure Count(t: Tree, bag: Bag, k: Key): Integer {
+              return fold t { Tree { Parts: ps } => Show({{count}}) }
+            }
+            pure Fixed(t: Tree, bag: Bag): Integer {
+              return fold t { Tree { Parts: ps } =>
+                Show(Map<Integer, Integer> { 0: ps.Length, 1: 1 }.Length) +
+                Show((bag with { Named[0]: ps.Length }).Named.Length) +
+                Show([0, 1].set([0].take(ps.Length).Length, 0).Length)
+              }
+            }
+            """, (9, "Show.x"));
+    }
+
+    [Theory]
+    [InlineData("[0, 1].set([0].take(ps.Length).Length, 0).any(x => x == 1)")]
+    [InlineData("[0, 1].set([0].take(ps.Length).Length, 0).all(x => x == 0)")]
+    [InlineData("[0, 1].groupBy(x => x * ps.Length).get(0) == Some([0])")]
+    public void StructuralFoldKeepsTheChildCountWhenComparingTheElements(string comparison)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { @Contact Parts: List<Tree> }
+            private pure Show(x: @Analytics Boolean): Integer { return x ? 1 : 0 }
+            pure Count(t: Tree): Integer {
+              return fold t { Tree { Parts: ps } => Show({{comparison}}) }
+            }
+            """, (7, "Show.x"));
+    }
+
+    [Fact]
+    public void StructuralFoldKeepsTheCountWhenAPredicateIgnoresEachElement()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { @Contact Parts: List<Tree> }
+            private pure Show(x: @Analytics Boolean): Integer { return x ? 1 : 0 }
+            pure Count(t: Tree): Integer {
+              return fold t { Tree { Parts: ps } =>
+                Show([1].take(ps.Length).any(_ => true)) +
+                Show([1].take(ps.Length).all(_ => false))
+              }
+            }
+            """, (8, "Show.x"), (9, "Show.x"));
+    }
+
+    [Fact]
+    public void StructuralFoldCountsTheListThatSuppliedTheChildren()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { Parts: List<Tree> }
+            private pure Show(x: @Analytics Integer): Integer { return x }
+            private pure Build(xs: List<Integer>): Tree {
+              return Tree { Parts: xs.map(_ => Tree { Parts: [] }) }
+            }
+            pure Count(xs: @Contact List<Integer>): Integer {
+              return fold Build(xs) { Tree { Parts: ps } => Show(ps.sum(_ => 1)) }
+            }
+            pure Update(t: Tree, xs: @Contact List<Integer>): Integer {
+              return fold (t with { Parts: xs.map(_ => t) }) { Tree { Parts: ps } => Show(ps.sum(_ => 1)) }
+            }
+            pure Fixed(n: @Contact Integer): Integer {
+              return fold Build([n]) { Tree { Parts: ps } => Show(ps.sum(_ => 1)) }
+            }
+            """, (10, "Show.x"), (13, "Show.x"));
+    }
+
+    [Fact]
+    public void StructuralFoldProjectsTheSelectedFieldAcrossCollectionFolds()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates
+            tag Public
+            shape Tree { Label: String, Other: String, Parts: List<Tree> }
+            pure Read(email: @Contact String): @Public String {
+              let tree = [1].fold(Tree { Label: "", Other: email, Parts: [] },
+                (a, _) => Tree { Label: a.Other, Other: "", Parts: [] })
+              return fold tree { Tree { Label: s } => s }
+              verify "read" { ("private") == "private" }
+            }
+            shape Box { @Contact Email: String, Id: String }
+            union Group { Leaf(Data: Box), More(Child: Group) }
+            pure Id(t: Group): @Public String {
+              return fold t { Leaf(b) => b.Id, More(o) => o }
+              verify "read" { (More(Leaf(Box { Email: "a", Id: "b" }))) == "b" }
+            }
+            """)]);
+        Assert.Equal([("TRULIC2046", 8)], analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Fact]
+    public void StructuralFoldChecksTheReturnContractOnFieldsOfALocalTree()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates
+            tag Public
+            shape Tree { Label: String, Parts: List<Tree> }
+            pure Read(email: @Contact String): @Public String {
+              let tree = Tree { Label: email, Parts: [] }
+              return fold tree { Tree { Label: s } => s }
+              verify "read" { ("private") == "private" }
+            }
+            pure Count(email: @Contact String): @Public Integer {
+              let tree = Tree { Label: email, Parts: [] }
+              return fold tree { Tree { Parts: ps } => 1 + ps.sum(n => n) }
+              verify "count" { ("private") == 1 }
+            }
+            """)]);
+        Assert.Equal([("TRULIC2046", 7)], analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Fact]
+    public void StructuralFoldDoesNotWarnAboutAnUnreadField()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module App
+            tag Contact propagates
+            shape Folder { @Contact Owner: String, Parts: List<Folder> }
+            shape Out { Depth: Integer }
+            pure Count(t: Folder): Out {
+              return fold t { Folder { Parts: ps } => Out { Depth: 1 + ps.sum(p => p.Depth) } }
+              verify "empty" { (Folder { Owner: "root", Parts: [] }) == Out { Depth: 1 } }
+            }
+            """)]);
+        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning));
+    }
+
+    [Fact]
+    public void StructuralFoldChildResultsCarryOnlyTheTagsThatReachThem()
+    {
+        AssertProhibited("""
+            module App
+            tag Analytics
+            tag Contact propagates blocks [Analytics]
+            union Tree { Leaf(@Contact Email: String), More(Child: Tree) }
+            shape Folder { @Contact Owner: String, Parts: List<Folder> }
+            private pure Log(label: @Analytics String): String { return label }
+            private pure Metric(n: @Analytics Integer): Integer { return n }
+            pure Track(t: Tree): String {
+              return fold t { Leaf(e) => e, More(s) => Log(s) }
+            }
+            pure Count(t: Folder): Integer {
+              return fold t { Folder { Parts: ps } => 1 + Metric(ps.sum(p => p)) }
+            }
+            shape Pair { Left: String, Right: String }
+            pure Shift(t: Tree): Pair {
+              return fold t {
+                Leaf(e) => Pair { Left: e, Right: "" }
+                More(p) => Pair { Left: Log(p.Right), Right: p.Left }
+              }
+            }
+            pure Separate(t: Tree): Pair {
+              return fold t {
+                Leaf(e) => Pair { Left: e, Right: "" }
+                More(p) => Pair { Left: p.Left, Right: Log(p.Right) }
+              }
+            }
+            """, (9, "Log.label"), (18, "Log.label"));
+    }
+
     [Fact]
     public void ProtectionFollowsTheDeclaration()
     {
@@ -527,13 +971,191 @@ public class TagPolicyTests
             """, (11, "Blocked.return"));
     }
 
+    [Fact]
+    public void SetEqualityRetainsTagsFromBindingsAndTraitFields()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            trait HasId { Number: Integer }
+            shape Tree : HasId {
+                @Contact Id: Integer
+                Parts: List<Tree>
+                implement HasId { Number = Id }
+            }
+            private pure Show(n: @Analytics Integer): Integer { return n }
+            pure Count(t: Tree): Integer {
+                return fold t { Tree { Id: n, Parts: ps } => Show(Set<Integer> { n, 0 }.Length) + ps.Length }
+            }
+            pure Direct(t: Tree): Integer {
+                return match t { Tree { Id: n } => Show(Set<Integer> { n, 0 }.Length) }
+            }
+            private pure Size(t: HasId): Integer { return Set<Integer> { t.Number, 0 }.Length }
+            pure Read(t: Tree): Integer { return Show(Size(t)) }
+            """, (12, "Show.n"), (15, "Show.n"), (18, "Show.n"));
+    }
+
     [Theory]
-    [InlineData("users")]
+    [InlineData("Sent(Users: Set<User>)", "Sent(xs)", "xs", "Sent(Set<User> { user })")]
+    [InlineData("Sent(Users: Set<User>)", "Sent s", "s.Users", "Sent(Set<User> { user })")]
+    [InlineData("Sent(Users: Set<User>)", "Sent s(xs)", "xs", "Sent(Set<User> { user })")]
+    [InlineData("Sent(Users: Set<User>, Code: Integer)", "Sent { Users: xs, Code: _ }", "xs", "Sent { Users: Set<User> { user }, Code: 0 }")]
+    public void ASetFromAUnionKeepsItsOwnEqualityFieldsAcrossACall(string declaration, string arm, string read, string known)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { @Contact Email: String }
+            union Batch { {{declaration}}, Other(Users: Set<Integer>) }
+            shape Tree { Data: Batch, Parts: List<Tree> }
+            private pure Echo(xs: Set<User>): Set<User> { return xs }
+            private pure Show(n: @Analytics Integer): Integer { return n }
+            pure Count(t: Tree): Integer {
+                return fold t { Tree { Data: b, Parts: ps } =>
+                    (match b { {{arm}} => Show(Echo({{read}}).Length), Other(ys) => Show(ys.Length) }) + ps.sum(n => n)
+                }
+            }
+            pure Known(user: User): Integer {
+                let b: Batch = {{known}}
+                return match b { {{arm}} => Show(Echo({{read}}).Length), Other(_) => 0 }
+            }
+            """, (11, "Show.n"));
+    }
+
+    [Fact]
+    public void ASetCountReadsOnlyTheMatchingCaseAndItsLastUpdate()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { @Contact Email: String }
+            union Batch { Sent(Users: Set<User>), Other(Users: Set<Integer>) }
+            private pure Show(n: @Analytics Integer): Integer { return n }
+            pure Known(users: Set<User>): Integer {
+                let b: Batch = Sent(users)
+                return match b { Sent(_) => 0, Other(xs) => Show(xs.Length) }
+            }
+            pure Changed(users: Set<User>): Integer {
+                let b = Sent(Set<User> {})
+                let c: Batch = match b { Sent s => s with { Users: users }, Other(_) => b }
+                return match c { Sent(xs) => Show(xs.Length), Other(_) => 0 }
+            }
+            private pure Size(b: Batch): Integer {
+                return match b { Sent(xs) => xs.Length, Other(_) => 0 }
+            }
+            pure Count(b: Batch): Integer {
+                return match b { Sent s => Show(Size(s)), Other(_) => 0 }
+            }
+            """, (14, "Show.n"), (20, "Show.n"));
+    }
+
+    [Fact]
+    public void AnExternSetHasNoKnownSize()
+    {
+        var result = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("""
+                module Policy
+                tag Contact propagates blocks [Analytics]
+                tag Analytics
+                shape User { Name: String, @Contact Email: String }
+                """),
+            TrulicParser.Parse("""
+                extern module Source impl "Source.impl.cs"
+                import Policy
+                extern Load(x: Integer): Set<User>
+                """),
+            TrulicParser.Parse("""
+                module App
+                import Policy
+                import Source
+                pure Count(x: Integer): @Analytics Integer rejects ExternFault {
+                    let users = Load(x)
+                    return users.Length
+                }
+                pure Listed(x: Integer): @Analytics Integer rejects ExternFault {
+                    let users = Load(x)
+                    return users.Values.Length
+                }
+                """)]);
+        Assert.Equal([("TRULIC2235", 6), ("TRULIC2235", 10)],
+            result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Code.StartsWith("TRULIC2", StringComparison.Ordinal))
+                .Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Fact]
+    public void SetMembershipReadsOnlyTheEqualityFieldsLeftAfterAnUpdate()
+    {
+        AssertProhibited("""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape Tree { @Contact Parts: List<Tree> }
+            shape Key { Id: Integer, Code: Integer }
+            shape Pair { Left: Key, Right: Key }
+            private pure Make(n: Integer): Key { return Key { Id: n, Code: 0 } }
+            private pure Show(n: @Analytics Integer): Integer { return n }
+            pure Count(t: Tree, k: Key, p: Pair): Integer {
+                return fold t { Tree { Parts: ps } =>
+                    Show(Set<Key> { k, Make(ps.Length) with { Code: 1 } }.Length) +
+                    Show(Set<Key> { k, Make(ps.Length) with { Id: 1 } }.Length) +
+                    Show(Set<Pair> { p, Pair { Left: Make(ps.Length), Right: k } with { Left.Code: 1 } }.Length) +
+                    Show(Set<Pair> { p, Pair { Left: Make(ps.Length), Right: k } with { Left.Id: 1 } }.Length)
+                }
+            }
+            """, (11, "Show.n"), (13, "Show.n"));
+    }
+
+    [Theory]
+    [InlineData("Set<User> {}")]
     [InlineData("Set<User> { user }")]
-    [InlineData("Set<User> {}.union(users)")]
-    [InlineData("users.intersect(Set<User> { user })")]
-    [InlineData("users.except(Set<User> {})")]
-    public void SetValuesPreserveTheSelectedField(string set)
+    public void FixedSetSizeStaysPublicThroughLocalNames(string set)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { Name: String, @Contact Email: String }
+            private pure Built(user: User): Set<User> { return {{set}} }
+            private pure Echo(xs: Set<User>): Set<User> { return xs }
+            pure Size(user: User): @Analytics Integer {
+                let xs = {{set}}
+                let ys = xs
+                return xs.Length + ys.Values.Length + Built(user).Length + Echo(xs).Length
+            }
+            """);
+    }
+
+    [Theory]
+    [InlineData("Set<String> { a.Email, b.Name }.Length")]
+    [InlineData("Set<User> { a, b }.Length")]
+    [InlineData("Set<User> { a, b }.Values.Length")]
+    [InlineData("users.add(a).Values.sum(_ => 1)")]
+    [InlineData("users.intersect(Set<User> { a }).Values.map(u => u.Name).Length")]
+    public void SetCountsDependOnTheFieldsComparedForEquality(string count)
+    {
+        AssertProhibited($$"""
+            module App
+            tag Contact propagates blocks [Analytics]
+            tag Analytics
+            shape User { Name: String, @Contact Email: String }
+            pure Count(users: Set<User>, a: User, b: User): @Analytics Integer {
+                return {{count}}
+            }
+            """, (6, "Count.return"));
+    }
+
+    [Theory]
+    [InlineData("users.Values")]
+    [InlineData("Set<User> { user }.Values")]
+    [InlineData("Set<User> {}.union(users).Values")]
+    [InlineData("users.intersect(Set<User> { user }).Values")]
+    [InlineData("users.intersect(Set<User> { user with { Name: \"ok\" } }).Values")]
+    [InlineData("users.intersect(Set<User> { user }).Values.take(2).map(u => u)")]
+    [InlineData("users.except(Set<User> {}).Values")]
+    public void SetValuesPreserveTheSelectedField(string values)
     {
         AssertProhibited($$"""
             module App
@@ -541,10 +1163,10 @@ public class TagPolicyTests
             tag Analytics
             shape User { Name: String, @Contact Email: String }
             pure Safe(users: Set<User>, user: User): @Analytics List<String> {
-                return {{set}}.Values.map(u => u.Name)
+                return {{values}}.map(u => u.Name)
             }
             pure Blocked(users: Set<User>, user: User): @Analytics List<String> {
-                return {{set}}.Values.map(u => u.Email)
+                return {{values}}.map(u => u.Email)
             }
             """, (9, "Blocked.return"));
     }

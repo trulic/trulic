@@ -251,6 +251,11 @@ public static class CompletionProvider
 
         var boolean = expected is not null
             && analysis.ResolveBaseType(expected) is { Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" } };
+        if (blankSyntax.Parent?.Kind == SyntaxKind.ReturnStatement
+            && blankSyntax.FirstAncestor(SyntaxKind.LambdaExpression) is null
+            && SyntaxView.Of(blankSyntax.FirstAncestor(SyntaxKind.FunctionDeclaration)) is FunctionDeclarationSyntax { FunctionKind: FunctionKind.Pure })
+            items.Add(new CompletionItem("fold", CompletionItemKind.Keyword, "Combine child results in a recursive shape or union")
+                { Rank = CompletionRank.Keyword });
         foreach (var keyword in ValueKeywords)
             items.Add(new CompletionItem(keyword, CompletionItemKind.Keyword)
             {

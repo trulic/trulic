@@ -47,12 +47,18 @@ internal sealed partial class CoreInterpreter
     private static bool CarriesChecks(BoundType type, ModuleAnalysis analysis) =>
         CheckCarriers.Carries(type, analysis, typeParametersCarry: false, new HashSet<string>(StringComparer.Ordinal));
 
+    private sealed record CheckInput(BoundType Type, object? Value, ModuleAnalysis Analysis);
+
     /// <summary>Runs every check <paramref name="value"/> holds as a <paramref name="type"/>, in the order the emitted
     /// walk and each declaration's <c>__Verify</c> run them; the first that fails throws.</summary>
-    private void WalkChecks(BoundType type, object? value, ModuleAnalysis analysis, CoreNode at)
+    private void WalkChecks(BoundType type, object? value, ModuleAnalysis analysis, CoreNode at) =>
+        TrulicTree.Walk(new CheckInput(type, value, analysis), node => CheckChildren(node, at));
+
+    private IEnumerable<CheckInput> CheckChildren(CheckInput node, CoreNode at)
     {
+        var (type, value, analysis) = node;
         if (!CarriesChecks(type, analysis) || OpaqueValue.Beneath(value))
-            return;
+            yield break;
         _budget.Step();
         switch (type.Identity)
         {
@@ -60,82 +66,70 @@ internal sealed partial class CoreInterpreter
                 throw Refuse(at, $"a check walk over the type parameter {type.Name.Head}");
             case BoundTypeIdentity.BuiltIn { Name: "Option" } when type.TypeArguments.Count == 1:
                 if (value is Option<object?> { IsSome: true } some)
-                    WalkChecks(type.TypeArguments[0], some.Value, analysis, at);
-                return;
+                    yield return new(type.TypeArguments[0], some.Value, analysis);
+                yield break;
             case BoundTypeIdentity.BuiltIn { Name: "Result" } when type.TypeArguments.Count == 2:
                 if (value is not Result<object?, object?> result)
                     throw Refuse(at, $"a check walk over a {type.Name.Head} that holds no result");
                 if (result.IsOk)
-                    WalkChecks(type.TypeArguments[0], result.Value, analysis, at);
+                    yield return new(type.TypeArguments[0], result.Value, analysis);
                 else
-                    WalkChecks(type.TypeArguments[1], result.Error, analysis, at);
-                return;
+                    yield return new(type.TypeArguments[1], result.Error, analysis);
+                yield break;
             case BoundTypeIdentity.BuiltIn { Name: MapEntry.TypeName } when type.TypeArguments.Count == 2:
                 if (value is not KeyValuePair<object, object?> pair)
                     throw Refuse(at, "a map entry without a key and value");
-                WalkChecks(type.TypeArguments[0], pair.Key, analysis, at);
-                WalkChecks(type.TypeArguments[1], pair.Value, analysis, at);
-                return;
+                yield return new(type.TypeArguments[0], pair.Key, analysis);
+                yield return new(type.TypeArguments[1], pair.Value, analysis);
+                yield break;
             case BoundTypeIdentity.BuiltIn { Name: "Map" } when type.TypeArguments.Count == 2:
                 if (value is not TrulicMap<object, object?> map)
                     throw Refuse(at, $"a check walk over a {type.Name.Head} that holds no map");
                 foreach (var entry in map)
                 {
-                    WalkChecks(type.TypeArguments[0], entry.Key, analysis, at);
-                    WalkChecks(type.TypeArguments[1], entry.Value, analysis, at);
+                    yield return new(type.TypeArguments[0], entry.Key, analysis);
+                    yield return new(type.TypeArguments[1], entry.Value, analysis);
                 }
-                return;
+                yield break;
             case BoundTypeIdentity.BuiltIn when type.TypeArguments.Count == 1:
                 if (value is not System.Collections.IEnumerable items)
                     throw Refuse(at, $"a check walk over a {type.Name.Head} that holds no items");
                 foreach (var item in items)
-                    WalkChecks(type.TypeArguments[0], item, analysis, at);
-                return;
+                    yield return new(type.TypeArguments[0], item, analysis);
+                yield break;
             case BoundTypeIdentity.BuiltIn:
-                return;
+                yield break;
             case BoundTypeIdentity.Case:
                 if (analysis.UnionOfCase(type) is { } union)
-                    WalkChecks(union, value, analysis, at);
-                return;
+                    yield return new(union, value, analysis);
+                yield break;
         }
 
         if (analysis.ResolveBaseType(type) is { AliasHops: > 0 } aliased)
         {
-            WalkAlias(type, aliased, value, at);
-            return;
+            var alias = AliasOf(type, at);
+            if (value is not EvaluatedAlias held)
+                throw Refuse(at, $"a check walk over {alias.Key} that holds no alias value");
+            yield return new(aliased.AliasPath[1], held.Value, alias.Module.Analysis);
+            for (var i = 0; i < alias.Core.Checks.Length; i++)
+                if (!AliasCheckHolds(alias, i, held.Value))
+                    throw AliasFailure(alias, i, held.Value, at);
+            yield break;
         }
-        switch (analysis.DeclarationOf(type))
+        var children = analysis.DeclarationOf(type) switch
         {
-            case { IsRecord: true }:
-                WalkRecord(type, value, analysis, at);
-                return;
-            case { Kind: TypeDeclarationKind.Union } union:
-                WalkUnion(type, union, value, analysis, at);
-                return;
-            default:
-                throw Refuse(at, $"a check walk over {type.Name.Head}");
-        }
-    }
-
-    /// <summary>An alias's <c>__Verify</c>: the value one layer down, then the alias's own checks.</summary>
-    private void WalkAlias(BoundType type, ResolvedBoundType resolved, object? value, CoreNode at)
-    {
-        var alias = AliasOf(type, at);
-        if (value is not EvaluatedAlias held)
-            throw Refuse(at, $"a check walk over {alias.Key} that holds no alias value");
-        WalkChecks(resolved.AliasPath[1], held.Value, alias.Module.Analysis, at);
-        for (var i = 0; i < alias.Core.Checks.Length; i++)
-        {
-            if (!AliasCheckHolds(alias, i, held.Value))
-                throw AliasFailure(alias, i, held.Value, at);
-        }
+            { IsRecord: true } => WalkRecord(type, value, analysis, at),
+            { Kind: TypeDeclarationKind.Union } union => WalkUnion(type, union, value, analysis, at),
+            _ => throw Refuse(at, $"a check walk over {type.Name.Head}"),
+        };
+        foreach (var child in children) yield return child;
     }
 
     /// <summary>A record's <c>__Verify</c>: its own checks again, then each field.</summary>
-    private void WalkRecord(BoundType type, object? value, ModuleAnalysis analysis, CoreNode at)
+    private IEnumerable<CheckInput> WalkRecord(BoundType type, object? value, ModuleAnalysis analysis, CoreNode at)
     {
         if (value is null)
-            return;
+            yield break;
         var info = RecordOf(type, analysis, at);
         if (value is not EvaluatedRecord record)
             throw Refuse(at, $"a check walk over {info.Key} that holds no record");
@@ -145,12 +139,12 @@ internal sealed partial class CoreInterpreter
         for (var i = 0; i < fields.Count; i++)
         {
             if (info.Module.Analysis.MemberTypeOf(type, fields[i]) is { } fieldType)
-                WalkChecks(fieldType, record.Values[i], info.Module.Analysis, at);
+                yield return new(fieldType, record.Values[i], info.Module.Analysis);
         }
     }
 
     /// <summary>A union's <c>__Verify</c>: the payload of the case the value holds.</summary>
-    private void WalkUnion(BoundType type, BoundTypeDeclaration union, object? value, ModuleAnalysis analysis, CoreNode at)
+    private static IEnumerable<CheckInput> WalkUnion(BoundType type, BoundTypeDeclaration union, object? value, ModuleAnalysis analysis, CoreNode at)
     {
         // A union with type cases holds each value, named cases too, in its wrapper.
         BoundType? heldType = null;
@@ -162,16 +156,16 @@ internal sealed partial class CoreInterpreter
             {
                 if (HeldIs(value, heldType, @case.Payload[0].Type, analysis, at))
                 {
-                    WalkChecks(@case.Payload[0].Type, value, analysis, at);
-                    return;
+                    yield return new(@case.Payload[0].Type, value, analysis);
+                    yield break;
                 }
                 continue;
             }
             if (value is not EvaluatedCase held || !string.Equals(held.CaseName, @case.Name, StringComparison.Ordinal))
                 continue;
             foreach (var (member, payloadType) in @case.Payload)
-                WalkChecks(payloadType, member is null ? held : held.Field(member), analysis, at);
-            return;
+                yield return new(payloadType, member is null ? held : held.Field(member), analysis);
+            yield break;
         }
     }
 }

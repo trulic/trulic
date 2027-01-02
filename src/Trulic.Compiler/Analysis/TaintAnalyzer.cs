@@ -436,6 +436,29 @@ public static partial class TaintAnalyzer
                 ? VariantDomainOf(variant.Owner)?.PayloadOf(variant.Name)
                 : null;
 
+        public BoundType? CaseType(BoundType union, string name) =>
+            Analysis.CaseTypeOf(union, name, _injectionScope ??= Analysis.VariantInjectionScope());
+
+        public Dictionary<SyntaxNode, LocalScope> ProtectedFoldBinders { get; } = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
+        public HashSet<string> ChildFieldTags(StructuralFold fold, BoundExpr subject)
+        {
+            var tags = new HashSet<string>();
+            var cases = fold.Shape is null ? new HashSet<string?>(fold.InputNodes(_hir, subject)
+                .Select(node => node.Case), StringComparer.Ordinal) : null;
+            if (cases?.Contains(null) == true) cases = null;
+            foreach (var item in fold.Children)
+            {
+                if (item.Value.Length == 0 || cases?.Contains(item.Key) == false) continue;
+                var owner = fold.Shape is not null ? fold.Input : CaseType(fold.Input, item.Key);
+                if (owner is null || GetFieldTags(owner) is not { } fields) continue;
+                foreach (var child in item.Value)
+                    if (fields.TryGetValue(child.Field, out var direct))
+                        tags.UnionWith(direct);
+            }
+            return tags;
+        }
+
         public HashSet<string> Contents(BoundType? type)
         {
             var tags = new HashSet<string>();
@@ -822,13 +845,16 @@ public static partial class TaintAnalyzer
         }
     }
 
+    private sealed record ChildResults(StructuralFold Fold, HashSet<string> Tags, Func<string, HashSet<string>> Read, HashSet<string> Inherited);
+
     private readonly record struct MatchSubject(
         HashSet<string> Tags,
         HashSet<string> DirectTags,
         BoundType? Type,
         RejectionHandling? Handled = null,
         Dictionary<string, HashSet<string>>? RejectionTags = null,
-        Func<string, HashSet<string>>? Select = null);
+        Func<string, HashSet<string>>? Select = null,
+        ChildResults? Results = null);
 
     private static MatchSubject InferMatchSubject(
         BoundMatch match,
@@ -837,12 +863,31 @@ public static partial class TaintAnalyzer
         LocalScope locals)
     {
         var handling = match.Handled;
-        return new(InferExpressionTags(match.Subject, func, ctx, locals),
+        var subject = new MatchSubject(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
             ResolveSubjectType(match.Subject, func, ctx, locals),
             handling,
             handling is null ? null : InferRejectionTags(match.Subject, func, ctx, locals),
-            ctx.Policy is null ? null : field => Project(match.Subject, field, func, ctx, locals));
+            !locals.TracksFields(ctx) && match.Fold is null ? null : field => Project(match.Subject, field, func, ctx, locals));
+        if (match.Fold is not { } fold) return subject;
+
+        // Any case can occur below a protected child, even if its parent ignores the result.
+        var inherited = ctx.ChildFieldTags(fold, match.Subject);
+        subject.Tags.UnionWith(inherited);
+        var whole = new HashSet<string>();
+        return SolveFold(ctx, fold.Result, whole, subject.Tags, _ => [],
+            read => subject with { Results = new ChildResults(fold, whole, read, inherited) },
+            (iteration, path) =>
+            {
+                var tags = new HashSet<string>();
+                foreach (var arm in match.Arms)
+                {
+                    if (HirBinder.Unwrap(arm.Body) is not BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } result })
+                        continue;
+                    tags.UnionWith(ReturnedTags(result, path, func, ctx, ArmScope(iteration, arm, ctx, locals)));
+                }
+                return tags;
+            });
     }
 
     private static Dictionary<string, HashSet<string>> InferRejectionTags(
@@ -877,7 +922,7 @@ public static partial class TaintAnalyzer
         TaintContext ctx,
         LocalScope locals)
     {
-        var scope = new LocalScope(locals);
+        var scope = new LocalScope(locals, projectFields: subject.Results is not null);
         if (subject.Handled is { } handling)
         {
             if (arm.Pattern is BoundAsPattern { Inner: BoundWildcardPattern, Binder: var value })
@@ -900,6 +945,33 @@ public static partial class TaintAnalyzer
             return scope;
         }
         BindTopPattern(arm.Pattern, subject, ctx, scope);
+        if (subject.Results is { } results)
+        {
+            foreach (var (binder, route) in results.Fold.ChildBindings(arm.Pattern))
+            {
+                // The field protects every projection. Its contents contribute only through the child result.
+                var protection = scope.GetDirectTags(binder.Name);
+                HashSet<string> Select(string path)
+                {
+                    if (route == StructuralFold.Route.List && path is Cardinality or MappedCount) return new(protection);
+                    var tags = route == StructuralFold.Route.Direct ? results.Read(path)
+                        : path.StartsWith(Element + "|", StringComparison.Ordinal)
+                            ? results.Read(path.Substring(Element.Length + 1)) : new(results.Tags);
+                    tags.UnionWith(protection);
+                    return tags;
+                }
+
+                var tags = new HashSet<string>(results.Tags);
+                tags.UnionWith(protection);
+                scope.Bind(binder.Name, tags, tags, binder.Type, select: Select);
+            }
+
+            // Keep the bindings from the return analysis, including the let values in scope at the fold.
+            if (ctx.HidesValues)
+                foreach (var binder in arm.Pattern.Binders)
+                    if (scope.TryGetTags(binder.Name, out var tags) && tags.Any(ctx.IsPropagating))
+                        ctx.ProtectedFoldBinders[binder.Syntax] = scope;
+        }
         return scope;
     }
 
@@ -913,7 +985,7 @@ public static partial class TaintAnalyzer
                 InferExpressionTags(column, func, ctx, locals),
                 InferDirectTags(column, func, ctx, locals),
                 ResolveSubjectType(column, func, ctx, locals),
-                Select: ctx.Policy is null ? null : field => Project(column, field, func, ctx, locals)))
+                Select: !locals.TracksFields(ctx) ? null : field => Project(column, field, func, ctx, locals)))
             .ToList();
 
     private static LocalScope RowScope(
@@ -930,8 +1002,14 @@ public static partial class TaintAnalyzer
 
     private static void BindTopPattern(BoundPattern pattern, MatchSubject subject, TaintContext ctx, LocalScope scope)
     {
-        if (pattern is BoundAsPattern || pattern.WrittenName is null)
-            BindArmPattern(pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope, subject.Select);
+        if (pattern is not BoundAsPattern && pattern.WrittenName is not null) return;
+        var select = subject.Select;
+        if (subject.Results is { } results && select is { } project)
+        {
+            var prefix = FoldNode + (results.Fold.Shape is null ? MatchArmSubsumption.VariantName(pattern) : "") + "|";
+            select = field => [.. results.Inherited, .. project(prefix + field)];
+        }
+        BindArmPattern(pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope, select, foldRoot: subject.Results is not null);
     }
 
     private static BoundType? ResolveSubjectType(
@@ -972,15 +1050,22 @@ public static partial class TaintAnalyzer
         BoundType? subjectType,
         TaintContext ctx,
         LocalScope scope,
-        Func<string, HashSet<string>>? select = null)
+        Func<string, HashSet<string>>? select = null,
+        bool foldRoot = false)
     {
-        switch (pattern)
+        if (!foldRoot && select is { } project && subjectType is not null
+            && pattern.Case is BoundVariantPattern or BoundRecordPattern
+            && MatchArmSubsumption.VariantName(pattern) is { } variantName
+            && ctx.VariantDomainOf(subjectType)?.PayloadOf(variantName) is not null)
         {
-            case BoundAsPattern binding:
-                BindName(binding.Binder);
-                BindArmPattern(binding.Inner, subjectTags, subjectDirect, subjectType, ctx, scope, select);
-                break;
-
+            // Different cases can give the same field name to sets with different equality fields.
+            select = path => project(path.EndsWith("|" + Cardinality, StringComparison.Ordinal)
+                && !path.StartsWith(PayloadCase, StringComparison.Ordinal)
+                ? PayloadCase + variantName + "/" + path : path);
+        }
+        if (pattern is BoundAsPattern binding) BindName(binding.Binder);
+        switch (pattern.Case)
+        {
             case BoundBinderPattern binder:
                 BindName(binder);
                 break;
@@ -1025,7 +1110,7 @@ public static partial class TaintAnalyzer
         {
             var type = binder.Type ?? binder.Slot ?? subjectType;
             var whole = new HashSet<string>(subjectTags);
-            if (ctx.Policy is not null) whole.UnionWith(ctx.Contents(type));
+            if (scope.TracksFields(ctx)) whole.UnionWith(ctx.Contents(type));
             scope.Bind(binder.Name, whole, new(subjectDirect), type, select: select);
         }
     }
@@ -1108,41 +1193,51 @@ public static partial class TaintAnalyzer
         TaintContext ctx, LocalScope locals)
     {
         var receiver = call.Receiver ?? (HirBinder.Unwrap(call.Callee) is BoundMemberAccess member ? member.Object : null);
-        var step = receiver is null || ctx.Policy is null ? Element : CallbackElement(receiver, func, ctx, locals);
-        var elements = receiver is null ? [] : ctx.Policy is null
+        var project = locals.TracksFields(ctx);
+        var step = receiver is null || !project ? Element : CallbackElement(receiver, func, ctx, locals);
+        var elements = receiver is null ? [] : !project
             ? InferExpressionTags(receiver, func, ctx, locals)
             : Project(receiver, step, func, ctx, locals);
-        Func<string, HashSet<string>>? select = receiver is null || ctx.Policy is null ? null
+        Func<string, HashSet<string>>? select = receiver is null || !project ? null
             : path => Project(receiver, step + "|" + path, func, ctx, locals);
         if (Operation(call) is { CallbackKind: CollectionCallbackKind.Zip } && call.Arguments.Length == 2)
         {
             var right = call.Arguments[0];
-            var other = ctx.Policy is null ? InferExpressionTags(right, func, ctx, locals)
+            var other = !project ? InferExpressionTags(right, func, ctx, locals)
                 : Project(right, Element, func, ctx, locals);
             return LambdaScope(lambda, other, locals, ctx, elements,
                 path => Project(right, Element + "|" + path, func, ctx, locals), select);
         }
-        if (ctx.Policy is null || Operation(call) is not { CallbackKind: CollectionCallbackKind.Fold or CollectionCallbackKind.Reduce } operation)
+        if (!project || Operation(call) is not { CallbackKind: CollectionCallbackKind.Fold or CollectionCallbackKind.Reduce } operation)
             return LambdaScope(lambda, elements, locals, ctx, select: select);
 
         var seed = operation.SeedArgumentIndex;
         var initial = seed >= 0 && seed < call.Arguments.Length ? call.Arguments[seed] : null;
         var whole = initial is null ? new HashSet<string>(elements) : InferExpressionTags(initial, func, ctx, locals);
+        return SolveFold(ctx, lambda.Parameters.FirstOrDefault().Type, whole, elements,
+            path => initial is null ? select?.Invoke(path) ?? new(elements) : Project(initial, path, func, ctx, locals),
+            read => LambdaScope(lambda, elements, locals, ctx, whole, select, read),
+            (iteration, path) => LambdaResult(lambda, func, ctx, iteration, path));
+    }
+
+    private static TScope SolveFold<TScope>(TaintContext ctx, BoundType? resultType,
+        HashSet<string> whole, HashSet<string> inputs, Func<string, HashSet<string>> seed,
+        Func<Func<string, HashSet<string>>, TScope> bind, Func<TScope, string?, HashSet<string>> result)
+    {
         var fields = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var solving = false;
         string? projection = null;
 
-        // A callback can move data between accumulator fields over several iterations. Follow only
-        // the paths it reads, starting each path at the seed (or the first element for reduce).
+        // A fold can move data between fields over several steps. Solve only the paths it reads.
         HashSet<string> Read(string path)
         {
             if (fields.TryGetValue(path, out var known)) return new(known);
             // Only a dependency deeper than the field being solved can extend the path indefinitely.
             if (projection is not null && path.Count(c => c == '|') > projection.Count(c => c == '|')
-                && lambda.Parameters.Length > 0 && RepeatsStep(lambda.Parameters[0].Type, path, ctx))
-                return [.. whole.Concat(elements).Select(Uncertain)];
+                && RepeatsStep(resultType, path, ctx))
+                return [.. whole.Concat(inputs).Select(Uncertain)];
 
-            var tags = initial is null ? select?.Invoke(path) ?? new(elements) : Project(initial, path, func, ctx, locals);
+            var tags = seed(path);
             fields.Add(path, tags);
             if (!solving) Solve();
             return new(tags);
@@ -1155,12 +1250,12 @@ public static partial class TaintAnalyzer
             do
             {
                 var count = fields.Count;
-                var iteration = LambdaScope(lambda, elements, locals, ctx, whole, select, Read);
-                changed = Include(whole, LambdaResult(lambda, func, ctx, iteration));
+                var iteration = bind(Read);
+                changed = Include(whole, result(iteration, null));
                 foreach (var field in fields.ToArray())
                 {
                     projection = field.Key;
-                    changed |= Include(field.Value, LambdaResult(lambda, func, ctx, iteration, field.Key));
+                    changed |= Include(field.Value, result(iteration, field.Key));
                 }
                 projection = null;
                 changed |= count != fields.Count;
@@ -1176,7 +1271,7 @@ public static partial class TaintAnalyzer
         }
 
         Solve();
-        return LambdaScope(lambda, elements, locals, ctx, whole, select, Read);
+        return bind(Read);
     }
 
     private static HashSet<string> LambdaResult(BoundLambda lambda, BoundFunctionDecl? func, TaintContext ctx, LocalScope scope,
@@ -1204,7 +1299,7 @@ public static partial class TaintAnalyzer
         {
             var parameter = lambda.Parameters[i];
             var direct = i == 0 && accumulator is not null ? accumulator : elements;
-            var whole = ctx.Policy is null ? direct : new HashSet<string>(direct.Concat(ctx.Contents(parameter.Type)));
+            var whole = !scope.TracksFields(ctx) ? direct : new HashSet<string>(direct.Concat(ctx.Contents(parameter.Type)));
             scope.Bind(parameter.Name, whole, direct, parameter.Type, select: i == 0 && accumulator is not null ? selectAccumulator : select);
         }
         return scope;
@@ -1429,7 +1524,7 @@ public static partial class TaintAnalyzer
                 if (ctx.Policy is not null) tags.UnionWith(ctx.Contents(member.Type));
                 break;
 
-            case BoundMemberAccess member when ctx.Policy is not null:
+            case BoundMemberAccess member when locals.TracksFields(ctx):
                 tags.UnionWith(InferDirectTags(member, func, ctx, locals));
                 tags.UnionWith(ctx.Contents(member.Type));
                 break;
@@ -1456,19 +1551,30 @@ public static partial class TaintAnalyzer
                     var summary = InferCalleeOutputSummary(applied.Callee, applied.Context);
                     tags.UnionWith(ExpandSummaryAtCallSite(summary, applied.Arguments, func, ctx, locals));
                 }
-                else if (ctx.Policy is not null && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "get" })
+                else if (locals.TracksFields(ctx) && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "get" })
                     tags.UnionWith(Project(call, Element, func, ctx, locals));
-                else if (ctx.Policy is not null && HirBinder.Unwrap(call.Callee) is BoundMemberAccess walk
+                else if (locals.TracksFields(ctx) && HirBinder.Unwrap(call.Callee) is BoundMemberAccess walk
                     && (walk.Member == "remove" || Operation(call)?.ResultKind is CollectionResultKind.Walk
                         or CollectionResultKind.ElementOption or CollectionResultKind.StringList))
+                {
                     tags.UnionWith(InferExpressionTags(walk.Object, func, ctx, locals));
-                else if (ctx.Policy is not null && Operation(call) is
+                    if (Operation(call)?.ResultKind == CollectionResultKind.Walk)
+                        tags.UnionWith(Project(call, Cardinality, func, ctx, locals));
+                }
+                else if (locals.TracksFields(ctx) && Operation(call) is
                     { ResultKind: CollectionResultKind.LambdaList or CollectionResultKind.Zipped or CollectionResultKind.NumericSelector
+                        or CollectionResultKind.Boolean or CollectionResultKind.Integer
                         or CollectionResultKind.FoldSeed or CollectionResultKind.ReduceElement } operation
                     && operation.CallbackArgumentIndex < call.Arguments.Length && operation.CallbackArgumentIndex >= 0
                     && HirBinder.Unwrap(call.Arguments[operation.CallbackArgumentIndex]) is BoundLambda callback)
                 {
                     var scope = CallbackScope(call, callback, func, ctx, locals);
+                    // The number of callback invocations can affect the result even when the element is ignored.
+                    if (HirBinder.Unwrap(call.Callee) is BoundMemberAccess collection)
+                        tags.UnionWith(Project(collection.Object,
+                            operation.ResultKind == CollectionResultKind.LambdaList ? MappedCount : Cardinality, func, ctx, locals));
+                    if (operation.CallbackKind == CollectionCallbackKind.Zip && call.Arguments.Length == 2)
+                        tags.UnionWith(Project(call.Arguments[0], Cardinality, func, ctx, locals));
                     tags.UnionWith(LambdaResult(callback, func, ctx, scope));
                     if (operation.SeedArgumentIndex >= 0 && operation.SeedArgumentIndex < call.Arguments.Length)
                         tags.UnionWith(InferExpressionTags(call.Arguments[operation.SeedArgumentIndex], func, ctx, locals));
@@ -1620,7 +1726,7 @@ public static partial class TaintAnalyzer
                 }
                 return directTags;
 
-            case BoundMemberAccess member when ctx.Policy is not null:
+            case BoundMemberAccess member when locals.TracksFields(ctx):
                 return Project(member.Object, member.Member, func, ctx, locals);
 
             // A page shows what a public field of a built record takes, so a read of the record can give it.
@@ -1645,14 +1751,14 @@ public static partial class TaintAnalyzer
         Dictionary<string, HashSet<string>>? fields = null;
         var type = LetType(let, func, ctx, locals);
         Func<string, HashSet<string>>? select = null;
-        if (ctx.Policy is not null && type is not null && (ctx.Analysis.ResolvedDeclarationOf(type) is not null
+        if (type is not null && (ctx.Analysis.ResolvedDeclarationOf(type) is not null
             || (ctx.Analysis.ResolveBaseType(type)?.Base ?? type).TypeArguments.Count > 0))
         {
             var before = new LocalScope(locals);
             select = path => Project(let.Value, path, func, ctx, before);
         }
         // An annotation can name a trait, whose field can read another field of the record.
-        else if (ctx.HidesValues && let.Annotation is null && HirBinder.Unwrap(let.Value) is BoundRecord { Type: { } built } record)
+        if (ctx.HidesValues && let.Annotation is null && HirBinder.Unwrap(let.Value) is BoundRecord { Type: { } built } record)
         {
             var protectedFields = ctx.GetFieldTags(built);
             fields = record.Fields.GroupBy(field => field.Path[0], StringComparer.Ordinal).ToDictionary(field => field.Key,
@@ -1962,6 +2068,17 @@ public static partial class TaintAnalyzer
 
         public bool IsEmpty => _modules.Count == 0;
 
+        public bool HidesFoldRead(BoundFunctionDecl function, BoundExpr value)
+        {
+            var root = HirBinder.UnwrapConversions(value);
+            while (root is BoundMemberAccess part) root = HirBinder.UnwrapConversions(part.Object);
+            if ((root is BoundPath path ? path.Head : BoundModule.SymbolOf(root)) is not BoundPatternBinderSymbol binder
+                || !_contexts.TryGetValue(function, out var context)) return false;
+            InferCalleeOutputSummary(function, context);
+            return context.ProtectedFoldBinders.TryGetValue(binder.Binder, out var scope)
+                && (value is not BoundMemberAccess || InferExpressionTags(value, function, context, scope).Overlaps(_protectedTags));
+        }
+
         /// <summary>Whether a protected value flows into an expression of <paramref name="module"/> that reads no
         /// parameter, such as a row input, with the protected values of the modules it imports.</summary>
         public static Func<BoundExpr, bool> FlowInto(BoundModule module) =>
@@ -2044,7 +2161,7 @@ public static partial class TaintAnalyzer
             return value => InferExpressionTags(value, null, context, locals).Overlaps(_protectedTags);
         }
 
-        /// <summary>Reads of handled rejections in arguments to other calls. The binder identifies each name
+        /// <summary>Reads of handled rejections or fold results in arguments to other calls. The binder identifies each name
         /// even when another arm uses the same spelling.</summary>
         public Func<BoundExpr, BoundMemberAccess?, bool> HandledReads(BoundFunctionDecl function)
         {
@@ -2065,8 +2182,9 @@ public static partial class TaintAnalyzer
                 }
             }
             return (value, member) => (value is BoundPath path ? path.Head : BoundModule.SymbolOf(value)) is BoundPatternBinderSymbol binder
-                && scopes.TryGetValue(binder.Binder, out var scope)
-                && InferExpressionTags(member ?? value, function, context, scope).Overlaps(_protectedTags);
+                && (scopes.TryGetValue(binder.Binder, out var scope)
+                    ? InferExpressionTags(member ?? value, function, context, scope).Overlaps(_protectedTags)
+                    : HidesFoldRead(function, member ?? value));
         }
 
         private Dictionary<string, HashSet<string>> ProtectedPayload(ProtectedState? carried) =>
@@ -2420,8 +2538,13 @@ public static partial class TaintAnalyzer
             _types = new Dictionary<string, BoundType>();
         }
 
-        public LocalScope(LocalScope parent)
+        private readonly bool _projectFields;
+
+        public bool TracksFields(TaintContext context) => _projectFields || context.Policy is not null;
+
+        public LocalScope(LocalScope parent, bool projectFields = false)
         {
+            _projectFields = projectFields || parent._projectFields;
             _tags = new Dictionary<string, HashSet<string>>(parent._tags);
             _directTags = new Dictionary<string, HashSet<string>>(parent._directTags);
             _types = new Dictionary<string, BoundType>(parent._types);
@@ -2444,7 +2567,8 @@ public static partial class TaintAnalyzer
             if (!_projected.TryGetValue(source, out var fields))
                 _projected[source] = fields = new(StringComparer.Ordinal);
             if (!fields.TryGetValue(path, out var tags))
-                fields[path] = tags = ProjectCore(source, path, caller, context, this);
+                fields[path] = tags = ProjectCore(source, path, caller, context,
+                    TracksFields(context) ? this : new LocalScope(this, projectFields: true));
             return new(tags);
         }
 

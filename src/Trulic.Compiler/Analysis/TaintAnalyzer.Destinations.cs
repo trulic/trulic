@@ -172,6 +172,12 @@ public static partial class TaintAnalyzer
         }
     }
 
+    private const string FoldNode = "<node>";
+    private const string PayloadCase = "<case>";
+    private const string Cardinality = "<count>";
+    private const string MappedCount = "<mapped-count>";
+    private const string SetMembership = "<membership>";
+    private const string EqualityField = "<key>/";
     private const string Element = "[]";
     private const string Entry = "{}";
 
@@ -201,6 +207,32 @@ public static partial class TaintAnalyzer
     private static HashSet<string> Project(BoundExpr value, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope) =>
         scope.Projected(HirBinder.UnwrapConversions(value), path, caller, context);
 
+    private static HashSet<string> CollectionCountTags(BoundCall transform, BoundMemberAccess receiver, string count,
+        BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
+    {
+        var selected = receiver.Member == "split" ? InferExpressionTags(receiver.Object, caller, context, scope)
+            : Project(receiver.Object, count, caller, context, scope);
+        if (transform.Arguments.Length == 0) return selected;
+        var argument = transform.Arguments[0];
+        switch (receiver.Member)
+        {
+            case "concat":
+                selected.UnionWith(Project(argument, count, caller, context, scope));
+                break;
+            case "take" or "drop" or "split":
+                selected.UnionWith(InferExpressionTags(argument, caller, context, scope));
+                break;
+            case "filter" or "groupBy" when HirBinder.Unwrap(argument) is BoundLambda selector:
+                selected.UnionWith(LambdaResult(selector, caller, context, CallbackScope(transform, selector, caller, context, scope)));
+                break;
+            case "remove" or "set" when IsMap(receiver.Object.Type, context):
+                selected.UnionWith(Project(receiver.Object, Entry + "|Key", caller, context, scope));
+                selected.UnionWith(InferExpressionTags(argument, caller, context, scope));
+                break;
+        }
+        return selected;
+    }
+
     private static HashSet<string> ProjectCore(BoundExpr source, string path, BoundFunctionDecl? caller, TaintContext context, LocalScope scope)
     {
         BoundType? owner;
@@ -221,12 +253,19 @@ public static partial class TaintAnalyzer
         var step = path.IndexOf('|');
         var name = step < 0 ? path : path.Substring(0, step);
         var tail = step < 0 ? null : path.Substring(step + 1);
+        if (name.StartsWith(EqualityField, StringComparison.Ordinal)) name = name.Substring(EqualityField.Length);
+        string? payloadCase = null;
         var separator = name.IndexOf('/');
         if (separator >= 0)
         {
             var trait = name.Substring(0, separator);
             name = name.Substring(separator + 1);
-            if (declared is { } concrete && context.ContextForModule(concrete.Module.Name) is { } home
+            if (trait.StartsWith(PayloadCase, StringComparison.Ordinal))
+            {
+                payloadCase = trait.Substring(PayloadCase.Length);
+                if (owner?.Identity is BoundTypeIdentity.Case actual && actual.CaseName != payloadCase) return [];
+            }
+            else if (declared is { } concrete && context.ContextForModule(concrete.Module.Name) is { } home
                 && home.Record(concrete.Name) is { } implementation)
             {
                 var mapped = home.SourceOf(implementation, trait, name);
@@ -238,15 +277,21 @@ public static partial class TaintAnalyzer
             && context.Analysis.ResolveBaseType(owner)?.Base is { } pair && MapEntry.Is(pair);
         if (!entryField && IntrinsicMemberCalls.IsReserved(name) && owner is not null && !context.Analysis.DeclaresMember(owner, name))
         {
+            if (name == "Length" && context.Analysis.ResolveBaseType(owner)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" })
+                return Project(source, Cardinality, caller, context, scope);
             if (name is "Keys" or "Values" && CallbackElement(source, caller, context, scope) == Entry)
             {
                 var memberPath = name == "Keys" ? "Key" : "Value";
-                return Project(source, Entry + "|" + memberPath, caller, context, scope);
+                var list = Project(source, Entry + "|" + memberPath, caller, context, scope);
+                list.UnionWith(Project(source, Cardinality, caller, context, scope));
+                return list;
             }
             return InferExpressionTags(source, caller, context, scope);
         }
 
-        var selected = PathTags(owner, path, context);
+        var count = name is Cardinality or MappedCount;
+        if (count && source is BoundSet { Elements.Length: < 2 }) return [];
+        var selected = PathTags(owner, path, context, out var countedSet);
         var selection = Qualify(owner, path, context);
         if (source is BoundReference binding && scope.Selector(binding.Name) is { } select)
         {
@@ -258,9 +303,20 @@ public static partial class TaintAnalyzer
             selected.UnionWith(local);
             return selected;
         }
-        var projectsField = declared is not null || entryField || name is Element or Entry;
+        var foldCase = name.StartsWith(FoldNode, StringComparison.Ordinal) ? name.Substring(FoldNode.Length) : null;
+        var projectsField = declared is not null || entryField || count || name is Element or Entry or SetMembership || foldCase is not null;
         if (source is BoundMemberAccess member && projectsField)
         {
+            if (count && IntrinsicMemberCalls.IsReserved(member.Member)
+                && member.Object.Type is { } container && !context.Analysis.DeclaresMember(container, member.Member))
+            {
+                selected.UnionWith(Project(member.Object, name, caller, context, scope));
+                if (member.Member == "Flatten")
+                    selected.UnionWith(Project(member.Object, Element + "|" + name, caller, context, scope));
+                else if (member.Member == "Distinct")
+                    selected.UnionWith(InferExpressionTags(member.Object, caller, context, scope));
+                return selected;
+            }
             if (name == Element && member.Member is "Keys" or "Values" or "Entries" && CallbackElement(member.Object, caller, context, scope) == Entry)
             {
                 var mapped = member.Member switch
@@ -285,6 +341,8 @@ public static partial class TaintAnalyzer
         }
         if (source is BoundCall call && AppliedCallee(call, context) is { } applied)
         {
+            if (countedSet is not null && applied.Callee.Body is null)
+                selected.UnionWith(context.Contents(countedSet));
             var dependencies = InferCalleeOutputSummary(applied.Callee, applied.Context, selection);
             selected.UnionWith(ExpandSummaryAtCallSite(dependencies, applied.Arguments, caller, context, scope));
             return selected;
@@ -301,6 +359,7 @@ public static partial class TaintAnalyzer
             && HirBinder.Unwrap(aggregate.Arguments[index]) is BoundLambda combine
             && HirBinder.Unwrap(aggregate.Callee) is BoundMemberAccess reduction)
         {
+            selected.UnionWith(Project(reduction.Object, Cardinality, caller, context, scope));
             if (contract.SeedArgumentIndex >= 0 && contract.SeedArgumentIndex < aggregate.Arguments.Length)
                 selected.UnionWith(Project(aggregate.Arguments[contract.SeedArgumentIndex], selection, caller, context, scope));
             else
@@ -309,6 +368,36 @@ public static partial class TaintAnalyzer
             var callbackScope = CallbackScope(aggregate, combine, caller, context, scope);
             selected.UnionWith(LambdaResult(combine, caller, context, callbackScope, selection));
             return selected;
+        }
+        if ((count || name == SetMembership) && owner is not null
+            && context.Analysis.ResolveBaseType(owner)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Set" })
+        {
+            // Resolve local and helper results before assuming that set equality can affect the count.
+            if (countedSet is not null && source is BoundSet or BoundCall)
+                selected.UnionWith(context.Contents(countedSet));
+            if (source is BoundSet literal)
+            {
+                foreach (var item in literal.Elements)
+                    selected.UnionWith(Project(item, SetMembership, caller, context, scope));
+                return selected;
+            }
+            if (source is BoundCall { Arguments: [var operand] } change
+                && HirBinder.Unwrap(change.Callee) is BoundMemberAccess { Member: "add" or "remove" or "union" or "intersect" or "except" } set)
+            {
+                selected.UnionWith(Project(set.Object, SetMembership, caller, context, scope));
+                selected.UnionWith(Project(operand, SetMembership, caller, context, scope));
+                return selected;
+            }
+        }
+        if (count)
+        {
+            if (source is BoundMap { Entries.Length: > 1 })
+                return Project(source, Entry + "|Key", caller, context, scope);
+            if (source is BoundList or BoundMap) return selected;
+            if (source is BoundCall transform && HirBinder.Unwrap(transform.Callee) is BoundMemberAccess receiver
+                && (receiver.Member == "remove" || Operation(transform)?.ResultKind is CollectionResultKind.LambdaList
+                    or CollectionResultKind.Walk or CollectionResultKind.Receiver or CollectionResultKind.Groups or CollectionResultKind.StringList))
+                return CollectionCountTags(transform, receiver, name, caller, context, scope);
         }
         if (name is Element or Entry)
         {
@@ -338,18 +427,29 @@ public static partial class TaintAnalyzer
                         if (name == Element || tail == "Value" || tail?.StartsWith("Value|", StringComparison.Ordinal) == true)
                         {
                             var group = name == Element ? tail : AfterStep(tail);
-                            return Project(access.Object, group ?? Element, caller, context, scope);
+                            if (group is null or Cardinality or MappedCount)
+                                selected.UnionWith(Project(operation, Cardinality, caller, context, scope));
+                            if (group is not (Cardinality or MappedCount))
+                                selected.UnionWith(Project(access.Object, group ?? Element, caller, context, scope));
+                            return selected;
                         }
                         tail = AfterStep(tail);
                     }
                     else if (behavior.ResultKind == CollectionResultKind.Zipped)
+                    {
+                        if (tail is Cardinality or MappedCount && operation.Arguments.Length == 2)
+                            return [.. Project(access.Object, Cardinality, caller, context, scope),
+                                .. Project(operation.Arguments[0], Cardinality, caller, context, scope)];
                         tail = AfterStep(tail);
+                    }
                     return LambdaResult(callback, caller, context, CallbackScope(operation, callback, caller, context, scope), tail);
                 }
                 if (behavior?.ResultKind == CollectionResultKind.Receiver && access.Member is "add" or "set"
                     && operation.Arguments.Length > 0)
                 {
                     selected.UnionWith(Project(access.Object, selection, caller, context, scope));
+                    if (access.Member == "set" && operation.Arguments.Length == 2 && !IsMap(access.Object.Type, context))
+                        selected.UnionWith(InferExpressionTags(operation.Arguments[0], caller, context, scope));
                     if (name == Entry && operation.Arguments.Length == 2)
                         AddEntry(operation.Arguments[0], operation.Arguments[1]);
                     else selected.UnionWith(AssignedTags(operation.Arguments[^1]));
@@ -402,35 +502,92 @@ public static partial class TaintAnalyzer
         }
         if (source is BoundRecord record)
         {
-            foreach (var part in record.Fields.Where(field => field.Path[0] == name))
-                selected.UnionWith(AssignedTags(part.Value));
+            foreach (var part in record.Fields)
+                ReadField(part.Path[0], part.Value, foldCase is null && payloadCase is null ? "" : record.Written.CaseName);
             return selected;
         }
         if (source is BoundCall { Target: BoundVariantSymbol variant } construct
             && context.VariantDomainOf(variant.Owner)?.PayloadOf(variant.Name) is { } fields)
         {
             for (var i = 0; i < Math.Min(fields.Count, construct.Arguments.Length); i++)
-                if (fields[i].Name == name)
-                    selected.UnionWith(AssignedTags(construct.Arguments[i]));
+                ReadField(fields[i].Name, construct.Arguments[i], variant.Name);
             return selected;
         }
         if (source is BoundWith update)
         {
+            if (foldCase is not null && tail is not null && owner is not null && context.Analysis.DeclarationOf(owner) is { } shape)
+            {
+                foreach (var field in shape.FieldNames)
+                {
+                    if (context.Analysis.MemberTypeOf(owner, field) is { } slot && StructuralFold.RouteOf(slot, owner) is { } route)
+                        selected.UnionWith(Project(source, field + "|" + (route == StructuralFold.Route.Direct ? "" : Element + "|") + path,
+                            caller, context, scope));
+                    else if (tail == field || tail.StartsWith(field + "|", StringComparison.Ordinal))
+                        selected.UnionWith(Project(source, tail, caller, context, scope));
+                }
+                return selected;
+            }
             var replaced = false;
+            var writeTarget = (payloadCase is null ? path : path.Substring(separator + 1)).Replace(EqualityField, "");
             foreach (var part in update.Updates)
                 foreach (var write in Destinations.Writes(owner, part, context))
                 {
-                    if (write.Path == path || write.Path.StartsWith(path + "|", StringComparison.Ordinal))
+                    var readPath = AtWrite(owner, writeTarget, write.Path, context);
+                    // Project each field of an updated set element so a write replaces only its own dependency.
+                    if (readPath.EndsWith(SetMembership, StringComparison.Ordinal))
+                    {
+                        var prefix = readPath.Substring(0, readPath.Length - SetMembership.Length);
+                        if (write.Path.StartsWith(prefix, StringComparison.Ordinal))
+                        {
+                            var type = owner;
+                            foreach (var stepName in prefix.Split(['|'], StringSplitOptions.RemoveEmptyEntries))
+                                if (type is not null) type = StepType(type, stepName, context);
+                            if (type is not null && context.Analysis.DeclarationOf(type) is { IsRecord: true } element)
+                            {
+                                var through = path.Substring(0, path.Length - SetMembership.Length);
+                                foreach (var field in element.FieldNames)
+                                    selected.UnionWith(Project(source, through + EqualityField + field + "|" + SetMembership, caller, context, scope));
+                                return selected;
+                            }
+                            selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
+                            continue;
+                        }
+                    }
+                    // A key can replace an existing entry or insert a new one. The value cannot change the size.
+                    if ((readPath.EndsWith("|" + Cardinality, StringComparison.Ordinal) || readPath.EndsWith("|" + MappedCount, StringComparison.Ordinal))
+                        && write.Path == readPath.Substring(0, readPath.LastIndexOf('|') + 1) + Entry + "|Key")
+                    {
+                        selected.UnionWith(Project(update.Base, write.Path, caller, context, scope));
                         selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
-                    else if (path.StartsWith(write.Path + "|", StringComparison.Ordinal))
-                        selected.UnionWith(Project(write.Value, path.Substring(write.Path.Length + 1), caller, context, scope));
+                    }
+                    else if (write.Path == readPath || write.Path.StartsWith(readPath + "|", StringComparison.Ordinal))
+                        selected.UnionWith(InferExpressionTags(write.Value, caller, context, scope));
+                    else if (readPath.StartsWith(write.Path + "|", StringComparison.Ordinal))
+                    {
+                        var remaining = readPath.Substring(write.Path.Length + 1);
+                        if (path != writeTarget && readPath == writeTarget)
+                        {
+                            remaining = path;
+                            foreach (var _ in write.Path.Split('|')) remaining = AfterStep(remaining)!;
+                        }
+                        // A replacement of Parts supplies both its size here and the Parts at lower levels.
+                        var field = write.Path.Substring(write.Path.LastIndexOf('|') + 1);
+                        if (remaining == Element + "|" + FoldNode + "|" + field)
+                            selected.UnionWith(Project(write.Value, Cardinality, caller, context, scope));
+                        selected.UnionWith(Project(write.Value, remaining, caller, context, scope));
+                    }
                     else continue;
-                    replaced |= part is BoundFieldInit && write.Path.Length <= path.Length;
+                    // Replacing a field at one depth leaves the same field on other nodes intact.
+                    replaced |= part is BoundFieldInit && readPath == writeTarget && write.Path.Length <= writeTarget.Length;
                 }
             if (!replaced) selected.UnionWith(Project(update.Base, selection, caller, context, scope));
             return selected;
         }
-        foreach (var input in InferDirectTags(source, caller, context, scope))
+        var inputs = InferDirectTags(source, caller, context, scope);
+        // A parameter projection gets its concrete count when the caller supplies the set.
+        if (countedSet is not null && (context.HidesValues || !inputs.Any(input => TryParseParamMarker(input, out _, out var direct) && direct)))
+            selected.UnionWith(context.Contents(countedSet));
+        foreach (var input in inputs)
         {
             if (projectsField && TryParseParamMarker(input, out _, out var direct) && direct)
                 // A computed dependency already has its source path. Extending it on each fold pass cannot converge.
@@ -439,6 +596,37 @@ public static partial class TaintAnalyzer
                 selected.Add(input);
         }
         return selected;
+
+        void ReadField(string field, BoundExpr value, string caseName)
+        {
+            if (payloadCase is not null && caseName != payloadCase) return;
+            if (name == SetMembership)
+            {
+                selected.UnionWith(InferExpressionTags(value, caller, context, scope));
+                return;
+            }
+            if (foldCase is null || tail is null || owner is null)
+            {
+                if (field == name) selected.UnionWith(AssignedTags(value));
+                return;
+            }
+
+            // A fold reads the same field on each descendant, including after a let or a helper call.
+            if (value.Type is { } held && StructuralFold.RouteOf(context.Analysis.AtItsUnion(held),
+                context.Analysis.AtItsUnion(owner)) is { } route)
+            {
+                if (route == StructuralFold.Route.List && tail == field && (foldCase.Length == 0 || foldCase == caseName))
+                    selected.UnionWith(Project(value, Cardinality, caller, context, scope));
+                selected.UnionWith(Project(value, route == StructuralFold.Route.Direct ? path : Element + "|" + path,
+                    caller, context, scope));
+            }
+            else if (foldCase.Length > 0 && foldCase != caseName)
+                return;
+            else if (tail == field)
+                selected.UnionWith(InferExpressionTags(value, caller, context, scope));
+            else if (tail.StartsWith(field + "|", StringComparison.Ordinal))
+                selected.UnionWith(Project(value, tail.Substring(field.Length + 1), caller, context, scope));
+        }
 
         void AddEntry(BoundExpr? key, BoundExpr value)
         {
@@ -458,6 +646,28 @@ public static partial class TaintAnalyzer
         HashSet<string> AssignedTags(BoundExpr expression) => tail is null
             ? InferExpressionTags(expression, caller, context, scope)
             : Project(expression, tail, caller, context, scope);
+    }
+
+    // A write to Parts[0].Parts[1].Name gives a concrete depth to a read of Name at every node.
+    private static string AtWrite(BoundType? owner, string path, string write, TaintContext context)
+    {
+        const string node = FoldNode + "|";
+        var at = path.IndexOf(node, StringComparison.Ordinal);
+        if (at < 0 || owner is null) return path;
+        var prefix = path.Substring(0, at);
+        if (!write.StartsWith(prefix, StringComparison.Ordinal)) return path;
+        foreach (var step in prefix.TrimEnd('|').Split('|'))
+            if (owner is not null) owner = StepType(owner, step, context);
+        while (owner is not null)
+        {
+            var end = write.IndexOf('|', prefix.Length);
+            var field = end < 0 ? write.Substring(prefix.Length) : write.Substring(prefix.Length, end - prefix.Length);
+            if (context.Analysis.MemberTypeOf(owner, field) is not { } slot || StructuralFold.RouteOf(slot, owner) is not { } route)
+                break;
+            prefix += field + "|" + (route == StructuralFold.Route.Direct ? "" : Element + "|");
+            if (!write.StartsWith(prefix, StringComparison.Ordinal)) return prefix + path.Substring(at);
+        }
+        return prefix + path.Substring(at + node.Length);
     }
 
     private static string? AfterStep(string? path)
@@ -501,7 +711,7 @@ public static partial class TaintAnalyzer
         foreach (var variant in domain.EffectiveVariants)
         {
             if (!variant.Fields.Any(field => field.Name == name)) continue;
-            var narrowed = context.Analysis.CaseTypeOf(resolved, variant.Name, context.Analysis.VariantInjectionScope());
+            var narrowed = context.CaseType(resolved, variant.Name);
             if (narrowed is null || context.Analysis.MemberTypeOf(narrowed, name) is not { } fieldType
                 || member is not null && !ModuleAnalysis.SameType(member, fieldType)) return null;
             member = fieldType;
@@ -509,20 +719,39 @@ public static partial class TaintAnalyzer
         return member;
     }
 
-    private static HashSet<string> PathTags(BoundType? owner, string path, TaintContext context)
+    private static HashSet<string> PathTags(BoundType? owner, string path, TaintContext context, out BoundType? countedSet)
     {
+        countedSet = null;
+        BoundType? foldInput = null;
         var tags = new HashSet<string>();
         foreach (var step in path.Split('|'))
         {
             if (owner is null) break;
-            if (step is Entry or Element)
+            if (step is Cardinality or MappedCount or SetMembership)
+            {
+                // A count reads equality fields. A projection of Values reads the fields that the selector chooses.
+                if (step == Cardinality && context.Analysis.ResolveBaseType(owner)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Set" })
+                    countedSet = owner;
+                return tags;
+            }
+            if (step.StartsWith(FoldNode, StringComparison.Ordinal))
+            {
+                foldInput = context.Analysis.UnionOfCase(owner) ?? owner;
+                if (step.Length > FoldNode.Length)
+                    owner = context.CaseType(foldInput, step.Substring(FoldNode.Length));
+                continue;
+            }
+            // An equality field identifies the part of an updated key that survives the write.
+            if (step is Entry or Element || step.StartsWith(EqualityField, StringComparison.Ordinal))
             {
                 owner = StepType(owner, step, context);
                 continue;
             }
             var slash = step.IndexOf('/');
             var name = step.Substring(slash + 1);
-            if (slash >= 0 && context.Analysis.ResolvedDeclarationOf(owner) is { } declaration
+            if (slash >= 0 && step.StartsWith(PayloadCase, StringComparison.Ordinal))
+                owner = context.CaseType(context.Analysis.UnionOfCase(owner) ?? owner, step.Substring(PayloadCase.Length, slash - PayloadCase.Length)) ?? owner;
+            else if (slash >= 0 && context.Analysis.ResolvedDeclarationOf(owner) is { } declaration
                 && context.ContextForModule(declaration.Module.Name) is { } home && home.Record(declaration.Name) is { } record)
             {
                 var mapped = home.SourceOf(record, step.Substring(0, slash), name);
@@ -535,7 +764,8 @@ public static partial class TaintAnalyzer
                 tags.UnionWith(own);
             owner = context.Analysis.MemberTypeOf(owner, name);
         }
-        if (owner is not null) tags.UnionWith(context.Contents(owner));
+        if (owner is not null && (foldInput is null || StructuralFold.RouteOf(owner, foldInput) is null))
+            tags.UnionWith(context.Contents(owner));
         return tags;
     }
 

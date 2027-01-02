@@ -535,6 +535,7 @@ public static class DiagnosticCodes
 
     public const string ProhibitedTagFlow = "TRULIC2235";
     public const string UncheckedTagFlow = "TRULIC2236";
+    public const string InvalidStructuralFold = "TRULIC2237";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

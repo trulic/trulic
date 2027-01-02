@@ -8,6 +8,7 @@ namespace Trulic.Compiler.Docs;
 /// hide the same parts.</summary>
 internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module, BoundFunctionDecl function)
 {
+    private readonly Dictionary<SyntaxNode, bool> _foldBinders = [];
     private readonly HashSet<string> _names = DocRowDisclosure.RedactingParameters(function, redaction.Tags);
 
     /// <summary>Whether a tag of the return hides each result.</summary>
@@ -95,6 +96,7 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
                     Result(decision.Else, bound);
                     break;
                 case BoundMatch match:
+                    BindFoldResults(match, bound);
                     var hidden = Reads(match.Subject, bound);
                     if (hidden && !IsNamePath(match.Subject)) Hide(match.Subject);
                     foreach (var arm in match.Arms)
@@ -129,10 +131,13 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
 
     private bool ReadsUnder(BoundNode node, HashSet<string> hidden)
     {
-        if (DocRowDisclosure.ReadsHiddenAt(node, hidden, redaction.Results, module, redaction.Fields))
+        if (DocRowDisclosure.ReadsHiddenAt(node, hidden, redaction.Results, module, redaction.Fields)
+            || _foldBinders.Count > 0 && node is BoundExpr value && redaction.Results.HidesFoldRead(function, value))
             return true;
         switch (node)
         {
+            case BoundMemberAccess member when _foldBinders.Count > 0 && !IsNamePath(member.Object):
+                return ReadsUnder(member.Object, hidden);
             case BoundMemberAccess member:
                 return redaction.Results.AnyRead(module, member, read =>
                     DocRowDisclosure.ReadsHiddenAt(read, hidden, redaction.Results, module, redaction.Fields));
@@ -164,13 +169,39 @@ internal sealed class RuleDisclosure(DocRedaction redaction, BoundModule module,
     private static HashSet<string> With(HashSet<string> hidden, HashSet<string> more) =>
         more.Count == 0 ? hidden : new HashSet<string>(hidden.Concat(more), StringComparer.Ordinal);
 
+    public void BindFoldResults(BoundMatch match, HashSet<string> bound)
+    {
+        if (match.Fold is not { } fold) return;
+        var hidden = Reads(match.Subject, bound);
+        var children = new HashSet<SyntaxNode>(match.Arms.SelectMany(arm => fold.ChildBindings(arm.Pattern))
+            .Select(child => child.Binder.Syntax));
+        // A protected value can choose a case or the number of children without supplying any payload.
+        var hidesResult = fold.InputNodes(module, match.Subject).Any(node => node.Case is null
+            && (Reads(node.Value, bound) || redaction.CallsProtectedDecision(module, node.Value)));
+        foreach (var arm in match.Arms)
+        {
+            var names = Binders(arm.Pattern);
+            foreach (var binder in arm.Pattern.Binders)
+            {
+                if (hidden && !children.Contains(binder.Syntax)) names.Add(binder.Name);
+                _foldBinders[binder.Syntax] = names.Contains(binder.Name);
+            }
+            hidesResult |= Reads(arm.Body, With(bound, names));
+        }
+        foreach (var child in children)
+            _foldBinders[child] |= hidesResult;
+    }
+
     /// <summary>Whether a page hides <paramref name="pattern"/>, whose subject is protected when <paramref name="subject"/>
     /// holds. Adds to <paramref name="bound"/> the names that it gives to a protected value.</summary>
     public bool HidesPattern(BoundPattern pattern, bool subject, HashSet<string> bound)
     {
         if (pattern is BoundWildcardPattern)
             return false;
-        bound.UnionWith(subject ? pattern.Binders.Select(binder => binder.Name) : Binders(pattern));
+        if (!subject) bound.UnionWith(Binders(pattern));
+        foreach (var binder in pattern.Binders)
+            if (_foldBinders.TryGetValue(binder.Syntax, out var hidden) ? hidden : subject)
+                bound.Add(binder.Name);
         return subject;
     }
 

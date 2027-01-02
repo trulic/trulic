@@ -436,7 +436,7 @@ internal static class StructuralHir
                         arm.Pattern is null ? MissingPattern(arm.Location) : Pattern(arm.Pattern, topLevel: true),
                         arm.Guard is null ? null : Expression(arm.Guard),
                         arm.Body is null ? MissingExpr(arm.Location) : Expression(arm.Body)))],
-                    MatchArmSubsumption.DecisionOf(match, null));
+                    MatchArmSubsumption.DecisionOf(match, null)) { IsFold = match.IsFold };
             case TableExpressionSyntax table:
                 return new BoundTable(
                     syntax, null,

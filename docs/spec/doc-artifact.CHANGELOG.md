@@ -18,6 +18,11 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.88 — Structural folds
+
+A rule of kind `cases` sets `isFold` to `true` for `return fold`.
+Each child field gives its result to the parent. An ordinary `match` omits this field.
+
 ## 0.87 — Ordered sets
 
 A function can include `Set` and its operations in `operations`.

@@ -747,7 +747,7 @@ internal sealed partial class HirBinder
                 : BindPattern(arm.Pattern, subjectType, handling, topLevel: true),
             arm.Guard is null ? null : BindExpr(arm.Guard),
             arm.Body is null ? MissingExpr(arm.Location) : BindExpr(arm.Body)))).ToImmutableArray();
-        return new BoundMatch(match.Node, type, subject, arms, decision);
+        return new BoundMatch(match.Node, type, subject, arms, decision) { IsFold = match.IsFold, Fold = match.IsFold ? _facts.FoldOf(match) : null };
     }
 
     private BoundBlock BindBlock(BlockSyntax block) => (BoundBlock)Unwrap(BindExpr(block));

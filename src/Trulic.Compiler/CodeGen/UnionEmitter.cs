@@ -68,7 +68,7 @@ public static class UnionEmitter
             WriteAbstractUnion(session, writer, decl.Name, GenericParameterEmission.EmittedNames(decl), variants, decl.Doc, isDomainEvent, extraMembers, docCrefs,
                 declared, rechecked: session.Expressions.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
                 caseAttributes: caseConverters.Attributes, converterAttribute: wireForm?.Attribute,
-                governed: governed, initState: initState);
+                governed: governed, initState: initState, tree: session.Expressions.HasTreeChildren(decl));
         }
         if (wireForm is { } form)
             writer.WriteRendered(form.Class);
@@ -490,7 +490,8 @@ public static class UnionEmitter
         Func<string, string?>? caseAttributes = null,
         string? converterAttribute = null,
         bool governed = false,
-        string? initState = null)
+        string? initState = null,
+        bool tree = false)
     {
         var typeParamStr = typeParams.Count > 0
             ? $"<{string.Join(", ", typeParams)}>"
@@ -588,7 +589,7 @@ public static class UnionEmitter
                                     CommonEmitter.EmitValueRendering(sb, variantFields, derived: true, Hidden(session, variant), indent));
                                 if (declaredVariants)
                                 {
-                                    session.Expressions.WriteHostFields(writer, inputs);
+                                    session.Expressions.WriteHostFields(writer, inputs, tree: tree);
                                     WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), Hidden(session, variant), indent));
                                 }
                             }
@@ -652,7 +653,7 @@ public static class UnionEmitter
                             }
                             if (declaredVariants)
                             {
-                                session.Expressions.WriteHostFields(writer, inputs);
+                                session.Expressions.WriteHostFields(writer, inputs, tree: tree);
                                 WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), Hidden(session, variant), indent));
                             }
                         }

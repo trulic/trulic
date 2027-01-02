@@ -1755,9 +1755,9 @@ public sealed partial class Parser
         return count;
     }
 
-    private void ParseMatchExpr(bool statementPosition = false)
+    private void ParseMatchExpr(bool statementPosition = false, bool fold = false)
     {
-        if (StartsInputList())
+        if (!fold && StartsInputList())
         {
             if (statementPosition)
             {
@@ -1774,19 +1774,23 @@ public sealed partial class Parser
             return;
         }
         using var node = Node(SyntaxKind.MatchExpression);
-        Advance(); // match
-        if (AllowLeadingNewlineInExpr)
+        if (fold)
+            AdvanceContextual(TokenKind.Fold);
+        else
+            Advance();
+        if (fold || AllowLeadingNewlineInExpr)
             SkipNewlines();
         _ = ParseExpr();
         if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.LBrace)
             SkipNewlines();
-        Expect(TokenKind.LBrace, "to open the `match` body");
+        Expect(TokenKind.LBrace, fold ? "to open the `fold` body" : "to open the `match` body");
 
         using (Newlines(NewlineMode.Separator))
         {
             SkipNewlines();
             if (Kind == TokenKind.RBrace)
             {
+                if (fold) throw Error("a `fold` must have an arm for each case", Current);
                 throw Error(
                     "a `match` expression must have at least one arm",
                     Current,
@@ -1805,7 +1809,7 @@ public sealed partial class Parser
             }
 
             SkipNewlines();
-            Expect(TokenKind.RBrace, "to close the `match` body");
+            Expect(TokenKind.RBrace, fold ? "to close the `fold` body" : "to close the `match` body");
         }
     }
 

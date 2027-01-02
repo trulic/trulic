@@ -446,6 +446,20 @@ public sealed class ContractValidator
 
         ValidateValueRejections(func);
 
+        if (_analysis is not null && func.Body is { } body)
+        {
+            var accepted = func.ChannelsIn(_analysis.RejectionDomains);
+            foreach (var fold in HirWalk.DescendantsAndSelf(body).OfType<BoundMatch>().Where(m => m.IsFold))
+            {
+                var landing = fold.Arms.SelectMany(arm => LandingSites.In(arm.Body.Syntax, _analysis, includeStoredElements: true))
+                    .FirstOrDefault(site => RejectionChannels.AcceptedAt(accepted, site.Type, site.Declaring, _analysis).Count > 0);
+                if (landing.Node is not null)
+                    _diagnostics.Add(new Diagnostic(DiagnosticCodes.InvalidStructuralFold,
+                        "A fold arm cannot pass a rejection from a checked value to the caller. Check the value before the fold or handle the rejection here.",
+                        DiagnosticSeverity.Error, landing.Node.Location));
+            }
+        }
+
         if (_analysis is not null && ChannelObligationsOf(func, _analysis, _conversions) is { } judged)
         {
             ValidateChannels(func, judged);

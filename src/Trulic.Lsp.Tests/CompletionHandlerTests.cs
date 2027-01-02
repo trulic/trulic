@@ -13,6 +13,24 @@ public class CompletionHandlerTests
         from depth in new[] { 0, 1, 2 }
         select new object[] { type, depth };
 
+    [Theory]
+    [InlineData("pure", "", true)]
+    [InlineData("contextual", " using [Moment]", false)]
+    public void OnlyAPureReturnOffersAStructuralFold(string kind, string capabilities, bool offer)
+    {
+        var workspace = new TrulicWorkspace();
+        const string uri = "file:///fold.trulic";
+        workspace.OpenDocument(uri, $$"""
+            module Test.Completion
+            shape Tree { Parts: List<Tree> }
+            {{kind}} Count(tree: Tree): Integer{{capabilities}} {
+              return 1
+            }
+            """);
+        var items = CompletionProvider.GetCompletions(workspace, uri, 4, 10);
+        Assert.Equal(offer ? 1 : 0, items.Count(item => item.Label == "fold" && item.Kind == CompKind.Keyword));
+    }
+
     [Fact]
     public void ExactNumericCompletionAxes_IncludeEveryPublishedNumericType()
     {

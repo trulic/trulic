@@ -175,6 +175,8 @@ internal sealed record BoundMatch(
     ImmutableArray<BoundMatchArm> Arms,
     MatchArmSubsumption.MatchDecision Decision) : BoundExpr(Syntax, Type)
 {
+    public bool IsFold { get; init; }
+    public StructuralFold? Fold { get; init; }
     public RejectionHandling? Handled => Decision.Handled;
 
     /// <summary>A synthesized match runs only where one of its arms takes the subject, so its arms need not close the

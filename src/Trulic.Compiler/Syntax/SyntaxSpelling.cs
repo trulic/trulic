@@ -305,8 +305,8 @@ internal static class SyntaxSpelling
                 case TernaryExpressionSyntax ternary:
                     Ternary(ternary);
                     break;
-                case MatchExpressionSyntax:
-                    Add("<MatchExpr>");
+                case MatchExpressionSyntax match:
+                    Add(match.IsFold ? "<FoldExpr>" : "<MatchExpr>");
                     break;
                 case TableExpressionSyntax:
                     Add("<TableExpr>");

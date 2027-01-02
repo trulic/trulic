@@ -1644,6 +1644,8 @@ internal sealed class SmtExprEncoder
     /// <summary>The value of <paramref name="match"/>, or null when every arm it keeps rejects.</summary>
     internal Expr? EncodeStatementMatch(BoundMatch match, IReadOnlyDictionary<string, Expr> env)
     {
+        if (match.IsFold)
+            throw new EncoderUnknownException("a structural fold can visit a tree of arbitrary depth");
         RefuseHandlingForm(match);
         var subject = Encode(match.Subject, env);
 

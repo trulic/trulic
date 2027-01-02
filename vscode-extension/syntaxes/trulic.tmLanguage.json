@@ -1979,7 +1979,7 @@
         },
         {
           "name": "keyword.control.trulic",
-          "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|with|emit|emits)\\b"
+          "match": "(?<=\\breturn\\s)\\s*fold(?=\\s+(?!with\\s*\\{\\s*[\\p{L}_][\\p{L}\\p{N}_]*\\s*:|rounded\\s+[A-Z]|(?:verify|decision)\\s*\")[\\p{L}_(])|\\b(if|else|match|table|return|reject|rejects|check|because|forall|with|emit|emits)\\b"
         },
         {
           "comment": "Exact grid quantization: `a / b rounded <Mode> to <places>` or `... by <increment>`",

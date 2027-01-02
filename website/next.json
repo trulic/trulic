@@ -1,6 +1,12 @@
 {
   "0.6": [
     {
+      "topic": "reuse",
+      "section": "model-a-package-inside-another-package",
+      "title": "Count packages at every depth",
+      "description": "Box C holds B, and B holds A. One rule counts all three. Each box adds one to the total for its contents."
+    },
+    {
       "topic": "collections",
       "section": "pair-each-invoice-line-with-a-number",
       "title": "Catch a missing invoice number",

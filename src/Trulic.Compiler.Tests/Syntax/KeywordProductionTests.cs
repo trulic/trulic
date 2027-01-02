@@ -47,6 +47,7 @@ public class KeywordProductionTests
         [TokenKind.Reject] = "module M\npure F(): Integer rejects E { reject E.Bad }",
         [TokenKind.Emit] = "module M\npure F(): Integer { emit Ev.Done; return 1 }",
         [TokenKind.Emits] = "module M\npure F(): Integer\n{\n  return 1\n\n  verify \"v\" { () == 1 emits [Ev.Done] }\n}",
+        [TokenKind.Fold] = "module M\nunion T { End, More(Next: T) }\npure F(t: T): Integer { return fold t { End => 0, More(n) => n + 1 } }",
         [TokenKind.Match] = "module M\npure F(x: Integer): Integer { return match x { 1 => 2, _ => 0 } }",
         [TokenKind.If] = "module M\npure F(b: Boolean): Integer { if (b) { return 1 } return 0 }",
         [TokenKind.Else] = "module M\npure F(b: Boolean): Integer { if (b) { return 1 } else { return 0 } }",

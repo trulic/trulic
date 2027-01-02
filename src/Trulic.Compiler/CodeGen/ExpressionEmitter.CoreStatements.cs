@@ -658,6 +658,11 @@ internal sealed partial class ExpressionEmitSession
 
     private void WriteCoreDecisionReturn(IndentedCodeWriter writer, CoreDecision decision, StatementFrame frame)
     {
+        if (decision.IsFold)
+        {
+            writer.WriteRenderedLine($"return {ReturnOperand(CoreResultOk(FoldValue(decision), frame))};");
+            return;
+        }
         var staged = StageCoreDecision(decision);
         WriteBranches(writer, staged, branch =>
         {
@@ -706,6 +711,7 @@ internal sealed partial class ExpressionEmitSession
     /// scrutinees in a lambda whose first live branch whose test holds returns its value.</summary>
     private string DecisionValue(CoreDecision decision)
     {
+        if (decision.IsFold) return FoldValue(decision);
         var staged = StageCoreDecision(decision);
         var resultType = decision.Type is { } type ? Common.ResolveType(MatchLocalResultType(type)) : UntypedFragment;
         if (staged.Cases is { } cases)

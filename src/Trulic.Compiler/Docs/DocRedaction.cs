@@ -584,7 +584,7 @@ internal sealed class DocRedaction
             var parameters = declaration is BoundFunctionDecl function ? DocRowDisclosure.RedactingParameters(function, Tags) : [];
             var nodes = HirWalk.DescendantsAndSelf(declaration).ToList();
             var locals = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-            var handled = declaration is BoundFunctionDecl rule && nodes.Any(node => node is BoundMatch { Handled: not null })
+            var handled = declaration is BoundFunctionDecl rule && nodes.Any(node => node is BoundMatch { Handled: not null } or BoundMatch { IsFold: true })
                 ? Results.HandledReads(rule) : null;
             bool ReadsLocal(BoundNode node, BoundMemberAccess? member = null)
             {
@@ -610,6 +610,16 @@ internal sealed class DocRedaction
         {
             visiting.Remove(declaration.Syntax);
         }
+    }
+
+    public bool CallsProtectedDecision(BoundModule module, BoundExpr value)
+    {
+        if (Results.IsEmpty) return false;
+        var inputs = new HashSet<SyntaxNode> { value.Syntax };
+        HideCalculations(module, inputs);
+        return inputs.Select(syntax => module.Node(syntax)).OfType<BoundNode>()
+            .SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundCall>()
+            .Any(call => Callee(module, call) is var (owner, callee) && Decides(owner, callee));
     }
 
     private static (BoundModule Owner, BoundFunctionDecl Function)? Callee(BoundModule module, BoundCall call) =>

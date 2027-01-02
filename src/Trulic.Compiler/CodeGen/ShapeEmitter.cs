@@ -117,7 +117,7 @@ internal static class ShapeEmitter
         {
             if (hostFields.Count > 0)
             {
-                session.Expressions.WriteHostFields(writer, hostFields);
+                session.Expressions.WriteHostFields(writer, hostFields, tree: session.Expressions.HasTreeChildren(decl));
                 writer.WriteLine();
             }
             var fieldNames = fields.Select(f => f.Name).ToList();

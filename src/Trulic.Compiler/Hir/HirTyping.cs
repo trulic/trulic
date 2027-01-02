@@ -1270,6 +1270,11 @@ internal sealed partial class HirTyping
             walker.IsItsOwnCause(node) ? [node.Node]
             : walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents).Node]
             : CausesOf(node, root.Node, parents);
+        // A bad child route can itself cause a type error in an arm.
+        if (walker.FoldErrors is { } foldErrors)
+            foreach (var error in foldErrors)
+                _typed.ReportHole(new Diagnostic(DiagnosticCodes.InvalidStructuralFold, error.Value, DiagnosticSeverity.Error, error.Key.Location),
+                    root.Node.Node, []);
         foreach (var (node, message, code, branchJoin, at) in walker.Causes())
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, at ?? node.Location), root.Node.Node,
                 Causes(node), walker.IsSlotRefusal(node), branchJoin ? node.Node : null);
@@ -6520,12 +6525,26 @@ internal sealed partial class HirTyping
             MatchArms(match, subject, env, expected);
         }
 
+        public Dictionary<SyntaxView, string>? FoldErrors { get; private set; }
+
         // Its own method, so a level of a nested subject does not hold the stack of the arms (ADR-0104).
         private void MatchArms(
             MatchExpressionSyntax match, BoundType? subject, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             // A match inside a dead arm is dead as a whole; restore that state on the way out.
             var outerDead = _deadArm;
+            var fold = match.IsFold ? StructuralFold.Bind(match, subject, _analysis,
+                (node, message) => (FoldErrors ??= [])[node] = message) : null;
+            if (fold is not null) _typed.RecordFold(match, fold);
+
+            void ProjectChildren(HashSet<SyntaxNode> binders)
+            {
+                if (fold is null) return;
+                foreach (var binder in binders)
+                    if (_typed.PatternSlotOf(binder) is { } field)
+                        _typed.RecordType(binder, StructuralFold.Project(field, fold.Input, fold.Result, _analysis));
+            }
+
             var form = HandlingOf(match);
             var errors = form is not null ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule) : null;
             if (form is not null)
@@ -6561,6 +6580,7 @@ internal sealed partial class HirTyping
                 typer._handledErrors = form is not null && ReferenceEquals(armSubject, errors) ? errors : null;
                 if (arm.Pattern is not null)
                     Pattern(arm.Pattern, armSubject, binders, bodySite);
+                ProjectChildren(binders);
                 typer._handledErrors = null;
                 contexts.Add((arm, binders, armEnv, bodySite, armSubject, start, _holes.Count));
             }
@@ -6578,6 +6598,7 @@ internal sealed partial class HirTyping
                 typer._handledErrors = form is not null && ReferenceEquals(context.Subject, errors) ? errors : null;
                 if (context.Arm.Pattern is not null)
                     Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
+                ProjectChildren(context.Binders);
                 typer._handledErrors = null;
             }
             _deadArm = outerDead;
@@ -6604,7 +6625,7 @@ internal sealed partial class HirTyping
 
         private RejectionHandling? HandlingOf(MatchExpressionSyntax match)
         {
-            if (match.Subject is not (CallExpressionSyntax or ItExpressionSyntax))
+            if (match.IsFold || match.Subject is not (CallExpressionSyntax or ItExpressionSyntax))
                 return null;
             var calleeDecl = match.Subject is CallExpressionSyntax subjectCall
                 ? (subjectCall.Target is not null ? _typed.SymbolOf(subjectCall.Target) as Symbol.Declaration : null)

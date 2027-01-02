@@ -777,7 +777,7 @@ internal sealed partial class HirReader
     private void VisitMatch(MatchExpressionSyntax match, Standing at)
     {
         VisitInput(match.Subject, at);
-        var subjectVar = match.Subject is not null && PeelValueAccess(match.Subject, at.Scope, at.Analysis) is NameExpressionSyntax { Name: { } sname }
+        var subjectVar = !match.IsFold && match.Subject is not null && PeelValueAccess(match.Subject, at.Scope, at.Analysis) is NameExpressionSyntax { Name: { } sname }
             ? sname
             : null;
         var subjectResolved = false;
@@ -825,6 +825,15 @@ internal sealed partial class HirReader
                 armTypes = ExtendTypes(
                     at.Types, armBound,
                     ArmBindingTypes(handling, arm, subjectType, subjectOwner, at.Analysis, subjectUnion));
+                if (match.IsFold && subjectType?.Bind(at.Analysis) is { } tree
+                    && StructuralFold.Owner(match)?.ReturnType is { } written && at.Analysis.BindType(written) is { } result)
+                    foreach (var name in armBound)
+                        if (armTypes[name]?.Bind(at.Analysis) is { } field)
+                        {
+                            var projected = StructuralFold.Project(field, tree, result, at.Analysis);
+                            armTypes.Set(name, projected);
+                            armScope[name] = ScopeName(ScopeType.Of(projected), at.Analysis);
+                        }
                 if (at.Binders is not null)
                     foreach (var bound in armBound) at.Binders.Add(bound);
                 foreach (var bound in armBound)
