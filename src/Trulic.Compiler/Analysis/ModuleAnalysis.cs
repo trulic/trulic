@@ -396,28 +396,26 @@ internal sealed class ModuleAnalysis
         var typeParameters = _typeParameters;
         if (!ReferenceEquals(module.SyntaxTree, _module.SyntaxTree))
         {
-            var mergedScopes = new Dictionary<SyntaxNode, ParsedModule>(
-                _typeScopes.Count + 8, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-            foreach (var kv in _typeScopes)
-                mergedScopes[kv.Key] = kv.Value;
-            var mergedParameters = new Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter>(
-                _typeParameters.Count, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-            foreach (var kv in _typeParameters)
-                mergedParameters[kv.Key] = kv.Value;
+            var localScopes = new Dictionary<SyntaxNode, ParsedModule>(
+                replacedFunction is not null ? 8 : 32, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+            var localParameters = new Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter>(
+                0, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
             if (replacedFunction is { Name: { } singleFnName } && _typeParameters.Count == 0)
             {
                 if (replacedFunction.ReturnType is { } returnType)
-                    AddTypeRefScope(returnType, module, singleFnName, null, mergedScopes, mergedParameters);
+                    AddTypeRefScope(returnType, module, singleFnName, null, localScopes, localParameters);
                 foreach (var parameter in replacedFunction.Params)
                     if (parameter.Type is { } paramType)
-                        AddTypeRefScope(paramType, module, singleFnName, null, mergedScopes, mergedParameters);
+                        AddTypeRefScope(paramType, module, singleFnName, null, localScopes, localParameters);
             }
             else
             {
-                AddModuleTypeScopes(module, TransitionFold, mergedScopes, mergedParameters);
+                AddModuleTypeScopes(module, TransitionFold, localScopes, localParameters);
             }
-            typeScopes = mergedScopes;
-            typeParameters = mergedParameters;
+            if (localScopes.Count > 0)
+                typeScopes = new OverlayDictionary<SyntaxNode, ParsedModule>(_typeScopes, localScopes);
+            if (localParameters.Count > 0)
+                typeParameters = new OverlayDictionary<SyntaxNode, BoundTypeIdentity.TypeParameter>(_typeParameters, localParameters);
         }
 
         return new ModuleAnalysis(
@@ -635,6 +633,27 @@ internal sealed class ModuleAnalysis
         Volatile.Read(ref _bareVariantCandidateNames)
         ?? Interlocked.CompareExchange(ref _bareVariantCandidateNames, build(), null)
         ?? _bareVariantCandidateNames!;
+
+    private sealed class OverlayDictionary<TKey, TValue>(
+        IReadOnlyDictionary<TKey, TValue> baseline,
+        Dictionary<TKey, TValue> overlay) : IReadOnlyDictionary<TKey, TValue>
+        where TKey : notnull
+    {
+        public TValue this[TKey key] => overlay.TryGetValue(key, out var value) ? value : baseline[key];
+        public IEnumerable<TKey> Keys => overlay.Keys.Concat(baseline.Keys.Where(k => !overlay.ContainsKey(k)));
+        public IEnumerable<TValue> Values => Keys.Select(k => this[k]);
+        public int Count => baseline.Count + overlay.Count;
+        public bool ContainsKey(TKey key) => overlay.ContainsKey(key) || baseline.ContainsKey(key);
+        public bool TryGetValue(TKey key, out TValue value) =>
+            overlay.TryGetValue(key, out value!) || baseline.TryGetValue(key, out value!);
+        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
+        {
+            foreach (var kv in overlay) yield return kv;
+            foreach (var kv in baseline)
+                if (!overlay.ContainsKey(kv.Key)) yield return kv;
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     internal RejectionScope RejectionScope => new(RejectionDomains, ImportBindings);
     private readonly IReadOnlyDictionary<SyntaxNode, ParsedModule> _typeScopes;

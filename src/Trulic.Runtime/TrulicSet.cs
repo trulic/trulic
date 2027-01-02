@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using Trulic.Runtime.Internal;
 
 namespace Trulic.Runtime;
@@ -16,18 +17,43 @@ public readonly struct TrulicSet<T> : IEquatable<TrulicSet<T>>, IReadOnlyCollect
 
     public int Length => Items.Count;
     int IReadOnlyCollection<T>.Count => Length;
-    public TrulicList<T> Values => TrulicList.From(this);
+    public TrulicList<T> Values
+    {
+        get
+        {
+            var items = Items;
+            if (items.Count == 0) return TrulicList<T>.CreateEmpty();
+            var array = new T[items.Count];
+            var index = 0;
+            foreach (var item in items) array[index++] = item;
+            return TrulicList<T>.CreateOwned(array);
+        }
+    }
     public bool Contains(T item) => Items.Contains(Required(item));
     public TrulicSet<T> Add(T item) => new(Items.Add(Required(item)));
     public TrulicSet<T> Remove(T item) => new(Items.Remove(Required(item)));
     public TrulicSet<T> Union(TrulicSet<T> other) => new(Items.Union(other.Items));
     public TrulicSet<T> Intersect(TrulicSet<T> other) => new(Items.Intersect(other.Items));
     public TrulicSet<T> Except(TrulicSet<T> other) => new(Items.Except(other.Items));
-    public bool IsSubsetOf(TrulicSet<T> other) => Items.IsSubsetOf(other.Items);
+    public bool IsSubsetOf(TrulicSet<T> other)
+    {
+        var left = Items;
+        var right = other.Items;
+        if (ReferenceEquals(left, right) || left.Count == 0) return true;
+        if (left.Count > right.Count) return false;
+        return left.IsSubsetOf(right);
+    }
     public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    public bool Equals(TrulicSet<T> other) => Items.SetEquals(other.Items);
+    public bool Equals(TrulicSet<T> other)
+    {
+        var left = Items;
+        var right = other.Items;
+        if (ReferenceEquals(left, right)) return true;
+        if (left.Count != right.Count) return false;
+        return left.SetEquals(right);
+    }
     public override bool Equals(object? obj) => obj is TrulicSet<T> other && Equals(other);
     public override int GetHashCode()
     {
@@ -41,8 +67,22 @@ public readonly struct TrulicSet<T> : IEquatable<TrulicSet<T>>, IReadOnlyCollect
     public static bool operator !=(TrulicSet<T> left, TrulicSet<T> right) => !left.Equals(right);
 
     public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
-    public string ToString(string? format, IFormatProvider? formatProvider) =>
-        $"{{{string.Join(", ", Items.Select(item => InvariantFormat.Field(item, format, formatProvider)))}}}";
+    public string ToString(string? format, IFormatProvider? formatProvider)
+    {
+        var items = Items;
+        if (items.Count == 0) return "{}";
+        var sb = new StringBuilder();
+        sb.Append('{');
+        var first = true;
+        foreach (var item in items)
+        {
+            if (!first) sb.Append(", ");
+            first = false;
+            sb.Append(InvariantFormat.Field(item, format, formatProvider));
+        }
+        sb.Append('}');
+        return sb.ToString();
+    }
 
     void IHeldValues.ValidateInput(string parameter)
     {

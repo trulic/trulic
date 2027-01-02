@@ -355,6 +355,25 @@ public sealed class WorkspaceIncrementalParityTests
             ws.UpdateDocument(libUri, libClean, version: 4);
             Assert.DoesNotContain(ws.GetDiagnostics(appUri), d => d.Code == DiagnosticCodes.ReferenceDoesNotAnalyze);
             Assert.Empty(ws.GetDiagnostics(libUri).Where(d => d.Severity == DiagnosticSeverity.Error));
+
+            // 4. Repeated clean body-only edits in Lib update App's analyzed scope, hover, and subsequent App edits cleanly.
+            var libEdit1 = libClean.Replace("return n + 1", "return n + 2", StringComparison.Ordinal);
+            ws.UpdateDocument(libUri, libEdit1, version: 5);
+            Assert.Empty(ws.GetDiagnostics(libUri).Where(d => d.Severity == DiagnosticSeverity.Error));
+            Assert.Empty(ws.GetDiagnostics(appUri).Where(d => d.Severity == DiagnosticSeverity.Error));
+            Assert.Contains(ws.GetAnalyzedScope("App.Main"), m => m.Name == "Lib.Math" && ReferenceEquals(m, ws.GetDocumentModule(libUri)));
+
+            var libEdit2 = libClean.Replace("return n + 1", "return n + 3", StringComparison.Ordinal);
+            ws.UpdateDocument(libUri, libEdit2, version: 6);
+            Assert.Contains(ws.GetAnalyzedScope("App.Main"), m => m.Name == "Lib.Math" && ReferenceEquals(m, ws.GetDocumentModule(libUri)));
+            Assert.NotNull(HoverProvider.GetHover(ws, appUri, 6, 10));
+
+            // 5. Editing App after fast-path Lib edits still reports diagnostics accurately.
+            var appErr = appClean.Replace("return Inc(n)", "return \"bad\"", StringComparison.Ordinal);
+            ws.UpdateDocument(appUri, appErr, version: 2);
+            Assert.NotEmpty(ws.GetDiagnostics(appUri).Where(d => d.Severity == DiagnosticSeverity.Error));
+            ws.UpdateDocument(appUri, appClean, version: 3);
+            Assert.Empty(ws.GetDiagnostics(appUri).Where(d => d.Severity == DiagnosticSeverity.Error));
         }
         finally
         {
